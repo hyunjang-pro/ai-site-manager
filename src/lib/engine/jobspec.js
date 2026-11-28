@@ -183,6 +183,15 @@ function applyDeclared(trade, declared, parsed, mode) {
   if (declared === 'waste') return buildScopes.length ? 'combined' : 'waste';
   if (declared === 'demolition') {
     if (buildScopes.length) return trade; // 철거+시공은 복합·시공 그대로
+    // 요청서가 철거라고 적었는데 본문만 폐기물로 읽혔다 — '폐기물만/먼저'라고 하지 않았으면 철거다.
+    //  (2026-11-29 제보: '폐기물 처리 여부: 네'·'서비스 범위 … 폐기물 수거 차량 진입 가능'이
+    //   철거 요청을 '폐기물 1톤 53만'으로 뒤집었다)
+    if (trade === 'waste') {
+      const wasteFirst = /(?:폐기물|집기|비품|스레기|스래기|살림)[^.\n]{0,10}(?:만|먼저|우선|부터)|(?:만|먼저|우선)\s*(?:폐기물|집기|비품|치워|수거|처리)/.test(
+        parsed.foreground || parsed.text
+      );
+      if (!wasteFirst) return 'demolition';
+    }
     // 본문이 더 좁은 공종(욕실 1칸·주방·창호…)으로 이미 정리했으면 그쪽이 맞다
     const finer = ['bathroom', 'kitchen', 'carpentry', 'window', 'tilewaterproof', 'electric', 'plumbing', 'repair'];
     if (removalItems.length && finer.includes(trade)) return trade;
@@ -191,7 +200,12 @@ function applyDeclared(trade, declared, parsed, mode) {
   // 그 밖의 라벨 — 서술이 다른 시공을 둘 이상 말했으면 복합, 아니면 라벨을 따른다
   if (buildScopes.filter((s) => s !== declared).length >= 2) return 'combined';
   // 라벨이 도배인데 본문이 철거까지 말했으면 뜯는 일을 깎지 않는다 (라벨은 '주공종', 서술은 '함께 하는 일')
-  if (removalItems.length || ops.some((o) => o.action === 'remove' && o.itemId === 'whole')) return trade;
+  if (removalItems.length || ops.some((o) => o.action === 'remove' && o.itemId === 'whole')) {
+    // 다만 본문이 '철거'만이고 라벨이 그보다 좁은 공종(욕실 올수리·도배·타일…)이면 라벨이 주공종이다
+    // ('욕실 1칸 올수리 / 철거 포함'이 '욕실 1칸 철거 80만'이 되던 것)
+    if (trade === 'demolition' && !['combined', 'custom', 'waste', 'labor', 'demolition'].includes(declared)) return declared;
+    return trade;
+  }
   return declared;
 }
 
@@ -473,6 +487,8 @@ export function buildJobSpec(rawText, { sheet = null, signals = null } = {}) {
     declared: tiers.declaredTrade,
     narrativeTrade,
     tiers,
+    // 요청서의 부속·조건 라벨 값 (폐기물 포함 여부·면적·현장 조건) — 공종은 정하지 않는다
+    attributes: tiers.attributes,
     tradeLabel: SCOPE_LABEL[trade] || '',
     size,
     parsed,

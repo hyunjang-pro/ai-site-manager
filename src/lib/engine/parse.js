@@ -11,7 +11,8 @@
 //  · 수량 단위가 공종을 좁힌다 → "욕실 1칸 타일"은 욕실(칸) · "욕실 타일 20㎡"는 타일(㎡)
 import { ITEMS, SPACES, PLACES, itemById } from './lexicon.js';
 import { normalizeText, normalizeNumerals, clauseSpans, findQuantities, findTonRange, korDays } from './text.js';
-import { readDiscourse } from './discourse.js';
+import { readDiscourse, blankSpans } from './discourse.js';
+import { conditionLineSpans } from './labels.js';
 
 // 동작 낱말 — 자기 공종을 들고 오는 것(scope 있음)과 품목에 붙는 일반 동작으로 나눈다.
 const ACTION_LEXICON = [
@@ -161,15 +162,21 @@ function resolveClause(clause, ctx) {
 
   const resolved = cMentions.map((mItem) => {
     const item = itemById(mItem.itemId);
-    const action = bindAction(mItem, clause, actions);
+    let action = bindAction(mItem, clause, actions);
     const qty = pickQuantity(mItem, clause, quantities, cMentions);
     const tail = clause.text.slice(mItem.end - clause.start, mItem.end - clause.start + 8);
     const head = clause.text.slice(Math.max(0, mItem.start - clause.start - 6), mItem.start - clause.start);
+    // "내부 철거 폐기물 포함"의 '폐기물'은 철거 대상이 아니라 **따라오는 일**의 표시다.
+    // 여기에 '철거'를 붙이면 '폐기물 철거'가 되어 건물 철거가 통째로 사라진다(2026-11-29 제보).
+    // 수거·처리·반출 같은 폐기물 고유 동작은 그대로 둔다.
+    const inclusion = /^\s*(?:까지|포함|도\s|도$|함께|추가)/.test(tail) && item?.id === 'waste';
+    if (inclusion && action && action.key === 'remove' && !/수거|처리|반출|치우|치워|버리|버려|비우|비워|빼|없애/.test(action.text)) action = null;
     const only = /^\s*(?:만|만큼)/.test(tail) || /(?:만)\s*$/.test(head) || item.onlyTerm?.test(clause.text);
     const until = /까지|도\s|까지도/.test(tail);
     return {
       ...mItem,
       item,
+      inclusion: inclusion && !action,
       action: action ? action.key : null,
       actionScope: action ? action.scope : null,
       actionStart: action ? action.start : -1,
@@ -291,7 +298,14 @@ export function parseText(rawInput = '', opts = {}) {
     ? { spans: [], foreground: normalized, words: [], excluded: [], prospective: [] }
     : readDiscourse(normalized);
   const background = discourse.spans;
-  const cutSpans = [...exclusions, ...background];
+  // 요청서의 부속·조건 칸('폐기물 처리 여부: 네', '서비스 범위 계단 있음 폐기물 수거 차량 진입 가능')은
+  // 일(work)이 아니다. 여기 글자를 일로 세면 '폐기물 1톤 철거'가 생겨 주공종까지 덮는다.
+  // (2026-11-29 제보 — 내부 철거 10평 + 폐기물 네 → '폐기물 53만')
+  const condition = opts.ignoreConditions ? [] : conditionLineSpans(normalized);
+  const cutSpans = [...exclusions, ...background, ...condition];
+  // 공종을 뒤집는 깃발(전체 철거·단독주택·구조)도 조건 칸 글자로는 켜지지 않게 한다
+  // ('서비스 대상 단독주택' 하나로 10평 주거 내부철거가 '건물 전체 해체 488만'이 되던 것)
+  const foreground = opts.ignoreConditions ? discourse.foreground : blankSpans(discourse.foreground, condition);
   const clauses = clauseSpans(normalized);
   const actions = findActions(normalized, cutSpans);
   const mentions = findMentions(normalized, actions).filter((m) => !inSpans(m.start, cutSpans));
@@ -336,6 +350,11 @@ export function parseText(rawInput = '', opts = {}) {
     const surfaceOp = clauseAction && SURFACE_SCOPES.has(clauseAction.scope) ? clauseAction : null;
     cr.mentions.forEach((r) => {
       if (r.contextOnly) { surfaces.push({ itemId: r.item.id, label: r.item.label, scope: r.scopeCandidate, qty: r.qty, unit: r.qtyUnit, contextOnly: true }); return; }
+      // '폐기물 포함·까지'는 철거에 딸린 일 — 폐기물 수거 한 줄로만 남긴다
+      if (r.inclusion) {
+        ops.push({ ...opOf(r, 'collect', 'waste', cr), scope: 'waste' });
+        return;
+      }
       const act = r.action;
       if (!act) {
         // 동작이 아예 없는 문장 — 시공 품목이면 '새로 한다'로 본다 (도배·장판·타일·필름·욕실 올수리)
@@ -460,12 +479,12 @@ export function parseText(rawInput = '', opts = {}) {
   ops.length = 0;
   ops.push(...deduped);
 
-  const facts = readFacts(normalized, clauseResults, spaces, discourse.foreground);
+  const facts = readFacts(normalized, clauseResults, spaces, foreground);
 
   // 공종별로 한 일을 묶는다 (예: 욕실 문맥의 타일·도기 → 욕실 공사 한 건)
   return {
     text: normalized,
-    foreground: discourse.foreground,
+    foreground,
     background: { spans: background, words: discourse.words, excluded: discourse.excluded, prospective: discourse.prospective },
     clauses: clauseResults.map((c) => c.clause),
     mentions: clauseResults.flatMap((c) => c.mentions),

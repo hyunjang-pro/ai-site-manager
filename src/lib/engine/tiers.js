@@ -9,8 +9,15 @@
 // **확정적인 의도 신호**로 먼저 읽고, 자유 서술은 규모·세부 품목·현장 조건을 채우는 데 쓴다.
 // 다만 라벨이 '폐기물 처리'인데 자유 서술이 "철거 후 도배까지"라고 하면 그건 복합 현장이므로
 // 라벨이 서술의 일부를 지우지는 않는다(아래 applyDeclared 규칙).
+//
+// 2026-11-29 보강: 라벨에도 층이 있다 (engine/labels.js).
+//   주공종 라벨(희망 서비스·서비스 분야) > 상단 분류 머리글 > 라벨 없는 내용 줄
+//   부속·조건 라벨(폐기물 처리 여부·서비스 범위·서비스 대상·철거 면적…)은 **공종을 정하지 못한다**.
+//   '내부 철거 10평 + 폐기물 처리 여부 네 + 계단 있음 폐기물 수거 차량 진입 가능'이
+//   '폐기물 1톤 53만'으로 나가던 것이 이 층을 안 나눠서였다.
 import { parseText } from './parse.js';
 import { SCOPE_TO_TRADE } from './lexicon.js';
+import { labelInfo } from './labels.js';
 
 // 자유 서술이 시작되는 라벨 — 이 줄부터는 Tier 2다
 const WISH_LABEL =
@@ -41,6 +48,9 @@ export function isLabelLine(line = '') {
     const label = spaced[1].replace(/\s+/g, '');
     if (LABEL_TAIL.test(label) && !SENTENCE_END.test(s)) return true;
   }
+  // '라벨 _ 값' — 숨고 OCR은 두 칸 사이를 밑줄로 읽기도 한다 ('희망서비스 _ 내부 철거')
+  const underscored = s.match(/^(.{2,14}?)\s*_+\s*(\S.*)$/);
+  if (underscored && /[가-힣]/.test(underscored[1])) return true;
   return false;
 }
 
@@ -52,13 +62,16 @@ function isHeadline(line = '') {
   if (!s || s.length > 14) return false;
   if (QUANTITY_WORD.test(s)) return false;
   if (SENTENCE_END.test(s)) return false;
+  // 조건 칸('폐기물처리여부 네')·답('… 네')은 머리글이 아니다
+  if (/여부|타입|수량|면적|범위|상태|조건|예산|층수|엘베|엘리베/.test(s)) return false;
+  if (/(?:^|\s)(?:네|예|아니요|아니오|없음|있음|불필요)$/.test(s)) return false;
   if (!HEADLINE_TRADE.test(s)) return false;
   // '철거 후 도배'처럼 동작이 둘 붙은 줄은 머리글이 아니라 서술이다
   const hits = s.match(new RegExp(HEADLINE_TRADE.source, 'g')) || [];
   return hits.length <= 2 && !/\s(?:후|뒤|하고|전|전에)\s/.test(s);
 }
 
-// 요청서 → 두 층
+// 요청서 → 두 층 (+ 라벨 역할별 묶음)
 export function readTiers(rawText = '') {
   const text = String(rawText || '').replace(/\r/g, '\n');
   const lines = text
@@ -67,6 +80,11 @@ export function readTiers(rawText = '') {
     .filter(Boolean);
   const headerLines = [];
   const narrativeLines = [];
+  const serviceLines = [];
+  const conditionLines = [];
+  const measureLines = [];
+  const headlineLines = [];
+  const contentLines = [];
   let inNarrative = false;
   let labels = 0;
   let headlines = 0;
@@ -80,10 +98,30 @@ export function readTiers(rawText = '') {
       continue;
     }
     if (inNarrative) { narrativeLines.push(line); continue; }
-    if (isLabelLine(line)) { headerLines.push(line); labels += 1; continue; }
+    // 상단 분류 머리글('철거', '폐기물 처리')은 그 자체가 주공종 신호다 — 조건 라벨보다 먼저 본다
+    if (isHeadline(line)) {
+      headlines += 1;
+      headlineLines.push(line);
+      headerLines.push(line);
+      continue;
+    }
+    const info = labelInfo(line);
+    if (info.role !== 'content' || isLabelLine(line)) {
+      headerLines.push(line);
+      labels += 1;
+      if (info.role === 'service') serviceLines.push(line);
+      else if (info.role === 'condition') conditionLines.push(line);
+      else if (info.role === 'measure') {
+        measureLines.push(line);
+        // 면적·규격 라벨은 **값**이 '무엇을 얼마나' 하는지를 담는다 ('공급면적 욕실 벽 타일 15㎡').
+        // 라벨 이름은 조건이지만 값은 내용이니, 값만 공종 판단에 넘긴다.
+        if (info.value) contentLines.push(info.value);
+      } else contentLines.push(line);
+      continue;
+    }
     if (SENTENCE_END.test(line)) { narrativeLines.push(line); continue; }
-    if (isHeadline(line)) headlines += 1;
     headerLines.push(line);
+    contentLines.push(line);
   }
 
   const headerText = headerLines.join('\n').trim();
@@ -94,12 +132,50 @@ export function readTiers(rawText = '') {
     narrativeText,
     headerLines,
     narrativeLines,
+    serviceLines,
+    conditionLines,
+    measureLines,
+    headlineLines,
+    contentLines,
     labels,
     headlines,
     structured,
-    // 라벨/머리글이 있는 양식일 때만 '확정 분류'로 쓴다 — 자유 문장은 엔진 판단에 맡긴다
-    declaredTrade: structured ? declaredTradeOf(headerText) : null,
+    attributes: readAttributes({ serviceLines, conditionLines, measureLines, headerLines, narrativeLines }),
+    // 주공종 라벨과 상단 분류 머리글만으로 '이 요청서가 스스로 밝힌 공종'을 정한다.
+    // 조건 라벨(폐기물 처리 여부·서비스 범위…)은 여기 들어오지 않는다.
+    declaredTrade: structured ? declaredTradeOf([...serviceLines, ...headlineLines, ...contentLines].join('\n')) : null,
   };
+}
+
+// 부속·조건 라벨의 '값'만 읽어 둔다 — 공종 판정에는 쓰지 않고, 견적 안내·계산 조건으로만 쓴다.
+//   · waste: 철거에 폐기물 처리가 포함인지(네/아니요)
+//   · areaText: 손님이 적은 면적 ('10평대')
+//   · accessText: 현장 조건 ('계단 있음 폐기물 수거 차량 진입 가능')
+//   · placeText: 서비스 대상 ('주거 공간')
+function readAttributes({ conditionLines = [], measureLines = [], narrativeLines = [] }) {
+  const out = { waste: '', areaText: '', accessText: '', placeText: '', elevatorText: '', lines: [] };
+  const eat = (line, source) => {
+    const info = labelInfo(line);
+    const label = info.label || '';
+    // OCR이 '여부'를 '여'로 읽기도 한다 ('폐기물처리여 네.') — 답을 읽을 때는 한 글자 흘려도 본다
+    const value = String(info.value || line).replace(/^여\s*/, '').trim() || String(info.value || line).trim();
+    out.lines.push({ label, value, source });
+    if (/폐기물/.test(label) || /폐기물/.test(value)) {
+      if (/^(?:네|예|있음|포함)/.test(value)) out.waste = 'included';
+      else if (/^(?:아니요|아니오|없음|불필요)/.test(value)) out.waste = 'excluded';
+    }
+    if (/면적|규격/.test(label) && !out.areaText) out.areaText = value;
+    if (/범위|조건/.test(label) && !out.accessText) out.accessText = value;
+    if (/대상|공간\s*유형|시설\s*유형/.test(label) && !out.placeText) out.placeText = value;
+    if (/엘리베이터|엘베|승강기/.test(label) && !out.elevatorText) out.elevatorText = value;
+  };
+  conditionLines.forEach((l) => eat(l, 'condition'));
+  measureLines.forEach((l) => eat(l, 'measure'));
+  // '폐기물 처리 여부 네.'처럼 문장 부호 때문에 서술로 떨어진 줄도 조건으로 읽는다
+  narrativeLines.forEach((l) => {
+    if (/(?:폐기물\s*처리|재활용\s*가능|수거\s*가능)\s*여?\s*(?:네|예|아니)/.test(l)) eat(l, 'narrative');
+  });
+  return out;
 }
 
 // 라벨/머리글 글자만 해석해 '이 요청서가 스스로 밝힌 공종'을 뽑는다.
@@ -110,6 +186,23 @@ export function readTiers(rawText = '') {
 export function declaredTradeOf(headerText = '') {
   const text = String(headerText || '').trim();
   if (!text) return null;
+  // 방어: 호출하는 쪽이 조건 라벨까지 넘겨도 공종을 흔들지 않게 한 번 더 걸러 낸다
+  const filtered = text
+    .split('\n')
+    .filter((l) => {
+      const t = l.trim();
+      if (!t) return false;
+      // 상단 분류 머리글('폐기물 처리')은 조건 라벨 이름과 같아도 주공종 신호다
+      if (isHeadline(t)) return true;
+      return labelInfo(t).role !== 'condition';
+    })
+    .join('\n')
+    .trim();
+  if (!filtered) return null;
+  return declaredTradeFrom(filtered);
+}
+
+function declaredTradeFrom(text) {
   const p = parseText(text);
   const score = new Map();
   const bump = (scope, n) => {
@@ -117,13 +210,15 @@ export function declaredTradeOf(headerText = '') {
     const trade = SCOPE_TO_TRADE[scope] || scope;
     score.set(trade, (score.get(trade) || 0) + n);
   };
+  // 전체 인테리어·올수리는 철거 한 줄보다 큰 일이다 ('서비스 분야 전체 인테리어' + '철거 포함')
+  if (/전체\s*인테리어|전체\s*공사|올\s*수리|올수리|리모델링|풀\s*인테리어|집\s*전체/.test(text)) bump('combined', 4);
   if (/철거|해체|원상복구/.test(text)) bump('demolition', 3);
   if (/인력|인부|일용|일당|사람\s*\d*\s*명/.test(text)) bump('labor', 3);
   // 폐기물이 '포함·까지'면 철거에 딸린 일이고, '처리·수거·배출'이 서비스 자체다
   if (/폐기물\s*(?:처리|수거|배출|반출|정리)|집기\s*(?:정리|처리|수거)|비품\s*(?:정리|처리|수거)|폐업\s*(?:정리|철수)/.test(text)) {
     bump('waste', 3);
   }
-  p.ops.filter((o) => o.action && o.action !== 'remove').forEach((o) => bump(o.scope, 3));
+  p.ops.filter((o) => o.action && o.action !== 'remove' && o.action !== 'collect').forEach((o) => bump(o.scope, 3));
   // 같은 품목이 여러 번 나와도 한 번만 센다 — '가벽 3m 철거'의 '가벽'이 두 번 세지면 철거를 누른다
   const seen = new Set();
   p.mentions.forEach((m) => {

@@ -14,6 +14,7 @@ import { detailRowsFor, detailTotals } from './details.js';
 import { bathroomDemoOnly, kitchenDemoOnly, isDemoOnlyText } from './scope.js';
 import { estimateWorkDays } from './schedule.js';
 import { marketSanity, marketPosition, marketWhy } from './engine/sanity.js';
+import { stripConditionText } from './engine/labels.js';
 
 export const MAN = 10000; // 원 → 만원
 export { MATERIAL_RATES }; // 단가표는 engine/rate-book.js 한 곳에 있다
@@ -299,7 +300,9 @@ export function computeEstimate(c) {
   const notes = `${c?.notes || ''} ${c?.rawInput || ''} ${c?.location || ''} ${c?.supplement || ''}`.toLowerCase();
   // 손님이 쓴 말 — 정리본(rawInput)에는 앱이 붙인 '공종: 욕실 리모델링' 같은 요약이 섞여 있다.
   // "타일만 교체" 같은 판단은 손님 글(notes)로만 해야 한다 (정리본의 '리모델링' 때문에 올수리로 돌아가던 것)
-  const ownNotes = `${c?.notes || ''} ${c?.supplement || ''}`.toLowerCase().trim() || notes;
+  // 요청서의 부속·조건 칸('서비스 대상: 단독주택', '폐기물 처리 여부: 네')은 **공법을 정하는 말이 아니다** —
+  // 그 글자를 지운 뒤에 읽는다 ('서비스 대상 단독주택' 하나로 10평 내부철거가 '건물 전체 해체'가 되던 것)
+  const ownNotes = stripConditionText(`${c?.notes || ''} ${c?.supplement || ''}`.toLowerCase().trim() || notes);
   // 마감재 종류(실크·장판 두께·강마루·데코타일)도 손님 글로만 정한다.
   // 정리본의 '공종: 도배·장판'을 읽으면 '마루 20평'이 1.8T 장판이 되고, '도배만'에 장판이 붙는다.
   const finishNotes = ownNotes;
@@ -388,7 +391,10 @@ export function computeEstimate(c) {
     let laborCost = Math.round(days * perDay);
     // 상가 원상복구는 평당 인건비 하한을 둔다 — 큰 평수에서 3명·3일로 끝내면
     // 지방 시세(평당 22~25만)보다 훨씬 싸게 나가 사장님이 손해를 본다.
-    const commercialPlace = /상가|상점|매장|식당|음식점|카페|사무실|오피스|근린|상업|학원|병원|약국|공장|창고|숍|미용실|편의점|마트|베이커리|노래방|가게|점포|피시방|당구장/.test(`${ownNotes} ${c?.location || ''}`.toLowerCase());
+    // 현장 성격은 '서비스 대상' 칸에도 적힌다 — 그 칸은 공법 판단에서는 지웠지만(단독주택→건물 해체 방지)
+    // 상가·주거 구분은 살려야 상가 원상복구 평당 하한이 빠지지 않는다.
+    const placeNote = `${c?.spaceType || ''} ${c?.placeText || ''} ${c?.place === 'commercial' ? '상가' : c?.place === 'residential' ? '주거' : ''}`;
+    const commercialPlace = /상가|상점|매장|식당|음식점|카페|사무실|오피스|근린|상업|학원|병원|약국|공장|창고|숍|미용실|편의점|마트|베이커리|노래방|가게|점포|피시방|당구장/.test(`${ownNotes} ${placeNote} ${c?.location || ''}`.toLowerCase());
     const restoreScope =
       RATE_BOOK.demolition.restoreScope.test(ownNotes) ||
       !/간판|싱크대|붙박이|샷시|문짝|선반|에어컨|칸막이|가벽|텍스|데코타일|에폭시|타일/.test(ownNotes);
@@ -398,9 +404,11 @@ export function computeEstimate(c) {
     }
     crewDays += days * crewSize;
     // 폐기물은 '톤'으로 잡고 차량을 고른다. 15평 철거에 3대(마대 30개 분량)를 무조건 넣던 것을 바로잡았다.
-    const tons = +(pyung * (structural ? 0.8 : finishOnly ? 0.1 : scope === 'restore' ? 0.2 : 0.26)).toFixed(1);
+    // 요청서에 '폐기물 처리 여부: 아니요'라고 답한 현장은 손님이 직접 처리한다 — 차량·반출 비용을 넣지 않는다.
+    const wasteExcluded = c?.survey?.wasteExcluded === true;
+    const tons = wasteExcluded ? 0 : +(pyung * (structural ? 0.8 : finishOnly ? 0.1 : scope === 'restore' ? 0.2 : 0.26)).toFixed(1);
     const autoTrucks = tons <= 0.8 ? 1 : Math.max(1, Math.ceil(tons / 2.5));
-    const truckCount = Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks);
+    const truckCount = wasteExcluded ? 0 : Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks);
     const heavy = c?.waste?.heavy === true;
     // 0.8톤 이하는 반차, 그 위는 2.5톤 혼합. 차량 단가에는 상차·운반·처리 인건비가 포함이다.
     const smallLoad = !heavy && tons <= 0.8;
@@ -425,22 +433,22 @@ export function computeEstimate(c) {
         ? `콘크리트·벽체 파쇄와 반출량이 커서 ${crewSize}명이 ${days}일 나가는 게 원가 최소`
         : `${pyung}평 ${finishOnly ? '마감재 철거' : '철거'} — ${crewSize}명이 ${days}일 나가는 게 원가 최소`,
     };
-    items.push(
-      {
-        id: 'labor',
-        category: '노무',
-        name: `철거 노무 (${days}일)`,
-        detail: `${days}일 × (기공 ${skilled}만 + 잡부 ${helperCount}명 ${helper * helperCount}만)`,
-        amount: laborCost,
-      },
-      {
+    items.push({
+      id: 'labor',
+      category: '노무',
+      name: `철거 노무 (${days}일)`,
+      detail: `${days}일 × (기공 ${skilled}만 + 잡부 ${helperCount}명 ${helper * helperCount}만)`,
+      amount: laborCost,
+    });
+    if (!wasteExcluded) {
+      items.push({
         id: 'waste',
         category: '폐기물',
         name: `${heavy ? '중량' : smallLoad ? '반차(0.5톤)' : '혼합·목재'} 폐기물 (${truckCount}대 · 약 ${tons}톤)`,
         detail: `${truckCount}대 × ${truckUnit}만 (차량·상차·운반·처리 포함)`,
         amount: wasteCost,
-      }
-    );
+      });
+    }
     if (grapple > 0) items.push({ id: 'grapple', category: '장비', name: '집게차 상차·운반', detail: '1회 출동 기준', amount: grapple });
     items.push({ id: 'consumables', category: '장비', name: '철거 소모품', detail: '마대·보양·커터날 등', amount: consumables });
     }

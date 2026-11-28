@@ -181,6 +181,22 @@ export function classifyRequest(rawText = '', opts = {}) {
   }
   if (elevator === 'no') hints.push('엘리베이터 없음 — 계단 운반비가 붙습니다.');
   if (elevator === 'yes') hints.push('엘리베이터 운반 가능 — 양중비를 낮출 수 있습니다.');
+
+  // ── 요청서의 부속·조건 라벨 ───────────────────────────────
+  // '폐기물 처리 여부: 네'는 공종이 아니라 철거에 딸린 선택지다 — 공종은 희망 서비스가 정하고,
+  // 이 답은 견적에 폐기물을 넣을지(빼지)만 정한다.
+  const attrs = spec.attributes || {};
+  if (trade === 'demolition' && attrs.waste === 'included') {
+    hints.push("요청서에 '폐기물 처리 여부: 네' — 철거와 함께 폐기물 반출·처리까지 넣었습니다.");
+    survey.wasteIncluded = true;
+  }
+  if (trade === 'demolition' && attrs.waste === 'excluded') {
+    hints.push("요청서에 '폐기물 처리 여부: 아니요' — 폐기물 반출·처리 비용은 빼고 계산했습니다. 손님이 직접 처리하는지 확인하세요.");
+    survey.wasteExcluded = true;
+  }
+  if (attrs.accessText && /계단/.test(attrs.accessText) && !floor && !['waste', 'labor'].includes(trade)) {
+    hints.push('현장 조건에 계단이 있습니다 — 2층 이상이면 인력 반출비가 붙습니다. 층수를 넣으면 금액이 맞아집니다.');
+  }
   if (facts.urgent) hints.push('일정이 급함 — 인력·자재 수급부터 확인하세요.');
   // 입주·공실은 라벨이 아니라 값으로 판단한다
   const occupiedNow = signals.hasForm ? signals.occupied : facts.occupied;
@@ -369,6 +385,10 @@ export function classifyRequest(rawText = '', opts = {}) {
     excludedScopes,
     ...(partitionInfo ? { partition: partitionInfo } : {}),
     ...(signals.space ? { spaceType: signals.space } : {}),
+    // 현장 성격·서비스 대상 — 가격(상가 원상복구 하한)은 살리고 공법 판단에서는 지운다
+    ...(spec.place ? { place: spec.place } : {}),
+    ...(attrs.placeText ? { placeText: attrs.placeText } : {}),
+    ...(attrs.accessText ? { accessText: attrs.accessText } : {}),
     ...(sheet.source ? { source: sheet.source } : {}),
     ...(signals.service ? { serviceType: signals.service } : {}),
     ...(signals.budget || budgetMatch ? { clientBudget: (budgetMatch || [])[1] ? `${budgetMatch[1]}만원${budgetMatch[2] || ''}` : '' } : {}),
