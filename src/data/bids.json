@@ -1,5 +1,5 @@
 {
-  "collectedAt": "2026-12-03",
+  "collectedAt": "2026-12-04",
   "source": "나라장터 입찰공고(공고번호 원문 링크) · 경상북도 안동시/경북 시군 · 공공알림(gongong.kr) 공고 상세 미러",
   "notice": "가격은 공고 화면의 추정가격(예산) 기준입니다. 실제 투찰 전 나라장터 원문·공고문을 반드시 확인하세요.",
   "bids": [
@@ -1505,6 +1505,66 @@
       "url": "https://gongong.kr/notice/R26BK01876457",
       "g2b": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01876457&bidPbancOrd=000",
       "summary": "경상북도교육청 문명고등학교 공고 · 문명고등학교 화장실(본관, 다목적강당) 환경개선 건축공사",
+      "note": "자동 수집. 투찰 전 나라장터 원문을 확인하세요."
+    },
+    {
+      "id": "R26BK01863947",
+      "noticeNo": "R26BK01863947",
+      "title": "전통문화콘텐츠박물관 리모델링 건축공사",
+      "org": "경상북도 안동시",
+      "region": "안동시",
+      "regionKey": "andong",
+      "site": "경상북도 안동시",
+      "price": 594245455,
+      "budget": 594245455,
+      "deadline": "2026-12-09T12:00:00+09:00",
+      "postedAt": "2026-12-04",
+      "trade": "실내건축·수선",
+      "workTypes": [
+        "interior"
+      ],
+      "licenses": [],
+      "licenseRequired": true,
+      "restricted": true,
+      "restrictionNote": "안동시 지역제한",
+      "preference": "",
+      "status": "open",
+      "result": null,
+      "competition": null,
+      "winRate": null,
+      "url": "https://gongong.kr/notice/R26BK01863947",
+      "g2b": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01863947&bidPbancOrd=000",
+      "summary": "경상북도 안동시 공고 · 전통문화콘텐츠박물관 리모델링 건축공사",
+      "note": "자동 수집. 투찰 전 나라장터 원문을 확인하세요."
+    },
+    {
+      "id": "R26BK01880211",
+      "noticeNo": "R26BK01880211",
+      "title": "유천초등학교 본관동 화장실 개선공사",
+      "org": "경상북도교육청 경상북도예천교육지원청",
+      "region": "경북",
+      "regionKey": "gyeongbuk",
+      "site": "경상북도교육청 경상북도예천교육지원청",
+      "price": 203680000,
+      "budget": 203680000,
+      "deadline": "2026-12-10T10:00:00+09:00",
+      "postedAt": "2026-12-04",
+      "trade": "실내건축·수선",
+      "workTypes": [
+        "interior"
+      ],
+      "licenses": [],
+      "licenseRequired": true,
+      "restricted": false,
+      "restrictionNote": "",
+      "preference": "",
+      "status": "open",
+      "result": null,
+      "competition": null,
+      "winRate": null,
+      "url": "https://gongong.kr/notice/R26BK01880211",
+      "g2b": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01880211&bidPbancOrd=000",
+      "summary": "경상북도교육청 경상북도예천교육지원청 공고 · 유천초등학교 본관동 화장실 개선공사",
       "note": "자동 수집. 투찰 전 나라장터 원문을 확인하세요."
     },
     {
