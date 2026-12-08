@@ -1718,6 +1718,36 @@
       "note": "자동 수집. 투찰 전 나라장터 원문을 확인하세요."
     },
     {
+      "id": "R26BK01889841",
+      "noticeNo": "R26BK01889841",
+      "title": "[긴급] 구.하양초등학교 화성분교장 교사동 외 부속건물 철거공사 입찰 공고",
+      "org": "경상북도교육청 경상북도경산교육지원청",
+      "region": "경북",
+      "regionKey": "gyeongbuk",
+      "site": "경상북도교육청 경상북도경산교육지원청",
+      "price": 240660000,
+      "budget": 240660000,
+      "deadline": "2026-12-15T10:00:00+09:00",
+      "postedAt": "2026-12-08",
+      "trade": "철거·해체",
+      "workTypes": [
+        "demolition"
+      ],
+      "licenses": [],
+      "licenseRequired": true,
+      "restricted": false,
+      "restrictionNote": "",
+      "preference": "",
+      "status": "open",
+      "result": null,
+      "competition": null,
+      "winRate": null,
+      "url": "https://gongong.kr/notice/R26BK01889841",
+      "g2b": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01889841&bidPbancOrd=000",
+      "summary": "경상북도교육청 경상북도경산교육지원청 공고 · [긴급] 구.하양초등학교 화성분교장 교사동 외 부속건물 철거공사 입찰 공고",
+      "note": "자동 수집. 투찰 전 나라장터 원문을 확인하세요."
+    },
+    {
       "id": "R26BK01784972",
       "noticeNo": "R26BK01784972",
       "title": "2026년 하반기 빈집정비사업(석보, 입암, 청기) 철거공사",
@@ -1895,44 +1925,6 @@
       "g2b": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01812417&bidPbancOrd=000",
       "summary": "기존건축물 2동 철거. 지정폐기물 1.859톤 포함, 공사기간 29일, 총액입찰.",
       "note": "지정폐기물 포함 — 처리 확인서와 석면 해체 계획을 챙기세요."
-    },
-    {
-      "id": "R26BK01828185",
-      "noticeNo": "R26BK01828185",
-      "title": "안동찾기협업센터 폴딩도어 교체공사",
-      "org": "경상북도 안동시",
-      "region": "안동시",
-      "regionKey": "andong",
-      "site": "안동시 일원",
-      "price": 28000000,
-      "budget": 28000000,
-      "deadline": "2026-11-18T12:00:00+09:00",
-      "postedAt": "2026-11-12",
-      "trade": "창호",
-      "workTypes": [
-        "window"
-      ],
-      "licenses": [
-        "금속·창호·지붕·건축물조립공사업(주력: 금속구조물·창호·온실공사)"
-      ],
-      "licenseRequired": true,
-      "restricted": true,
-      "restrictionNote": "안동시 지역제한",
-      "preference": "",
-      "status": "closed",
-      "result": {
-        "winner": "주식회사안동건업",
-        "amount": 25174648,
-        "rate": 89.8,
-        "bidders": 66,
-        "openedAt": "2026-11-18"
-      },
-      "competition": 66,
-      "winRate": 89.8,
-      "url": "https://gongong.kr/notice/R26BK01828185",
-      "g2b": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01828185&bidPbancOrd=000",
-      "summary": "협업센터 폴딩도어 교체 1식, 공사기간 14일. 추정가격 25,454,545원 + 부가세 = 기초 28,000,000원.",
-      "note": "66개사가 몰린 인기 공고. 낙찰률 89.8%."
     }
   ]
 }
