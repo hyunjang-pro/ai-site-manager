@@ -1,5 +1,5 @@
-// 유사사례 — 수집 풀 493건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
-// 301건: 범위확인 103 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
+// 유사사례 — 수집 풀 497건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
+// 304건: 범위확인 106 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
 // 44건은 기존 시세 참고(C/D 포함)라 실사례가 부족할 때만 분리 표시로 붙인다.
 // 금액 단위: 만원, 지원금 차감 전 총액 기준. grade: A=공개 견적서, B=실제 공사비,
 // C=업체 가격표, D=시세 추정. 풀 생성: node scripts/build-reference-pool.mjs
@@ -273,6 +273,13 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
   // 우리 견적과 배율이 크게 벌어진 카드는 같은 일이 아니다. 철거는 범위 편차가 커서 제외.
   if (price > 0 && ['wallpaper', 'kitchen', 'window', 'bathroom', 'labor'].includes(trade)
     && item.low > price * 2.5) return Infinity;
+  // 시세 참고(curated)는 실사례가 아니라 더 엄격하게 (라운드23 P2) —
+  // 도배만 105만 옆 32평 실크 250만(2.4배) 카드가 붙던 경로를 끊는다
+  if (price > 0 && item.tier === 'curated'
+    && ['wallpaper', 'kitchen', 'window', 'bathroom', 'labor'].includes(trade)
+    && item.low > price * 1.8) return Infinity;
+  // 인력 인원수 불일치 (라운드23 P2) — 2명 하루 옆 3명 금액 카드를 붙이지 않는다
+  if (trade === 'labor' && value > 0 && item.size > 0 && item.size !== value) return Infinity;
   // 인력 기간 불일치 — 하루 현장에 3일치 금액 카드를 붙이지 않는다 (라운드22)
   if (trade === 'labor' && facts.laborDays > 0) {
     const itemDays = parseFloat(((item.title || '') + ' ' + (item.note || '')).match(/(\d+(?:\.\d+)?)\s*일/)?.[1]) || 0;
@@ -444,6 +451,10 @@ export function similarCases(c, calc, completedCases = []) {
       ? `비슷한 실사례는 아직 없어요(실사례 0건). 아래 시세 참고 ${curated.length}건만 따로 보여드려요 — 실제 사례 금액이 아닙니다.`
       : insufficient
         ? `비슷한 실사례가 아직 적어요(실사례 ${realItems.length}건).${curated.length ? ` 시세 참고 ${curated.length}건은 아래에 따로 표시했습니다.` : ' 사례가 적어 금액 범위를 한데 모으지 않았습니다.'}`
+    : trade === 'kitchen' && realItems.some((r) => !r.meta?.kitchenLength || /합산|단독 아님|가구공사/.test(r.note || ''))
+      ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 싱크대 길이 미기록·합산 사례가 섞여 있어 금액 범위를 한데 모으지 않았습니다. 길이 기록 사례부터 함께 보세요.`
+    : facts.scope === 'partial'
+      ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 품목 수량·범위 기록이 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·수량을 함께 보세요.`
     : trade === 'window' && unit === '짝' && realItems.every((r) => r.unit === '평')
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례는 아파트 전체 창호 총액이라, 짝수 견적과 금액 범위를 한데 모으지 않았습니다. 사례별 아파트 평수를 함께 보세요.`
     : low > 0 && high / low > 4

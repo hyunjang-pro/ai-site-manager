@@ -348,11 +348,21 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       const gapClean = (a, b) => { const g = clause.slice(a, b);
         return g.length <= 32 && !/[,./\n]|해\s*주세요|해주세요|포함해서|포함해|요\s|이사|잔금|부가세|계약금|중도금|금액|가격|비용|일정|날짜|주말|현금|카드|계좌|이체|입금|결제|할인|상담|견적|사진|연락|전화|방문|확인|걱정|문제|필요|시간|오전|오후|저녁|아침|오늘|내일|모레|드릴|드려|나머지|리모델링|칸만|짝만|개만|[가-힣](?<!값|비)(?:은|는)\s/.test(g); };
       // '가벽은 철거하면 안 돼요'에서 신호 낱말 자체(철거)를 표적으로 잡으면 질문이 엉뚱해진다 (라운드22)
-      const markerIsVerb = /^(?:철거|해체|제거|교체)(?:하면|하시면|\s*대상)/.test(clause.slice(mm.index));
-      const before = spans.filter((sp) => sp.end <= mm.index + 2 && gapClean(sp.end, mm.index)
+      const markerIsVerb = /^(?:철거|해체|제거|교체|반출|수거|회수|보관|재설치)/.test(clause.slice(mm.index));
+      const before = spans.filter((sp) => sp.start <= mm.index && sp.end <= mm.index + 2 && gapClean(Math.min(sp.end, mm.index), mm.index)
         && !(markerIsVerb && sp.start >= mm.index - 1));
       const after = kind === 'defer' ? spans.filter((sp) => sp.start >= mm.index + mm[0].length && gapClean(mm.index + mm[0].length, sp.start)) : [];
-      const target = before.length ? before[before.length - 1] : after[0];
+      // 표적 우선순위 (라운드23): 은/는/을/를/도 조사가 붙은 주어·목적어 개념이
+      // 에/으로 장소 개념이나 조사 없는 개념보다 우선한다.
+      // ("신발장은 현관에 그대로"→신발장, "가벽은 철거 범위 밖"→가벽)
+      const particleRank = (sp) => {
+        const tail = clause.slice(sp.end, sp.end + 3);
+        if (/^(은|는|을|를|도)(?=[\s,.]|$)/.test(tail)) return 0;
+        if (/^(에|으로|로)(?=[\s,.]|$)/.test(tail) || conceptOf(sp.id)[2] === 'space') return 2;
+        return 1;
+      };
+      const ranked = [...before].sort((a, b) => particleRank(a) - particleRank(b) || b.start - a.start);
+      const target = ranked.length ? ranked[0] : after[0];
       if (!target) continue;
       const id = target.id;
       signals.push({ kind, concept: id, clause });

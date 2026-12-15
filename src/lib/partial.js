@@ -6,7 +6,7 @@
 // 실제로는 90만원에 진행했다. 예전 코드는 '장판'(도배)·'화장실'(욕실)·'싱크대'(주방)를
 // 각각 시공 공종으로 읽어 복합 인테리어로 계산, 1,000만원이 넘었다.
 // 뜯는 말(철거·제거·반출)만 있으면 품목별 해체로 계산한다.
-import { stripNegatedScope, KOR_DIGIT, KOR_NUM_SRC, MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC } from './engine/text.js';
+import { stripNegatedScope, KOR_DIGIT, KOR_NUM_SRC, MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC, wholeScopeAdditive } from './engine/text.js';
 import { getRate } from './rates.js';
 import { isDemoOnlyText } from './scope.js';
 
@@ -151,6 +151,8 @@ export function detectPartial(rawText = '') {
   if (!isDemoOnlyText(t)) return { on: false };
   // '원상복구·올철거·인테리어'가 적혀 있으면 평수와 상관없이 전체 철거·시공 현장이다.
   if (STRONG_WHOLE.test(t)) return { on: false };
+  // 전체범위+품목 얹힘(라운드23): "24평 철거 에어컨도 같이"는 전체 가격 유지 — 부분으로 뒤집지 않는다
+  if (wholeScopeAdditive(t)) return { on: false };
   if (WHOLE_JOB.test(t) && (pyungVal >= 6 || BIG_PLACE.test(t))) return { on: false };
   // 평수가 함께 적혀 있어도 품목이 하나하나 나열돼 있으면('34평 아파트 장판만 제거, 화장실 2개 철거 …')
   // 그 평수는 '현장 넓이'일 뿐 전체 철거 요청이 아니다. 예전에는 6평 이상이면 무조건 전체 철거로

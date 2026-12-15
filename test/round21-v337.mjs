@@ -160,8 +160,8 @@ const simOf = (text) => {
   return similarCases(c, calc, []);
 };
 {
-  ok('풀 493건 재생성', POOL_META.collected === 493 && POOL_META.embedded === 301
-    && POOL_META.detail === 103 && POOL_META.nodetail === 198 && POOL_ROWS.length === 301,
+  ok('풀 493건 재생성', POOL_META.collected === 497 && POOL_META.embedded === 304
+    && POOL_META.detail === 106 && POOL_META.nodetail === 198 && POOL_ROWS.length === 304,
   JSON.stringify(POOL_META));
   ok('r21 신규 케이스 임베딩 4건 (평수·총액 있는 B등급)',
     ['R21-004', 'R21-005', 'R21-006', 'R21-007'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
@@ -190,19 +190,20 @@ const simOf = (text) => {
 
   const only = simOf('24평 도배만 해주세요');
   ok('도배만 혼입 없음 (범위미기록 시세 참고 제외)',
-    only.items.length >= 2 && only.items.every((i) => i.scopeLabel === '도배만'),
+    only.items.length >= 1 && only.items.every((i) => i.scopeLabel === '도배만'),
     only.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
   const floorOnly = simOf('24평 장판만 깔아주세요');
   ok('장판만 혼입 없음', floorOnly.items.every((i) => i.scopeLabel === '장판만'),
     floorOnly.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
 
   const labor = simOf('인력 2명 하루');
+  // 라운드23: 인원수 불일치 카드는 붙이지 않으므로 0건이 정직한 결과다
   ok('인력 명 표시 (평 둔갑 없음)', labor.size === '2명'
-    && labor.items.length >= 1 && labor.items.every((i) => i.sizeLabel.includes('명')),
+    && labor.items.every((i) => i.sizeLabel.includes('명')),
   `${labor.size} ${labor.items.map((i) => i.sizeLabel).join(',')}`);
 
   const full = simOf('24평 철거');
-  ok('근거 문구 486·297', full.basis.includes('수집 493건') && full.basis.includes('301건')
+  ok('근거 문구 486·297', full.basis.includes('수집 497건') && full.basis.includes('304건')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
 }
 

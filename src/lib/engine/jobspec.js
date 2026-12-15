@@ -7,6 +7,7 @@ import { itemById, SCOPE_LABEL, PLACES, SCOPE_TO_TRADE } from './lexicon.js';
 import { parseText } from './parse.js';
 import { readTiers } from './tiers.js';
 import { isDemoOnlyText } from '../scope.js';
+import { wholeScopeAdditive } from './text.js';
 
 // 4가지 의도 모드 — 사람을 보내는 일 / 관공서 공고 / 단독 부분 교체 / 일반·복합 공사
 export const MODES = {
@@ -352,6 +353,8 @@ function partialItems(parsed) {
   const allArea = ids.length > 0 && ids.every((id) => AREA_ONLY_ITEMS.includes(id));
   const wholePhrase = /원상복구|올\s*철거|전체\s*해체|전부\s*철거/.test(parsed.text) || (/전체\s*철거/.test(parsed.text) && !allArea);
   if (wholePhrase) return [];
+  // 전체범위+품목 얹힘(라운드23) — 부분품목으로 축소하지 않는다
+  if (wholeScopeAdditive(parsed.text)) return [];
   // 개수까지 적어 준 물건(붙박이장 3개·샷시 2짝)은 그 물건만 뜯는 현장이다
   const countedObject = parsed.ops.some(
     (o) => o.action === 'remove' && o.qty > 0 && !AREA_ONLY_ITEMS.includes(itemById(o.itemId)?.partialId) && ['개', '대', '짝', 'm', '칸', '틀'].includes(o.unit)

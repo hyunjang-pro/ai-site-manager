@@ -14,7 +14,7 @@ import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
 import { loadState, saveState, newCase, composeCase, mergeCasePatch } from './lib/storage.js';
 import { BIDS, bidStats, bidToCase } from './lib/bids.js';
-import { setGeminiKey } from './lib/gemini.js';
+import { setGeminiKey } from './lib/geminiKey.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
 import { getSupplier, saveSupplier } from './lib/supplier.js';
 import { clearShareHash, decodeShare, readShareHash, readStashedShare, stashShare } from './lib/share.js';

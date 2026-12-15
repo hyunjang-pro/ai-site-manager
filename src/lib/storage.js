@@ -1,6 +1,6 @@
 // 저장·예시 데이터 — LocalStorage 자동 저장
 import { STORAGE_KEY, TRADES, STAGE_KEYS, COLLECTION_STAGES } from './constants.js';
-import { autoCaseTitle } from './classify.js';
+import { autoCaseTitle } from './title.js';
 import { emptyWasteScopes } from './waste.js';
 import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
 import { migratePayments } from './payments.js';

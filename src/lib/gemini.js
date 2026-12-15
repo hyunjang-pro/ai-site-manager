@@ -11,6 +11,8 @@
 // 잠깐 막힌 모델은 10분 동안 후보 뒤로 미뤄, 다시 눌렀을 때 같은 503 모델에서 또 멈추지 않게 한다.
 import { classifyRequest } from './classify.js';
 import { josa } from './josa.js';
+import { getGeminiKey } from './geminiKey.js';
+export { GEMINI_KEY_STORAGE, getGeminiKey, setGeminiKey, hasGeminiKey } from './geminiKey.js';
 
 const API_ROOT = 'https://generativelanguage.googleapis.com';
 const API_VERSION = 'v1beta';
@@ -36,7 +38,6 @@ export const IMAGE_MODEL_CANDIDATES = [
 
 export const GEMINI_MODEL_STORAGE = 'aiSiteManager.geminiModel.v1';
 export const GEMINI_COOLDOWN_STORAGE = 'aiSiteManager.geminiCooldown.v1';
-export const GEMINI_KEY_STORAGE = 'aiSiteManager.geminiKey';
 export const GEMINI_KEY_URL = 'https://aistudio.google.com/apikey';
 
 export const GEMINI_TRADES = [
@@ -59,27 +60,6 @@ export const GEMINI_TRADES = [
   'custom',
 ];
 
-export function getGeminiKey() {
-  try {
-    return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
-  } catch (e) {
-    return '';
-  }
-}
-
-export function setGeminiKey(key) {
-  try {
-    const v = String(key || '').trim();
-    if (v) localStorage.setItem(GEMINI_KEY_STORAGE, v);
-    else localStorage.removeItem(GEMINI_KEY_STORAGE);
-  } catch (e) {
-    // ignore
-  }
-}
-
-export function hasGeminiKey() {
-  return !!getGeminiKey();
-}
 
 // ---- 모델 자동 탐색·기억 ----
 // 키 자체는 저장하지 않고, 키 지문(해시)·길이만 모델 이름과 함께 기억한다.

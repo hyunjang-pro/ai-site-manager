@@ -14,118 +14,8 @@ import { wasteQuoteMan, WASTE_VEHICLES } from './waste.js';
 import { josa } from './josa.js';
 import { stripNegatedScope } from './engine/text.js';
 import { analyzeScopeSignals, scaleSanityQuestion, scaleBoundaryWarning } from './scopeGuard.js';
-
-const PARTIAL_LABEL = Object.fromEntries(Object.entries(PARTIAL_ITEMS).map(([id, def]) => [id, def.label]));
-
-// 머리글에 쓰는 짧은 이름 — '장판·마루 34평 + 욕실·화장실 2칸 …'처럼 길면 폰에서 안 읽힌다.
-const PARTIAL_SHORT = {
-  sign: '간판',
-  sink: '싱크대',
-  builtin: '붙박이',
-  aircon: '에어컨',
-  airconOutdoor: '실외기',
-  partition: '가벽',
-  window: '샷시',
-  ceiling: '텍스',
-  deck: '데크',
-  furniture: '가구',
-  floor: '장판',
-  woodFloor: '마루',
-  decoTile: '데코타일',
-  wallpaper: '벽지',
-  bathroom: '욕실',
-  shelf: '선반',
-  door: '문짝',
-  lighting: '등기구',
-  masonry: '조적기둥',
-  molding: '몰딩',
-  tile: '타일',
-  shoecabinet: '신발장',
-  bathtub: '욕조',
-  showerbooth: '샤워부스',
-};
-
-// 부분 철거 제목 — "안동 34평 장판·욕실2·샷시·싱크대 철거"처럼 무엇을 뜯는지 바로 보이게
-export function partialTitle(items = [], { region = '', pyung = 0 } = {}) {
-  const names = items.map((it) => {
-    const label = PARTIAL_SHORT[it.id] || PARTIAL_LABEL[it.id] || '철거';
-    const qty = Number(it.qty) || 1;
-    // 현장 평수를 이미 제목에 넣었으면 장판 34평을 또 붙이지 않는다
-    if (it.unit === '평' && pyung) return label;
-    if (qty > 1) return `${label}${qty}${it.unit === 'm' ? 'm' : ''}`;
-    return label;
-  });
-  const cap = names.join('·').length <= 18 ? names.length : 4;
-  const head = names.slice(0, cap).join('·');
-  const rest = names.length > cap ? ` 외 ${names.length - cap}` : '';
-  return [region, pyung ? `${pyung}평` : '', `${head}${rest} 철거`].filter(Boolean).join(' ');
-}
-
-const TRADE_TITLE = {
-  demolition: '철거',
-  wallpaper: '도배·장판',
-  bathroom: '욕실',
-  kitchen: '주방',
-  tilewaterproof: '타일·방수',
-  plaster: '바닥 미장',
-  carpentry: '목공·문·몰딩',
-  electric: '전기·조명',
-  plumbing: '설비·배관',
-  film: '필름·시트지',
-  groundwork: '기초·토목',
-  window: '창호',
-  waste: '폐기물 처리',
-  labor: '인력 지원',
-  repair: '부분 수선',
-  combined: '전체 인테리어',
-  custom: '현장',
-};
-
-// 복합 현장의 제목 — 철거+정지를 '전체 인테리어'라고 부르면 현장과 안 맞는다.
-const SCOPE_TITLE = {
-  demolition: '철거',
-  groundwork: '기초·정지',
-  wallpaper: '도배·장판',
-  floor: '바닥',
-  paint: '도장',
-  bathroom: '욕실',
-  kitchen: '주방',
-  entrance: '현관',
-  plaster: '바닥 미장',
-  carpentry: '문·몰딩',
-  electric: '전기·조명',
-  window: '창호',
-  film: '필름',
-};
-export function combinedTitle(scopes = []) {
-  const names = scopes.filter((s) => SCOPE_TITLE[s]).map((s) => SCOPE_TITLE[s]);
-  if (!names.length) return '전체 인테리어';
-  const interiorish = scopes.some((s) => ['wallpaper', 'bathroom', 'kitchen', 'entrance'].includes(s));
-  if (interiorish && names.length >= 3) return '전체 인테리어';
-  return names.slice(0, 3).join('·');
-}
-
-// 현장 제목 자동 만들기 — 공종을 바꾸면 제목도 같이 맞춘다(사용자가 직접 고친 제목은 건드리지 않는다).
-export function autoCaseTitle(c, tradeOverride, scopesOverride) {
-  const trade = tradeOverride || c?.trade;
-  const region = c?.region && c.region !== '기타' ? c.region : '';
-  const size = c?.sizeValue ? `${c.sizeValue}${c.sizeUnit || ''}` : '';
-  // 가벽·칸막이 목공 — '8m 철거'가 아니라 '8m 가벽·룸3 목공'으로 부른다
-  if (c?.partition && (trade === 'carpentry' || c?.trade === 'carpentry')) {
-    const p = c.partition;
-    return [region, p.meters ? `${p.meters}m` : '', `가벽${p.rooms ? `·룸${p.rooms}` : ''} 목공`].filter(Boolean).join(' ');
-  }
-  const scopes = scopesOverride || (Array.isArray(c?.subScopes) ? c.subScopes : []);
-  // 부분 철거는 '2개 철거' 대신 '간판 2개 철거' — 무엇을 뜯는지 제목에 남긴다
-  const partial = trade === 'demolition' ? partialOf(c) : { on: false };
-  if (partial.on && Array.isArray(partial.items) && partial.items.length) {
-    const pyung = parseFloat(c?.sizeValue) || 0;
-    return partialTitle(partial.items, { region, pyung: c?.sizeUnit === '평' ? pyung : 0 });
-  }
-  const label = trade === 'combined' ? combinedTitle(scopes) : TRADE_TITLE[trade] || TRADES[trade]?.short || '현장';
-  return [region, size, label].filter(Boolean).join(' ') || '새 현장';
-}
-
+import { PARTIAL_LABEL, partialTitle, wallpaperLabel, combinedTitle, TRADE_TITLE } from './title.js';
+export { autoCaseTitle, wallpaperLabel, combinedTitle, partialTitle } from './title.js';
 
 // 미분류 후보 — 일상어 부분 문자열로 가장 가까운 공종 2~3개를 고른다.
 const CANDIDATE_WORDS = [
@@ -542,7 +432,7 @@ export function classifyRequest(rawText = '', opts = {}) {
       ? `가벽${partitionInfo.rooms ? `·룸${partitionInfo.rooms}` : ''} 목공`
       : trade === 'combined'
       ? combinedTitle(Array.from(new Set(subScopes)))
-      : TRADE_TITLE[trade] || '현장'
+      : trade === 'wallpaper' ? wallpaperLabel(text) : TRADE_TITLE[trade] || '현장'
   );
   let suggestTitle = trade === 'unclassified' ? '새 현장' : titleParts.join(' ');
   if (partial.on) suggestTitle = partialTitle(partial.items, { region, pyung: sizeUnit === '평' ? parseFloat(sizeValue) || 0 : 0 });
@@ -663,6 +553,12 @@ export function classifyRequest(rawText = '', opts = {}) {
     && !/실내|내부|원상복구|원복|아파트|빌라|오피스텔|상가|사무실|마감|인테리어|건물째|집째|건물\s*(?:철거|완파|전체|해체)|완파|단독주택|구옥|지붕\s*철거/.test(text)) {
     patch.scopeCheck = { question: "'빈집' 철거라고 하셨는데, 건물째 뜯는 건지 실내만 철거하는 건지 확인해 주세요. 지금 금액은 실내 철거 기준입니다. 건물째 철거면 1단계에서 건물 전체 해체로 바꿔 주세요. 확인 전에는 견적을 보낼 수 없습니다.", signals: ['structural:빈집'] };
     hints.push('빈집 철거 — 건물째인지 실내만인지 확인 필요 (지금 금액은 실내 기준)');
+  }
+  // 재설치 요청 (라운드23) — 간판 재설치를 우리에게 맡기는 말은 철거 가격에 없는
+  // 별도 작업이라, 도장·철거 복합 가격으로 열지 않고 확인 게이트로 닫는다.
+  if (!patch.scopeCheck && /(?:재설치|다시\s*설치|이전\s*설치)(?:해\s*주세요|해주세요|해줘|부탁)/.test(text)) {
+    patch.scopeCheck = { question: '재설치까지 맡기시는 것으로 보입니다. 재설치할 품목과 새 위치를 확인해 주세요. 지금 금액에는 재설치 비용이 들어 있지 않습니다. 확인 전에는 견적을 보낼 수 없습니다.', signals: ['reinstall:request'] };
+    hints.push('재설치 요청 — 품목·위치 확인 필요 (지금 금액에 미포함)');
   }
   // 부분철거 수량 기본값 과소 확인 (라운드17) — 품목을 여럿 나열했는데 수량을 안 말하면
   // 각 1개로 잡혀 실제보다 싸게 나간다(extra2 L04·L06). 개수 품목 4종 이상이 기본값이면 묻는다.

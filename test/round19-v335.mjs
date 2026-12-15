@@ -138,9 +138,9 @@ for (const text of probeNormal) {
 
 // ── 케이스 풀 임베딩 ──
 {
-  ok('수집 풀 규모', POOL_META.collected === 493, `${POOL_META.collected}`);
-  ok('임베딩 규모', POOL_META.embedded === 301 && POOL_ROWS.length === 301, `${POOL_META.embedded}/${POOL_ROWS.length}`);
-  ok('범위확인/미기록 분리', POOL_META.detail === 103 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
+  ok('수집 풀 규모', POOL_META.collected === 497, `${POOL_META.collected}`);
+  ok('임베딩 규모', POOL_META.embedded === 304 && POOL_ROWS.length === 304, `${POOL_META.embedded}/${POOL_ROWS.length}`);
+  ok('범위확인/미기록 분리', POOL_META.detail === 106 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
   ok('시세 참고 분리 유지', REFERENCE_CASES.length === 44, `${REFERENCE_CASES.length}`);
   ok('임베딩 등급 A/B만', POOL_ROWS.every((r) => ['A', 'B'].includes(r[6])));
   ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => r[3] > 0 && r[4] > 0 && r[5] >= r[4]));
@@ -178,8 +178,8 @@ const simOf = (text) => {
   const full = simOf('24평 철거');
   ok('전체철거 사례만', full.items.length >= 3 && full.items.every((i) => i.scopeLabel === '전체 철거'),
     full.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('풀 근거 문구 정확', full.basis.includes('수집 493건') && full.basis.includes('301건')
-    && full.basis.includes('범위확인 103') && full.basis.includes('시세 참고 44건(C/D 포함)')
+  ok('풀 근거 문구 정확', full.basis.includes('수집 497건') && full.basis.includes('304건')
+    && full.basis.includes('범위확인 106') && full.basis.includes('시세 참고 44건(C/D 포함)')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
   ok('지원금 총액 기준 표시', full.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액'),
     full.items.map((i) => i.subsidyLabel).join(','));
