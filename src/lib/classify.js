@@ -190,8 +190,16 @@ export function classifyRequest(rawText = '', opts = {}) {
     sizeValue = '';
     sizeUnit = '모름';
   } else if (unitDefaulted) {
+    // 가정 규모(주방 3.2m·욕실 1칸·전기 1개소 등)를 확정 규모처럼 남기지 않는다 (라운드12).
+    // 예전에는 가정값을 sizeValue에 그대로 둬서 calc.sizeUnknown이 꺼지고, 전 공종으로
+    // 넓힌 손님 문자·견적서 게이트가 실접수 경로에서 주방·욕실을 못 막았다.
+    // 면적형(areaDefaulted)과 똑같이 비워 규모 미정으로 두고, 내부 계산은 공종 기본값으로
+    // 추정한다. 실제 규모를 입력하면 그때 게이트가 풀린다.
+    const assumed = `${sizeValue}${sizeUnit}`;
+    sizeValue = '';
+    sizeUnit = '모름';
     sizeNeedsCheck = true;
-    hints.push(`규모를 말하지 않아 ${sizeValue}${sizeUnit}로 가정했습니다 — 실제 규모를 확인하세요.`);
+    hints.push(`규모를 말하지 않아 ${assumed}로 가정해 계산했습니다 — 실제 규모를 확인하세요. 확인 전에는 손님 문자·견적서를 보낼 수 없습니다.`);
   }
   // 규모 상한 — '99999평' 같은 오타가 억 단위 견적이 되지 않게. 150평 넘으면 경고, 1000평 넘으면 규모 미정.
   const sizeNum = parseFloat(sizeValue) || 0;
@@ -372,7 +380,9 @@ export function classifyRequest(rawText = '', opts = {}) {
       sizeValue = '0.5';
       sizeUnit = '톤';
     }
-    if (!sizeValue || Number(sizeValue) === 0) {
+    // 양을 안 말한 폐기물(unitDefaulted)은 가정 톤수를 규모로 다시 채우지 않는다 (라운드12).
+    // 차량 선택(wasteVehicle)은 추정 계산용으로만 남고, 규모는 미정으로 게이트가 막는다.
+    if ((!sizeValue || Number(sizeValue) === 0) && !unitDefaulted) {
       sizeValue = String({ half: 0.5, ton1: 1, ton25: 2.5 }[wasteVehicle] || 1);
       sizeUnit = '톤';
     }
@@ -386,8 +396,8 @@ export function classifyRequest(rawText = '', opts = {}) {
       value: trade === 'combined' ? `복합 (${combinedTitle(Array.from(new Set(subScopes)))})` : TRADES[trade]?.label || '미분류',
     },
   ];
-  if (sizeValue) rows.push({ label: '규모', value: unitDefaulted ? `${sizeValue}${sizeUnit} (추정 — 확인 필요)` : `${sizeValue}${sizeUnit}` });
-  else if ((areaDefaulted || negativeSize) && !partial.on) rows.push({ label: '규모', value: '미정 — 확인 필요' });
+  if (sizeValue) rows.push({ label: '규모', value: `${sizeValue}${sizeUnit}` });
+  else if ((areaDefaulted || unitDefaulted || negativeSize) && !partial.on) rows.push({ label: '규모', value: '미정 — 확인 필요' });
   if (partitionInfo) {
     rows.push({
       label: '가벽',
@@ -401,7 +411,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 폐기물은 톤당 단가가 아니라 차량 실비(반차 26 · 1톤 42.5 · 2.5톤 75만)로 계산한다 (v3.20)
   if (trade === 'waste') {
     const rangeNote = facts.tonRange ? ` · 요청서 ${facts.tonRange.min}톤~${facts.tonRange.max}톤` : '';
-    rows.push({ label: '처리', value: `${wasteVehicleLabel || '1톤 1차'} · 차량 실비 기준(상차·운반·처리 포함)${rangeNote}` });
+    rows.push({ label: '처리', value: `${wasteVehicleLabel || '1톤 1차'}${unitDefaulted ? ' (가정 — 양 확인 필요)' : ''} · 차량 실비 기준(상차·운반·처리 포함)${rangeNote}` });
   }
   if (trade === 'labor') rows.push({ label: '청구 기준', value: '1명 1일 26만원(원가 19만)' });
   if (trade === 'plaster' && extraWorks.length) rows.push({ label: '추가', value: extraWorks.join(' · ') });
@@ -450,8 +460,11 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (location) patch.location = location;
   if (phoneMatch) patch.clientPhone = `${phoneMatch[1]}-${phoneMatch[2]}-${phoneMatch[3]}`;
   if (trade === 'labor') {
-    patch.sizeValue = String(facts.people || 1);
-    patch.sizeUnit = '명';
+    // 인원을 안 말했으면 가정 1명을 규모로 채우지 않는다 — 규모 미정으로 게이트가 막는다 (라운드12)
+    if (!unitDefaulted) {
+      patch.sizeValue = String(facts.people || 1);
+      patch.sizeUnit = '명';
+    }
     patch.laborDays = Math.max(1, facts.days || 1);
   }
   if (trade === 'waste') patch.wasteVehicle = wasteVehicle || 'ton1';
@@ -469,6 +482,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (!sizeValue || sizeValue === '0') {
     if (['carpentry', 'electric', 'plumbing', 'repair'].includes(trade)) {
       patch.sizeUnconfirmed = true;
+      patch.sizeUnknown = true;
     } else {
       const roomWords = /욕실|화장실|주방|부엌|베란다|발코니|현관|원룸|투룸|방\s*\d|방 하나|데코타일|텍스|가벽|장판|마루|바닥|싱크대|붙박이|간판|창호|샷시|문짝|몰딩|타일/;
       const placeWords = /상가|상점|매장|식당|음식점|카페|사무실|공장|창고|학원|병원|약국|관공서|학교|빌딩|건물|아파트|빌라|주택|오피스텔|층|평수/;
@@ -477,8 +491,15 @@ export function classifyRequest(rawText = '', opts = {}) {
     }
   }
   if (sizeNeedsCheck) patch.needsCheck = true;
-  if (unitDefaulted) patch.sizeEstimated = true;
+  if (unitDefaulted) {
+    // 가정 규모 표시를 게이트가 보는 플래그까지 연결한다 (라운드12) — sizeEstimated만으로는
+    // 게이트가 안 막혔다. 규모를 실제로 입력하면 mergeCasePatch가 이 플래그들을 지운다.
+    patch.sizeEstimated = true;
+    patch.sizeUnknown = true;
+    patch.needsCheck = true;
+  }
   if (partial.on) delete patch.sizeUnknown; // 품목이 규모인 부분 철거
+  if (patch.sizeUnknown) patch.needsCheck = true; // 규모 미정은 확인 필요로도 표시한다 (라운드12)
   if (trade === 'custom') {
     patch.tradeName = signals.service || '부분 인테리어';
     patch.needsCheck = true;

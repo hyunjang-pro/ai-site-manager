@@ -54,7 +54,7 @@ const CASES = [
   ['변기 세면대 교체', ['repair', 'plumbing'], [40, 110], {}],
   ['싱크대 수전 배관 교체', ['plumbing'], [25, 80], {}],
   ['결로 단열 이보드 시공', ['carpentry', 'plaster', 'repair'], [35, 165], {}],
-  ['상가 폐업 집기 정리', ['waste'], [60, 180], { wasteTons: 2.5 }],
+  ['상가 폐업 집기 정리', ['waste'], [60, 180], { wasteVehicle: 'ton25' }], // 라운드12: 양을 안 말하면 규모 미정(게이트 차단), 차량만 2.5톤 가정
 ];
 
 const rows = [];
@@ -99,7 +99,7 @@ for (const [text, trades, range, cond] of CASES) {
     const m = String(calc.targetSummary).match(/(\d+)\s*개소/);
     if (m && Number(m[1]) > cond.pointsMax) errors.push(`${text} — ${m[1]}개소로 잡힘 (평수를 개소로 오인, 최대 ${cond.pointsMax})`);
   }
-  if (cond.wasteTons && Number(c.sizeValue) !== cond.wasteTons) errors.push(`${text} — 폐기물 ${c.sizeValue}톤 (기대 ${cond.wasteTons}톤)`);
+  if (cond.wasteVehicle && c.wasteVehicle !== cond.wasteVehicle) errors.push(`${text} — 폐기물 차량 ${c.wasteVehicle} (기대 ${cond.wasteVehicle})`);
 }
 
 // ── 6. 관공서·나라장터 공고: 수주금액 80% 실행원가 하한 + 손님 문서 노출 차단 ──

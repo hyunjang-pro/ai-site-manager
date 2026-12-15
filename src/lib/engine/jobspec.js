@@ -220,9 +220,10 @@ function chooseSize(trade, parsed, ops, mode) {
     }
     return null;
   };
-  if (mode === 'labor') {
-    const people = f.people || 1;
-    return { value: people, unit: '명' };
+  if (mode === 'labor' || trade === 'labor') {
+    // 인원을 안 말했으면 1명은 가정이다 — 규모 미정으로 표시해 게이트가 막게 한다 (라운드12).
+    // '용접공 1명 하루'처럼 모드는 일반이어도 공종이 인력이면 말한 인원이 규모다.
+    return f.people ? { value: f.people, unit: '명' } : { value: 1, unit: '명', defaulted: true };
   }
   if (trade === 'demolition') {
     // 부분 철거는 품목 수량이 규모, 전체 철거는 평수
@@ -292,13 +293,18 @@ function chooseSize(trade, parsed, ops, mode) {
   if (trade === 'waste') {
     if (f.tons > 0) return { value: f.tons, unit: '톤' };
     if (f.halfTruck) return { value: 0.5, unit: '톤' };
-    return { value: '', unit: '톤' };
+    // 양을 안 말했으면 1톤 1차는 가정이다 — 규모 미정으로 표시한다 (라운드12)
+    return { value: 1, unit: '톤', defaulted: true };
   }
   if (trade === 'carpentry') {
     const part = parsePartition(parsed);
     if (part.meters) return { value: part.meters, unit: 'm' };
     const op = ops.find((o) => ['partition', 'insulation', 'molding'].includes(o.itemId) && o.qty > 0);
     if (op) return { value: op.qty, unit: op.unit === 'm' ? 'm' : 'm' };
+    // '문 3개 교체' — 개수를 말했으면 그게 규모다 (라운드12 과차단 해소).
+    // 예전에는 문 개수를 안 읽어 규모 미정으로 막혔다.
+    const doorQty = f.doors || ops.find((o) => o.itemId === 'door' && o.qty > 0)?.qty;
+    if (doorQty) return { value: doorQty, unit: '개소' };
     if (f.pyung > 0) return { value: f.pyung, unit: '평' };
     return { value: '', unit: 'm' };
   }
@@ -455,7 +461,7 @@ export function buildJobSpec(rawText, { sheet = null, signals = null } = {}) {
   if (sig.partition && !sig.removal && ['unclassified', 'demolition', 'carpentry'].includes(trade)) trade = 'carpentry';
 
   // 욕실 한 칸을 올수리하며 타일·방수·도기를 말한 것은 복합이 아니라 욕실 공사다
-  if (trade === 'combined' && f.baths > 0 && /욕실|화장실/.test(requestText)) {
+  if (trade === 'combined' && /욕실|화장실/.test(requestText)) {
     const scopes = unique(parsed.ops.map((o) => (o.action === 'remove' ? 'demolition' : o.scope)));
     const bathFamily = scopes.every((sc) => ['bathroom', 'tilewaterproof', 'demolition', 'plumbing', 'repair'].includes(sc));
     if (bathFamily && scopes.some((sc) => sc === 'bathroom' || sc === 'tilewaterproof')) trade = 'bathroom';

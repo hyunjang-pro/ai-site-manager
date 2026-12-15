@@ -272,8 +272,15 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   // 만들 때 넘길 값을 한 곳에서 만든다 — 미리보기 금액과 실제 등록 금액이 같은 값을 쓴다.
   const draftPatch = () => {
     const base = result?.patch || { rawInput: text, notes: text, parseHints: [] };
+    // 분류가 가정 규모로 막아 둔 현장이라도, 여기서 규모를 직접 넣으면 확인된 규모다 (라운드12)
+    const sizeConfirmed =
+      Number(sizeValue) > 0 &&
+      sizeUnit &&
+      sizeUnit !== '모름' &&
+      (String(sizeValue) !== String(base.sizeValue ?? '') || sizeUnit !== base.sizeUnit);
     return {
       ...base,
+      ...(sizeConfirmed ? { sizeEstimated: false, sizeUnknown: false, sizeUnconfirmed: false } : {}),
       trade,
       sizeValue,
       sizeUnit: sizeUnit || info.defaultUnit,

@@ -21,7 +21,7 @@ const CASES = [
   { text: '34평 아파트 장판만 제거', trades: ['demolition'], price: [30, 90], demo: true },
   { text: '32평 아파트 장판 마루 씽크대 화장실2 샷시 철거', trades: ['demolition'], price: [80, 200], demo: true },
   { text: '32평 올철거 장판 마루 씽크대 화장실2 샷시', trades: ['demolition'], price: [320, 700] }, // 라운드9 v3: 342만 (DB 32평 중앙 290만)
-  { text: '상가 원상복구 칸막이 천장 바닥 철거', trades: ['demolition'], price: [200, 600] },
+  { text: '상가 원상복구 칸막이 천장 바닥 철거', trades: ['demolition'], price: [170, 600] }, // 라운드12 점프 캡: 규모 미정 15평 가정 203→184만 (평당 12.3만, 범위 확인 시 상승)
   { text: '거실 아트월이랑 붙박이장만 뜯어냄', trades: ['demolition'], price: [30, 120], demo: true },
   { text: '24평 아파트 거실·안방 샷시만 철거', trades: ['demolition'], price: [20, 120], demo: true },
   { text: '화장실 2개 철거', trades: ['bathroom'], price: [150, 320], demo: true },

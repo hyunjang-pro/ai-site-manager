@@ -9,7 +9,7 @@ import BidsScreen from './components/BidsScreen.jsx';
 import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
-import { loadState, saveState, newCase, composeCase } from './lib/storage.js';
+import { loadState, saveState, newCase, composeCase, mergeCasePatch } from './lib/storage.js';
 import { BIDS, bidStats, bidToCase } from './lib/bids.js';
 import { setGeminiKey } from './lib/gemini.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
@@ -104,7 +104,7 @@ export default function App() {
       ...prev,
       cases: prev.cases.map((c) => {
         if (c.id !== id) return c;
-        const next = typeof patch === 'function' ? patch(c) : { ...c, ...patch };
+        const next = mergeCasePatch(c, patch);
         return { ...next, updatedAt: new Date().toISOString().slice(0, 10) };
       }),
     }));

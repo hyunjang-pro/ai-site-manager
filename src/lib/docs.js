@@ -27,11 +27,25 @@ function shortMemo(text, max = 44) {
 
 // 현장 제목에 내부 말(원가·마진 등)을 적어 둔 경우 손님 문서에 그대로 싣지 않는다.
 export function clientSafeTitle(c) {
-  const t = String(c?.title || '').trim();
+  let t = String(c?.title || '').trim();
   if (!t || /원가|마진|순익|남는\s*돈|예비비|식비|연인원|내부|교통비/.test(t)) return '현장';
-  return t;
+  // 가정 규모 현장의 제목에 남은 가정 규격('3.2m 주방')을 손님 글에 싣지 않는다 (라운드12)
+  if (c?.sizeEstimated) t = t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡|칸|개소|톤|명|m)/g, '').replace(/\s{2,}/g, ' ').trim();
+  return t || '현장';
 }
 const placeOf = (c) => c?.location || clientSafeTitle(c);
+
+// 규모 미정 본문에서 가정 규격을 걷어낸다 (라운드12) — '규모 미정(추정) · 13.2㎡ 타일 ·
+// 타일 7.7만/㎡'처럼 가정 면적·단가가 손님 문자에 확정처럼 남지 않게 한다.
+export function stripAssumedSpec(text) {
+  return String(text || '')
+    .split('·')
+    .map((part) => part.trim())
+    .filter((part) => part && !/규모 미정|규모 미입력/.test(part) && !/\d[\d.,]*\s*만\s*(\/|원|$)/.test(part))
+    .map((part) => part.replace(/\d+(?:\.\d+)?\s*(?:평|㎡|칸|개소|톤|명|m)/g, '').replace(/\s{2,}/g, ' ').trim())
+    .filter(Boolean)
+    .join(' · ');
+}
 
 // 직접 입력한 공종 이름은 문서 제목·문자에 그대로 쓴다.
 export function tradeLabelOf(c, calcOrTrade) {
@@ -375,7 +389,7 @@ export function buildQuote(c, calc, design, waste) {
     if (/\d단계에서|포함 공종을|켜면 정확해집니다|넣으면 정확해집니다|가산출/.test(t)) {
       t = '포함 범위를 확인한 뒤 확정합니다.';
     }
-    if (calc?.sizeUnknown) t = t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡)/g, '규모 미정');
+    if (calc?.sizeUnknown) t = stripAssumedSpec(t);
     return t;
   })();
   const baseLines = safeSummary ? [{ name: '공사 범위', detail: safeSummary, amount: null }] : [];
@@ -546,12 +560,14 @@ export function docGate(c, calc, kind, text = '') {
     }
   }
   // 규모 미정 — 가정 규모·가정 규격으로 만든 금액을 확정처럼 보내지 않는다.
-  // 라운드9 복합·기타 → 라운드10 도배·철거 → 라운드11 전 공종(타일·주방·욕실·목공 등 포함).
+  // 라운드9 복합·기타 → 라운드10 도배·철거 → 라운드11 전 공종(타일·주방·욕실·목공 등 포함)
+  // → 라운드12 실접수 경로 연결(분류가 채운 가정 규모도 sizeUnknown/sizeEstimated로 막는다).
   // 추정 안내는 문자·견적서 본문에 그대로 남지만, 복사·발송은 규모 확인 뒤에만 열린다.
-  if (['quote', 'estimate'].includes(kind) && calc?.sizeUnknown) {
+  const sizeGateBlocked = !!(calc?.sizeUnknown || c?.sizeEstimated);
+  if (['quote', 'estimate'].includes(kind) && sizeGateBlocked) {
     missing.push('규모가 아직 정해지지 않았습니다. 몇 평·몇 칸·길이가 얼마인지 확인한 뒤 보내세요. 지금 금액은 규모를 가정한 추정입니다.');
   }
-  if (kind === 'order' && calc?.sizeUnknown) {
+  if (kind === 'order' && sizeGateBlocked) {
     missing.push('규모가 정해지지 않아 발주 수량을 확정할 수 없습니다. 몇 평인지 확인한 뒤 발주하세요.');
   }
   // 유효기간 지난 견적 — 견적서뿐 아니라 같은 금액의 안내 문자도 막는다 (라운드10)
@@ -920,10 +936,20 @@ export function clientScopeText(c, calc) {
     const doors = p.doors ? `문 ${p.doors}개` : '문';
     return `${wall} ${josa(rooms, '으로/로')} 나누고 ${josa(doors, '을/를')} 다는 작업`;
   }
-  if (trade === 'carpentry') return `${pyung ? `${pyung}평 ` : ''}문·몰딩·목공 작업`;
-  if (trade === 'waste') return c?.sizeValue ? `${josa(`폐기물 ${c.sizeValue}${c?.sizeUnit === '톤' ? '톤' : ''}`, '을/를')} 수거해 처리하는 작업` : '폐기물을 수거해 처리하는 작업';
-  if (trade === 'wallpaper') return pyung ? `${pyung}평 도배·장판 작업` : '도배·장판 작업';
-  if (trade === 'labor') return `인력 ${c?.sizeValue || 1}명을 ${c?.laborDays || 1}일 보내는 일`;
+  if (trade === 'carpentry') {
+    // '문 3개'는 개소 규모다 — 평으로 바꿔 적지 않는다 (라운드12)
+    if (!calc?.sizeUnknown && (c?.sizeUnit === '개소' || c?.sizeUnit === '개') && c?.sizeValue) return `문·몰딩·목공 ${c.sizeValue}개소 작업`;
+    if (!calc?.sizeUnknown && c?.sizeUnit === 'm' && c?.sizeValue) return `문·몰딩·목공 ${c.sizeValue}m 작업`;
+    return `${!calc?.sizeUnknown && pyung && c?.sizeUnit === '평' ? `${pyung}평 ` : ''}문·몰딩·목공 작업`;
+  }
+  if (trade === 'tilewaterproof') {
+    // 규모 미정이면 가정 면적(13.2㎡)을 본문에 남기지 않는다 (라운드12)
+    if (calc?.sizeUnknown) return '타일·방수 시공 작업';
+    return clientSafeText(calc?.targetSummary || '타일·방수 시공 작업');
+  }
+  if (trade === 'waste') return !calc?.sizeUnknown && c?.sizeValue ? `${josa(`폐기물 ${c.sizeValue}${c?.sizeUnit === '톤' ? '톤' : ''}`, '을/를')} 수거해 처리하는 작업` : '폐기물을 수거해 처리하는 작업';
+  if (trade === 'wallpaper') return !calc?.sizeUnknown && pyung ? `${pyung}평 도배·장판 작업` : '도배·장판 작업';
+  if (trade === 'labor') return calc?.sizeUnknown ? '인력을 보내는 일' : `인력 ${c?.sizeValue || 1}명을 ${c?.laborDays || 1}일 보내는 일`;
   if (trade === 'combined') {
     const names = (c?.subScopes || []).map((s) => scopeNames[s] || (s.startsWith('x:') ? s.slice(2) : '')).filter(Boolean);
     if (names.length) return `${Array.from(new Set(names)).join('·')}까지 함께 하는 작업`;
@@ -933,7 +959,8 @@ export function clientScopeText(c, calc) {
   if (trade === 'custom' || trade === 'unclassified') {
     return c?.tradeName ? `${String(c.tradeName).slice(0, 24)} 작업` : '범위를 확인한 뒤 정하는 작업';
   }
-  return clientSafeText(calc?.targetSummary || tradeLabelOf(c, calc));
+  const fallback = clientSafeText(calc?.targetSummary || tradeLabelOf(c, calc));
+  return calc?.sizeUnknown ? stripAssumedSpec(fallback) || tradeLabelOf(c, calc) : fallback;
 }
 
 // 견적 보내기 보낼 글 — 숨고 요청서면 숨고 문구, 일반 문의면 고객님/사장님 호칭.
@@ -1028,7 +1055,17 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
     has((i) => i.category === '자재') ? '자재' : '',
     has((i) => i.category === '노무') ? '인력' : '',
   ].filter(Boolean);
-  const placeLine = place.includes(label) ? place : `${place} ${label}`;
+  // 제목이 '안동 주방'이고 공종 이름이 '주방·싱크대'면 '안동 주방 주방·싱크대'로 겹치지 않게 (라운드12)
+  const labelTokens = label.split(/[·\s()]+/).filter((x) => x.length >= 2);
+  const labelHead = label.split(/[·\s]/)[0];
+  const sharedTokens = labelTokens.filter((x) => place.includes(x));
+  const placeLine = place.includes(label) || sharedTokens.length >= 2
+    ? place
+    : label.includes(place) && place.length >= 2
+    ? label
+    : labelHead && place.includes(labelHead)
+    ? `${place}${label.slice(labelHead.length)}`
+    : `${place} ${label}`;
   const lines = [
     `[${label} 견적] 안녕하세요. ${who}, ${biz}입니다.`,
     // 규모 미정 안내는 금액보다 앞에 둔다 (라운드11)
@@ -1142,7 +1179,7 @@ export function orderMessage(c, calc, design) {
   materialItems.forEach((it) => {
     if (sizeUnknown) {
       // 가정 규모로 계산한 수량(롤·평수)이 발주 문자로 나가지 않게 품명만 남긴다
-      lines.push(`· ${String(it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개|장|포|통|세트)/g, '').trim()}`);
+      lines.push(`· ${String(it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m)/g, '').trim()}`);
       return;
     }
     const detail = orderSafeDetail(it.detail);

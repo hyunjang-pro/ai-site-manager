@@ -551,7 +551,10 @@ function readFacts(text, clauseResults, spaces, foreground = '') {
       .flatMap((c) => c.mentions)
       .filter((m) => m.item?.id === 'bathroom')
       .reduce((max, m) => (m.qty > max ? m.qty : max), 0);
-    baths = bathCount || (/욕실|화장실/.test(t) ? 1 : 0);
+    // '욕실'이라고만 말한 것은 칸수를 말한 게 아니다 (라운드12) — 언급만으로 1칸을
+    // 확정하면 가정 규모가 규모 미정 게이트를 통과해 손님 문자에 '욕실 1칸'으로 나간다.
+    // 칸수는 숫자로 말했을 때만 사실이고, 없으면 jobspec이 1칸 가정(defaulted)으로 표시한다.
+    baths = bathCount || 0;
   }
   const rooms = (/(?:방|룸)\s*(\d+)\s*(?:개|칸)/.exec(t) || [])[1] || (/방\s*하나/.test(t) ? 1 : 0);
   const doors = (/(?:문|도어)\s*(\d+)\s*(?:짝|개|틀)/.exec(t) || [])[1];

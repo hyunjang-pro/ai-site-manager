@@ -114,7 +114,9 @@ export function clientSafeText(text) {
 
 export function sizeText(c) {
   if (!c) return '규모 미정';
-  if (c.sizeUnit === '모름' || !toNum(c.sizeValue)) return '규모 미정(현장 확인 필요)';
+  // 가정 규모(sizeEstimated)는 숫자가 남아 있어도 확정 규격처럼 표시하지 않는다 (라운드12).
+  // 라운드12 전에 만든 현장은 sizeValue에 가정값(3.2m·1칸)이 그대로 저장돼 있다.
+  if (c.sizeEstimated === true || c.sizeUnit === '모름' || !toNum(c.sizeValue)) return '규모 미정(현장 확인 필요)';
   return `${toNum(c.sizeValue)}${c.sizeUnit}`;
 }
 
@@ -1709,27 +1711,41 @@ export function computeEstimate(c, opts = {}) {
   // 구간 계수가 내려가는 구간(30평+)과 소형 하한이 끝나는 구간(12~18평)에서는
   // 원가 계단(인원·차량) 때문에 1평 작은 집보다 싸지는 역전이 생길 수 있다.
   // 같은 조건으로 1평 작은 집 가격을 하한으로 쓴다 (60평 이하 철거만, 재귀 깊이 최대 55).
-  const monotonicFloor = () => {
-    if (opts._mono === false || trade !== 'demolition' || demolitionKind === 'partial' || demolitionKind === 'structural') return 0;
-    if ((c?.calibrationVersion || 1) < 3) return 0; // 옛 현장 금액 고정 원칙
-    if (customPrice !== null || isBid || !(demolitionPyung > 5) || demolitionPyung > 60) return 0;
+  const monotonicBounds = () => {
+    if (opts._mono === false || trade !== 'demolition' || demolitionKind === 'partial' || demolitionKind === 'structural') return { floor: 0, cap: 0 };
+    if ((c?.calibrationVersion || 1) < 3) return { floor: 0, cap: 0 }; // 옛 현장 금액 고정 원칙
+    if (customPrice !== null || isBid || !(demolitionPyung > 5) || demolitionPyung > 60) return { floor: 0, cap: 0 };
     const smaller = { ...c, sizeValue: String(Math.max(1, demolitionPyung - 1)), sizeUnit: '평' };
     const smallerPrice = computeEstimate(smaller, opts).suggestedPrice || 0;
-    // 며칠형 기울기 하한 (라운드11) — 평탄 구간(31~44평 동일가)을 없애고
-    // 평수가 늘면 금액도 최소 +0.5%/평씩 늘게 한다. 하루·이틀형은 holdout 악화로 제외.
+    // 기울기 하한 — 평탄 구간(같은 금액이 여러 평 이어지는 구간)을 푼다.
+    // 며칠형은 +0.5%/평(라운드11), 하루·이틀형은 2평마다 최소 +1만(라운드12 —
+    // +0.5%/평을 하루·이틀형에 주면 holdout이 나빠져 완만하게만 건다).
+    let floor = smallerPrice;
     if (segmentEligible && c?.demolition?.durationKind === 'multiDay' && !opts._segmentFactorOff) {
-      return Math.ceil(smallerPrice * (1 + RATE_BOOK.demolition.multiDaySlope));
+      floor = Math.ceil(smallerPrice * (1 + RATE_BOOK.demolition.multiDaySlope));
+    } else if (Math.round(demolitionPyung) % RATE_BOOK.demolition.gentleSlopeEveryPyung === 0) {
+      floor = smallerPrice + 1;
     }
-    return smallerPrice;
+    // 점프 캡 (라운드12) — 인원·차량 계단이 겹쳐 한 평에 +48% 뛰는 가격을
+    // 1평 작은 집의 +15%까지로 눌러 계단을 몇 평에 나눠 반영한다.
+    const cap = Math.floor(smallerPrice * (1 + RATE_BOOK.demolition.jumpCapRate));
+    return { floor, cap };
   };
-  const monoFloor = monotonicFloor();
-  let suggestedPrice = applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin));
-  // 앱 계산가가 넉넉히 잡은 원가 이하로 나가지 않게 — 인력 1명 청구 26만 < 원가 30만 같은 적자 확정가 방지
-  const defenseFloor = Math.ceil(baseDirectCost * (1 + bufferRate / 100) * 1.03);
-  if (suggestedPrice < defenseFloor) suggestedPrice = defenseFloor;
-  const minApplied = minJob > 0 && suggestedPrice < minJob;
-  if (minApplied) suggestedPrice = minJob;
-  if (monoFloor > suggestedPrice) suggestedPrice = monoFloor;
+  const { floor: monoFloor, cap: jumpCap } = monotonicBounds();
+  // 앱 계산가가 넉넉히 잡은 원가 이하로 나가지 않게 — 인력 1명 청구 26만 < 원가 30만 같은 적자 확정가 방지.
+  // 점프 캡보다 원가 방어·최소 고객가·단조 하한이 우선한다(적자 가격으로 캡을 맞추지 않는다).
+  const clampSuggested = (price, buf) => {
+    let v = price;
+    if (jumpCap > 0 && v > jumpCap) v = jumpCap;
+    const defenseFloor = Math.ceil(baseDirectCost * (1 + buf / 100) * 1.03);
+    if (v < defenseFloor) v = defenseFloor;
+    if (minJob > 0 && v < minJob) v = minJob;
+    if (monoFloor > v) v = monoFloor;
+    return v;
+  };
+  const rawSuggested = applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin));
+  let suggestedPrice = clampSuggested(rawSuggested, bufferRate);
+  const minApplied = minJob > 0 && rawSuggested < minJob;
   let quotedLabor = null;
   if (trade === 'labor' && customPrice === null) {
     const people = sizeUnit === '명' && sizeVal > 0 ? sizeVal : Math.max(1, parseInt(sizeVal, 10) || 1);
@@ -1812,10 +1828,8 @@ export function computeEstimate(c, opts = {}) {
     bufferRate = sanity.bufferRate;
     costBuffer = Math.round((totalDirectCost * bufferRate) / 100);
     costWithBuffer = totalDirectCost + costBuffer;
-    suggestedPrice = applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin));
-    if (suggestedPrice < Math.ceil(baseDirectCost * (1 + bufferRate / 100) * 1.03)) suggestedPrice = Math.ceil(baseDirectCost * (1 + bufferRate / 100) * 1.03);
-    if (minJob > 0 && suggestedPrice < minJob) suggestedPrice = minJob;
-    if (monoFloor > suggestedPrice) suggestedPrice = monoFloor;
+    // 시세 조정으로 다시 계산해도 점프 캡·단조 하한은 같은 규칙으로 적용한다 (라운드12)
+    suggestedPrice = clampSuggested(applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin)), bufferRate);
     baseClientPrice = customPrice !== null ? Math.max(customPrice, 0) : quotedLabor !== null ? quotedLabor : suggestedPrice;
     appClientPrice = bidLocked ? Math.max(0, bidPriceMan + adjustmentTotal) : Math.max(0, baseClientPrice + adjustmentTotal);
     clientPrice = Math.max(0, finiteMan((calledPrice !== null ? calledPrice : appClientPrice) + agreedExtraDelta));
@@ -1867,9 +1881,13 @@ export function computeEstimate(c, opts = {}) {
 
   const missingInfos = [];
   const isPartialJob = trade === 'demolition' && !!partialOf(c).on;
+  // 규모 미정 판정은 한 곳에서 — 비어 있거나 '모름'이거나, 분류가 채운 가정 규모
+  // (sizeEstimated, 라운드12 전 현장은 가정값이 sizeValue에 남아 있다)면 미정이다.
+  // 게이트·문서·구간 추정이 전부 이 값을 본다.
+  const calcSizeUnknown = !isPartialJob && (c?.sizeEstimated === true || !sizeVal || sizeUnit === '모름');
   if (!c?.photos?.length) missingInfos.push('현장 사진');
   // 부분 철거는 품목·수량이 곧 규모다 — '공사 규모·층수'를 비었다고 보지 않는다
-  if (!isPartialJob && (!sizeVal || sizeUnit === '모름')) missingInfos.push('공사 규모');
+  if (calcSizeUnknown) missingInfos.push('공사 규모');
   if (!isPartialJob && !lifting.floor && !/\d+층/.test(notes)) missingInfos.push('층수·엘베');
   if (trade === 'unclassified') missingInfos.push('공종');
 
@@ -1906,7 +1924,7 @@ export function computeEstimate(c, opts = {}) {
     pyung: demolitionPyung || toPyung(sizeVal, sizeUnit, 0),
     price: clientPrice,
     band: sanity.band,
-    sizeUnknown: !isPartialJob && (!sizeVal || sizeUnit === '모름'),
+    sizeUnknown: calcSizeUnknown,
     scopeConfirmed: intervalFacts.scopeConfirmed,
     durationKnown: intervalFacts.durationKnown,
     durationKind: intervalFacts.durationKind || '',
@@ -1929,9 +1947,10 @@ export function computeEstimate(c, opts = {}) {
     segmentFactor,
     restoreTradeFactor,
     demolitionDurationKind: (c?.calibrationVersion || 1) >= 3 && ['oneDay', 'twoDay', 'multiDay'].includes(c?.demolition?.durationKind) ? c.demolition.durationKind : '',
-    targetSummary: !isPartialJob && (!sizeVal || sizeUnit === '모름') ? `규모 미정(추정) · ${targetSummary}` : targetSummary,
-    clientSummary: !isPartialJob && (!sizeVal || sizeUnit === '모름')
-      ? clientSafeText(targetSummary).replace(/\d+(?:\.\d+)?\s*(?:평|㎡)/g, '규모 미정')
+    targetSummary: calcSizeUnknown ? `규모 미정(추정) · ${targetSummary}` : targetSummary,
+    // 규모 미정 손님 요약에는 가정 규격(3.2m·1칸·13.2㎡ 등)을 남기지 않는다 (라운드12)
+    clientSummary: calcSizeUnknown
+      ? clientSafeText(targetSummary).replace(/\d+(?:\.\d+)?\s*(?:평|㎡|칸|개소|톤|명|m)/g, '규모 미정')
       : clientSafeText(targetSummary),
     interiorStyle,
     materialSet: mset,
@@ -2010,7 +2029,7 @@ export function computeEstimate(c, opts = {}) {
     bidCostFloor,
     isUncertain: missingInfos.length >= 2,
     // 규모를 모르는 현장 — 화면·견적·보낼 글이 '추정'이라고 밝혀야 한다 (기본 평수 확정 표시 금지)
-    sizeUnknown: !isPartialJob && (!sizeVal || sizeUnit === '모름'),
+    sizeUnknown: calcSizeUnknown,
     displayTotal: finalPrice,
     // '보통 시세 안내' — 범위·현재 위치·왜 이 금액인지까지 화면이 그대로 읽는다
     sanity: {

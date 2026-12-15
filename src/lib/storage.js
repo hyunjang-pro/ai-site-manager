@@ -456,6 +456,24 @@ export function resetState() {
 
 // 새 현장 만들기 — 화면 미리보기와 실제 장부 등록이 '같은 계산'을 쓰도록 한 곳에서 만든다.
 // (만들 때 본 금액과 2단계 가견적 금액이 다르게 보이던 문제의 원인 제거)
+// 현장 수정 병합 — 규모를 실제로 입력·변경하면 가정 규모 플래그를 지운다 (라운드12).
+// 분류가 채운 가정 규모(sizeEstimated/sizeUnknown)는 게이트를 막는 플래그라서,
+// 사람이 규모를 확인해 넣은 뒤에도 남아 있으면 게이트가 영원히 안 열린다.
+// 분류 patch처럼 플래그를 명시한 경우는 그 값을 존중한다.
+export function mergeCasePatch(c, patch) {
+  const next = typeof patch === 'function' ? patch(c) : { ...c, ...patch };
+  if (patch && typeof patch === 'object') {
+    const sizeTouched =
+      (patch.sizeValue !== undefined && String(patch.sizeValue) !== String(c?.sizeValue ?? '')) ||
+      (patch.sizeUnit !== undefined && patch.sizeUnit !== c?.sizeUnit);
+    const sizeConfirmed = sizeTouched && Number(next.sizeValue) > 0 && next.sizeUnit && next.sizeUnit !== '모름';
+    if (sizeConfirmed && patch.sizeEstimated === undefined) next.sizeEstimated = false;
+    if (sizeConfirmed && patch.sizeUnknown === undefined) next.sizeUnknown = false;
+    if (sizeConfirmed && patch.sizeUnconfirmed === undefined) next.sizeUnconfirmed = false;
+  }
+  return next;
+}
+
 export function composeCase({ trade = 'demolition', patch = {}, settings = {} } = {}) {
   const created = newCase(trade, settings.rates);
   created.region = settings.region || '안동';
