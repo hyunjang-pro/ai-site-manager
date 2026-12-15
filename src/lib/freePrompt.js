@@ -115,7 +115,7 @@ export function buildFreePrompt({ c = {}, calc = {}, design = {}, materialSet = 
     if (materialSet?.tier) body.push(`[자재 등급] ${materialSet.tier}${materialSet.brand ? ` · ${materialSet.brand}` : ''}`);
   }
 
-  if (keywords) body.push('', `[고객이 원한 말] "${keywords}"`);
+  if (keywords) body.push('', `[손님이 원한 말] "${keywords}"`);
   if (interior && extra) body.push(`[그 밖의 요청] ${extra}`);
 
   const tail = [

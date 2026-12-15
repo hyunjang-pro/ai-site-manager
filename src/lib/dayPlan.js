@@ -4,7 +4,7 @@
 import { addDaysISO, korDateLabel, isISODate } from './date.js';
 import { wasteVehicle } from './waste.js';
 
-const ROLE_HELPER = /보조|잡부|인부|조수/;
+const ROLE_HELPER = /보조|보조 인부|인부|조수/;
 
 const PHASES = {
   demolition: [
@@ -14,9 +14,9 @@ const PHASES = {
       prep: ['기초안전보건교육 이수증', '안전화·장갑·방진마스크', '커터날·브레이커', '마대·보양재'],
     },
     {
-      label: '성상 분리·반출',
-      work: ['폐기물 성상별 분리', '상차·반출 (계량증명서)', '잔재 1차 정리'],
-      prep: ['마대(성상별)', '계량증명서', '집게차·손수레', '분진 청소도구'],
+      label: '종류별 분리·반출',
+      work: ['폐기물 종류별 분리', '상차·반출 (계량증명서)', '잔재 1차 정리'],
+      prep: ['마대(종류별)', '계량증명서', '집게차·손수레', '분진 청소도구'],
     },
     {
       label: '정리·검수',
@@ -37,7 +37,7 @@ const PHASES = {
     },
     {
       label: '마감·검수',
-      work: ['들뜸·이음새 점검', '현장 정리·청소', '준공 사진'],
+      work: ['들뜸·이음새 점검', '현장 정리·청소', '끝난 뒤 사진'],
       prep: ['청소도구', '촬영용 휴대폰'],
     },
   ],
@@ -53,8 +53,8 @@ const PHASES = {
       prep: ['레벨링 클립', '타일 절단기', '수평계', '줄눈·스펀지'],
     },
     {
-      label: '준공 검수',
-      work: ['도기·수전 설치 확인', '줄눈 마감·청소', '준공 사진 3컷'],
+      label: '공사 끝 확인',
+      work: ['도기·수전 설치 확인', '줄눈 마감·청소', '끝난 뒤 사진 3컷'],
       prep: ['실리콘·헤라', '청소도구', '수준기'],
     },
   ],
@@ -71,7 +71,7 @@ const PHASES = {
     },
     {
       label: '마감·검수',
-      work: ['줄눈 마감', '배수 상태 확인', '준공 사진'],
+      work: ['줄눈 마감', '배수 상태 확인', '끝난 뒤 사진'],
       prep: ['실리콘·헤라', '청소도구'],
     },
   ],
@@ -83,7 +83,7 @@ const PHASES = {
     },
     {
       label: '상판·마감',
-      work: ['상판 실측·가공 설치', '수전·후드 연결', '마감·청소'],
+      work: ['상판 현장 확인·가공 설치', '수전·후드 연결', '마감·청소'],
       prep: ['상판 자재', '수전·배관 자재', '실리콘', '청소도구'],
     },
   ],
@@ -94,8 +94,8 @@ const PHASES = {
       prep: ['몰탈·모래', '흙손·레벨', '보양재'],
     },
     {
-      label: '양생·검수',
-      work: ['양생 상태 확인', '평탄도 검수', '배수 구배 확인'],
+      label: '굳히기(양생)·검수',
+      work: ['굳히기(양생) 상태 확인', '평탄도 검수', '배수 구배 확인'],
       prep: ['수평계', '청소도구'],
     },
   ],
@@ -124,19 +124,19 @@ const PHASES = {
     },
     {
       label: '검수·정리',
-      work: ['평탄·배수 확인', '잔토 정리', '준공 사진'],
+      work: ['평탄·배수 확인', '잔토 정리', '끝난 뒤 사진'],
       prep: ['청소도구', '촬영용 휴대폰'],
     },
   ],
   waste: [
     {
       label: '수거·상차',
-      work: ['성상별 수거', '상차·적재량 사진', '계량증명서 받기'],
-      prep: ['마대(성상별)', '계량증명서', '안전화·장갑'],
+      work: ['종류별 수거', '상차·적재량 사진', '계량증명서 받기'],
+      prep: ['마대(종류별)', '계량증명서', '안전화·장갑'],
     },
     {
       label: '분리·운반',
-      work: ['성상 분리 이어서', '처리장 운반', '처리확인서 확인'],
+      work: ['종류별 분리 이어서', '처리장 운반', '처리확인서 확인'],
       prep: ['마대', '계량증명서', '안전화·장갑'],
     },
   ],
@@ -160,7 +160,7 @@ const PHASES = {
     },
     {
       label: '마감·검수',
-      work: ['마감 상태 확인', '현장 정리', '준공 사진'],
+      work: ['마감 상태 확인', '현장 정리', '끝난 뒤 사진'],
       prep: ['청소도구', '촬영용 휴대폰'],
     },
   ],
@@ -174,7 +174,7 @@ const PHASES = {
     },
     {
       label: '퍼티·도장·검수',
-      work: ['테이프·퍼티·코너비드', '수성 도장', '문·손잡이 조정', '현장 정리·준공 사진'],
+      work: ['테이프·퍼티·코너비드', '수성 도장', '문·손잡이 조정', '현장 정리·끝난 뒤 사진'],
       prep: ['퍼티·조인트테이프', '수성페인트', '샌더', '청소도구'],
     },
   ],
@@ -186,7 +186,7 @@ const PHASES = {
     },
     {
       label: '마감·검수',
-      work: ['도장·마감 상태 확인', '현장 정리', '준공 사진'],
+      work: ['도장·마감 상태 확인', '현장 정리', '끝난 뒤 사진'],
       prep: ['도장재', '청소도구', '촬영용 휴대폰'],
     },
   ],
@@ -253,7 +253,7 @@ function phasesOf(c, calc) {
   if (trade === 'combined') {
     const scopes = Array.isArray(c?.subScopes) && c.subScopes.length ? c.subScopes : [];
     const out = scopes.map((s) => SCOPE_PHASE[s]).filter(Boolean);
-    out.push({ label: '마감·검수', work: ['마감 상태 점검', '현장 정리·청소', '준공 사진'], prep: ['청소도구', '촬영용 휴대폰'] });
+    out.push({ label: '마감·검수', work: ['마감 상태 점검', '현장 정리·청소', '끝난 뒤 사진'], prep: ['청소도구', '촬영용 휴대폰'] });
     return out.length > 1 ? out : [...PHASES.demolition];
   }
   // custom 등 — 만능 견적은 철거→작업→정리 순서로
@@ -285,7 +285,7 @@ export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
     const day = i + 1;
     const isLast = day === days;
     const iso = start ? addDaysISO(start, i) : '';
-    // 마감·검수 날은 기공만 남긴다 (보조·잡부는 철수) — 단 하루짜리 현장은 그날이 전부라 그대로 투입한다
+    // 마감·검수 날은 기공만 남긴다 (보조·보조 인부는 철수) — 단 하루짜리 현장은 그날이 전부라 그대로 투입한다
     const dayCrew = isLast && days > 1 && skilled.length && !['labor', 'waste'].includes(trade) ? skilled : base;
 
     let vehicle;
@@ -293,7 +293,7 @@ export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
     else if (trade === 'waste') vehicle = `${wasteLabel} 1대`;
     else if (days === 1) vehicle = `${c?.dispatch?.vehicle || '1톤 카고'} 1대 (자재·공구·폐기물)`;
     else if (isLast) vehicle = '1톤 카고 1대 (잔재·장비 회수)';
-    else if (/반출|성상|운반/.test(p.label)) vehicle = `폐기물 차량 ${trucks}대 (성상별 반출)`;
+    else if (/반출|성상|운반/.test(p.label)) vehicle = `폐기물 차량 ${trucks}대 (종류별 반출)`;
     else if (day === 1) vehicle = `${c?.dispatch?.vehicle || '1톤 카고'} 1대 (자재·공구)`;
     else vehicle = '1톤 카고 1대 (자재·폐기물)';
 

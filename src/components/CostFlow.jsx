@@ -2,7 +2,7 @@ import React from 'react';
 import { cx } from './ui.jsx';
 
 // 원가가 어떻게 나왔는지 한눈에 — 2단계(가견적)·4단계(최종·수익)가 같은 모양으로 보여 준다.
-// 어머님이 읽는 화면이라 표·전문용어 대신 '인건비 + 폐기물 = 기본 원가 → 예비비 → 보수적 원가' 흐름만 남긴다.
+// 어머님이 읽는 화면이라 표·전문용어 대신 '인건비 + 폐기물 = 기본 원가 → 예비비 → 넉넉히 잡은 원가' 흐름만 남긴다.
 const pers = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)).toLocaleString('ko-KR') : '0');
 
 export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔어요', className = '' }) {
@@ -27,7 +27,7 @@ export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔
 
   return (
     <div className={cx('rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200', className)}>
-      <p className="text-[13px] font-extrabold text-ink">{title}</p>
+      <p className="text-xs font-bold text-ink">{title}</p>
 
       {/* 어떤 돈이 얼마나 들어가는지 — 막대 한 줄 */}
       <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-white ring-1 ring-slate-200">
@@ -42,12 +42,12 @@ export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔
       </div>
       <div className="mt-2 space-y-1">
         {shown.map((r) => (
-          <div key={r.id} className="flex items-center justify-between gap-2 text-[12.5px]">
+          <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-1.5 font-bold text-ink-2">
               <span className={cx('h-2 w-2 shrink-0 rounded-full', r.tone)} />
               {r.label}
             </span>
-            <span className={cx('num shrink-0 font-extrabold', r.value < 0 ? 'text-emerald-700' : 'text-ink')}>
+            <span className={cx('num shrink-0 font-bold', r.value < 0 ? 'text-emerald-700' : 'text-ink')}>
               {r.value > 0 ? '+' : ''}
               {pers(r.value)}만
             </span>
@@ -56,42 +56,42 @@ export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔
       </div>
 
       {adjust !== 0 ? (
-        <p className="mt-1 text-[11.5px] font-semibold leading-4 text-ink-3">
+        <p className="mt-1 text-xs font-semibold leading-4 text-ink-3">
           위 금액에는 답사 변동 {adjust > 0 ? '+' : ''}
           {pers(adjust)}만원이 이미 들어 있습니다.
         </p>
       ) : null}
 
-      {/* 기본 원가 → 예비비 → 보수적 원가 */}
-      <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-[12.5px] font-bold text-ink-2">
+      {/* 기본 원가 → 예비비 → 넉넉히 잡은 원가 */}
+      <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-xs font-bold text-ink-2">
         <div className="flex items-center justify-between">
           <span>{adjust !== 0 ? '답사 변동 반영한 기본 원가' : '기본 원가'}</span>
-          <span className="num font-extrabold text-ink">{pers(base)}만</span>
+          <span className="num font-bold text-ink">{pers(base)}만</span>
         </div>
         {calc.bufferRate > 0 ? (
           <div className="flex items-center justify-between">
             <span>돌발 예비비 {calc.bufferRate}%</span>
-            <span className="num font-extrabold text-ink">+{pers(buffer)}만</span>
+            <span className="num font-bold text-ink">+{pers(buffer)}만</span>
           </div>
         ) : (
           <div className="flex items-center justify-between">
             <span>돌발 예비비</span>
-            <span className="text-[11.5px] font-bold text-ink-3">차량 실비라 따로 안 잡았어요</span>
+            <span className="text-xs font-bold text-ink-3">차량 실비라 따로 안 잡았어요</span>
           </div>
         )}
         <div className="flex items-center justify-between rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
-          <span className="text-[13px] font-extrabold text-ink">보수적 원가</span>
-          <span className="num text-[15px] font-black text-ink">{pers(cost)}만</span>
+          <span className="text-xs font-bold text-ink">넉넉히 잡은 원가</span>
+          <span className="num text-[0.9375rem] font-black text-ink">{pers(cost)}만</span>
         </div>
       </div>
 
       {/* 추천 인원 × 일수 — 왜 그 조합이 가장 싼지 한 줄로 */}
       {plan && plan.crew ? (
         <div className="mt-2 rounded-xl bg-emerald-50 px-2.5 py-2 ring-1 ring-emerald-200">
-          <p className="text-[12.5px] font-extrabold text-emerald-900">
+          <p className="text-xs font-bold text-emerald-900">
             추천 투입 {plan.crew}명 × {plan.days}일
           </p>
-          <p className="mt-0.5 text-[11.5px] font-semibold leading-4 text-emerald-800">{plan.why}</p>
+          <p className="mt-0.5 text-xs font-semibold leading-4 text-emerald-800">{plan.why}</p>
         </div>
       ) : null}
     </div>

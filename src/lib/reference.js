@@ -38,12 +38,12 @@ export const REFERENCE_CASES = [
   { id: 'W-06', trade: 'wallpaper', size: 15, unit: '평', title: '15평 합지+장판 (원룸)', low: 120, high: 165, note: '엘베 없음 3층 · 계단 운반 포함', grade: 'C', source: '경북 시세 집계 2026' },
 
   // 타일·방수
-  { id: 'T-01', trade: 'tilewaterproof', size: 2, unit: '평', title: '베란다 6㎡ 방수+타일', low: 70, high: 95, note: '철거+방수 2회+담수시험', grade: 'C', source: '지역 업체 견적 2026' },
+  { id: 'T-01', trade: 'tilewaterproof', size: 2, unit: '평', title: '베란다 6㎡ 방수+타일', low: 70, high: 95, note: '철거+방수 2회+물 채워 누수 확인', grade: 'C', source: '지역 업체 견적 2026' },
   { id: 'T-02', trade: 'tilewaterproof', size: 6, unit: '평', title: '옥상 20㎡ 우레탄 방수', low: 110, high: 160, note: '2회 도포+보강테이프, 담수 별도', grade: 'C', source: '경북 시세 집계 2026' },
   { id: 'T-03', trade: 'tilewaterproof', size: 1.2, unit: '평', title: '욕실 바닥 4㎡ 타일만', low: 38, high: 60, note: '철거 없이 덧방 기준', grade: 'D', source: '지역 집계' },
 
   // 미장·바닥
-  { id: 'P-01', trade: 'plaster', size: 6, unit: '평', title: '거실 20㎡ 바닥 미장', low: 50, high: 72, note: '고강도 몰탈 30mm + 양생 3일', grade: 'C', source: '경북 시세 집계 2026' },
+  { id: 'P-01', trade: 'plaster', size: 6, unit: '평', title: '거실 20㎡ 바닥 미장', low: 50, high: 72, note: '고강도 몰탈 30mm + 굳히기(양생) 3일', grade: 'C', source: '경북 시세 집계 2026' },
   { id: 'P-02', trade: 'plaster', size: 12, unit: '평', title: '상가 40㎡ 미장+레벨', low: 90, high: 130, note: '전면 메쉬 포함', grade: 'C', source: '지역 업체 견적 2026' },
 
   // 창호·발코니
@@ -51,7 +51,7 @@ export const REFERENCE_CASES = [
   { id: 'C-02', trade: 'window', size: 4, unit: '평', title: '아파트 창호 12㎡ 교체', low: 300, high: 390, note: 'PVC 이중창 기준', grade: 'C', source: '지역 업체 견적 2026' },
 
   // 폐기물
-  { id: 'G-01', trade: 'waste', size: 2, unit: '톤', title: '폐기물 2톤 수거·처리', low: 60, high: 85, note: '성상 분리 기준, 1톤차 1대', grade: 'C', source: '2026 처리단가 기준' },
+  { id: 'G-01', trade: 'waste', size: 2, unit: '톤', title: '폐기물 2톤 수거·처리', low: 60, high: 85, note: '종류별 분리 기준, 1톤차 1대', grade: 'C', source: '2026 처리단가 기준' },
   { id: 'G-02', trade: 'waste', size: 5, unit: '톤', title: '상가 철거 폐기물 5톤', low: 170, high: 240, note: '2.5톤차 2대 · 혼합 반출 시 +40%', grade: 'C', source: '2026 처리단가 기준' },
 
   // 인력
@@ -68,22 +68,27 @@ export const REFERENCE_CASES = [
   { id: 'M-03', trade: 'combined', size: 32, unit: '평', title: '32평 아파트 전체 리모델링', low: 3000, high: 4500, note: '철거+도배+욕실2+주방+바닥', grade: 'D', source: '지역 집계' },
 ];
 
-// 사례가 3건 미만인 공종을 위한 최소 보장 범위 (만원). 단위는 sizeOf 기준.
-const TRADE_FALLBACK = {
-  demolition: { low: 170, high: 385, note: '24평 전체철거 DB 분포 기준(상가 원복 별도)', source: '419건 DB 102건' },
-  wallpaper: { low: 120, high: 260, note: '합지~실크+장판 기준', source: '지역 시세 집계' },
-  bathroom: { low: 300, high: 420, note: '1칸 올철거+300각 보통 티어', source: '419건 DB 티어' },
-  kitchen: { low: 255, high: 350, note: '3.2m 도급+철거 보통 범위', source: '419건 DB 단가' },
-  tilewaterproof: { low: 45, high: 110, note: '방수+타일 소규모 기준', source: '지역 시세 집계' },
-  plaster: { low: 50, high: 96, note: '바닥 미장 20㎡ 기준', source: '지역 시세 집계' },
-  window: { low: 150, high: 320, note: '발코니·거실 창호 기준', source: '지역 시세 집계' },
-  waste: { low: 60, high: 190, note: '2~5톤 처리 기준', source: '2026 처리단가' },
-  labor: { low: 72, high: 150, note: '2~3명·1~3일 기준', source: '경북 인력 시세' },
-  repair: { low: 15, high: 45, note: '부분 수선 1~3개소 기준', source: '지역 시세 집계' },
-  combined: { low: 1450, high: 2900, note: '15~24평 복합 리모델링 기준', source: '경북 시세 집계' },
-  custom: { low: 300, high: 900, note: '현장 조건별 범위', source: '지역 집계' },
-  unclassified: { low: 300, high: 900, note: '공종 확정 전 범위', source: '지역 집계' },
+// 사례 메타 — scope(마감/뜯기만/원복)·장소(주거/상가)·지역·폐기물 포함 여부.
+// 규모 거리만으로 정렬하면 원복 현장에 마감 사례가 붙는다. 매칭에 이 값들을 쓴다.
+const CASE_META = {
+  'D-02': { scope: 'full', place: 'residential', region: '김포', waste: true },
+  'D-01': { scope: 'full', place: 'residential', region: '시흥', waste: true },
+  'D-03': { scope: 'full', place: 'residential', region: '용인', waste: true },
+  'D-04': { scope: 'restore', place: 'commercial', region: '서울', waste: null },
+  'R-01': { scope: 'restore', place: 'commercial', region: '안동', waste: null },
+  'R-02': { scope: 'full', place: 'commercial', region: '예천', waste: true },
+  'D-05': { scope: 'full', place: 'commercial', region: '천안', waste: true },
+  'D-06': { scope: 'finish', place: 'residential', region: '부산', waste: true },
+  'D-07': { scope: 'full', place: 'residential', region: '광주', waste: true },
+  'R-03': { scope: 'restore', place: 'commercial', region: '인천', waste: null },
+  'R-04': { scope: 'restore', place: 'commercial', region: '인천', waste: null },
+  'B-02': { scope: 'overlay', place: 'residential', region: '', waste: false },
+  'B-07': { scope: 'overlay', place: 'residential', region: '대구', waste: false },
+  'W-06': { scope: 'finish', place: 'residential', region: '경북', waste: null },
 };
+const GYEONGBUK = /안동|예천|경북|대구|구미|포항|경주|영주|문경|상주|김천|영천|경산|의성|청송|영양|봉화|울진|칠곡|성주|고령|청도|군위/;
+export const GRADE_LABEL = { A: '실제 견적서', B: '실제 공사비', C: '업체 가격표', D: '시세 추정', 우리: '우리 완료 현장' };
+export const SCOPE_LABEL = { restore: '복구까지', strip: '뜯기만', finish: '마감재만', full: '전체 철거', partial: '품목 철거', overlay: '덧방', structural: '건물 전체' };
 
 function sizeOf(c, calc) {
   const trade = calc?.trade || c?.trade;
@@ -100,18 +105,69 @@ function sizeOf(c, calc) {
   return { value: v, unit: '평' };
 }
 
+function caseFacts(c, calc) {
+  const text = `${c?.notes || ''} ${c?.rawInput || ''} ${c?.location || ''} ${c?.spaceType || ''}`;
+  const place = c?.place === 'commercial' || /상가|매장|식당|카페|사무실|학원|병원|공장|창고|점포/.test(text)
+    ? 'commercial'
+    : c?.place === 'residential' || /아파트|빌라|주택|집|오피스텔/.test(text)
+      ? 'residential'
+      : '';
+  return {
+    scope: calc?.demolitionKind || c?.demolition?.scopeKind || '',
+    scopeConfirmed: c?.demolition?.scopeConfirmed === true,
+    place,
+    region: c?.region || '',
+    waste: c?.survey?.wasteExcluded === true ? false : c?.survey?.wasteIncluded === true ? true : null,
+  };
+}
+
+// 매칭 점수 — 낮을수록 비슷하다. scope가 확정된 현장에 다른 scope 사례는 붙이지 않는다.
+function matchScore(item, facts, value) {
+  // 규모가 3배 가까이 다르면 같은 현장으로 볼 수 없다 (88평 사례가 24평 요약을 오염)
+  if (item.size > value * 2.8 || item.size < value * 0.35) return Infinity;
+  let score = Math.abs(item.size - value) / Math.max(1, value); // 규모 거리
+  if (item.size >= value * 0.7 && item.size <= value * 1.3) score -= 0.15; // 규모 ±30% 안
+  const meta = item.meta || {};
+  if (facts.scope && meta.scope) {
+    if (meta.scope === facts.scope) score -= 0.3;
+    else if (facts.scopeConfirmed && ['restore', 'strip', 'finish', 'partial'].includes(facts.scope)) return Infinity;
+    else score += 0.35;
+  }
+  if (facts.place && meta.place) score += meta.place === facts.place ? -0.15 : 0.2;
+  if (meta.region && GYEONGBUK.test(meta.region)) score -= 0.1; // 경북·인근 우선
+  if (facts.region && meta.region && meta.region.includes(facts.region)) score -= 0.1;
+  if (facts.waste !== null && meta.waste !== null && meta.waste !== undefined) score += meta.waste === facts.waste ? -0.05 : 0.1;
+  return score;
+}
+
+const decorate = (r) => ({
+  ...r,
+  perPyung: r.unit === '평' && r.size > 0 ? Math.round(((r.low + r.high) / 2 / r.size) * 10) / 10 : null,
+  scopeLabel: SCOPE_LABEL[r.meta?.scope] || '',
+  placeLabel: r.meta?.place === 'commercial' ? '상가' : r.meta?.place === 'residential' ? '주거' : '',
+  wasteLabel: r.meta?.waste === true ? '폐기물 포함' : r.meta?.waste === false ? '폐기물 별도' : '',
+  gradeLabel: GRADE_LABEL[r.grade] || r.grade || '',
+});
+
 // 보관함(정산 완료)에 쌓인 '우리 현장'을 먼저 보여주고, 그 뒤에 외부 사례를 붙인다.
-// 어떤 공종이든 최소 3건은 항상 나온다 — 빈 화면이 뜨지 않는다.
+// 사례가 부족하면 가상 사례를 만들지 않는다 — 부족하다고 말하고 시세 범위로 대신한다.
 export function similarCases(c, calc, completedCases = []) {
   const trade = calc?.trade || c?.trade || 'wallpaper';
   const { value, unit } = sizeOf(c, calc);
   const price = Math.round(calc?.clientPrice || 0);
+  const facts = caseFacts(c, calc);
 
   const own = (completedCases || [])
     .filter((x) => (x.trade || trade) === trade && x.id !== c?.id)
     .map((x) => {
       const p = Number(x._price ?? x.clientPrice ?? x.customClientPrice ?? 0);
-      return {
+      const meta = {
+        scope: x.demolition?.scopeKind || '',
+        place: x.place || '',
+        region: x.region || '',
+        waste: x.survey?.wasteExcluded === true ? false : null,
+      };
+      const item = {
         id: `own-${x.id}`,
         trade,
         size: parseFloat(x.sizeValue) || value,
@@ -123,40 +179,41 @@ export function similarCases(c, calc, completedCases = []) {
         grade: '우리',
         source: '보관함 완료 현장',
         own: true,
-        distance: Math.abs((parseFloat(x.sizeValue) || value) - value) / Math.max(1, value),
+        meta,
       };
+      item.distance = matchScore(item, facts, value);
+      return item;
     })
-    .filter((x) => x.low > 0)
+    .filter((x) => x.low > 0 && Number.isFinite(x.distance))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, 2);
 
   const db = REFERENCE_CASES.filter((r) => r.trade === trade)
-    .map((r) => ({ ...r, distance: Math.abs(r.size - value) / Math.max(1, value) }))
+    .map((r) => {
+      const item = { ...r, meta: CASE_META[r.id] || {} };
+      item.distance = matchScore(item, facts, value);
+      return item;
+    })
+    .filter((r) => Number.isFinite(r.distance))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, Math.max(3, 5 - own.length));
 
-  let items = [...own, ...db];
-  if (items.length < 3) {
-    const fb = TRADE_FALLBACK[trade] || TRADE_FALLBACK.custom;
-    const label = { combined: '복합 인테리어', tilewaterproof: '타일·방수', plaster: '바닥 미장', window: '창호', waste: '폐기물', labor: '인력', repair: '부분 수선', custom: '현장' }[trade] || '공사';
-    const fills = [
-      { id: `${trade}-fb1`, title: `${value}${unit} ${label} 시세 범위`, low: fb.low, high: fb.high, note: fb.note, grade: 'D', source: fb.source },
-      { id: `${trade}-fb2`, title: `${label} 소규모 기준`, low: Math.round(fb.low * 0.55), high: Math.round(fb.high * 0.7), note: '규모가 작을 때 최소 출동비 포함', grade: 'D', source: '지역 집계' },
-      { id: `${trade}-fb3`, title: `${label} 대형·복합 기준`, low: Math.round(fb.high * 1.1), high: Math.round(fb.high * 1.5), note: '면적·층수·철거 범위가 클 때', grade: 'D', source: '지역 집계' },
-    ];
-    for (const f of fills) {
-      if (items.length >= 3) break;
-      if (!items.find((x) => x.id === f.id)) items.push({ ...f, size: value, unit, distance: 1 });
-    }
-  }
+  const items = [...own, ...db].map(decorate);
+  const insufficient = items.length < 3;
 
-  const low = Math.min(...items.map((r) => r.low));
-  const high = Math.max(...items.map((r) => r.high));
-  // 판정은 사례 범위가 아니라 신호등·전문가와 같은 시세 밴드로 한다 (사례는 근거 표시용)
+  const mids = items.map((r) => (r.low + r.high) / 2).sort((a, b) => a - b);
+  const median = mids.length ? Math.round(mids[Math.floor(mids.length / 2)]) : 0;
+  const low = items.length ? Math.min(...items.map((r) => r.low)) : 0;
+  const high = items.length ? Math.max(...items.map((r) => r.high)) : 0;
+  const summary = insufficient
+    ? '비슷한 실제 사례가 아직 적어요. 보통 시세 범위로 대신 보여드려요.'
+    : `비슷한 현장 ${items.length}곳의 보통 금액은 ${low}~${high}만(가운데 ${median}만)이에요. 우리 견적은 그보다 ${price >= median ? `${price - median}만 높아요` : `${median - price}만 낮아요`}.`;
+
+  // 판정은 사례 범위가 아니라 판단 표시·전문가와 같은 시세 밴드로 한다 (사례는 근거 표시용)
   const band = calc?.sanity?.band || calc?.marketBand;
   let verdict = { tone: 'ok', text: '보통 시세 범위 안입니다' };
-  if (band && price > band.high) verdict = { tone: 'warn', text: `보통 시세 ${band.low}~${band.high}만보다 높습니다 — 금액 근거·조율 필요` };
+  if (band && price > band.high) verdict = { tone: 'warn', text: `보통 시세 ${band.low}~${band.high}만보다 높습니다 — 왜 비싼지 적어 보내거나 금액을 낮추세요` };
   else if (band && price > 0 && price < band.low * 0.92) verdict = { tone: 'bad', text: `보통 시세 ${band.low}~${band.high}만보다 낮습니다 — 범위 확인 필요` };
 
-  return { items, verdict, size: `${value}${unit}`, price, low, high, ownCount: own.length };
+  return { items, verdict, size: `${value}${unit}`, price, low, high, median, summary, insufficient, ownCount: own.length };
 }

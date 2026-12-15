@@ -567,7 +567,7 @@ function readFacts(text, clauseResults, spaces, foreground = '') {
     pyung: pyungQ ? pyungQ.value : 0,
     sqm: sqmQ ? sqmQ.value : /포크레인|포클레인|굴삭기|미니\s*굴삭/.test(t) ? 20 * Math.max(1, (dayQ ? dayQ.value : 0) || 1) : 0,
     floor: floorQ ? floorQ.value : 0,
-    // '1톤~2.5톤차'는 범위다 — 보수적으로 큰 차(2.5톤)로 잡고, 범위는 따로 남겨 안내에 쓴다
+    // '1톤~2.5톤차'는 범위다 — 넉넉히 큰 차(2.5톤)로 잡고, 범위는 따로 남겨 안내에 쓴다
     tons: tonRange ? tonRange.max : tonQ ? tonQ.value : 0,
     tonRange,
     halfTruck: /반\s*차/.test(t),

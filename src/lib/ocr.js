@@ -18,9 +18,9 @@ async function getWorker() {
         if (m.status === 'recognizing text' && progressCb) progressCb(Math.round((m.progress || 0) * 100));
       },
     });
-    // 폰 스샷은 왼쪽 라벨 / 오른쪽 값의 두 칸 레이아웃이다.
+    // 폰 캡처 사진은 왼쪽 라벨 / 오른쪽 값의 두 칸 레이아웃이다.
     // 기본(PSM 3)은 이 두 칸을 위아래로 뒤집어 읽어 "공간 유형""서비스 분야"가 먼저 몰리고
-    // 값이 따로 떨어졌다(실측: '공실 상태 / 짐 있음'이 '콩실상태 / Hg'로 섞임).
+    // 값이 따로 떨어졌다(현장 확인: '공실 상태 / 짐 있음'이 '콩실상태 / Hg'로 섞임).
     // PSM 4(가변 크기 한 단) + 칸 사이 공백 보존으로 줄 순서와 '라벨  값' 짝을 지킨다.
     try {
       await worker.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' });
@@ -114,7 +114,7 @@ function isNoiseLine(line) {
   return false;
 }
 
-// 스샷 글자에서 앱 UI 줄만 걷어낸다.
+// 캡처 사진 글자에서 앱 UI 줄만 걷어낸다.
 // 요청서 라벨(서비스 분야·공급면적…)과 값, 라벨 없는 요청 제목은 걷어내지 않는다.
 export function cleanOcrText(raw) {
   const text = String(raw || '')

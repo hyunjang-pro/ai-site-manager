@@ -1371,7 +1371,7 @@ async function main() {
     const market = await page.getByTestId('market-band').first().innerText();
     record(
       '시세: 보통 시세 안내 문장',
-      market.includes('보통 시세 안내') && market.includes('보통 2.5톤 폐기물 시세는 85~95만 원 선이에요'),
+      market.includes('보통 시세 안내') && market.includes('보통 2.5톤 폐기물 시세는 85~95만원 선이에요'),
       market.split('\n').filter(Boolean).slice(0, 4).join(' / ')
     );
     const marketPrice = Number((market.match(/([\d,]+)만원/) || [])[1]?.replace(/,/g, '') || 0);

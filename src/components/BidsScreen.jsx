@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Building2, CalendarClock, ExternalLink, FileDown, Filter, Landmark, ShieldCheck, ShieldOff, X } from 'lucide-react';
-import { BIDS, BIDS_META, bidPreview, bidStats, dLabel, daysLeft, filterBids, wonText } from '../lib/bids.js';
+import { BIDS, BIDS_META, bidPreview, bidStats, bidStatus, dLabel, daysLeft, filterBids, wonText } from '../lib/bids.js';
 import { WORK_TYPES } from '../lib/constants.js';
 import { AlertCard, BigButton, Card, Hero, Modal, Pill, SectionLabel, cx } from './ui.jsx';
 
@@ -17,7 +17,7 @@ const REGION_FILTERS = [
 ];
 
 function statusTone(bid) {
-  if (bid.status === 'closed') return 'lock';
+  if (bidStatus(bid) === 'closed') return 'lock';
   const d = daysLeft(bid.deadline);
   if (d !== null && d <= 2) return 'warn';
   return 'ok';
@@ -31,12 +31,15 @@ export default function BidsScreen({ onImport }) {
   const [hideRestricted, setHideRestricted] = useState(false);
   const [openOnly, setOpenOnly] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [visibleCount, setVisibleCount] = useState(10);
 
   const stats = useMemo(() => bidStats(BIDS), []);
   const list = useMemo(
     () => filterBids(BIDS, { region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly }),
     [region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly]
   );
+  useEffect(() => { setVisibleCount(10); }, [region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly]);
+  const visibleList = list.slice(0, visibleCount);
   const reset = () => {
     setRegion('all');
     setWork('all');
@@ -53,20 +56,20 @@ export default function BidsScreen({ onImport }) {
         eyebrow={`🏛️ 관공서 일감 · ${BIDS_META.collectedAt} 기준`}
         value={String(stats.open)}
         unit="건 접수 중"
-        sub={`안동시 ${stats.andong}건 · D-5 안에 마감 ${stats.soon}건`}
-        badge={<span className="rounded-lg bg-white/10 px-2 py-1 text-2xs font-extrabold text-blue-100">나라장터 실제 공고</span>}
+        sub={`안동시 ${stats.andong}건 · 5일 안에 마감 ${stats.soon}건`}
+        badge={<span className="rounded-lg bg-white/10 px-2 py-1 text-2xs font-bold text-blue-100">나라장터 실제 공고</span>}
       >
         <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-white/10 p-1.5 text-center">
           <div>
-            <p className="text-[11px] font-bold text-blue-200">안동시</p>
+            <p className="text-xs font-bold text-blue-100">안동시</p>
             <p className="num text-lg font-black text-white">{stats.andong}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold text-blue-200">경북·인근</p>
+            <p className="text-xs font-bold text-blue-100">경북·인근</p>
             <p className="num text-lg font-black text-white">{stats.open - stats.andong}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold text-blue-200">전체 수집</p>
+            <p className="text-xs font-bold text-blue-100">전체 수집</p>
             <p className="num text-lg font-black text-white">{stats.total}</p>
           </div>
         </div>
@@ -80,7 +83,7 @@ export default function BidsScreen({ onImport }) {
             type="button"
             onClick={() => setRegion(r.id)}
             className={cx(
-              'min-h-10 rounded-lg text-sm font-extrabold transition',
+              'min-h-12 rounded-lg text-sm font-bold transition',
               region === r.id ? 'bg-slate-900 text-white shadow-card' : 'text-ink-2'
             )}
           >
@@ -97,7 +100,7 @@ export default function BidsScreen({ onImport }) {
             type="button"
             onClick={() => setWork(w.id)}
             className={cx(
-              'rounded-xl border px-3 py-2 text-xs font-extrabold',
+              'min-h-12 rounded-xl border px-3 text-sm font-bold',
               work === w.id ? 'border-brand bg-brand text-white shadow-brand' : 'border-slate-200 bg-white text-ink-2'
             )}
           >
@@ -114,7 +117,7 @@ export default function BidsScreen({ onImport }) {
             type="button"
             onClick={() => setMaxPrice(p.id)}
             className={cx(
-              'rounded-xl border px-2.5 py-1.5 text-2xs font-extrabold',
+              'min-h-12 rounded-xl border px-3 text-sm font-bold',
               maxPrice === p.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-ink-2'
             )}
           >
@@ -125,7 +128,7 @@ export default function BidsScreen({ onImport }) {
           type="button"
           onClick={() => setNoLicenseOnly((v) => !v)}
           className={cx(
-            'inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-2xs font-extrabold',
+            'inline-flex min-h-12 items-center gap-1 rounded-xl border px-3 text-sm font-bold',
             noLicenseOnly ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 bg-white text-ink-2'
           )}
         >
@@ -136,7 +139,7 @@ export default function BidsScreen({ onImport }) {
           type="button"
           onClick={() => setHideRestricted((v) => !v)}
           className={cx(
-            'rounded-xl border px-2.5 py-1.5 text-2xs font-extrabold',
+            'min-h-12 rounded-xl border px-3 text-sm font-bold',
             hideRestricted ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-ink-2'
           )}
         >
@@ -150,14 +153,14 @@ export default function BidsScreen({ onImport }) {
         </p>
         <div className="flex items-center gap-2">
           {activeFilters ? (
-            <button type="button" onClick={reset} className="text-2xs font-bold text-brand">
+            <button type="button" onClick={reset} className="min-h-12 px-2 text-sm font-bold text-brand-strong">
               초기화
             </button>
           ) : null}
           <button
             type="button"
             onClick={() => setOpenOnly((v) => !v)}
-            className={cx('text-2xs font-bold', openOnly ? 'text-ink-3' : 'text-rose-600')}
+            className={cx('min-h-12 px-2 text-sm font-bold', openOnly ? 'text-ink-3' : 'text-rose-700')}
           >
             {openOnly ? '마감 지난 공고도 보기' : '접수 중만 보기'}
           </button>
@@ -167,26 +170,33 @@ export default function BidsScreen({ onImport }) {
       <div className="mt-2 space-y-2.5">
         {list.length === 0 ? (
           <Card className="px-4 py-8 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
               <Building2 className="h-6 w-6" />
             </div>
-            <p className="mt-3 text-base font-extrabold text-ink">조건에 맞는 공고가 없습니다</p>
+            <p className="mt-3 text-base font-bold text-ink">조건에 맞는 공고가 없습니다</p>
             <p className="mt-1 text-sm leading-5 text-ink-3">
               {noLicenseOnly
-                ? '지금 접수 중인 공고 중 1,500만 원 미만 경미공사는 없습니다. 안동시는 1,500만 원 미만을 1인 수의계약으로 집행해 공고가 뜨지 않습니다 — 안동시 계약담당(054-840-5114)에게 직접 문의하세요.'
-                : '필터를 풀거나 마감 지난 공고를 켜 보세요. 새 공고는 매일 갱신됩니다.'}
+                ? '지금 접수 중인 공고 중 1,500만원 미만 경미공사는 없습니다. 안동시는 1,500만원 미만을 1인 수의계약으로 집행해 공고가 뜨지 않습니다 — 안동시 계약담당(054-840-5114)에게 직접 문의하세요.'
+                : '필터를 풀거나 마감 지난 공고를 켜 보세요. 공고 목록은 수집한 날짜 기준이라, 새 공고는 나라장터에서 확인하세요.'}
             </p>
             <button type="button" onClick={reset} className="mt-3 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white">
               필터 초기화
             </button>
           </Card>
         ) : (
-          list.map((bid) => <BidRow key={bid.id} bid={bid} onOpen={() => setSelected(bid)} />)
+          <>
+            {visibleList.map((bid) => <BidRow key={bid.id} bid={bid} onOpen={() => setSelected(bid)} />)}
+            {list.length > visibleList.length ? (
+              <button type="button" onClick={() => setVisibleCount((n) => n + 10)} className="min-h-14 w-full rounded-2xl bg-slate-900 text-base font-bold text-white">
+                공고 10건 더 보기 ({visibleList.length}/{list.length}건)
+              </button>
+            ) : null}
+          </>
         )}
       </div>
 
-      <AlertCard tone="info" title="투찰 전 꼭 확인하세요" className="mt-4">
-        가격은 공고 화면의 추정가격 기준이고, 예상 투찰가 = 추정가 × 88% · 낙찰하한 = 추정가 × 87.745%로 계산한 참고값입니다. 실제 투찰은 나라장터 원문·공고문·내역서를 확인한 뒤 하세요.
+      <AlertCard tone="info" title="입찰 전에 꼭 확인하세요" className="mt-4">
+        가격은 공고에 적힌 가격 기준입니다. 이 가격으로 입찰하면 공고 가격의 88%, 이 아래면 탈락하는 선은 약 87.7%로 계산한 참고값입니다. 실제 입찰은 나라장터 원문·공고문·내역서를 확인한 뒤 하세요.
       </AlertCard>
 
       <BidDetail bid={selected} onClose={() => setSelected(null)} onImport={onImport} />
@@ -196,7 +206,7 @@ export default function BidsScreen({ onImport }) {
 
 function BidRow({ bid, onOpen }) {
   const p = bidPreview(bid);
-  const closed = bid.status === 'closed';
+  const closed = bidStatus(bid) === 'closed';
   return (
     <button type="button" onClick={onOpen} className="w-full text-left">
       <Card className={cx('overflow-hidden px-4 py-3.5', closed && 'opacity-80')}>
@@ -206,12 +216,12 @@ function BidRow({ bid, onOpen }) {
               <Pill tone={statusTone(bid)} icon={false} dot>
                 {closed ? '마감' : dLabel(bid.deadline)}
               </Pill>
-              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-extrabold text-ink-2">{bid.trade}</span>
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-ink-2">{bid.trade}</span>
               {bid.regionKey === 'andong' ? (
-                <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-extrabold text-blue-700">안동</span>
+                <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-bold text-blue-700">안동</span>
               ) : null}
             </div>
-            <h3 className="mt-1.5 line-clamp-2 text-[15px] font-extrabold leading-5 tracking-tight text-ink">{bid.title}</h3>
+            <h3 className="mt-1.5 line-clamp-2 text-[0.9375rem] font-bold leading-5 tracking-tight text-ink">{bid.title}</h3>
             <p className="mt-0.5 truncate text-xs font-semibold text-ink-3">
               {bid.org}
               {bid.restrictionNote ? ` · ${bid.restrictionNote}` : ''}
@@ -222,16 +232,16 @@ function BidRow({ bid, onOpen }) {
 
         <div className="mt-2.5 flex items-end justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
           <div>
-            <p className="text-[11px] font-bold text-ink-3">추정가격</p>
+            <p className="text-xs font-bold text-ink-3">공고에 적힌 가격</p>
             <p className="num text-lg font-black leading-6 text-ink">{wonText(p.est)}원</p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] font-bold text-ink-3">예상 투찰가 (88%)</p>
-            <p className="num text-sm font-extrabold text-brand-strong">{wonText(p.bidPrice)}원</p>
+            <p className="text-xs font-bold text-ink-3">이 가격으로 입찰하면</p>
+            <p className="num text-sm font-bold text-brand-strong">{wonText(p.bidPrice)}원</p>
           </div>
           <div className="text-right">
-            <p className="text-[11px] font-bold text-ink-3">예상 남는 돈</p>
-            <p className={cx('num text-sm font-extrabold', p.profit > 0 ? 'text-emerald-600' : 'text-rose-600')}>+{wonText(p.profit)}원</p>
+            <p className="text-xs font-bold text-ink-3">예상 남는 돈</p>
+            <p className={cx('num text-sm font-bold', p.profit > 0 ? 'text-emerald-700' : 'text-rose-600')}>+{wonText(p.profit)}원</p>
           </div>
         </div>
 
@@ -246,12 +256,12 @@ function BidRow({ bid, onOpen }) {
 function BidDetail({ bid, onClose, onImport }) {
   if (!bid) return null;
   const p = bidPreview(bid);
-  const closed = bid.status === 'closed';
+  const closed = bidStatus(bid) === 'closed';
   const rows = [
-    { label: '추정가격', value: `${wonText(p.est)}원`, tone: 'plain' },
-    { label: '예상 투찰가 (×88%)', value: `${wonText(p.bidPrice)}원`, tone: 'brand' },
-    { label: '낙찰하한 (×87.745%)', value: `${wonText(p.floor)}원`, tone: 'warn' },
-    { label: `예상 원가 (원가율 ${Math.round(p.costRatio * 100)}%)`, value: `${wonText(p.cost)}원`, tone: 'plain' },
+    { label: '공고에 적힌 가격', value: `${wonText(p.est)}원`, tone: 'plain' },
+    { label: '이 가격으로 입찰하면 (88%)', value: `${wonText(p.bidPrice)}원`, tone: 'brand' },
+    { label: '이 아래면 탈락하는 선 (약 87.7%)', value: `${wonText(p.floor)}원`, tone: 'warn' },
+    { label: `예상 원가 (입찰가의 ${Math.round(p.costRatio * 100)}%)`, value: `${wonText(p.cost)}원`, tone: 'plain' },
     { label: '예상 남는 돈', value: `${p.profit >= 0 ? '+' : ''}${wonText(p.profit)}원 (${p.margin}%)`, tone: p.profit > 0 ? 'good' : 'bad' },
     { label: '부가세 (별도)', value: `${wonText(p.vat)}원`, tone: 'plain' },
   ];
@@ -266,21 +276,21 @@ function BidDetail({ bid, onClose, onImport }) {
       </div>
 
       <div className="rounded-2xl bg-slate-50 p-3.5">
-        <h3 className="text-base font-extrabold leading-6 text-ink">{bid.title}</h3>
+        <h3 className="text-base font-bold leading-6 text-ink">{bid.title}</h3>
         <p className="mt-1 text-sm leading-6 text-ink-2">{bid.summary}</p>
         <p className="mt-1.5 text-2xs font-bold text-amber-700">{bid.note}</p>
       </div>
 
       <div>
-        <SectionLabel>투찰가·남는 돈 미리보기</SectionLabel>
+        <SectionLabel>입찰 가격·남는 돈 미리보기</SectionLabel>
         <div className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
           {rows.map((r, i) => (
             <div key={r.label} className={cx('flex items-center justify-between gap-2 px-3.5 py-2.5', i % 2 ? 'bg-slate-50' : 'bg-white')}>
               <span className="text-xs font-bold text-ink-3">{r.label}</span>
               <span
                 className={cx(
-                  'num text-sm font-extrabold',
-                  r.tone === 'good' ? 'text-emerald-600' : r.tone === 'bad' ? 'text-rose-600' : r.tone === 'brand' ? 'text-brand-strong' : r.tone === 'warn' ? 'text-amber-700' : 'text-ink'
+                  'num text-sm font-bold',
+                  r.tone === 'good' ? 'text-emerald-700' : r.tone === 'bad' ? 'text-rose-600' : r.tone === 'brand' ? 'text-brand-strong' : r.tone === 'warn' ? 'text-amber-700' : 'text-ink'
                 )}
               >
                 {r.value}
@@ -289,8 +299,8 @@ function BidDetail({ bid, onClose, onImport }) {
           ))}
         </div>
         <p className="mt-1.5 text-2xs leading-4 text-ink-3">
-          낙찰하한 기준으로 쓰면 남는 돈이 {wonText(p.floor - p.cost)}원까지 줄어듭니다. 인건비·폐기물이 오르면 이 마진은 더 얇아집니다.
-          추정가격은 부가세 제외 금액이라, 실제 투찰은 원문의 <b>기초금액(부가세 포함)</b>으로 다시 계산하세요.
+          탈락선 가격으로 쓰면 남는 돈이 {wonText(p.floor - p.cost)}원까지 줄어듭니다. 인건비·폐기물이 오르면 남는 돈은 더 줄어듭니다.
+          공고에 적힌 가격은 부가세 제외 금액이라, 실제 입찰은 원문의 <b>기초금액(부가세 포함)</b>으로 다시 계산하세요.
         </p>
       </div>
 
@@ -335,7 +345,7 @@ function BidDetail({ bid, onClose, onImport }) {
         </BigButton>
       ) : (
         <BigButton variant="ghost" className="w-full" onClick={() => onImport(bid)}>
-          <FileDown className="h-5 w-5" /> 같은 공종으로 새 현장 준비
+          <FileDown className="h-5 w-5" /> 같은 공사 종류로 새 현장 준비
         </BigButton>
       )}
       <p className="text-center text-2xs text-ink-3">가져오면 1→2→3→4단계 현장 장부로 이어집니다</p>

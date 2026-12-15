@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, ClipboardList, Compass, FileSignature, FileText, HardHat, TrendingUp } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { STAGES, STAGE_LABEL, TRADES, hasInteriorStyle, scopeList, workTypeLabel } from '../lib/constants.js';
 import { computeEstimate, sizeText } from '../lib/pricing.js';
 import { assessAsbestos } from '../lib/asbestos.js';
@@ -13,16 +13,16 @@ import SurveyTab from './tabs/SurveyTab.jsx';
 import ProfitTab from './tabs/ProfitTab.jsx';
 import BuildTab from './tabs/BuildTab.jsx';
 import DocTab from './tabs/DocTab.jsx';
-import { BigButton, Pill, TradeIcon, cx } from './ui.jsx';
+import { BigButton, ConfirmSheet, TradeIcon, cx } from './ui.jsx';
 
-// 6단계 스테이지 — 정보 → 가견적 → 답사 → 최종·수익 → 시공 → 문서
+// 6단계 — 정보 → 가견적(보내기) → 답사 → 금액(판단) → 시공 → 문서. 한 줄 6칸, 숫자+글자만.
 export const TABS = [
-  { n: 1, label: '정보', Icon: ClipboardList },
-  { n: 2, label: '가견적', Icon: FileText },
-  { n: 3, label: '답사', Icon: Compass },
-  { n: 4, label: '최종·수익', Icon: TrendingUp },
-  { n: 5, label: '시공', Icon: HardHat },
-  { n: 6, label: '문서', Icon: FileSignature },
+  { n: 1, label: '정보' },
+  { n: 2, label: '가견적' },
+  { n: 3, label: '답사' },
+  { n: 4, label: '금액' },
+  { n: 5, label: '시공' },
+  { n: 6, label: '문서' },
 ];
 
 export default function Workspace({
@@ -38,6 +38,8 @@ export default function Workspace({
   onOpenSettings,
 }) {
   const [docView, setDocView] = useState('quote');
+  const [stageSheet, setStageSheet] = useState(false);
+  const [pendingStage, setPendingStage] = useState(null);
   const calc = useMemo(() => computeEstimate(activeCase), [activeCase]);
   const design = useMemo(() => translateDesign(activeCase), [activeCase]);
   const waste = useMemo(() => computeWaste(activeCase.waste, activeCase), [activeCase]);
@@ -67,67 +69,44 @@ export default function Workspace({
   const nextTab = TABS[tab]; // tab(1~6) → 다음 단계는 TABS[tab]
 
   return (
-    <main className="mx-auto max-w-3xl pb-44">
-      {/* 현장 요약 + 장부 단계 */}
+    <main className="mx-auto max-w-3xl pb-32">
+      {/* 현장 요약 한 줄 + 상태 칩(읽기 전용) + 6탭 한 줄 — 핵심 숫자가 첫 화면에 */}
       <div className="border-b border-slate-200/70 bg-white no-print">
-        <div className="px-4 pb-2 pt-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
-                <TradeIcon trade={calc.trade} size="sm" className="h-5 w-5 rounded-md" />
-                <span className="truncate">
-                  {tradeLabel} · {activeCase.region} · {sizeText(activeCase)}
-                </span>
-              </p>
-              <p className="mt-2 flex items-baseline gap-1">
-                <span className="text-2xs font-bold text-ink-3">견적</span>
-                <span className="num whitespace-nowrap text-[26px] font-extrabold leading-8 tracking-tight text-ink">
-                  {Math.round(calc.finalPrice).toLocaleString('ko-KR')}
-                  <span className="ml-0.5 text-sm font-bold text-ink-3">만원</span>
-                </span>
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-              <Pill tone={calc.netProfitBuffered <= 0 ? 'bad' : calc.isUncertain ? 'warn' : 'ok'}>
-                {calc.netProfitBuffered <= 0 ? '손해 위험' : calc.isUncertain ? '정보 부족' : '보호됨'}
-              </Pill>
-              <span className="text-2xs font-semibold text-ink-3">
-                남는 돈(보수적){' '}
-                <b className={cx('num whitespace-nowrap font-bold', calc.netProfitBuffered > 0 ? 'text-emerald-600' : 'text-rose-600')}>
-                  {Math.round(calc.netProfitBuffered)}만
-                </b>
-              </span>
-            </div>
-          </div>
-
-          {/* 장부 단계 (가견적·실측·시공중·잔금·완료) */}
-          <div className="mt-2.5 flex items-center gap-1 overflow-x-auto pb-0.5">
-            {STAGES.map((s, i) => {
-              const active = activeCase.stage === s.id;
-              const passed = stageIdx > i;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    updateCase(s.id === 'closed' ? { stage: 'closed', collection: 'settled' } : { stage: s.id });
-                  }}
-                  className={cx(
-                    'flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-2xs font-bold transition',
-                    active ? 'bg-brand text-white' : passed ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-ink-3'
-                  )}
-                >
-                  {passed ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
-                  {s.short}
-                </button>
-              );
-            })}
-          </div>
+        {/* 라운드9: 요약 한 줄 — 공종·규모 / 견적·남는 돈 / 상태 칩을 한 행에 */}
+        <div className="flex items-center gap-2 px-4">
+          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-semibold text-ink-3">
+            <TradeIcon trade={calc.trade} size="sm" className="h-6 w-6 shrink-0 rounded-md" />
+            <span className="truncate">
+              {tradeLabel} · {sizeText(activeCase)}
+            </span>
+          </p>
+          <p className="shrink-0 text-right leading-4">
+            <span className="num whitespace-nowrap text-lg font-black tracking-tight text-ink">
+              {Math.round(calc.finalPrice).toLocaleString('ko-KR')}
+              <span className="ml-0.5 text-xs font-bold text-ink-3">만원</span>
+            </span>
+            <span className="block text-xs font-semibold text-ink-3">
+              남는 돈{' '}
+              <b className={cx('num whitespace-nowrap font-bold', calc.netProfitBuffered > 0 ? 'text-emerald-700' : 'text-rose-700')}>
+                {Math.round(calc.netProfitBuffered).toLocaleString('ko-KR')}만
+              </b>
+              {calc.netProfitBuffered <= 0 ? <span className="ml-1 font-bold text-rose-700">손해 위험</span> : calc.isUncertain ? <span className="ml-1 font-bold text-amber-700">정보 부족</span> : null}
+            </span>
+          </p>
+          {/* 상태는 눌러도 바로 바뀌지 않는다 — 시트에서 골라야 바뀐다 (오터치 정산 방지) */}
+          <button
+            type="button"
+            onClick={() => setStageSheet(true)}
+            aria-label={`지금 상태 ${STAGE_LABEL[activeCase.stage] || ''}. 눌러서 바꾸기`}
+            className="flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-slate-100 px-3 text-sm font-bold text-ink-2 active:bg-slate-200"
+          >
+            {STAGE_LABEL[activeCase.stage] || '상태'}
+            <ChevronDown className="h-4 w-4" strokeWidth={2.6} />
+          </button>
         </div>
 
-        {/* 6단계 스테이지 탭 — 390px에서 3×2로 접힌다 */}
         <nav className="border-t border-slate-100" aria-label="현장 단계">
-          <div className="grid grid-cols-3 gap-1 px-2 py-1.5">
+          <div className="grid grid-cols-6 gap-1 px-2 py-0.5">
             {TABS.map((t) => {
               const active = tab === t.n;
               return (
@@ -135,25 +114,18 @@ export default function Workspace({
                   key={t.n}
                   type="button"
                   aria-current={active ? 'step' : undefined}
+                  aria-label={`${t.n}단계 ${t.label}`}
                   onClick={() => {
                     if (t.n === 6) setDocView('quote');
                     goTab(t.n);
                   }}
                   className={cx(
-                    'flex min-h-11 items-center justify-center gap-1 rounded-xl text-[12.5px] font-extrabold transition',
-                    active ? 'bg-brand text-white shadow-brand' : 'bg-slate-50 text-ink-2 active:bg-slate-100'
+                    'flex min-h-12 items-center justify-center gap-1 rounded-xl px-0.5 transition',
+                    active ? 'bg-ink text-white' : 'bg-slate-50 text-ink-2 active:bg-slate-100'
                   )}
                 >
-                  <span
-                    className={cx(
-                      'num flex h-4 w-4 shrink-0 items-center justify-center rounded text-[11px] font-black',
-                      active ? 'bg-white/25 text-white' : 'bg-white text-ink-3'
-                    )}
-                  >
-                    {t.n}
-                  </span>
-                  <t.Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={active ? 2.8 : 2.2} />
-                  <span className="truncate">{t.label}</span>
+                  <span className={cx('num text-xs font-black', active ? 'text-blue-200' : 'text-ink-3')}>{t.n}</span>
+                  <span className="whitespace-nowrap text-sm font-bold">{t.label}</span>
                 </button>
               );
             })}
@@ -161,6 +133,66 @@ export default function Workspace({
         </nav>
       </div>
 
+      {/* 상태 바꾸기 시트 — 52px 행으로 고른다. 완료(정산)는 한 번 더 확인 */}
+      {stageSheet ? (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 no-print" role="dialog" aria-modal="true" aria-label="현장 상태 바꾸기">
+          <div className="animate-rise w-full max-w-lg rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-5 shadow-float">
+            <p className="text-lg font-bold text-ink">지금 어느 단계인가요?</p>
+            <p className="mt-1 text-sm font-medium leading-6 text-ink-2">고르면 장부 상태만 바뀝니다. 금액은 그대로입니다.</p>
+            <div className="mt-3 space-y-2">
+              {STAGES.map((s, i) => {
+                const active = activeCase.stage === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      if (active) { setStageSheet(false); return; }
+                      if (s.id === 'closed') { setPendingStage(s); return; }
+                      updateCase({ stage: s.id });
+                      setStageSheet(false);
+                      showToast?.(`상태를 '${s.label}'로 바꿨습니다`);
+                    }}
+                    className={cx(
+                      'flex min-h-[3.25rem] w-full items-center justify-between gap-2 rounded-2xl px-4 text-left transition',
+                      active ? 'bg-brand-soft ring-2 ring-brand/40' : 'bg-slate-50 active:bg-slate-100'
+                    )}
+                  >
+                    <span>
+                      <span className="block text-base font-bold text-ink">{s.label}</span>
+                      <span className="block text-xs font-medium text-ink-3">{s.hint}</span>
+                    </span>
+                    {active ? <Check className="h-5 w-5 shrink-0 text-brand-strong" strokeWidth={3} /> : stageIdx > i ? <span className="text-xs font-bold text-ink-3">지남</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <BigButton variant="ghost" className="mt-3 w-full" onClick={() => setStageSheet(false)}>
+              그만두기
+            </BigButton>
+          </div>
+        </div>
+      ) : null}
+      <ConfirmSheet
+        open={!!pendingStage}
+        title="정산 완료로 바꿀까요?"
+        body={calc.remaining > 0 ? `아직 받을 돈이 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원 남았습니다. 완료로 바꾸면 보관함으로 옮겨집니다.` : '보관함으로 옮겨집니다. 나중에 다시 꺼낼 수 있습니다.'}
+        confirmLabel="정산 완료로 바꾸기"
+        onClose={() => setPendingStage(null)}
+        onConfirm={() => {
+          updateCase({ stage: 'closed', collection: 'settled' });
+          setPendingStage(null);
+          setStageSheet(false);
+          showToast?.('정산 완료로 바꿨습니다');
+        }}
+      />
+
+      {activeCase.collection === 'settled' && calc.remaining > 0 ? (
+        <p className="mx-4 mt-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-bold leading-6 text-rose-800 ring-1 ring-rose-200" role="alert">
+          정산 완료로 표시돼 있는데 아직 받을 돈이 {Math.round(calc.remaining).toLocaleString('ko-KR')}만원 남았습니다.
+          입금 기록을 확인하거나 상태를 다시 바꿔 주세요.
+        </p>
+      ) : null}
       <div className="px-4 py-3.5">
         {tab === 1 ? (
           <InfoTab c={activeCase} update={updateCase} calc={calc} showToast={showToast} onGoEstimate={() => goTab(2)} />
@@ -191,6 +223,7 @@ export default function Workspace({
             design={design}
             showToast={showToast}
             onOpenSettings={onOpenSettings}
+            onGoEstimate={() => goTab(2)}
           />
         ) : null}
         {tab === 5 ? (
@@ -236,9 +269,6 @@ export default function Workspace({
               <>장부로 돌아가기</>
             )}
           </BigButton>
-          <p className="mt-1 text-center text-2xs text-ink-3">
-            {tab < 6 ? `${TABS[tab - 1].label} → ${nextTab.label} 순서입니다` : `현재 단계: ${STAGE_LABEL[activeCase.stage]}`}
-          </p>
         </div>
       </div>
     </main>

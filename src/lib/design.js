@@ -148,7 +148,7 @@ export function translateDesign(c, tradeHint) {
     if (DETAIL_QUESTIONS[d.id]) questions.push(DETAIL_QUESTIONS[d.id]);
   });
   (TRADE_QUESTIONS[trade] || TRADE_QUESTIONS.combined).forEach((q) => questions.push(q));
-  questions.push('고객이 보낸 참고 사진과 같은 톤으로 실제 현장 채광에서 확인했나요? 사진과 실물은 색이 다르게 보입니다.');
+  questions.push('손님이 보낸 참고 사진과 같은 톤으로 실제 현장 채광에서 확인했나요? 사진과 실물은 색이 다르게 보입니다.');
 
   const unique = Array.from(new Set(questions)).slice(0, 3);
 

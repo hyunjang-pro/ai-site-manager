@@ -28,7 +28,7 @@ export function cx(...args) {
 
 /* ── 공종 아이콘 ─────────────────────────────────────────── */
 const TRADE_STYLE = {
-  demolition: { Icon: Hammer, wrap: 'bg-amber-50 text-amber-600' },
+  demolition: { Icon: Hammer, wrap: 'bg-amber-50 text-amber-700' },
   wallpaper: { Icon: Paintbrush, wrap: 'bg-blue-50 text-blue-600' },
   bathroom: { Icon: Bath, wrap: 'bg-cyan-50 text-cyan-600' },
   kitchen: { Icon: ChefHat, wrap: 'bg-rose-50 text-rose-600' },
@@ -45,7 +45,7 @@ const TRADE_STYLE = {
 
 export function TradeIcon({ trade = 'unclassified', size = 'md', className = '' }) {
   const s = TRADE_STYLE[trade] || TRADE_STYLE.unclassified;
-  const box = size === 'lg' ? 'h-11 w-11 rounded-2xl' : size === 'sm' ? 'h-8 w-8 rounded-xl' : 'h-10 w-10 rounded-2xl';
+  const box = size === 'lg' ? 'h-12 w-12 rounded-2xl' : size === 'sm' ? 'h-8 w-8 rounded-lg' : 'h-10 w-10 rounded-xl';
   const icon = size === 'lg' ? 'h-6 w-6' : size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
   const { Icon } = s;
   return (
@@ -57,13 +57,13 @@ export function TradeIcon({ trade = 'unclassified', size = 'md', className = '' 
 
 export function IconTile({ icon: Icon, tone = 'brand', className = '', size = 'md' }) {
   const tones = {
-    brand: 'bg-brand-soft text-brand',
-    good: 'bg-emerald-50 text-emerald-600',
-    warn: 'bg-amber-50 text-amber-600',
+    brand: 'bg-brand-soft text-brand-strong',
+    good: 'bg-emerald-50 text-emerald-700',
+    warn: 'bg-amber-50 text-amber-700',
     bad: 'bg-rose-50 text-rose-600',
     gray: 'bg-slate-100 text-slate-500',
   };
-  const box = size === 'sm' ? 'h-8 w-8 rounded-xl' : 'h-10 w-10 rounded-2xl';
+  const box = size === 'sm' ? 'h-9 w-9 rounded-xl' : 'h-11 w-11 rounded-2xl';
   return (
     <span className={cx('flex shrink-0 items-center justify-center', box, tones[tone] || tones.brand, className)}>
       <Icon className={size === 'sm' ? 'h-4 w-4' : 'h-5 w-5'} strokeWidth={2.2} />
@@ -122,7 +122,7 @@ export function SmallButton({ children, variant = 'soft', className = '', ...res
     <button
       type="button"
       className={cx(
-        'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40',
         variant === 'soft' ? 'bg-slate-100 text-ink-2 active:bg-slate-200' : '',
         variant === 'white' ? 'border border-slate-200 bg-white text-ink-2 active:bg-slate-50' : '',
         variant === 'dark' ? 'bg-ink text-white active:bg-slate-700' : '',
@@ -142,7 +142,7 @@ const TONES = {
   warn: 'bg-amber-50 text-amber-700',
   bad: 'bg-rose-50 text-rose-700',
   lock: 'bg-slate-100 text-slate-500',
-  info: 'bg-brand-soft text-brand',
+  info: 'bg-brand-soft text-brand-strong',
   plain: 'bg-slate-100 text-ink-2',
 };
 
@@ -173,7 +173,7 @@ export function Details({ label = '자세히 보기', children, className = '', 
         <span>{label}</span>
         <span className="flex items-center gap-2">
           {right}
-          <ChevronDown className="h-4 w-4 text-slate-400 transition group-open:rotate-180" />
+          <ChevronDown className="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
         </span>
       </summary>
       <div className="px-3.5 pb-3.5 text-sm leading-6 text-ink-2">{children}</div>
@@ -187,13 +187,13 @@ export function Fold({ label, hint, children, className = '', defaultOpen = fals
     <details className={cx('card overflow-hidden', className)} open={defaultOpen}>
       <summary className="flex min-h-[58px] cursor-pointer items-center justify-between gap-3 px-4 py-3">
         <span className="min-w-0">
-          <span className="block text-[15px] font-extrabold leading-5 text-ink">{label}</span>
+          <span className="block text-[0.9375rem] font-bold leading-5 text-ink">{label}</span>
           {hint ? <span className="mt-0.5 block text-xs font-semibold leading-4 text-ink-3">{hint}</span> : null}
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {badge}
-          <span className="text-xs font-bold text-brand group-open:hidden">열기</span>
-          <ChevronDown className="h-4 w-4 text-slate-400 transition group-open:rotate-180" />
+          <span className="text-xs font-bold text-brand-strong group-open:hidden">열기</span>
+          <ChevronDown className="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
         </span>
       </summary>
       <div className="border-t border-slate-100 px-4 py-3.5">{children}</div>
@@ -215,7 +215,7 @@ export function SectionCard({ num, title, subtitle, status, locked, lockHint, ch
     <Card className={cx('overflow-hidden', className)}>
       <div className="flex items-start gap-3 px-4 pt-4">
         {num ? (
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-extrabold text-brand">
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-bold text-brand-strong">
             {num}
           </span>
         ) : icon ? (
@@ -230,7 +230,7 @@ export function SectionCard({ num, title, subtitle, status, locked, lockHint, ch
         </div>
       </div>
       {locked ? (
-        <div className="m-3.5 flex items-center gap-2.5 rounded-xl bg-slate-50 px-3.5 py-4 text-sm font-semibold text-slate-400">
+        <div className="m-3.5 flex items-center gap-2.5 rounded-xl bg-slate-50 px-3.5 py-4 text-sm font-semibold text-slate-500">
           <Lock className="h-4 w-4 shrink-0" />
           <span>{lockHint || '앞 단계를 마치면 열립니다'}</span>
         </div>
@@ -256,6 +256,59 @@ export function TextInput({ className = '', ...rest }) {
   return <input className={cx('field-input', className)} {...rest} />;
 }
 
+// 날짜 입력 한국어화 (라운드9) — 브라우저 기본 표기(mm/dd/yyyy)가 부모님 화면에 뜨지 않게
+// '2026년 12월 15일'로 보여 주고, 누르면 달력이 열린다. 값은 ISO(YYYY-MM-DD) 그대로.
+export function KoreanDateInput({ value = '', onChange, className = '', ...rest }) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const label = m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : '날짜 고르기';
+  return (
+    <span className={cx('field-input relative flex min-h-12 items-center', className)}>
+      <span className={cx('pointer-events-none text-sm font-bold', m ? 'text-ink' : 'text-ink-3')}>{label}</span>
+      <input
+        type="date"
+        lang="ko"
+        value={value || ''}
+        onChange={onChange}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        {...rest}
+      />
+    </span>
+  );
+}
+
+// 시간 입력 한국어화 — '08:00 AM' 대신 오전/오후·시·분 선택. 값은 HH:MM 그대로.
+export function KoreanTimeInput({ value = '08:00', onChange, className = '', ...rest }) {
+  const m = String(value || '08:00').match(/^(\d{1,2}):(\d{2})/);
+  const h24 = m ? Number(m[1]) : 8;
+  const minute = m ? m[2] : '00';
+  const ampm = h24 >= 12 ? '오후' : '오전';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const emit = (nextAmpm, nextH12, nextMinute) => {
+    let h = Number(nextH12) % 12;
+    if (nextAmpm === '오후') h += 12;
+    onChange?.({ target: { value: `${String(h).padStart(2, '0')}:${nextMinute}` } });
+  };
+  const sel = 'field-input min-h-12 px-1 text-center text-sm font-bold';
+  return (
+    <span className={cx('flex items-center gap-1', className)} {...rest}>
+      <select aria-label="오전 오후" className={sel} value={ampm} onChange={(e) => emit(e.target.value, h12, minute)}>
+        <option value="오전">오전</option>
+        <option value="오후">오후</option>
+      </select>
+      <select aria-label="시" className={sel} value={h12} onChange={(e) => emit(ampm, e.target.value, minute)}>
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+          <option key={h} value={h}>{h}시</option>
+        ))}
+      </select>
+      <select aria-label="분" className={sel} value={minute} onChange={(e) => emit(ampm, h12, e.target.value)}>
+        {['00', '10', '20', '30', '40', '50'].map((mm) => (
+          <option key={mm} value={mm}>{mm}분</option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
 export function TextArea({ className = '', rows = 4, ...rest }) {
   return <textarea rows={rows} className={cx('field-input leading-6', className)} {...rest} />;
 }
@@ -266,7 +319,7 @@ export function Select({ className = '', children, ...rest }) {
       <select className={cx('field-input appearance-none bg-white pr-9', className)} {...rest}>
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
     </span>
   );
 }
@@ -284,7 +337,7 @@ export function Segmented({ options, value, onChange, className = '' }) {
             className={cx(
               'chip',
               active
-                ? 'border-brand/30 bg-brand-soft text-brand'
+                ? 'border-brand/30 bg-brand-soft text-brand-strong'
                 : 'border-slate-200 bg-white text-ink-2 active:bg-slate-50'
             )}
           >
@@ -380,15 +433,15 @@ export function Metric({ label, value, unit = '만', tone = 'plain', className =
   };
   const labelTone = {
     plain: 'text-ink-3',
-    good: 'text-emerald-600',
-    warn: 'text-amber-600',
+    good: 'text-emerald-700',
+    warn: 'text-amber-700',
     bad: 'text-rose-600',
-    brand: 'text-brand',
+    brand: 'text-brand-strong',
   };
   return (
     <div className={cx('rounded-xl px-2 py-2.5 text-center', tones[tone] || tones.plain, className)}>
-      <p className={cx('text-2xs font-bold', labelTone[tone] || labelTone.plain)}>{label}</p>
-      <p className="num mt-1 text-base font-extrabold leading-5">
+      <p className={cx('text-xs font-bold', labelTone[tone] || labelTone.plain)}>{label}</p>
+      <p className="num mt-1 text-base font-bold leading-5">
         {typeof value === 'number' ? Math.round(value).toLocaleString('ko-KR') : value}
         {unit ? <span className="ml-0.5 text-2xs font-bold opacity-60">{unit}</span> : null}
       </p>
@@ -404,11 +457,11 @@ export function RangeMeter({ min, base, max, unit = '만', className = '', showL
   return (
     <div className={className}>
       {showLabels ? (
-        <div className="mb-1.5 flex items-baseline justify-between text-2xs font-semibold text-ink-3">
+        <div className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-ink-3">
           <span>
             최소 <b className="num text-xs text-ink-2">{Math.round(min).toLocaleString('ko-KR')}</b>
           </span>
-          <span className="text-brand">
+          <span className="text-brand-strong">
             기준 <b className="num text-xs">{Math.round(base).toLocaleString('ko-KR')}</b>
           </span>
           <span>
@@ -454,7 +507,7 @@ export function WarningBox({ tone = 'warn', title, children }) {
   return (
     <div className={cx('rounded-xl px-3.5 py-3 text-sm font-semibold leading-5', styles)}>
       {title ? (
-        <div className="mb-1 flex items-center gap-1.5 text-sm font-extrabold">
+        <div className="mb-1 flex items-center gap-1.5 text-sm font-bold">
           <Icon className="h-4 w-4 shrink-0" />
           {title}
         </div>
@@ -489,21 +542,21 @@ export function Modal({ open, onClose, title, children, footer, subtitle, onBack
               type="button"
               onClick={onBack || onClose}
               aria-label={backLabel}
-              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 text-sm font-bold text-ink-2 active:bg-slate-200"
+              className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 text-sm font-bold text-ink-2 active:bg-slate-200"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2.6} />
               <span>{backLabel}</span>
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg font-extrabold tracking-tight text-ink">{title}</h2>
-            {subtitle ? <p className="truncate text-2xs font-medium text-ink-3">{subtitle}</p> : null}
+            <h2 className="truncate text-lg font-bold tracking-tight text-ink">{title}</h2>
+            {subtitle ? <p className="truncate text-xs font-medium text-ink-3">{subtitle}</p> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 active:bg-slate-200"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 active:bg-slate-200"
           >
             <X className="h-5 w-5" strokeWidth={2.6} />
           </button>
@@ -520,11 +573,11 @@ export function Modal({ open, onClose, title, children, footer, subtitle, onBack
 /* ── 히어로 카드 (진한 네이비 + 큰 숫자) ─────────────────── */
 export function Hero({ eyebrow, value, unit, sub, badge, right, children, className = '' }) {
   return (
-    <div className={cx('hero-card relative overflow-hidden rounded-3xl px-5 pb-5 pt-4 text-white', className)}>
+    <div className={cx('hero-card relative overflow-hidden rounded-3xl px-5 pb-4 pt-3.5 text-white', className)}>
       <span aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-blue-500/25 blur-2xl" />
       <span aria-hidden className="pointer-events-none absolute -bottom-16 -left-8 h-32 w-32 rounded-full bg-emerald-400/15 blur-2xl" />
       <div className="relative flex items-start justify-between gap-2">
-        <p className="text-xs font-bold tracking-wide text-blue-200">{eyebrow}</p>
+        <p className="text-xs font-bold tracking-wide text-blue-100">{eyebrow}</p>
         <div className="flex shrink-0 items-center gap-1.5">
           {badge}
           {right}
@@ -532,12 +585,12 @@ export function Hero({ eyebrow, value, unit, sub, badge, right, children, classN
       </div>
       {value !== undefined ? (
         <p className="relative mt-1 flex items-baseline gap-1">
-          <span className="num text-[38px] font-black leading-[46px] tracking-tight">{value}</span>
-          {unit ? <span className="text-base font-extrabold text-blue-200">{unit}</span> : null}
+          <span className="num text-[2rem] font-black leading-[38px] tracking-tight">{value}</span>
+          {unit ? <span className="text-base font-bold text-blue-100">{unit}</span> : null}
         </p>
       ) : null}
       {sub ? <p className="relative mt-0.5 text-sm font-semibold leading-5 text-blue-100/90">{sub}</p> : null}
-      {children ? <div className="relative mt-3">{children}</div> : null}
+      {children ? <div className="relative mt-2">{children}</div> : null}
     </div>
   );
 }
@@ -553,12 +606,33 @@ export function AlertCard({ tone = 'warn', title, children, icon: Icon = AlertTr
   return (
     <div className={cx('rounded-r-2xl rounded-l-md border-l-[5px] px-3.5 py-3', styles[tone] || styles.warn, className)}>
       {title ? (
-        <p className="flex items-center gap-1.5 text-sm font-extrabold leading-5">
+        <p className="flex items-center gap-1.5 text-sm font-bold leading-5">
           <Icon className="h-4 w-4 shrink-0" strokeWidth={2.6} />
           {title}
         </p>
       ) : null}
-      <div className="mt-0.5 text-[13px] font-semibold leading-5 opacity-90">{children}</div>
+      <div className="mt-0.5 text-xs font-semibold leading-5 opacity-90">{children}</div>
+    </div>
+  );
+}
+
+/* ── 자체 확인 시트 — window.confirm 대체. 큰 글자, 56px 버튼, 위험 동작 분리 ── */
+export function ConfirmSheet({ open, title, body, confirmLabel = '그대로 하기', cancelLabel = '그만두기', danger = false, onConfirm, onClose }) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-900/50 no-print" role="alertdialog" aria-modal="true" aria-label={title}>
+      <div className="animate-rise w-full max-w-lg rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-5 shadow-float">
+        <p className="text-lg font-bold leading-7 text-ink">{title}</p>
+        {body ? <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium leading-6 text-ink-2">{body}</p> : null}
+        <div className="mt-4 space-y-2">
+          <BigButton variant={danger ? 'danger' : 'primary'} className="w-full" onClick={onConfirm}>
+            {confirmLabel}
+          </BigButton>
+          <BigButton variant="ghost" className="w-full" onClick={onClose}>
+            {cancelLabel}
+          </BigButton>
+        </div>
+      </div>
     </div>
   );
 }

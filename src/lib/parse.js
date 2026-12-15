@@ -96,7 +96,7 @@ const TRADE_QUESTIONS = {
   ],
   plaster: [
     '바닥 면적이 몇 ㎡인가요? (도배·타일과 겁치는 부분)',
-    '난방배관·단열 보강도 넣나요? 양생 3일은 괜찮으신가요?',
+    '난방배관·단열 보강도 넣나요? 굳히기(양생) 3일은 괜찮으신가요?',
   ],
   window: [
     '몇 ㎡·몇 짝인가요? 어떤 사양(이중창·시스템창)인가요?',
@@ -154,7 +154,7 @@ export function firstCallQuestions(c, parsed = {}) {
   if (!parsed.floor && !c?.lifting?.floor) qs.push('엘리베이터가 있나요? 몇 층인가요?');
   else if (c?.lifting?.ladderAllowed === 'unknown') qs.push('건물 앞에 사다리차를 세울 수 있나요? (주차·소방통로)');
   if (qs.length < 3 && !c?.photos?.length) qs.push('현장 사진 3장(전체·문제 부위·진입로)을 보내주세요.');
-  if (qs.length < 3 && (!c?.sizeValue || c?.sizeUnit === '모름')) qs.push('평수나 시공 길이를 아시나요? (모르시면 실측 때 재겠습니다)');
+  if (qs.length < 3 && (!c?.sizeValue || c?.sizeUnit === '모름')) qs.push('평수나 시공 길이를 아시나요? (모르시면 답사 때 재겠습니다)');
   if (qs.length < 3) qs.push('희망 착공일과 거주 중 여부를 알려주세요. (일정과 보양비가 달라집니다)');
   if (qs.length < 3) qs.push('현장에서 특별히 걱정되는 부분(누수·균열·소음)이 있나요?');
   return qs.slice(0, 3);
@@ -170,7 +170,7 @@ export const PROCESS_KEYWORDS = [
   { id: 'lift', label: '자재 양중', words: ['양중'] },
   { id: 'protect', label: '보양', words: ['보양', '먼지막이'] },
   { id: 'waste', label: '폐기물', words: ['폐기물', '마대'] },
-  { id: 'cleanup', label: '준공 청소', words: ['준공청소', '준공 청소', '청소'] },
+  { id: 'cleanup', label: '마무리 청소', words: ['준공청소', '준공 청소', '마무리청소', '마무리 청소', '청소'] },
   { id: 'admin', label: '관리사무소 신고', words: ['관리사무소', '관리실', '신고'] },
   { id: 'waterproof', label: '방수', words: ['방수'] },
   { id: 'tile', label: '타일', words: ['타일'] },

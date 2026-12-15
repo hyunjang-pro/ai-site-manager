@@ -10,6 +10,7 @@
 // 성공한 모델 이름은 이 탭(sessionStorage)과 메모리에 기억해 다음부터 바로 쓴다.
 // 잠깐 막힌 모델은 10분 동안 후보 뒤로 미뤄, 다시 눌렀을 때 같은 503 모델에서 또 멈추지 않게 한다.
 import { classifyRequest } from './classify.js';
+import { josa } from './josa.js';
 
 const API_ROOT = 'https://generativelanguage.googleapis.com';
 const API_VERSION = 'v1beta';
@@ -598,7 +599,7 @@ export async function callGemini({
 // AI가 인터넷 평균값 대신 이 기준으로 판단하게 한다.
 export const GEMINI_KNOWLEDGE = `
 [2026 경북·안동 실무 기준 — 이 값에서 크게 벗어나지 않게 판단]
-· 인건비(일당, 만원): 철거 기공 22 / 보조·잡부 17 / 도배 30 / 타일·욕실 35 / 주방 32 / 미장 27 / 전기·설비 32
+· 인건비(일당, 만원): 철거 기공 22 / 보조·보조 인부 17 / 도배 30 / 타일·욕실 35 / 주방 32 / 미장 27 / 전기·설비 32
 · 폐기물: 차량 실비 반차 24~28만 · 1톤차 40~45만(1차 기본) · 2.5톤차 73~80만 (상차·운반·처리 포함) · 손님에게 부르는 금액은 여기에 진행비 10~15% (반차 30~35 · 1톤 45~55 · 2.5톤 85~95만)
 · 폐기물 성상: 섞으면 처리비 3~6배(석고·판넬이 섞이면 그 마대 전체가 혼합 단가). 5톤 이상이면 착공 전 처리계획서 신고.
 · 철거: 범위 미확인 15평 약 182만, 복구 확인 시 더 높음. 생산성 1인 1일 5평, 집게차는 파쇄 확인 시만.
@@ -611,8 +612,8 @@ export const GEMINI_KNOWLEDGE = `
 · 누수 배상 판례: 105만 ~ 6,076만원(서울동부지법 2022나33816, 책임 70% 제한). 방수 하자보수 3년.
 · 추가 공사는 사진·사유·금액·일정 4가지를 문자로 합의해야 청구 가능(대법원 95다38066).
 · 석면: 2000년 이전 건물 텍스·슬레이트는 조사 필요, 무단 철거 시 작업중지·3년 이하 징역 또는 3천만원 이하 벌금.
-· 예비비: 보수적 원가에 6%(5~8%)를 얹는다. 최소 방어선 = 보수적 원가 + 5% 안전마진.
-· 관공서 공고: 설계내역서 확인 전까지 실행원가를 수주금액의 80%로 보수적으로 잡는다.
+· 예비비: 넉넉히 잡은 원가에 6%(5~8%)를 얹는다. 최소로 받아야 하는 금액 = 넉넉히 잡은 원가 + 5% 안전마진.
+· 관공서 공고: 설계내역서 확인 전까지 실행원가를 수주금액의 80%로 넉넉히 잡는다.
 · 견적 마진: 철거·도배 20%, 욕실 30%, 주방 25%, 인력 지원 18% 선.
 [419건 실견적 DB(2026) 보정 — 이 값을 우선한다]
 · 욕실 1칸: 타일 120만 · 도기·수전 50만 · 방수 20만 · 철거 80만(UBR +90만) · 폐기물 20만 · 타일공 3일.
@@ -625,10 +626,13 @@ export const GEMINI_KNOWLEDGE = `
 · 안동·경북 시세는 수도권보다 인건비 5~10% 낮고 자재 운반비가 붙는다.
 `;
 
+const COPY_STYLE_RULE = `말투 규칙: 50~60대 사장님이 바로 읽을 수 있게 짧고 쉬운 한국어로 쓴다. 손님·인부·업체에게 보낼 문장에는 원가·마진·순익·남는 돈·예비비·소개비·알선료·양중·최소 반영·하한·로스율을 쓰지 않는다. 전문용어는 쉬운 말을 먼저 쓰고 필요할 때만 괄호로 병기한다. 날짜는 '내일'로 뭉개지 말고 실제 날짜가 있을 때만 적는다.`;
+
 const CASE_PROMPT = `너는 경북 안동의 철거·인테리어 현장 매니저를 돕는 분석가다.
+${COPY_STYLE_RULE}
 고객 문의 글과 현장 사진을 보고, 아래 JSON만 답한다. 설명 문장은 넣지 않는다.
 
-{"trade":"공종ID","tradeName":"공종이 목록에 없을 때만 한글 이름","title":"현장 제목(지역+규모+공종)","sizeValue":"숫자 문자열 또는 빈 문자열","sizeUnit":"평|㎡|m|칸|개|개소|톤|명|모름","floor":"숫자 문자열 또는 빈 문자열","elevator":"yes|no|unknown","siteCondition":"사진·글로 본 현장 상태(노후 싱크대, 누수 흔적 등)","keyFacts":[{"label":"요청서 라벨 그대로(공간 유형·서비스 분야·공급면적·공실 상태·계약 상태·예산·문의사항)","value":"값 그대로"}],"workItems":["이 현장에서 실제로 하는 작업(가벽 8m 세우기, 룸 3개 만들기 등)"],"materials":["필요 자재 3~6개, 규격 포함"],"crew":[{"role":"역할","count":숫자}],"priceRange":{"min":숫자,"max":숫자},"surveyChecks":[{"label":"답사에서 확인할 것","why":"놓치면 생기는 일","how":"어떻게 확인하는지","amount":예상 추가비 만원 숫자}],"clientName":"고객 이름 — 글에 있을 때만, 없으면 \"\"","clientPhone":"고객 연락처 — 글에 있을 때만, 없으면 \"\"","distanceKm":"사무실에서 현장까지 편도 거리(km) — 글에 없으면 \"\"","wishText":"문의/희망사항 전문 그대로","firstCallQuestions":["이 현장을 위해 첫 통화에 고객에게 물어볼 것 3개 — 사장님이 그대로 읽을 수 있는 말투, 현장·공종에 맞춤"],"missingCosts":[{"label":"빠뜨리기 쉬운 비용","range":"참고 5~12만","amount":8,"why":"왜 필요한지"}],"materialOrders":[{"vendor":"발주처(예: 벽지 도매상·골재상·철물점)","items":[{"name":"품명","spec":"규격","qty":"수량"}],"tip":"이 업체에서 사는 요령 한 줄","footer":"납기·받는 곳"}],"costBreakdown":[{"label":"인건비","detail":"기공 2명 × 22만 × 2일 + 보조 1명 × 17만 × 2일","amount":108}],"signal":{"level":"green|yellow|red","title":"판정 한 줄","reason":"근거 한 줄"},"buildPlan":{"phases":[{"label":"전날 · 준비","items":["할 일","할 일"]},{"label":"당일 · 시공","items":[]},{"label":"완료 · 정산","items":[]}],"checks":[{"label":"현장에서 확인할 것","why":"왜"}],"tell":"인부에게 이렇게 말하세요","notes":["이 현장 특이사항"]}},"includedScopes":["bathroom|kitchen|wallpaper|entrance|demolition|plaster|carpentry|electric|plumbing|film|window"],"excludedScopes":["window 등 고객이 빼라고 한 공종"],"summary":"한 문장 요약","warnings":["놓치면 손해 보는 점 0~3개"]}
+{"trade":"공종ID","tradeName":"공종이 목록에 없을 때만 한글 이름","title":"현장 제목(지역+규모+공종)","sizeValue":"숫자 문자열 또는 빈 문자열","sizeUnit":"평|㎡|m|칸|개|개소|톤|명|모름","floor":"숫자 문자열 또는 빈 문자열","elevator":"yes|no|unknown","siteCondition":"사진·글로 본 현장 상태(노후 싱크대, 누수 흔적 등)","keyFacts":[{"label":"요청서 라벨 그대로(공간 유형·서비스 분야·공급면적·공실 상태·계약 상태·예산·문의사항)","value":"값 그대로"}],"workItems":["이 현장에서 실제로 하는 작업(가벽 8m 세우기, 룸 3개 만들기 등)"],"materials":["필요 자재 3~6개, 규격 포함"],"crew":[{"role":"역할","count":숫자}],"priceRange":{"min":숫자,"max":숫자},"surveyChecks":[{"label":"답사에서 확인할 것","why":"놓치면 생기는 일","how":"어떻게 확인하는지","amount":예상 추가비 만원 숫자}],"clientName":"고객 이름 — 글에 있을 때만, 없으면 \"\"","clientPhone":"고객 연락처 — 글에 있을 때만, 없으면 \"\"","distanceKm":"사무실에서 현장까지 편도 거리(km) — 글에 없으면 \"\"","wishText":"문의/희망사항 전문 그대로","firstCallQuestions":["이 현장을 위해 첫 통화에 손님에게 물어볼 것 3개 — 사장님이 그대로 읽을 수 있는 말투, 현장·공종에 맞춤"],"missingCosts":[{"label":"빠뜨리기 쉬운 비용","range":"참고 5~12만","amount":8,"why":"왜 필요한지"}],"materialOrders":[{"vendor":"발주처(예: 벽지 도매상·골재상·철물점)","items":[{"name":"품명","spec":"규격","qty":"수량"}],"tip":"이 업체에서 사는 요령 한 줄","footer":"납기·받는 곳"}],"costBreakdown":[{"label":"인건비","detail":"기공 2명 × 22만 × 2일 + 보조 1명 × 17만 × 2일","amount":108}],"signal":{"level":"green|yellow|red","title":"판정 한 줄","reason":"근거 한 줄"},"buildPlan":{"phases":[{"label":"전날 · 준비","items":["할 일","할 일"]},{"label":"당일 · 시공","items":[]},{"label":"완료 · 정산","items":[]}],"checks":[{"label":"현장에서 확인할 것","why":"왜"}],"tell":"인부에게 이렇게 말하세요","notes":["이 현장 특이사항"]}},"includedScopes":["bathroom|kitchen|wallpaper|entrance|demolition|plaster|carpentry|electric|plumbing|film|window"],"excludedScopes":["window 등 손님이 빼라고 한 공종"],"summary":"한 문장 요약","warnings":["놓치면 손해 보는 점 0~3개"]}
 
 공종ID 목록(반드시 이 중 하나): ${GEMINI_TRADES.join(', ')}
 - 목공/문·몰딩·가구·데크·가벽·칸막이·경량벽체=carpentry, 전기·조명·콘센트=electric, 배관·수도·보일러=plumbing, 필름·시트지=film, 맨땅·터파기·기초·토목=groundwork
@@ -644,7 +648,7 @@ const CASE_PROMPT = `너는 경북 안동의 철거·인테리어 현장 매니�
 6. 무엇을 하는지 정말 모르면 custom으로 두고 firstCallQuestions로 물어보게 한다. **면적·금액을 지어내지 않는다**(sizeUnit "모름").
 - 규격이 m·개로 적혀 있으면 그 단위를 그대로 쓴다(평으로 환산하지 않는다).
 - keyFacts에는 요청서 라벨·값을 **그대로** 옮겨 적는다. 사진에서 못 읽은 값은 넣지 않는다. 이 값은 앱의 정리본과 대조해 누락을 잡는 데 쓰인다.
-priceRange는 부가세 별도, 만원 단위의 보수적 범위다.
+priceRange는 부가세 별도, 만원 단위의 넉넉히 잡은 범위다.
 materialOrders는 이 현장 공종에 실제로 필요한 자재만 2~5개 업체로 나눈다. 예) 철거=마대·보양재·집게차/덤프, 기초·정지=쇄석·시멘트·메쉬·굴삭기·다짐기·잔토 반출, 도배=벽지·풀·초배지·장판, 욕실=타일·도기·방수재, 주방=싱크대·상판·수전.
 - 현장에 없는 공종 자재(예: 철거+정지 현장의 합지·포세린·도기)는 절대 넣지 않는다.
 - 수량은 규모(평·㎡·칸·m)로 계산해 '12롤', '3포(40kg)', '1대 2일'처럼 실제 발주 단위로 쓴다.`;
@@ -688,7 +692,7 @@ export function reconcileWithRules(data, text) {
   const explicit = sig.hasForm ? !!rule.patch?.serviceType : /인테리어|리모델링|올\s*수리/.test(src);
   const conflicts = next.trade !== rule.trade;
   if (explicit && conflicts && next.trade === 'demolition' && !sig.removal && rule.trade !== 'demolition') {
-    notes.push(`요청서에 '${declaredService || '인테리어'}'라고 적혀 있어 철거가 아니라 ${rule.trade}로 잡았습니다`);
+    notes.push(`요청서에 '${declaredService || '인테리어'}'라고 적혀 있어 철거가 아니라 ${josa(rule.trade, '으로/로')} 잡았습니다`);
     next.trade = rule.trade;
     next.tradeName = '';
     next.priceRange = { min: 0, max: 0 };
@@ -821,16 +825,16 @@ export function normalizeCaseAnalysis(data = {}) {
   };
 }
 
-const SURVEY_PROMPT = `너는 철거·인테리어 현장 답사 기록을 견적 변동으로 바꾸는 분석가다.
+const SURVEY_PROMPT = `${COPY_STYLE_RULE}\n` + `너는 철거·인테리어 현장 답사 기록을 견적 변동으로 바꾸는 분석가다.
 답사 메모와 현장 사진을 보고 아래 JSON만 답한다.
 
-{"summary":"한 문장 요약","items":[{"item":"항목 이름","reason":"왜 추가/감액인지","amount":만원 단위 정수,"days":일수 정수,"type":"increase|decrease"}],"signal":{"level":"green|yellow|red","title":"답사 후 수주 판정","reason":"근거"}}
+{"summary":"한 문장 요약","items":[{"item":"항목 이름","reason":"왜 추가/감액인지","amount":만원 단위 정수,"days":일수 정수,"type":"increase|decrease"}],"signal":{"level":"green|yellow|red","title":"답사 후 이 가격으로 될까요?","reason":"근거"}}
 
 규칙:
 - 실제로 견적이 바뀌는 것만 넣는다. 애매하면 넣지 않는다.
 - 폐기물 차량은 1톤 1대 기준 43만원(반차 26만), 2.5톤 75만원.
 - 누수·방수 보수 30만, 곰팡이 제거 15만, 기존 타일 유지(철거·폐기물 제외) 감액 10만 이상.
-- 금액을 모르면 0으로 두지 말고 보수적 기본값을 쓴다.
+- 금액을 모르면 0으로 두지 말고 넉넉히 잡은 기본값을 쓴다.
 - 최대 5개.`;
 
 export async function analyzeSurveyWithGemini({ apiKey, memo = '', photos = [], context = '' }) {
@@ -871,7 +875,7 @@ export async function analyzeSurveyWithGemini({ apiKey, memo = '', photos = [], 
 }
 
 // 답사 가이드(AI) — 3자 검증의 '꼭 확인할 것'과 3단계 답사의 '왜·뭘 확인' 카드를 이 현장에 맞춰 만든다.
-const SURVEY_GUIDE_PROMPT = `너는 경북 안동의 철거·인테리어 현장 매니저를 돕는 '답사 코치'다.
+const SURVEY_GUIDE_PROMPT = `${COPY_STYLE_RULE}\n` + `너는 경북 안동의 철거·인테리어 현장 매니저를 돕는 '답사 코치'다.
 이 현장(공종·규모·건물 종류·관공서 공고 여부·층수/엘베)에 맞춰, 답사에서 무엇을 왜 어떻게 확인해야 하는지 아래 JSON만 답한다. 설명 문장은 넣지 않는다.
 
 {"rows":[{"check":"현장에서 확인할 것(짧은 명사형)","why":"놓치면 생기는 일과 돈 새는 금액(만원)","how":"어떻게 확인하는지(현장에서 할 행동)"}],"tips":["답사 때 꼭 볼 것 4개 — 20자 이내"],"comment":"이 현장에서 돈이 새는 곳을 짚는 한두 문장"}
@@ -921,9 +925,9 @@ export async function analyzeSurveyGuideWithGemini({ apiKey, context = '' }) {
 }
 
 // ---- 전문가 감리 검증 — 가견적을 그대로 반복하지 않는 독립 리포트 ----
-const EXPERT_AUDIT_PROMPT = `너는 한국에서 20년 넘게 철거·인테리어 현장을 지켜본 현장 감리이자 제3자 견적 검증 전문가다.
+const EXPERT_AUDIT_PROMPT = `${COPY_STYLE_RULE}\n` + `너는 한국에서 20년 넘게 철거·인테리어 현장을 지켜본 현장 감리이자 제3자 견적 검증 전문가다.
 아래 현장의 '가견적'을 손님이 아니라 우리(시공자) 편에서 독립 검증한다. 절대 견적 계산을 그대로 옮겨 적지 마라.
-1) market: 이 현장 조건에서 시장 호가 대비 우리 견적이 어떤 위치인지 감리 의견 한 줄(예: "같은 조건 실견적 대비 중상단, 자재 등급 근거를 문서로 보여줘야 수주된다").
+1) market: 이 현장 조건에서 다른 업체 가격 대비 우리 견적이 어떤 위치인지 감리 의견 한 줄(예: "같은 조건 실견적 대비 중상단, 자재 등급 근거를 문서로 보여줘야 수주된다").
 2) risks: 이 현장 조건(건물 연식·층수·엘베·공종·거주 여부)에서 가견적에 안 잡혔을 확률이 높은 추가 비용 2~3개.
    각 항목은 {"title":"짧은 제목(20자)","why":"왜 이 현장에서 터지는지 구체적으로(80자)","cost":"예상 추가 비용 범위(만원)","action":"지금 할 행동 한 줄","severity":"high|mid|low"}.
 3) contract: 손해 안 보고 수주하기 위해 첫 통화·계약서에 반드시 넣어야 할 방어 조항 1~2줄(각 80자 이내).

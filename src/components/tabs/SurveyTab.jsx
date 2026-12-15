@@ -12,6 +12,7 @@ import { useSurveyGuide } from '../../lib/useSurveyGuide.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
+import { josa } from '../../lib/josa.js';
 import {
   AlertCard,
   BigButton,
@@ -31,7 +32,7 @@ import {
   cx,
 } from '../ui.jsx';
 
-// 3단계 — 답사: 메모·사진 자동 반영 + 현장 점검(운반·실측·폐기물) + 빠뜨리기 쉬운 비용.
+// 3단계 — 답사: 메모·사진 자동 반영 + 현장 점검(운반·현장 확인·폐기물) + 빠뜨리기 쉬운 비용.
 export default function SurveyTab({ c, update, calc, showToast }) {
   const waste = useMemo(() => computeWaste(c.waste, c), [c]);
   const asbestos = useMemo(() => assessAsbestos(c.asbestos), [c.asbestos]);
@@ -47,18 +48,18 @@ export default function SurveyTab({ c, update, calc, showToast }) {
       <SurveyGuideCard c={c} update={update} calc={calc} />
 
       <Fold
-        label="현장 점검 (운반·실측·폐기물)"
+        label="현장 점검 (운반·현장 확인·폐기물)"
         hint="층수·엘리베이터·폐기물만 확인하면 됩니다"
         badge={<Pill tone={calc.lifting.warnings.length ? 'warn' : 'ok'}>{calc.lifting.warnings.length ? '확인 필요' : '기본'}</Pill>}
       >
         <div className="space-y-3">
           <LiftingBlock c={c} update={update} calc={calc} />
 
-          <Details label={`실측 체크리스트 (${Object.values(c.survey || {}).filter(Boolean).length}개 체크)`}>
+          <Details label={`답사 체크리스트 (${Object.values(c.survey || {}).filter(Boolean).length}개 체크)`}>
             <div className="space-y-4">
               {SURVEY_GROUPS.map((g) => (
                 <div key={g.id}>
-                  <p className="mb-2 text-sm font-extrabold text-ink">{g.title}</p>
+                  <p className="mb-2 text-sm font-bold text-ink">{g.title}</p>
                   <div className="space-y-2">
                     {g.items.map((it) => (
                       <CheckRow
@@ -115,14 +116,14 @@ function SurveyGuideCard({ c, update, calc }) {
       <div className="space-y-2">
         {guide.rows.map((r, i) => (
           <div key={i} className="rounded-2xl bg-slate-50 p-3">
-            <p className="flex items-center gap-1.5 text-sm font-extrabold text-ink">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-900 text-[11px] font-black text-white">
+            <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-black text-white">
                 {i + 1}
               </span>
               {r.check}
             </p>
-            {r.why ? <p className="mt-1 text-[13px] font-semibold leading-5 text-rose-800">왜: {r.why}</p> : null}
-            {r.how ? <p className="mt-0.5 text-[13px] font-semibold leading-5 text-ink-2">이렇게: {r.how}</p> : null}
+            {r.why ? <p className="mt-1 text-xs font-semibold leading-5 text-rose-800">왜: {r.why}</p> : null}
+            {r.how ? <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">이렇게: {r.how}</p> : null}
           </div>
         ))}
         {guide.comment ? (
@@ -132,7 +133,7 @@ function SurveyGuideCard({ c, update, calc }) {
           확인한 내용은 위 <b>1. 답사 메모</b>에 한 줄로 적으면 최종 견적에 바로 반영됩니다. (예: “폐기물 두 차는 나올듯”, “벽에 물기 많아 방수 필요”)
         </p>
         {aiOn ? (
-          <button type="button" onClick={retry} className="text-2xs font-bold text-brand underline underline-offset-2">
+          <button type="button" onClick={retry} className="text-2xs font-bold text-brand-strong underline underline-offset-2">
             {guide.source === 'ai' ? 'AI로 이 현장 다시 뽑기' : 'AI로 이 현장에 맞춰 뽑기'}
           </button>
         ) : (
@@ -154,7 +155,7 @@ const GROUND_CHECKS = [
 function GroundworkBlock({ c, update }) {
   return (
     <div className="rounded-xl bg-slate-50 p-3">
-      <p className="text-sm font-extrabold text-ink">기초·정지 현장 확인</p>
+      <p className="text-sm font-bold text-ink">기초·정지 현장 확인</p>
       <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">금액은 안 바뀌지만, 여기서 놓치면 나중에 배상으로 나갑니다.</p>
       <div className="mt-2 space-y-2">
         {GROUND_CHECKS.map((it) => (
@@ -175,7 +176,7 @@ function LiftingBlock({ c, update, calc }) {
   const lift = c.lifting || {};
   const setLift = (patch) => update({ lifting: { ...lift, ...patch } });  return (
     <div className="space-y-3">
-      <p className="text-base font-extrabold text-slate-800">자재·폐기물 운반 4가지</p>
+      <p className="text-base font-bold text-slate-800">자재·폐기물 운반 4가지</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="몇 층인가요?">
           <TextInput
@@ -223,7 +224,7 @@ function LiftingBlock({ c, update, calc }) {
                 className={cx(
                   'flex min-h-12 w-full items-center justify-between rounded-xl border px-3 text-left text-base',
                   (lift.mode || calc.lifting.chosen?.id) === o.id
-                    ? 'border-slate-900 bg-white font-extrabold text-slate-900'
+                    ? 'border-slate-900 bg-white font-bold text-slate-900'
                     : 'border-slate-200 bg-white font-semibold text-slate-600'
                 )}
               >
@@ -236,46 +237,46 @@ function LiftingBlock({ c, update, calc }) {
               onClick={() => setLift({ mode: 'none' })}
               className={cx(
                 'flex min-h-12 w-full items-center justify-between rounded-xl border px-3 text-left text-base',
-                lift.mode === 'none' ? 'border-slate-900 bg-white font-extrabold text-slate-900' : 'border-slate-200 bg-white font-semibold text-slate-600'
+                lift.mode === 'none' ? 'border-slate-900 bg-white font-bold text-slate-900' : 'border-slate-200 bg-white font-semibold text-slate-600'
               )}
             >
-              <span>양중 없음 (고객이 1층에서 직접 하차)</span>
+              <span>양중 없음 (손님이 1층에서 직접 하차)</span>
               <span className="tabular-nums">0만원</span>
             </button>
           </div>
           {calc.lifting.chosen?.id === 'carry' ? (
             <div className="mt-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-              <p className="text-2xs font-extrabold text-ink-2">인력 반출 직접 계산 (인부 × 일당 + 트럭)</p>
-              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+              <p className="text-2xs font-bold text-ink-2">인력 반출 직접 계산 (인부 × 일당 + 트럭)</p>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
                 <Field label="인부 수">
                   <div className="flex items-center gap-1">
-                    <button type="button" aria-label="인부 수 줄이기" onClick={() => setLift({ carryPeople: Math.max(1, (parseInt(calc.lifting.carryPeople, 10) || 1) - 1) })} className="h-9 w-8 rounded-lg bg-slate-100 font-black">−</button>
+                    <button type="button" aria-label="인부 수 줄이기" onClick={() => setLift({ carryPeople: Math.max(1, (parseInt(calc.lifting.carryPeople, 10) || 1) - 1) })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">−</button>
                     <TextInput
-                      className="h-9 min-h-0 px-1 text-center"
+                      className="h-12 min-h-12 min-w-0 flex-1 px-1 text-center"
                       inputMode="numeric"
                       value={lift.carryPeople ?? calc.lifting.carryPeople}
                       onChange={(e) => setLift({ carryPeople: e.target.value })}
                       aria-label="인부 수"
                     />
-                    <button type="button" aria-label="인부 수 늘리기" onClick={() => setLift({ carryPeople: (parseInt(calc.lifting.carryPeople, 10) || 1) + 1 })} className="h-9 w-8 rounded-lg bg-slate-100 font-black">+</button>
+                    <button type="button" aria-label="인부 수 늘리기" onClick={() => setLift({ carryPeople: (parseInt(calc.lifting.carryPeople, 10) || 1) + 1 })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">+</button>
                   </div>
                 </Field>
                 <Field label="1톤차 대수">
                   <div className="flex items-center gap-1">
-                    <button type="button" aria-label="트럭 대수 줄이기" onClick={() => setLift({ truckCount: Math.max(1, (parseInt(calc.lifting.truckCount, 10) || 1) - 1) })} className="h-9 w-8 rounded-lg bg-slate-100 font-black">−</button>
+                    <button type="button" aria-label="트럭 대수 줄이기" onClick={() => setLift({ truckCount: Math.max(1, (parseInt(calc.lifting.truckCount, 10) || 1) - 1) })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">−</button>
                     <TextInput
-                      className="h-9 min-h-0 px-1 text-center"
+                      className="h-12 min-h-12 min-w-0 flex-1 px-1 text-center"
                       inputMode="numeric"
                       value={lift.truckCount ?? calc.lifting.truckCount}
                       onChange={(e) => setLift({ truckCount: e.target.value })}
                       aria-label="트럭 대수"
                     />
-                    <button type="button" aria-label="트럭 대수 늘리기" onClick={() => setLift({ truckCount: (parseInt(calc.lifting.truckCount, 10) || 1) + 1 })} className="h-9 w-8 rounded-lg bg-slate-100 font-black">+</button>
+                    <button type="button" aria-label="트럭 대수 늘리기" onClick={() => setLift({ truckCount: (parseInt(calc.lifting.truckCount, 10) || 1) + 1 })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">+</button>
                   </div>
                 </Field>
-                <Field label="금액 직접(만원)">
+                <Field label="금액 직접(만원)" className="col-span-2">
                   <TextInput
-                    className="h-9 min-h-0 px-1 text-center"
+                    className="h-12 min-h-12 min-w-0 flex-1 px-1 text-center"
                     inputMode="decimal"
                     value={lift.carryAmount ?? ''}
                     onChange={(e) => setLift({ carryAmount: e.target.value })}
@@ -290,7 +291,7 @@ function LiftingBlock({ c, update, calc }) {
 
           {['ladder_half', 'ladder_day', 'ladder_small'].includes(calc.lifting.chosen?.id) ? (
             <div className="mt-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-              <p className="text-2xs font-extrabold text-ink-2">
+              <p className="text-2xs font-bold text-ink-2">
                 사다리차 참고 범위 · 저층 단발 15~25만 / 반나절 25~40만 / 하루 45~65만
               </p>
               <div className="mt-1.5">
@@ -386,7 +387,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
       return;
     }
     pushUndo({ changeLogs: nextLogs, survey: surveyPatch, ...(wastePatch ? { waste: wastePatch } : {}) });
-    showToast(`${removed.join(' · ')} 을(를) 견적에서 뺐습니다`);
+    showToast(`${josa(removed.join(' · '), '을/를')} 견적에서 뺐습니다`);
     setMemo('');
   };
 
@@ -550,7 +551,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
         />
 
         <div className="flex gap-2">
-          <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50">
+          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50">
             <Camera className="h-4 w-4" /> 현장 사진 붙이기 ({c.photos?.length || 0})
             <input
               type="file"
@@ -650,17 +651,17 @@ function ChangeQuick({ c, update, calc, showToast }) {
 
       {logs.length ? (
         <div className="mt-3 space-y-2">
-          <p className="text-sm font-extrabold text-ink">무엇이 왜 바뀌었나</p>
+          <p className="text-sm font-bold text-ink">무엇이 왜 바뀌었나</p>
           {[...logs].reverse().map((l) => {
             const up = l.type !== 'decrease';
             return (
               <div key={l.id} className="rounded-xl bg-slate-50 px-3 py-2">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 flex-1 text-[13px] font-bold leading-5 text-ink">
-                    <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-600')}>{up ? '▲' : '▼'}</span>
+                  <p className="min-w-0 flex-1 text-xs font-bold leading-5 text-ink">
+                    <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
                     {l.item || l.reason || '현장 변동'}
                   </p>
-                  <span className={cx('num shrink-0 text-sm font-extrabold', up ? 'text-rose-600' : 'text-emerald-600')}>
+                  <span className={cx('num shrink-0 text-sm font-bold', up ? 'text-rose-600' : 'text-emerald-700')}>
                     {up ? '+' : '-'}
                     {l.amount}만
                   </span>
@@ -680,12 +681,12 @@ function ChangeQuick({ c, update, calc, showToast }) {
               </div>
             );
           })}
-          <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm font-extrabold text-brand-strong">
+          <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm font-bold text-brand-strong">
             가견적 {Math.round(calc.baseClientPrice).toLocaleString('ko-KR')}만 → 최종 견적{' '}
             {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만 ({calc.adjustmentTotal > 0 ? '+' : ''}
             {calc.adjustmentTotal}만)
             {calc.adjustTotal ? (
-              <span className="mt-0.5 block text-2xs font-bold text-brand">
+              <span className="mt-0.5 block text-2xs font-bold text-brand-strong">
                 원가도 {Math.round(calc.totalDirectCost - calc.adjustTotal).toLocaleString('ko-KR')}만 →{' '}
                 {Math.round(calc.totalDirectCost).toLocaleString('ko-KR')}만으로 같이 바뀝니다
               </span>
@@ -719,14 +720,14 @@ function MissingLines({ c, update, calc }) {
     rows.push({
       id: 'wasteMixed',
       label: '혼합 폐기물 있음',
-      detail: '성상 분리 안 하면 처리비 3~6배',
+      detail: '종류별 분리 안 하면 처리비 3~6배',
       amount: Math.max(15, Math.round((calc.wasteTotal || 0) * 0.35)),
     });
   }
   if (!noSiteCare) {
     rows.push({
       id: 'afterCare',
-      label: `준공 청소 (${pyung}평 기준)`,
+      label: `마무리 청소 (${pyung}평 기준)`,
       detail: '검수에서 가장 많이 지적되는 항목',
       amount: siteAmounts.afterCare ?? Math.max(20, Math.round(pyung * 1.3)),
     });
@@ -764,14 +765,20 @@ function MissingLines({ c, update, calc }) {
 
   const checkedRows = rows.filter(isOn);
   const total = checkedRows.reduce((sum, r) => sum + amountOf(r), 0);
+  // 2단계 부대비용과 같은 4개 항목 소계 — 화면마다 다른 합계가 뜨지 않게 분리해 보여준다
+  const site4Ids = ['protectLevel', 'adminDeposit', 'materialLift', 'afterCare'];
+  const site4Rows = rows.filter((r) => site4Ids.includes(r.id));
+  const site4On = site4Rows.filter(isOn);
+  const site4Total = site4On.reduce((sum, r) => sum + amountOf(r), 0);
+  const extraTotal = total - site4Total;
 
   return (
     <Fold
       label="답사에서 더 챙길 비용"
-      hint="현장 조건에 맞는 항목은 자동으로 켜져 있습니다 — 필요 없는 것만 눌러서 빼세요(2단계 부대비용과 같은 금액으로 계산됩니다)"
+      hint="현장 조건에 맞는 항목은 자동으로 켜져 있습니다(마무리 청소는 기본 제외). 2단계 부대비용과 같은 금액으로 계산됩니다"
       badge={
         <Pill tone={checkedRows.length ? 'warn' : 'plain'}>
-          {checkedRows.length}/{rows.length} · {total.toLocaleString('ko-KR')}만
+          부대비용 {site4On.length}/{site4Rows.length} · {site4Total.toLocaleString('ko-KR')}만{extraTotal > 0 ? ` + 답사 추가 ${extraTotal.toLocaleString('ko-KR')}만` : ''}
         </Pill>
       }
     >
@@ -794,7 +801,7 @@ function MissingLines({ c, update, calc }) {
                     <span className={cx('block text-sm font-bold leading-5', on ? 'text-brand-strong' : 'text-ink-2')}>
                       {r.label}
                       {isAuto(r) ? (
-                        <span className="ml-1 rounded bg-white px-1 py-0.5 text-[11px] font-extrabold text-ink-3 ring-1 ring-slate-200">자동</span>
+                        <span className="ml-1 rounded bg-white px-1 py-0.5 text-xs font-bold text-ink-3 ring-1 ring-slate-200">자동</span>
                       ) : null}
                     </span>
                     <span className="mt-0.5 block text-xs leading-4 text-ink-3">{r.detail}</span>
@@ -812,7 +819,7 @@ function MissingLines({ c, update, calc }) {
                     <span className="text-sm font-bold text-ink-3">만</span>
                   </span>
                 ) : (
-                  <span className="shrink-0 text-sm font-extrabold tabular-nums text-ink-3">+{r.amount}만</span>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-ink-3">+{r.amount}만</span>
                 )}
               </div>
             </div>
@@ -873,7 +880,7 @@ function WasteBlock({ c, update, waste, showToast }) {
         })}
 
         <div className="rounded-2xl bg-slate-100 p-3">
-          <p className="text-base font-extrabold text-slate-800">예상 {waste.totalTons}톤</p>
+          <p className="text-base font-bold text-slate-800">예상 {waste.totalTons}톤</p>
           <div className="mt-2 space-y-1 text-base">
             <div className="flex justify-between">
               <span>나눠서 버리면</span>
@@ -883,7 +890,7 @@ function WasteBlock({ c, update, waste, showToast }) {
               <span>섞어서 버리면</span>
               <span className="font-bold tabular-nums">{waste.mixedWon.toLocaleString('ko-KR')}원</span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1 font-extrabold text-amber-800">
+            <div className="flex justify-between border-t border-slate-200 pt-1 font-bold text-amber-800">
               <span>섞으면 더 내는 돈</span>
               <span className="tabular-nums">
                 {waste.diffWon > 0
@@ -978,10 +985,10 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
         {asbestos.suspected ? (
           <>
             <div className="rounded-2xl bg-slate-100 p-3 text-base">
-              <p className="font-extrabold text-slate-800">예상 폐석면 처리비</p>
+              <p className="font-bold text-slate-800">예상 폐석면 처리비</p>
               <p className="mt-1">
                 텍스 {asbestos.texArea}㎡ × 9.5kg = {asbestos.texTons}톤 → 약{' '}
-                <span className="font-extrabold">{Math.round(asbestos.disposalWon / 10000).toLocaleString('ko-KR')}만원</span>
+                <span className="font-bold">{Math.round(asbestos.disposalWon / 10000).toLocaleString('ko-KR')}만원</span>
               </p>
               <p className="text-sm text-slate-600">조사·철거·운반은 별도 (사례 300만 ~ 550~750만원)</p>
             </div>
@@ -991,7 +998,7 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
               <ol className="space-y-1 text-sm leading-6 text-slate-700">
                 {asbestos.timeline.map((t) => (
                   <li key={t.day}>
-                    <span className="mr-2 inline-block w-12 font-extrabold text-slate-500">{t.day}</span>
+                    <span className="mr-2 inline-block w-12 font-bold text-slate-500">{t.day}</span>
                     <span className="font-bold">{t.title}</span> — {t.detail}
                   </li>
                 ))}
@@ -999,7 +1006,7 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
             </div>
 
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
-              <p className="font-extrabold">견적서에 자동으로 들어가는 특약</p>
+              <p className="font-bold">견적서에 자동으로 들어가는 특약</p>
               <p className="mt-1">“{ASBESTOS_CLAUSE}”</p>
               <SmallButton className="mt-2 w-full" onClick={() => copyText(ASBESTOS_CLAUSE, showToast)}>
                 <Copy className="h-4 w-4" /> 특약 복사
@@ -1014,7 +1021,7 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
 
 
 
-// 맞춤 실측 체크 — AI가 뽑은 이 현장 전용 항목 + 직접 추가
+// 맞춤 현장 확인 체크 — AI가 뽑은 이 현장 전용 항목 + 직접 추가
 function CustomChecklist({ c, update, showToast }) {
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState('');
@@ -1029,18 +1036,18 @@ function CustomChecklist({ c, update, showToast }) {
   };
   const keyOf = (it) => `custom_${it.id || it.label}`;
   return (
-    <Details label={`맞춤 실측 체크 (${list.length + aiChecks.filter((x) => !added(x.label)).length})`} defaultOpen={false}>
+    <Details label={`맞춤 현장 확인 체크 (${list.length + aiChecks.filter((x) => !added(x.label)).length})`} defaultOpen={false}>
       <div className="space-y-2">
         {aiChecks.length ? (
           <div className="rounded-xl bg-brand-soft/60 p-2.5">
-            <p className="text-2xs font-extrabold text-brand-strong">🤖 AI가 이 현장에 맞춰 뽑은 확인 항목</p>
+            <p className="text-2xs font-bold text-brand-strong">🤖 AI가 이 현장에 맞춰 뽑은 확인 항목</p>
             <div className="mt-1 space-y-1.5">
               {aiChecks.map((x, i) => (
                 <div key={i} className="flex items-start justify-between gap-2 rounded-lg bg-white px-2 py-1.5">
                   <div className="min-w-0">
-                    <p className="text-[12.5px] font-bold leading-5 text-ink">{x.label}</p>
+                    <p className="text-xs font-bold leading-5 text-ink">{x.label}</p>
                     {x.why ? <p className="text-2xs leading-4 text-ink-3">{x.why}</p> : null}
-                    {x.amount ? <p className="text-2xs font-extrabold text-rose-700">예상 +{x.amount}만</p> : null}
+                    {x.amount ? <p className="text-2xs font-bold text-rose-700">예상 +{x.amount}만</p> : null}
                   </div>
                   {added(x.label) ? (
                     <span className="shrink-0 text-2xs font-bold text-emerald-700">추가됨</span>
@@ -1083,7 +1090,7 @@ function CustomChecklist({ c, update, showToast }) {
                     <span className="text-sm font-bold text-ink-3">만</span>
                   </span>
                 ) : (
-                  <span className="shrink-0 text-sm font-extrabold text-ink-3">{it.amount ? `+${it.amount}만` : '0만'}</span>
+                  <span className="shrink-0 text-sm font-bold text-ink-3">{it.amount ? `+${it.amount}만` : '0만'}</span>
                 )}
               </div>
             </div>

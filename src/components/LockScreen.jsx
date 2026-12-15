@@ -6,6 +6,7 @@ import { cx } from './ui.jsx';
 export default function LockScreen({ onUnlock }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const [trying, setTrying] = useState(false);
 
   useEffect(() => {
@@ -16,9 +17,11 @@ export default function LockScreen({ onUnlock }) {
         onUnlock();
       } else {
         setError(true);
+        setAttempts((n) => n + 1);
         setPin('');
         setTrying(false);
-        setTimeout(() => setError(false), 900);
+        try { navigator.vibrate?.(200); } catch { /* 무시 */ }
+        // 안내 문구는 다음 번호를 누를 때까지 그대로 둔다 (900ms 뒤 사라지면 못 읽는다)
       }
     }, 180);
     return () => clearTimeout(t);
@@ -26,6 +29,7 @@ export default function LockScreen({ onUnlock }) {
 
   const press = (d) => {
     if (trying) return;
+    setError(false);
     setPin((p) => (p.length >= 4 ? p : p + d));
   };
 
@@ -39,8 +43,8 @@ export default function LockScreen({ onUnlock }) {
           <div className="flex h-14 w-14 items-center justify-center rounded-[19px] bg-brand text-white shadow-brand">
             <HardHat className="h-7 w-7" strokeWidth={2.2} />
           </div>
-          <h1 className="mt-4 text-xl font-extrabold tracking-tight text-ink">AI 현장 매니저</h1>
-          <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-2xs font-bold text-ink-3 shadow-card">
+          <h1 className="mt-4 text-xl font-bold tracking-tight text-ink">AI 현장 매니저</h1>
+          <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-ink-3 shadow-card">
             <Lock className="h-3 w-3" strokeWidth={2.6} /> 가족 전용
           </p>
           <p className="mt-5 text-sm font-semibold text-ink-2">비밀번호 4자리를 눌러 주세요</p>
@@ -90,7 +94,7 @@ export default function LockScreen({ onUnlock }) {
                 type="button"
                 aria-label={`${k} 번`}
                 onClick={() => press(k)}
-                className="num mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-[23px] font-bold text-ink shadow-card transition active:scale-[0.96] active:bg-slate-50"
+                className="num mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-[1.438rem] font-bold text-ink shadow-card transition active:scale-[0.96] active:bg-slate-50"
               >
                 {k}
               </button>
@@ -98,10 +102,10 @@ export default function LockScreen({ onUnlock }) {
           })}
         </div>
 
-        <p className="mt-5 text-center text-2xs leading-5 text-ink-3">
+        <p className="mt-5 text-center text-xs leading-5 text-ink-3">
           네 자리를 누르면 바로 열립니다.
           <br />
-          공용 기기에서는 쓰고 나서 오른쪽 위 자물쇠로 잠가 주세요.
+          공용 기기에서는 쓰고 나서 설정에서 잠가 주세요.
         </p>
       </div>
     </div>

@@ -2,6 +2,7 @@
 // 각 업체 카드: 품명·규격·수량 + 저렴하게 사는 팁 + 그 업체에만 보낼 짧은 발주 내용.
 import { toPyung, needsLadder } from './pricing.js';
 import { scopeList } from './constants.js';
+import { sanitizeVendorText } from './copyGuard.js';
 
 const num = (v, f = 0) => {
   const n = parseFloat(v);
@@ -18,7 +19,7 @@ function group(id, vendor, tone, items, tips, extra = {}) {
     tone,
     items,
     tips: tips.filter(Boolean),
-    message: [`[자재 발주] ${vendor}`, ...lines, ...(extra.footer ? ['', extra.footer] : [])].join('\n'),
+    message: sanitizeVendorText([`[자재 발주] ${vendor}`, ...lines, ...(extra.footer ? ['', extra.footer] : [])].join('\n')),
     ...extra,
   };
 }
@@ -54,7 +55,7 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
           { name: '1톤/2.5톤 덤프', qty: `${Math.max(1, Math.round(pyung / 5))}대` },
           { name: '처리확인서(올바로)', qty: '1부' },
         ],
-        ['집게차는 오전 예약이 대기 없이 빠릅니다.', '폐기물 차량은 성상 분리 뒤에 부르세요. 섞이면 대수가 늘어납니다.'],
+        ['집게차는 오전 예약이 대기 없이 빠릅니다.', '폐기물 차량은 종류별 분리 뒤에 부르세요. 섞이면 대수가 늘어납니다.'],
         { footer: '방문: 착공일 오전 8시 / 주차·진입로 확인' }
       )
     );
@@ -71,7 +72,7 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
           { name: '메쉬·철근(바닥 보강)', qty: `${ceil(area / 10)}롤` },
         ],
         ['골재는 ㎥ 단위로 주문합니다. 다짐 전에 물을 뿌려야 밀도가 나옵니다.', '잔토(남는 흙)는 반출 허가업체에 맡기고 계량증명서를 받으세요.'],
-        { footer: `${area}㎡ 기준 / 착공 D-2 발주` }
+        { footer: `${area}㎡ 기준 / 착공 공사 2일 전 발주` }
       ),
       group(
         'ground-equip',
@@ -96,12 +97,12 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
         '벽지 도매상',
         'amber',
         [
-          { name: order.wallpaper || '광폭 합지', spec: '롤당 5평', qty: `${rolls}롤 (로스 15%)` },
+          { name: order.wallpaper || '광폭 합지', spec: '롤당 5평', qty: `${rolls}롤 (여유분 포함)` },
           { name: '친환경 벽지풀', qty: `${ceil(rolls / 4)}말` },
           { name: '초배지', qty: `${ceil(wallPyung / 10)}롤` },
         ],
-        ['같은 로트로 받아야 색 차이가 없습니다.', '롤 단가는 30롤 이상 주문할 때 유리합니다.'],
-        { footer: `벽 ${wallPyung}평 기준 / 납기: 도배 D-2` }
+        ['같은 로트로 받아야 색 차이가 없습니다.', '롤 가격은 30롤 이상 주문할 때 유리합니다.'],
+        { footer: `벽 ${wallPyung}평 기준 / 납기: 도배 공사 2일 전` }
       ),
       group(
         'floor',
@@ -109,7 +110,7 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
         'orange',
         [{ name: order.floor || '2.0T 모노륨 장판', qty: `${ceil(floorSqm / 5.5)}롤 (${floorSqm}㎡)` }, { name: '장판 본드(수성)', qty: `${ceil(floorSqm / 25)}통` }],
         ['장판은 폭 1.83m로 재단합니다. 이음새 위치를 먼저 정하세요.'],
-        { footer: `바닥 ${floorSqm}㎡ / 납기: 장판 D-2` }
+        { footer: `바닥 ${floorSqm}㎡ / 납기: 장판 공사 2일 전` }
       )
     );
   } else if (scope === 'bathroom') {
@@ -128,7 +129,7 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
           { name: order.fixture || '도기·수전 세트', qty: `${ceil(kans)}세트` },
         ],
         ['파손 대비 여유분 10%와 같은 로트는 기본입니다.', '도기·수전은 대리점 정품이 A/S됩니다.'],
-        { footer: `${kans}칸 기준 / 납기: 철거 D-1` }
+        { footer: `${kans}칸 기준 / 납기: 철거 공사 전날` }
       ),
       group(
         'bath-water',
@@ -155,8 +156,8 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
           { name: order.top || '인조대리석 상판', qty: `${meters}m (수전 홀 가공)` },
           { name: '수전·싱크볼 세트', qty: '1세트' },
         ],
-        ['상판은 실측 확정 후 가공합니다. 수전 홀 위치를 문자로 남기세요.', '후드·가스레인지는 재사용 여부를 먼저 정하세요.'],
-        { footer: `${meters}m 기준 / 실측 후 발주` }
+        ['상판은 현장 확인 확정 후 가공합니다. 수전 홀 위치를 문자로 남기세요.', '후드·가스레인지는 재사용 여부를 먼저 정하세요.'],
+        { footer: `${meters}m 기준 / 현장 본 뒤 발주` }
       )
     );
   } else if (scope === 'entrance') {
@@ -166,12 +167,12 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
         '중문·신발장 업체',
         'indigo',
         [
-          { name: '3연동 중문', qty: '1세트 (실측)' },
-          { name: '신발장(맞춤)', qty: '1개 (실측)' },
+          { name: '3연동 중문', qty: '1세트 (현장 확인)' },
+          { name: '신발장(맞춤)', qty: '1개 (현장 확인)' },
           { name: '현관 타일', qty: '2㎡' },
         ],
-        ['중문은 실측 후 제작이라 납기 2주입니다. 현관 폭을 먼저 재세요.'],
-        { footer: '실측 후 발주 / 납기 2주' }
+        ['중문은 현장 본 뒤 제작이라 납기 2주입니다. 현관 폭을 먼저 재세요.'],
+        { footer: '현장 본 뒤 발주 / 납기 2주' }
       )
     );
   } else if (scope === 'plaster') {
@@ -184,10 +185,10 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
         [
           { name: order.mortar || '고강도 몰탈(25kg)', qty: `${ceil(area * 2)}포` },
           { name: order.mesh || '전면 메쉬', qty: `${ceil(area / 10)}롤` },
-          { name: '양생 비닐', qty: '1롤' },
+          { name: '굳히기(양생) 비닐', qty: '1롤' },
         ],
-        ['몰탈은 ㎡당 2포대(30mm) 기준입니다.', '양생 전 출입하면 바닥이 깨져 재시공입니다.'],
-        { footer: `${area}㎡ 기준 / 납기: 미장 D-1` }
+        ['몰탈은 ㎡당 2포대(30mm) 기준입니다.', '굳히기(양생) 전 출입하면 바닥이 깨져 재시공입니다.'],
+        { footer: `${area}㎡ 기준 / 납기: 미장 공사 전날` }
       )
     );
   } else if (scope === 'carpentry') {
@@ -197,12 +198,12 @@ function scopeOrderGroups(scope, c, calc, pyung, order, sizeVal, unit) {
         '목재상 / 문·몰딩 업체',
         'amber',
         [
-          { name: '문틀·몰딩(MDF)', qty: '문 개수 실측 후' },
+          { name: '문틀·몰딩(MDF)', qty: '문 개수 현장 본 뒤' },
           { name: '문짝·경첩·손잡이', qty: '문 개수만큼' },
           { name: '도장재(문짝 페인트)', qty: '1식' },
         ],
         ['문틀 규격을 잘못 재면 맞춤 제작으로 자재비가 2~3배 붙습니다.'],
-        { footer: '문 개수·규격 실측 후 발주' }
+        { footer: '문 개수·규격 현장 본 뒤 발주' }
       )
     );
   } else if (scope === 'electric') {
@@ -318,7 +319,7 @@ export function buildOrderGroups(c, calc, design, mset) {
           '파손 대비 여유분 10%는 필수입니다. 같은 로트(제조번호)로 받으세요.',
           '도기·수전은 대리점 정품이 A/S가 됩니다. 온라인 최저가와 비교 후 결정하세요.',
         ],
-        { footer: '납기: 철거 D-1 오전 / 하차: 엘리베이터 사용 여부 확인' }
+        { footer: '납기: 철거 공사 전날 오전 / 하차: 엘리베이터 사용 여부 확인' }
       ),
       group(
         'plumb',
@@ -331,7 +332,7 @@ export function buildOrderGroups(c, calc, design, mset) {
           { name: '욕실 환풍기(교체 시)', qty: c?.survey?.protectLevel ? '1대' : '확인 후' },
         ],
         ['실리콘은 수중용(욕실용)인지 확인하세요. 일반 실리콘은 곰팡이가 빨리 낍니다.'],
-        { footer: '타일 시공 D-1까지 현장 도착' }
+        { footer: '타일 시공 공사 전날까지 현장 도착' }
       )
     );
   } else if (trade === 'wallpaper') {
@@ -344,15 +345,15 @@ export function buildOrderGroups(c, calc, design, mset) {
         '벽지 도매상',
         'amber',
         [
-          { name: order.wallpaper || '광폭 합지', spec: '롤당 5평·약 2.5kg', qty: `${rolls}롤 (로스 15%) · 약 ${(rolls * 2.5).toFixed(1)}kg` },
+          { name: order.wallpaper || '광폭 합지', spec: '롤당 5평·약 2.5kg', qty: `${rolls}롤 (여유분 포함) · 약 ${(rolls * 2.5).toFixed(1)}kg` },
           { name: '친환경 벽지풀', spec: '1말 18kg', qty: `${ceil(rolls / 4)}말 · 약 ${ceil(rolls / 4) * 18}kg` },
           { name: '초배지', qty: `${ceil(wallPyung / 10)}롤` },
         ],
         [
-          '롤 단가가 싼 도매상은 30롤 이상 주문 시 유리합니다. 현장에서 2~3롤 남기는 게 정상입니다.',
+          '롤 가격이 싼 도매상은 30롤 이상 주문 시 유리합니다. 현장에서 2~3롤 남기는 게 정상입니다.',
           '같은 로트로 받아야 색 차이가 없습니다.',
         ],
-        { footer: `벽 면적 ${wallPyung}평 기준 / 납기: 도배 D-2` }
+        { footer: `벽 면적 ${wallPyung}평 기준 / 납기: 도배 공사 2일 전` }
       ),
       group(
         'floor',
@@ -364,7 +365,7 @@ export function buildOrderGroups(c, calc, design, mset) {
           { name: '걸레받이(교체 시)', qty: `${ceil((pyung * 0.9) / 2.4)}본` },
         ],
         ['장판은 폭 1.83m 기준으로 재단합니다. 이음새 위치를 먼저 정하고 주문하세요.'],
-        { footer: `바닥 ${floorSqm}㎡ (${pyung}평 × 2.3) / 납기: 장판 D-2` }
+        { footer: `바닥 ${floorSqm}㎡ (${pyung}평 × 2.3) / 납기: 장판 공사 2일 전` }
       ),
       group(
         'sub',
@@ -392,10 +393,10 @@ export function buildOrderGroups(c, calc, design, mset) {
           { name: '후드·가스레인지', qty: order.hood || '기존 재사용' },
         ],
         [
-          '상판 가공 전 실측(수전 홀 위치·싱크볼 좌우)을 확정해야 합니다. 가공 후 변경은 새 상판 값입니다.',
-          '제작 업체는 실측 → 제작 → 설치 2주 납기가 기본입니다.',
+          '상판 가공 전 현장 확인(수전 홀 위치·싱크볼 좌우)을 확정해야 합니다. 가공 후 변경은 새 상판 값입니다.',
+          '제작 업체는 현장 확인 → 제작 → 설치 2주 납기가 기본입니다.',
         ],
-        { footer: '납기: 실측 D+0 → 제작 10~14일 → 설치' }
+        { footer: '납기: 현장 확인 D+0 → 제작 10~14일 → 설치' }
       ),
       group(
         'plumb',
@@ -408,7 +409,7 @@ export function buildOrderGroups(c, calc, design, mset) {
           { name: '수중 실리콘 + 언더캐비닛등', qty: '각 1' },
         ],
         ['가스 연결은 자격자가 해야 합니다. 임의 분리 후 재연결은 보험 사고 시 문제됩니다.'],
-        { footer: '설치 D-1까지 현장 도착' }
+        { footer: '설치 공사 전날까지 현장 도착' }
       )
     );
   } else if (trade === 'demolition') {
@@ -440,7 +441,7 @@ export function buildOrderGroups(c, calc, design, mset) {
         ],
         [
           '집게차는 오전에 예약해야 합니다. 오후는 대기 시간이 붙습니다.',
-          '폐기물 차량은 성상 분리 여부에 따라 대수가 달라집니다. 먼저 분리하고 부르세요.',
+          '폐기물 차량은 종류별 분리 여부에 따라 대수가 달라집니다. 먼저 분리하고 부르세요.',
         ],
         { footer: `방문: 착공일 오전 8시 / 주차·진입로 확인` }
       )
@@ -459,7 +460,7 @@ export function buildOrderGroups(c, calc, design, mset) {
           { name: '줄눈재', qty: `${ceil(area / 8)}포` },
         ],
         ['파손 대비 여유분 10%와 같은 로트는 기본입니다.', '대형 타일은 대형타일용 접착제(C2TE)를 쓰세요.'],
-        { footer: `${area}㎡ 기준 / 납기: 시공 D-2` }
+        { footer: `${area}㎡ 기준 / 납기: 시공 공사 2일 전` }
       ),
       group(
         'water',
@@ -484,10 +485,10 @@ export function buildOrderGroups(c, calc, design, mset) {
         [
           { name: order.mortar || '고강도 몰탈(25kg)', spec: '포당 25kg', qty: `${ceil(area * 2)}포 · 약 ${ceil(area * 2) * 25}kg` },
           { name: order.mesh || '전면 메쉬', qty: `${ceil(area / 10)}롤` },
-          { name: '양생 비닐', qty: '1롤' },
+          { name: '굳히기(양생) 비닐', qty: '1롤' },
         ],
-        ['몰탈은 ㎡당 2포대(30mm) 기준입니다. 두께가 두꺼우면 포대 수를 늘리세요.', '여름·겨울 양생은 비닐 보양이 필수입니다.'],
-        { footer: `${area}㎡ 기준 / 납기: 미장 D-1` }
+        ['몰탈은 ㎡당 2포대(30mm) 기준입니다. 두께가 두꺼우면 포대 수를 늘리세요.', '여름·겨울 굳히기(양생)은 비닐 보양이 필수입니다.'],
+        { footer: `${area}㎡ 기준 / 납기: 미장 공사 전날` }
       ),
       group(
         'detail',
@@ -506,11 +507,11 @@ export function buildOrderGroups(c, calc, design, mset) {
         '창호 제작·시공 업체',
         'sky',
         [
-          { name: order.frame || 'LX하우시스 시스템창', spec: order.glass || '3중 로이유리', qty: `${area}㎡ (실측 기준)` },
+          { name: order.frame || 'LX하우시스 시스템창', spec: order.glass || '3중 로이유리', qty: `${area}㎡ (현장 본 기준)` },
           { name: order.screen || '미세방충망', qty: `${ceil(area / 3)}개` },
         ],
-        ['창호는 실측 후 제작이라 납기 2~3주입니다. 실측 없이 주문하면 책임이 시공사에 남습니다.', 'A/S 조건(힌지·잠금장치)을 계약서에 넣으세요.'],
-        { footer: `${area}㎡ 기준 / 실측 후 제작` }
+        ['창호는 현장 본 뒤 제작이라 납기 2~3주입니다. 현장 확인 없이 주문하면 책임이 시공사에 남습니다.', 'A/S 조건(힌지·잠금장치)을 계약서에 넣으세요.'],
+        { footer: `${area}㎡ 기준 / 현장 본 뒤 제작` }
       ),
       group(
         'sub',
@@ -568,7 +569,7 @@ export function buildOrderGroups(c, calc, design, mset) {
           { name: '테이프·작업장갑', qty: '각 1' },
         ],
         [
-          '성상별로 마대를 나눠 담으면 처리비가 3~6배 차이 납니다.',
+          '종류별로 마대를 나눠 담으면 처리비가 3~6배 차이 납니다.',
           '마대는 50장 묶음이 낱장보다 20% 쌉니다.',
         ],
         { footer: `${tons}톤 기준 / 반출 전날까지 준비` }
@@ -601,11 +602,11 @@ export function buildOrderGroups(c, calc, design, mset) {
           'indigo',
           [
             { name: order.wallpaper || '합지·장판', qty: `${pyung}평분` },
-            { name: order.tile || '타일', qty: '욕실·주방 실측 후' },
+            { name: order.tile || '타일', qty: '욕실·주방 현장 본 뒤' },
             { name: '마대·보양재', qty: `${bag}장` },
           ],
           ['복합 공사는 자재를 한 건재상에서 묶어야 운반비가 한 번만 나갑니다.', '품목이 많으면 발주서를 문자로 남겨 두세요. 분쟁 때 근거가 됩니다.'],
-          { footer: `규모 ${pyung}평 기준 / 착공 D-3 발주` }
+          { footer: `규모 ${pyung}평 기준 / 착공 공사 3일 전 발주` }
         )
       );
     } else {
@@ -620,11 +621,11 @@ export function buildOrderGroups(c, calc, design, mset) {
         'indigo',
         [
           { name: order.wallpaper || '합지·장판', qty: `${pyung}평분` },
-          { name: order.tile || '타일', qty: '욕실·주방 실측 후' },
+          { name: order.tile || '타일', qty: '욕실·주방 현장 본 뒤' },
           { name: '마대·보양재', qty: `${bag}장` },
         ],
         ['복합 공사는 자재를 한 건재상에서 묶어야 운반비가 한 번만 나갑니다.', '품목이 많으면 발주서를 문자로 남겨 두세요. 분쟁 때 근거가 됩니다.'],
-        { footer: `규모 ${pyung}평 기준 / 착공 D-3 발주` }
+        { footer: `규모 ${pyung}평 기준 / 착공 공사 3일 전 발주` }
       )
     );
   }

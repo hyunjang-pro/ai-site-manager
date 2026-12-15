@@ -4,8 +4,29 @@
 
 @layer base {
   html {
-    font-size: 16px;
+    /* 기기 글자 확대를 막지 않는다. '글자 크게' 토글은 루트 크기를 18px로 올린다(bigText.js) */
     -webkit-text-size-adjust: 100%;
+  }
+  /* 장갑·한 손 기준: 모든 버튼·접기 제목은 최소 48px */
+  button,
+  summary,
+  [role='button'] {
+    min-height: 48px;
+  }
+  button {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 3px solid #1b64da;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
   body {
     @apply bg-canvas text-ink antialiased;
@@ -31,7 +52,19 @@
     font-family: inherit;
   }
   input[type='range'] {
-    accent-color: #3182f6;
+    accent-color: #1b64da;
+    height: 48px;
+    width: 100%;
+    cursor: pointer;
+  }
+  input[type='range']::-webkit-slider-thumb {
+    width: 32px;
+    height: 32px;
+  }
+  input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+    accent-color: #1b64da;
   }
   input[type='number'] {
     -moz-appearance: textfield;
@@ -54,13 +87,13 @@
 
 @layer components {
   .field-input {
-    @apply w-full min-h-14 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-ink outline-none transition placeholder:font-normal placeholder:text-slate-400;
+    @apply w-full min-h-14 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-ink outline-none transition placeholder:font-normal placeholder:text-slate-500;
   }
   .field-input:focus {
     @apply border-brand bg-white ring-4 ring-brand/10;
   }
   .chip {
-    @apply inline-flex min-h-12 items-center justify-center rounded-xl border px-3.5 text-sm font-bold transition;
+    @apply inline-flex min-h-[3.25rem] items-center justify-center rounded-xl border px-3.5 text-sm font-bold transition;
   }
   .card {
     @apply rounded-2xl border border-slate-200/70 bg-white shadow-card;
@@ -104,8 +137,8 @@
 @media (max-width: 420px) {
   /* 작은 폰에서도 숫자가 한 줄에 들어가게 */
   .hero-card .num {
-    font-size: 34px;
-    line-height: 42px;
+    font-size: 2.125rem;
+    line-height: 2.625rem;
   }
 }
 

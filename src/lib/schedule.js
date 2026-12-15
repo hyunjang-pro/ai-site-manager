@@ -3,7 +3,8 @@
 export function estimateWorkDays(c, calc, designDays = 0) {
   const fromCalc = Number(calc?.workDays);
   if (Number.isFinite(fromCalc) && fromCalc > 0) return Math.max(1, Math.round((fromCalc + (Number(designDays) || 0)) * 10) / 10);
-  const size = parseFloat(c?.sizeValue) || 0;
+  const sizeRaw = parseFloat(c?.sizeValue);
+  const size = Number.isFinite(sizeRaw) ? Math.min(100000, Math.max(0, sizeRaw)) : 0;
   const unit = c?.sizeUnit || '평';
   const pyung = unit === '평' ? size : unit === '㎡' ? size / 3.3 : unit === '칸' ? size * 1.8 : size || 15;
   const trade = calc?.trade || c?.trade;
@@ -51,5 +52,6 @@ export function estimateWorkDays(c, calc, designDays = 0) {
     default:
       days = 7;
   }
-  return Math.max(1, days + (Number(designDays) || 0));
+  const total = days + (Number.isFinite(Number(designDays)) ? Number(designDays) : 0);
+  return Number.isFinite(total) ? Math.min(365, Math.max(1, total)) : 1;
 }

@@ -53,7 +53,7 @@ function detectMode(parsed, signals, text) {
   if (/예정가|기초금액|기초\s*금액|공고\s*번호|나라장터|입찰/.test(t) || opts_bid(signals)) return 'bid';
   // 인력 지원 — 사람 수 + 직종/일당, 규모(평·㎡)를 말하지 않았을 때
   const peopleWord = /\d+\s*명/.test(t) || /(한|두|세|네|다섯|여섯)\s*명/.test(t);
-  const crewWord = /인부|일용|인력|사람|잡부|기공|철거공|타일공|목수|미장공|용접공|설비공|전기공|도배공|보조|기능공/.test(t);
+  const crewWord = /인부|일용|인력|사람|보조 인부|기공|철거공|타일공|목수|미장공|용접공|설비공|전기공|도배공|보조|기능공/.test(t);
   const supplyVerb = /지원|보내|파견|구해|필요|대기|일당|사람만/.test(t);
   const dayPair = /\d+\s*명[^.\n]{0,12}\d+\s*일/.test(t) || /\d+\s*일[^.\n]{0,8}\d+\s*명/.test(t);
   if (peopleWord && crewWord && (supplyVerb || dayPair) && !areaAny) return 'labor';
@@ -242,21 +242,22 @@ function chooseSize(trade, parsed, ops, mode) {
     return { value: '', unit: '평' };
   }
   if (trade === 'bathroom') {
-    const kans = f.baths || pick(['bathroom'])?.value || 1;
-    return { value: kans, unit: '칸' };
+    const kans = f.baths || pick(['bathroom'])?.value;
+    // 칸수를 안 말했으면 1칸은 '추정'이다 — 확정처럼 표시하지 않는다
+    return kans ? { value: kans, unit: '칸' } : { value: 1, unit: '칸', defaulted: true };
   }
   if (trade === 'kitchen') {
     const m = pick(['sink', 'counter', 'cabinet']);
     if (m && m.unit === 'm') return m;
     if (f.pyung > 0 && /주방|부엌/.test(f.text) === false) return { value: f.pyung, unit: '평' };
-    return { value: 3.2, unit: 'm' };
+    return { value: 3.2, unit: 'm', defaulted: true };
   }
   if (trade === 'wallpaper') {
     if (f.pyung > 0) return { value: f.pyung, unit: '평' };
     const op = pick(['wallpaper', 'floor', 'woodFloor', 'decoTile', 'epoxy']);
     if (op && op.unit === '평') return op;
     if (f.sqm > 0) return { value: f.sqm, unit: '㎡' };
-    return { value: 24, unit: '평' };
+    return { value: 24, unit: '평', defaulted: true };
   }
   if (trade === 'tilewaterproof' || trade === 'plaster' || trade === 'window' || trade === 'film' || trade === 'groundwork') {
     const op = tradeOps.find((o) => o.qty > 0 && ['㎡', '평', 'm'].includes(o.unit));
@@ -268,13 +269,13 @@ function chooseSize(trade, parsed, ops, mode) {
     if (f.sqm > 0) return { value: f.sqm, unit: '㎡' };
     if (f.pyung > 0) return { value: f.pyung, unit: '평' };
     const def = DEFAULT_SCALE[trade];
-    return { value: def.value, unit: def.unit };
+    return { value: def.value, unit: def.unit, defaulted: true };
   }
   if (trade === 'electric' || trade === 'plumbing') {
     const op = pick(trade === 'electric' ? ['light', 'outlet', 'panel'] : ['pipe', 'faucet']);
     if (op && op.value > 0) return { value: op.value, unit: '개소' };
     if (f.pyung > 0) return { value: f.pyung, unit: '평' };
-    return { value: 1, unit: '개소' };
+    return { value: 1, unit: '개소', defaulted: true };
   }
   if (trade === 'repair') {
     if (f.pyung > 0 && /도장|페인트|도색|탄성|발수|코팅|벽|천장/.test(f.text)) return { value: f.pyung, unit: '평' };
@@ -286,7 +287,7 @@ function chooseSize(trade, parsed, ops, mode) {
     const anyQty = ops.find((o) => o.qty > 0 && o.action !== 'remove');
     if (anyQty) return { value: anyQty.qty, unit: '개소' };
     if (f.pyung > 0) return { value: f.pyung, unit: '평' };
-    return { value: 1, unit: '개소' };
+    return { value: 1, unit: '개소', defaulted: true };
   }
   if (trade === 'waste') {
     if (f.tons > 0) return { value: f.tons, unit: '톤' };

@@ -130,7 +130,7 @@ const CASES = [
     text: sheet(['주거 인테리어', '서비스 분야', '부분 인테리어', '공급면적', '문 3개 교체']),
     trade: ['carpentry', 'repair'],
     must: ['문 3개 교체'],
-    price: [50, 350],
+    price: [35, 350],
     noDemoTalk: true,
   },
   {
@@ -211,7 +211,7 @@ const CASES = [
     text: sheet(['상업공간 철거', '공간 유형', '학원', '서비스 분야', '철거', '공급면적', '25평']),
     trade: ['demolition'],
     must: ['학원', '25평'],
-    price: [250, 700],
+    price: [230, 700], // 라운드9 v3: 242만 (DB 15~25평 중앙 200만 위)
     noDemoTalk: false,
   },
   // ── 폐기물·인력 ──

@@ -32,26 +32,23 @@ export default function MarketBandCard({ calc, className = '', compact = false }
   const inside = s.position === 'in' || s.position === 'lowish' || s.position === 'highish';
   const headline = marketHeadline(band);
   const why = s.why || '';
-  const surchargeNote =
-    Number(s.surchargeShare) > 0.04
-      ? ` · 현장 할증 ${Math.round(price * Number(s.surchargeShare))}만은 빼고 봤어요`
-      : '';
+  const surchargeNote = ' · 부대비용까지 포함한 금액으로 봤어요';
 
   return (
     <Card className={cx('p-4', className)} data-testid="market-band">
       <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-[15px] font-extrabold text-ink">
-          <TrendingUp className="h-4 w-4 text-brand" strokeWidth={2.6} />
+        <p className="flex items-center gap-1.5 text-[0.9375rem] font-bold text-ink">
+          <TrendingUp className="h-4 w-4 text-brand-strong" strokeWidth={2.6} />
           보통 시세 안내
         </p>
-        <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-2xs font-extrabold leading-4', tone.pill)}>
+        <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-2xs font-bold leading-4', tone.pill)}>
           <tone.Icon className="h-3.5 w-3.5" strokeWidth={2.6} />
           {tone.label}
         </span>
       </div>
 
       {/* 보통 시세 — 큰 글씨 한 줄 */}
-      <p className="mt-2 text-[15.5px] font-extrabold leading-6 text-ink" data-testid="market-headline">
+      <p className="mt-2 text-[0.9688rem] font-bold leading-6 text-ink" data-testid="market-headline">
         {headline}
       </p>
 
@@ -63,7 +60,7 @@ export default function MarketBandCard({ calc, className = '', compact = false }
               보통 <span className="num text-ink-2">{band.low}~{band.high}</span>만
             </p>
           </div>
-          <p className="num mt-0.5 text-[22px] font-black leading-7 tracking-tight text-ink">
+          <p className="num mt-0.5 text-[1.375rem] font-black leading-7 tracking-tight text-ink">
             {fmt(price)}
             <span className="ml-1 text-sm font-bold text-ink-3">만원</span>
           </p>
@@ -79,7 +76,7 @@ export default function MarketBandCard({ calc, className = '', compact = false }
               style={{ left: `calc(${pct(price)}% - 3px)` }}
             />
           </div>
-          <div className="mt-1 flex justify-between text-[11px] font-bold text-ink-4">
+          <div className="mt-1 flex justify-between text-xs font-bold text-ink-4">
             <span>{band.min}만</span>
             <span>{band.max}만</span>
           </div>
@@ -88,20 +85,23 @@ export default function MarketBandCard({ calc, className = '', compact = false }
 
       {/* 왜 이 금액인지 — 어머님이 읽어도 바로 이해되는 두 줄 */}
       {why ? (
-        <p className="mt-2 text-[14px] font-semibold leading-6 text-ink-2" data-testid="market-why">
+        <p className="mt-2 text-[0.875rem] font-semibold leading-6 text-ink-2" data-testid="market-why">
           {why}
         </p>
       ) : null}
 
-      {s.adjusted ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-bold leading-5 text-amber-900 ring-1 ring-amber-200">
-          {s.cannotFix === 'costAboveMax'
-            ? '원가가 이미 시세보다 높아요. 물량·범위를 한 번 더 확인하세요.'
-            : '앱이 시세에 맞춰 금액을 자동으로 조정했어요.'}
+      {s.cannotFix === 'costAboveMax' || (s.position === 'over' && s.locked) ? (
+        <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold leading-5 text-rose-900 ring-1 ring-rose-200" role="alert">
+          원가가 이미 보통 시세 상한({band.max}만)보다 높아서, 앱이 금액을 억지로 낮추지 않았습니다.
+          거주 중·양중 같은 현장 조건이 붙었는지, 물량·범위가 맞는지 한 번 더 확인하세요.
+        </p>
+      ) : s.adjusted ? (
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200">
+          앱이 시세에 맞춰 금액을 자동으로 조정했어요.
         </p>
       ) : null}
 
-      <p className="mt-1.5 text-[11.5px] font-semibold leading-4 text-ink-3">
+      <p className="mt-1.5 text-xs font-semibold leading-4 text-ink-3">
         {String(band.basis).split(' · ')[0]} · 2026년 지역 시세{surchargeNote}
       </p>
     </Card>

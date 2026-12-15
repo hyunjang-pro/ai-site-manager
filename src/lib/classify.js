@@ -11,6 +11,7 @@ import { parseRequestSheet, sheetToText, requestSignals, preservationGate, sheet
 import { buildJobSpec } from './engine/jobspec.js';
 import { itemById } from './engine/lexicon.js';
 import { wasteQuoteMan, WASTE_VEHICLES } from './waste.js';
+import { josa } from './josa.js';
 
 const PARTIAL_LABEL = Object.fromEntries(Object.entries(PARTIAL_ITEMS).map(([id, def]) => [id, def.label]));
 
@@ -160,7 +161,58 @@ export function classifyRequest(rawText = '', opts = {}) {
     }
   }
   // 부분 철거에서 평수가 있으면 현장 넓이로 남긴다
-  const partial = trade === 'demolition' && spec.partial.length ? { on: true, items: spec.partial, access: facts.access, exterior: spec.partial.some((i) => PARTIAL_ITEMS[i.id]?.exterior) } : { on: false };
+  // 품목만 뜯는 요청('싱크대만 철거해서 버려주세요')은 구조화 파서가 놓칠 수 있어
+  // 부분 철거 탐지를 한 번 더 본다 — 안 그러면 기본 15평 전체 철거로 확정 표시된다.
+  const detectedPartial = trade === 'demolition' && !spec.partial.length ? detectPartial(text) : null;
+  const partialItemsFound = spec.partial.length ? spec.partial : detectedPartial?.on ? detectedPartial.items : [];
+  const partial = trade === 'demolition' && partialItemsFound.length ? { on: true, items: partialItemsFound, access: facts.access, exterior: partialItemsFound.some((i) => PARTIAL_ITEMS[i.id]?.exterior) } : { on: false };
+  // 규모를 말하지 않은 문의에 기본 평수(15평·24평 등)를 확정처럼 붙이지 않는다.
+  // 내부 계산은 추정 규모로 하되, 화면·제목·보낼 글에는 '규모 미정·추정'으로 드러낸다.
+  const sizeDefaulted = !!spec.size.defaulted;
+  const areaDefaulted = sizeDefaulted && ['평', '㎡'].includes(sizeUnit);
+  const unitDefaulted = sizeDefaulted && !areaDefaulted;
+  const inquiryOnly = /평당|얼마|가격|비용|궁금|문의|상담|점검/.test(t) && !facts.pyung && !facts.sqm;
+  // '-5평' 같은 음수 규모를 5평으로 바꿔 읽지 않는다 — 규모 미정으로 둔다
+  const negativeSize = /-\s*\d+(?:\.\d+)?\s*(?:평|㎡|칸|톤)/.test(text);
+  let sizeNeedsCheck = false;
+  if (negativeSize && !partial.on) {
+    sizeValue = '';
+    sizeUnit = '모름';
+    sizeNeedsCheck = true;
+    hints.push('규모 숫자가 이상합니다(음수) — 몇 평인지 다시 확인하세요.');
+  } else if (areaDefaulted && !partial.on) {
+    sizeValue = '';
+    sizeUnit = '모름';
+    sizeNeedsCheck = true;
+    hints.push('규모를 말하지 않은 문의입니다 — 몇 평인지, 어떤 공간인지 먼저 확인하세요. 지금 금액은 규모를 가정한 추정입니다.');
+  } else if (partial.on && sizeDefaulted) {
+    // 부분 철거는 품목이 곧 규모다 — 없는 평수를 제목·문서에 붙이지 않는다
+    sizeValue = '';
+    sizeUnit = '모름';
+  } else if (unitDefaulted) {
+    sizeNeedsCheck = true;
+    hints.push(`규모를 말하지 않아 ${sizeValue}${sizeUnit}로 가정했습니다 — 실제 규모를 확인하세요.`);
+  }
+  // 규모 상한 — '99999평' 같은 오타가 억 단위 견적이 되지 않게. 150평 넘으면 경고, 1000평 넘으면 규모 미정.
+  const sizeNum = parseFloat(sizeValue) || 0;
+  const pyungLike = sizeUnit === '평' ? sizeNum : sizeUnit === '㎡' ? sizeNum / 3.3 : 0;
+  if (pyungLike > 1000) {
+    sizeValue = '';
+    sizeUnit = '모름';
+    sizeNeedsCheck = true;
+    hints.push('규모 숫자가 너무 큽니다 — 오타인지 확인하세요. 몇 평인지 다시 알려주세요.');
+  } else if (pyungLike > 150) {
+    sizeNeedsCheck = true;
+    hints.push(`규모가 ${Math.round(pyungLike)}평으로 큽니다 — 오타가 아닌지 확인하세요.`);
+  }
+  if (inquiryOnly && (areaDefaulted || trade === 'unclassified')) {
+    sizeNeedsCheck = true;
+    hints.push('현장·규모가 정해지지 않은 가격 문의로 보입니다 — 확정 견적처럼 보내지 말고 규모부터 물어보세요.');
+  }
+  if (/누수|점검/.test(t) && ['unclassified', 'bathroom', 'repair'].includes(trade) && !facts.pyung) {
+    sizeNeedsCheck = true;
+    hints.push('점검만인지, 공사까지인지 확인하세요 — 확인 전에는 공사 견적으로 확정하지 마세요.');
+  }
   if (partial.on && sizeValue && sizeUnit !== '평') {
     // 품목 단위가 섞였으면 숫자를 합치지 않는다
   }
@@ -235,20 +287,20 @@ export function classifyRequest(rawText = '', opts = {}) {
 
   if (excludedScopes.length) hints.push(`${excludedScopes.join(', ')} 제외 — 견적에서 빼고 손님에게 확인하세요.`);
   if (excludedWorks.length) hints.push(`${excludedWorks.join(', ')} 제외 — 견적에서 빼고 손님에게 확인하세요.`);
-  if (extraWorks.includes('바닥 미장')) hints.push('바닥 미장 추가 — 미장·양생 일수를 공정에 넣으세요.');
+  if (extraWorks.includes('바닥 미장')) hints.push('바닥 미장 추가 — 미장·굳히기(양생) 일수를 공정에 넣으세요.');
 
   const budgetMatch =
     t.match(/예산\s*[:：]?\s*([\d,]+)\s*만\s*원?\s*(미만|이하|내외)?/) ||
     (sheetValue(sheet, 'budget') || '').match(/([\d,]+)\s*만\s*원?\s*(미만|이하|내외)?/);
   if (budgetMatch) hints.push(`손님 예산 ${budgetMatch[1]}만원${budgetMatch[2] || ''} — 이 안에서 범위를 잡으세요.`);
-  if (/방\s*\d|욕실\s*\d|부엌|현관/.test(t)) hints.push('공간 구성이 적혀 있습니다 — 실측 때 방·욕실·주방 수를 확인하세요.');
+  if (/방\s*\d|욕실\s*\d|부엌|현관/.test(t)) hints.push('공간 구성이 적혀 있습니다 — 답사 때 방·욕실·주방 수를 확인하세요.');
 
   // ── 요청서 라벨(Tier 1)과 자유 서술(Tier 2) ─────────────────
   // 라벨이 공종을 정했고 본문만 보면 다른 공종이 나올 때, 왜 라벨을 따랐는지 한 줄로 남긴다.
   const bgWords = (parsed.background?.words || []).filter((w) => /철거|해체|인터리어|리모델링|타일|도배|장판|필름|목공/.test(w));
   if (spec.declared && spec.declared !== spec.narrativeTrade && trade === spec.declared) {
     hints.push(
-      `요청서에 '${TRADES[spec.declared]?.label || spec.declared}'(으)로 적혀 있어 그 기준으로 잡았습니다` +
+      `요청서에 ${josa(`'${TRADES[spec.declared]?.label || spec.declared}'`, '으로/로')} 적혀 있어 그 기준으로 잡았습니다` +
         (bgWords.length ? ` — 본문의 '${bgWords[0]}' — 시점·조건 설명으로 봤습니다.` : '.')
     );
   } else if (bgWords.length) {
@@ -334,7 +386,8 @@ export function classifyRequest(rawText = '', opts = {}) {
       value: trade === 'combined' ? `복합 (${combinedTitle(Array.from(new Set(subScopes)))})` : TRADES[trade]?.label || '미분류',
     },
   ];
-  if (sizeValue) rows.push({ label: '규모', value: `${sizeValue}${sizeUnit}` });
+  if (sizeValue) rows.push({ label: '규모', value: unitDefaulted ? `${sizeValue}${sizeUnit} (추정 — 확인 필요)` : `${sizeValue}${sizeUnit}` });
+  else if ((areaDefaulted || negativeSize) && !partial.on) rows.push({ label: '규모', value: '미정 — 확인 필요' });
   if (partitionInfo) {
     rows.push({
       label: '가벽',
@@ -423,6 +476,9 @@ export function classifyRequest(rawText = '', opts = {}) {
       patch.sizeUnknown = true;
     }
   }
+  if (sizeNeedsCheck) patch.needsCheck = true;
+  if (unitDefaulted) patch.sizeEstimated = true;
+  if (partial.on) delete patch.sizeUnknown; // 품목이 규모인 부분 철거
   if (trade === 'custom') {
     patch.tradeName = signals.service || '부분 인테리어';
     patch.needsCheck = true;
@@ -435,6 +491,8 @@ export function classifyRequest(rawText = '', opts = {}) {
   const autoLine = autoClassLine({ trade, partitionInfo, sizeValue, sizeUnit, tradeName: patch.tradeName });
   const summaryText = sheetToText(sheet, { autoLine }) || autoLine;
   const guard = preservationGate({ sheet, summary: summaryText, trade, tradeName: TRADES[trade]?.label || '' });
+  const confidence = trade === 'unclassified' || patch.sizeUnknown || (sizeNeedsCheck && inquiryOnly) ? 'low' : sizeNeedsCheck || parsed.ops.length + parsed.mentions.length >= 2 ? 'medium' : 'high';
+  if (confidence === 'low') rows.push({ label: '확인', value: '신뢰도 낮음 — 규모·범위를 먼저 확인하세요' });
 
   return {
     trade,
@@ -448,7 +506,7 @@ export function classifyRequest(rawText = '', opts = {}) {
     autoLine,
     summary: summaryText,
     guard,
-    confidence: trade === 'unclassified' ? 'low' : parsed.ops.length + parsed.mentions.length >= 2 ? 'medium' : 'high',
+    confidence,
     detected: trade !== 'unclassified',
   };
 }

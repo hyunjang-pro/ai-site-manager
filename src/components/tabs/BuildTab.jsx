@@ -15,7 +15,9 @@ import {
   waterproofNotice,
   contentCertDraft,
   constructionNotice,
+  docGate,
 } from '../../lib/docs.js';
+import { ensureStagePayment } from '../../lib/payments.js';
 import { buildOrderGroups } from '../../lib/orders.js';
 import { parseRequestSheet, sheetValue } from '../../lib/request.js';
 import { defaultCrew } from '../../lib/docs.js';
@@ -26,8 +28,8 @@ import { estimateWorkDays } from '../../lib/schedule.js';
 import { buildDayPlans } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
-import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, cx } from '../ui.jsx';
-import { copyText } from '../../lib/clipboard.js';
+import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx } from '../ui.jsx';
+import { copyGuardedText, copyText, copyVendorText } from '../../lib/clipboard.js';
 import { ChangeBlock } from './ChangeBlock.jsx';
 import WeatherStrip from '../WeatherStrip.jsx';
 
@@ -43,19 +45,19 @@ function StepGuide({ guide }) {
   if (!guide) return null;
   return (
     <div className="rounded-2xl bg-slate-50 p-3.5">
-      <p className="text-sm font-extrabold text-ink">이 단계에서 하는 일</p>
-      <p className="mt-1 text-[13px] font-semibold leading-5 text-ink-2">{guide.what}</p>
-      <p className="mt-2.5 text-xs font-extrabold text-ink-3">현장에서 확인할 것</p>
+      <p className="text-sm font-bold text-ink">이 단계에서 하는 일</p>
+      <p className="mt-1 text-xs font-semibold leading-5 text-ink-2">{guide.what}</p>
+      <p className="mt-2.5 text-xs font-bold text-ink-3">현장에서 확인할 것</p>
       <ul className="mt-1 space-y-1">
         {guide.checks.map((t, i) => (
-          <li key={i} className="flex gap-1.5 text-[13px] font-semibold leading-5 text-ink-2">
+          <li key={i} className="flex gap-1.5 text-xs font-semibold leading-5 text-ink-2">
             <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-500" strokeWidth={3} />
             <span>{t}</span>
           </li>
         ))}
       </ul>
       {guide.tell ? (
-        <p className="mt-2.5 rounded-xl bg-white px-3 py-2 text-[13px] font-bold leading-5 text-ink-2 ring-1 ring-slate-200">
+        <p className="mt-2.5 rounded-xl bg-white px-3 py-2 text-xs font-bold leading-5 text-ink-2 ring-1 ring-slate-200">
           <span className="text-ink-3">이렇게 말하세요 · </span>
           {guide.tell}
         </p>
@@ -88,12 +90,12 @@ function DayCount({ value, onChange }) {
         type="button"
         aria-label="공사기간 줄이기"
         onClick={() => bump(-1)}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl font-black text-ink-2 active:bg-slate-200"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl font-black text-ink-2 active:bg-slate-200"
       >
         −
       </button>
       <input
-        className="field-input min-h-11 flex-1 px-2 text-center"
+        className="field-input min-h-12 flex-1 px-2 text-center"
         inputMode="numeric"
         value={text}
         aria-label="공사기간"
@@ -115,7 +117,7 @@ function DayCount({ value, onChange }) {
         type="button"
         aria-label="공사기간 늘리기"
         onClick={() => bump(1)}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl font-black text-ink-2 active:bg-slate-200"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl font-black text-ink-2 active:bg-slate-200"
       >
         +
       </button>
@@ -189,6 +191,24 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
     (trade === 'combined' && hasBathScope) ||
     (trade === 'tilewaterproof' && (c.tileWork?.mode || 'both') !== 'tile');
   const pay = calc.payments;
+  // 입금 확인 체크는 입금 원장(paymentsLog)에 한 번만 기록한다.
+  // 이미 기록된 돈은 다시 얹지 않고, 체크를 풀어도 돈은 지워지지 않는다(지우려면 4단계 입금 기록에서).
+  const confirmPayment = (kind, gateKey, collection) => {
+    const cumulative = kind === 'deposit' ? pay.deposit.amount : kind === 'mid' ? pay.deposit.amount + pay.mid.amount : calc.finalPrice;
+    const amount = kind === 'deposit' ? pay.deposit.amount : kind === 'mid' ? pay.mid.amount : pay.balance.amount;
+    update({
+      gates: { ...c.gates, [gateKey]: true },
+      collection,
+      paymentsLog: ensureStagePayment(c.paymentsLog, { kind, amount, cumulative, date: kstToday() }),
+      paidAmount: 0,
+    });
+  };
+  const certGate = docGate(c, calc, 'cert', contentCertDraft(c, calc));
+  const neighborGate = docGate(c, calc, 'neighbor', neighborMessage(c));
+  const noticeGate = docGate(c, calc, 'notice');
+  const dispatchGate = docGate(c, calc, 'dispatch', dispatchText);
+  const orderGate = docGate(c, calc, 'order');
+  const waterGate = docGate(c, calc, 'water', waterproofNotice(c));
   const mset = materialSetFor(c, trade);
   // 자재를 쓰는 공종만 업체별 발주를 연다 (폐기물·인력은 준비물만)
   const interiorStyle = hasInteriorStyle(c);
@@ -245,7 +265,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       : '1톤 카고 1대 (자재·폐기물)';
   const prepByTrade =
     trade === 'waste'
-      ? '마대(성상별) · 계량증명서 챙길 것 · 작업장갑 · 안전화'
+      ? '마대(종류별) · 계량증명서 챙길 것 · 작업장갑 · 안전화'
       : trade === 'labor'
       ? '기초안전보건교육 이수증 · 안전화 · 장갑'
       : trade === 'demolition'
@@ -253,9 +273,9 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       : '기초안전보건교육 이수증 · 안전화 · 장갑 · 보양재 · 청소도구';
   const stage3Title =
     isWaterproof
-      ? '방수 담수 테스트 48시간'
+      ? '방수 물 채움 확인 48시간'
       : trade === 'waste'
-      ? '상차·성상분리·계근 확인'
+      ? '차에 싣기·종류별 분리·무게 확인'
       : ['wallpaper', 'film'].includes(trade)
       ? '밑작업·건조 및 마감 검수'
       : ['kitchen', 'plumbing'].includes(trade)
@@ -283,8 +303,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-3">
             <Field label="시공 시작일">
-              <TextInput
-                type="date"
+              <KoreanDateInput
                 value={startDate}
                 onChange={(e) => update({ startDate: e.target.value, dispatch: { ...(c.dispatch || {}), date: e.target.value } })}
                 aria-label="시공 시작일"
@@ -316,26 +335,38 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               {korDateLabel(startDate)} ~ {korDateLabel(endDate)} · {workDays}일 (한국 시간 기준)
             </p>
           ) : null}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="인부 출근 시간">
+              <KoreanTimeInput value={c.dispatch?.time || '08:00'} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), time: e.target.value } })} aria-label="인부 출근 시간" />
+            </Field>
+            <Field label="집결 장소 (있을 때만)">
+              <TextInput value={c.dispatch?.meeting || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), meeting: e.target.value } })} placeholder="예: 1층 경비실 앞" aria-label="집결 장소" />
+            </Field>
+            <Field label="주차 안내 (있을 때만)" className="col-span-2">
+              <TextInput value={c.dispatch?.parking || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), parking: e.target.value } })} placeholder="예: 지하 2층 방문 주차, 경비실 등록" aria-label="주차 안내" />
+            </Field>
+          </div>
+          <p className="text-xs font-semibold leading-5 text-ink-3">집결 장소·주차는 적어 둔 것만 인부 문자에 들어갑니다. 비워 두면 지어내지 않습니다.</p>
         </div>
       </SectionCard>
 
-      <SectionCard fold title="공정 순서 · 기공" subtitle={`작업 ${proc.workDays}일 · 달력으로는 ${proc.calendarDays}일 (양생·담수 대기 ${proc.cureDays}일 포함)`}>
+      <SectionCard fold title="공정 순서 · 기공" subtitle={`작업 ${proc.workDays}일 · 달력으로는 ${proc.calendarDays}일 (굳히기(양생)·담수 대기 ${proc.cureDays}일 포함)`}>
         <div className="space-y-1.5">
           {proc.warnings.map((w, i) => (
-            <p key={i} className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-bold leading-5 text-rose-800">{w}</p>
+            <p key={i} className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold leading-5 text-rose-800">{w}</p>
           ))}
           {proc.steps.map((st, i) => (
             <div key={st.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-              <p className="text-[13px] font-bold text-ink">{i + 1}. {st.label} <span className="font-semibold text-ink-3">· {st.role} · {st.space}</span></p>
-              {st.cureDays ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-800">대기 {st.cureDays}일</span> : null}
+              <p className="text-xs font-bold text-ink">{i + 1}. {st.label} <span className="font-semibold text-ink-3">· {st.role} · {st.space}</span></p>
+              {st.cureDays ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800">대기 {st.cureDays}일</span> : null}
             </div>
           ))}
           {proc.steps.filter((st) => st.cureLabel).map((st) => (
-            <p key={st.id} className="text-[12px] font-bold leading-5 text-amber-800">{st.label}: {st.cureLabel}</p>
+            <p key={st.id} className="text-xs font-bold leading-5 text-amber-800">{st.label}: {st.cureLabel}</p>
           ))}
           {proc.steps.flatMap((a, i) => proc.steps.slice(i + 1).map((b) => ({ a, b, r: checkParallel(a.id, b.id) })))
             .filter((x) => x.r.level !== 'ok').slice(0, 3).map((x, i) => (
-              <p key={i} className="text-[12px] font-bold leading-5 text-amber-800">
+              <p key={i} className="text-xs font-bold leading-5 text-amber-800">
                 {x.a.label} + {x.b.label}: {x.r.message}
               </p>
             ))}
@@ -352,7 +383,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           ))}
         </div>
         {Number(c.actuals?.costMan) > 0 && Number(c.actuals?.contractMan) > 0 ? (
-          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[13px] font-extrabold text-ink">
+          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-ink">
             실제 남는 돈 {Math.round(Number(c.actuals.contractMan) - Number(c.actuals.costMan)).toLocaleString('ko-KR')}만원
             (견적 원가 {Math.round(calc.totalDirectCost).toLocaleString('ko-KR')}만원과 비교)
           </p>
@@ -366,15 +397,15 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       <Card className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-extrabold text-brand">2</span>
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-bold text-brand-strong">2</span>
             <div className="min-w-0">
-            <p className="text-base font-extrabold text-ink">시공 타임라인</p>
+            <p className="text-base font-bold text-ink">시공 타임라인</p>
             <p className="mt-0.5 text-xs font-semibold text-ink-3">
               {trade === 'waste'
                 ? '전날 배차·인력 확정 → 당일 수거·상차·계근 → 완료 사진·정산'
                 : trade === 'labor'
                 ? '전날 인원·숙련 확정 → 당일 집결·작업 → 완료 확인·정산'
-                : 'D-2 사전 준비 → 시공 당일 → 완료·잔금 순서입니다.'}
+                : '공사 2일 전 준비 → 시공 당일 → 완료·잔금 순서입니다.'}
             </p>
             </div>
           </div>
@@ -393,7 +424,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {i < timeline.length - 1 ? <span className="mt-1 w-px flex-1 bg-slate-200" /> : null}
               </div>
               <div className="min-w-0 flex-1 pb-1">
-                <p className={cx('text-sm font-extrabold', ph.done ? 'text-emerald-700' : 'text-ink')}>{ph.label}</p>
+                <p className={cx('text-sm font-bold', ph.done ? 'text-emerald-700' : 'text-ink')}>{ph.label}</p>
                 <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">{ph.items.join(' · ')}</p>
               </div>
             </div>
@@ -406,27 +437,27 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
       {aiPlan && (aiPlan.checks?.length || aiPlan.tell || aiPlan.notes?.length) ? (
         <Fold label="이 현장 맞춤 시공 안내" hint="AI가 고른 확인 포인트만">
-          <p className="flex items-center gap-1.5 text-base font-extrabold text-ink">🤖 이 현장 맞춤 시공 안내</p>
+          <p className="flex items-center gap-1.5 text-base font-bold text-ink">🤖 이 현장 맞춤 시공 안내</p>
           <p className="mt-0.5 text-xs font-semibold text-ink-3">사진·요청서·층수·엘베·포함 공종을 보고 AI가 이 현장에만 해당하는 것만 골랐습니다.</p>
           {aiPlan.checks?.length ? (
             <div className="mt-2 space-y-1.5">
               {aiPlan.checks.map((x, i) => (
                 <div key={i} className="rounded-xl bg-slate-50 px-3 py-2">
-                  <p className="text-[13px] font-bold leading-5 text-ink">{x.label}</p>
+                  <p className="text-xs font-bold leading-5 text-ink">{x.label}</p>
                   {x.why ? <p className="text-2xs leading-4 text-ink-3">{x.why}</p> : null}
                 </div>
               ))}
             </div>
           ) : null}
           {aiPlan.tell ? (
-            <p className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-[13px] font-bold leading-5 text-brand-strong">
+            <p className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-xs font-bold leading-5 text-brand-strong">
               인부에게 · {aiPlan.tell}
             </p>
           ) : null}
           {aiPlan.notes?.length ? (
             <ul className="mt-2 space-y-0.5">
               {aiPlan.notes.map((n, i) => (
-                <li key={i} className="text-[12.5px] font-semibold leading-5 text-amber-900">· {n}</li>
+                <li key={i} className="text-xs font-semibold leading-5 text-amber-900">· {n}</li>
               ))}
             </ul>
           ) : null}
@@ -447,13 +478,13 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               <>
                 <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
                   <span className="text-sm font-bold text-ink-2">계약금 {pay.deposit.ratio}%</span>
-                  <span className="num text-base font-extrabold text-ink">{Math.round(pay.deposit.amount).toLocaleString('ko-KR')}만원</span>
+                  <span className="num text-base font-bold text-ink">{Math.round(pay.deposit.amount).toLocaleString('ko-KR')}만원</span>
                 </div>
                 <CheckRow
                   checked={!!c.gates?.deposit}
                   onChange={(v) => {
-                    setGate({ deposit: v });
-                    if (v) update({ gates: { ...c.gates, deposit: true }, collection: 'deposit_paid', paidAmount: Math.round(pay.deposit.amount) });
+                    if (v) confirmPayment('deposit', 'deposit', 'deposit_paid');
+                    else setGate({ deposit: false });
                   }}
                   label={`계약금 ${Math.round(pay.deposit.amount).toLocaleString('ko-KR')}만원 입금 확인`}
                   hint="통장 입금 내역을 확인하고 체크하세요"
@@ -461,48 +492,46 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               </>
             ) : (
               <div className="rounded-xl bg-amber-50 px-3 py-2.5">
-                <p className="text-sm font-extrabold text-amber-900">선금 없음 — 완료 후 전액 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 수금</p>
-                <p className="mt-0.5 text-2xs font-semibold leading-4 text-amber-800">계약금 0%로 잡힌 현장입니다. 자재비는 우리가 먼저 쓰고, 준공 후 한 번에 받습니다.</p>
+                <p className="text-sm font-bold text-amber-900">선금 없음 — 완료 후 전액 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 수금</p>
+                <p className="mt-0.5 text-2xs font-semibold leading-4 text-amber-800">계약금 0%로 잡힌 현장입니다. 자재비는 우리가 먼저 쓰고, 공사 끝난 뒤 한 번에 받습니다.</p>
               </div>
             )}
             <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
               <span className="text-sm font-bold text-ink-2">중도금 {pay.mid.ratio}%</span>
-              <span className="num text-base font-extrabold text-ink">{Math.round(pay.mid.amount).toLocaleString('ko-KR')}만원</span>
+              <span className="num text-base font-bold text-ink">{Math.round(pay.mid.amount).toLocaleString('ko-KR')}만원</span>
             </div>
             <CheckRow
               checked={!!c.gates?.midPaid}
               onChange={(v) => {
-                setGate({ midPaid: v });
-                // 중도금까지 받으면 실제로 받은 돈(계약금+중도금)을 장부에 남긴다 — 남은 돈 계산이 이 값으로 맞는다
-                if (v) update({ gates: { ...c.gates, midPaid: true }, collection: 'mid_paid', paidAmount: Math.round((c.gates?.deposit ? pay.deposit.amount : 0) + pay.mid.amount) });
+                if (v) confirmPayment('mid', 'midPaid', 'mid_paid');
+                else setGate({ midPaid: false });
               }}
               label={`중도금 ${Math.round(pay.mid.amount).toLocaleString('ko-KR')}만원 입금 확인`}
               hint="철거·주요 공정이 끝난 뒤 받는 금액입니다"
             />
             <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
               <span className="text-sm font-bold text-ink-2">잔금 {pay.balance.ratio}%</span>
-              <span className="num text-base font-extrabold text-ink">{Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원</span>
+              <span className="num text-base font-bold text-ink">{Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원</span>
             </div>
             <CheckRow
               checked={!!c.gates?.balancePaid}
               onChange={(v) => {
-                setGate({ balancePaid: v });
-                if (v) update({ gates: { ...c.gates, balancePaid: true }, collection: 'settled', paidAmount: calc.finalPrice });
+                if (v) confirmPayment('balance', 'balancePaid', 'settled');
+                else setGate({ balancePaid: false });
               }}
               label={`잔금 ${Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인`}
-              hint="준공 검수 후 받습니다"
+              hint="공사 끝나고 확인한 뒤 받습니다"
             />
           </div>
           <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">
-            입금 확인 {[c.gates?.deposit, c.gates?.midPaid, c.gates?.balancePaid].filter(Boolean).length}/3 · 남은 금액{' '}
-            {Math.max(
-              0,
-              Math.round(calc.finalPrice - (c.gates?.deposit ? pay.deposit.amount : 0) - (c.gates?.midPaid ? pay.mid.amount : 0) - (c.gates?.balancePaid ? pay.balance.amount : 0))
-            ).toLocaleString('ko-KR')}
-            만원
+            입금 확인 {[c.gates?.deposit, c.gates?.midPaid, c.gates?.balancePaid].filter(Boolean).length}/3 · 받은 돈{' '}
+            {Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 금액 {Math.round(calc.remaining).toLocaleString('ko-KR')}만원
+          </p>
+          <p className="text-2xs font-semibold leading-4 text-ink-3">
+            체크하면 입금 기록에 한 번만 남습니다. 체크를 풀어도 받은 돈은 지워지지 않으니, 잘못 넣었으면 4단계 ‘입금 기록’에서 고치거나 지우세요.
           </p>
           {!c.gates?.deposit && pay.deposit.ratio > 0 ? (
-            <WarningBox>계약금 없이 자재를 주문하면, 고객이 취소할 때 자재값을 그대로 떠안습니다.</WarningBox>
+            <WarningBox>계약금 없이 자재를 주문하면, 손님이 취소할 때 자재값을 그대로 떠안습니다.</WarningBox>
           ) : null}
         </div>
       </SectionCard>
@@ -512,8 +541,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         <Fold label="자재·장비 발주 리스트 (업체별)" hint="업체별로 복사해 보내면 됩니다">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-base font-extrabold text-ink">
-                <ClipboardList className="h-4 w-4 text-brand" /> 자재·장비 발주 리스트 (업체별)
+              <p className="flex items-center gap-1.5 text-base font-bold text-ink">
+                <ClipboardList className="h-4 w-4 text-brand-strong" /> 자재·장비 발주 리스트 (업체별)
               </p>
               <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">
                 {ordersFromAi
@@ -525,6 +554,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               {doneCount}/{orderGroups.length} 발주
             </Pill>
           </div>
+          {!orderGate.ok ? (
+            <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900" role="alert">
+              {orderGate.missing.join(' ')} 규모를 가정한 수량은 화면에도 보여 주지 않습니다. 몇 평인지 넣으면 수량이 나옵니다.
+            </p>
+          ) : null}
           {mset && interiorStyle ? (
             <p className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-2xs font-bold leading-4 text-brand-strong">
               선택한 자재 세트 · {mset.label}({mset.tier}) — {mset.spec.slice(0, 2).join(' / ')}
@@ -532,12 +566,12 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           ) : null}
           {BRAND_PRICES[calc.trade] && interiorStyle ? (
             <div className="mt-2 rounded-xl bg-slate-50 p-2.5">
-              <p className="text-2xs font-extrabold text-ink-2">브랜드별 기준 가격 (참고)</p>
+              <p className="text-2xs font-bold text-ink-2">브랜드별 기준 가격 (참고)</p>
               <div className="mt-1 space-y-0.5">
                 {BRAND_PRICES[calc.trade].map((b) => (
-                  <div key={b.label} className="flex items-baseline justify-between gap-2 text-[11px] leading-4">
+                  <div key={b.label} className="flex items-baseline justify-between gap-2 text-xs leading-4">
                     <span className="min-w-0 font-semibold text-ink-2">{b.label}</span>
-                    <span className="shrink-0 font-extrabold text-ink-3">{b.price}</span>
+                    <span className="shrink-0 font-bold text-ink-3">{b.price}</span>
                   </div>
                 ))}
               </div>
@@ -550,13 +584,14 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               return (
                 <div key={g.id} className={cx('rounded-2xl border p-3', done ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white')}>
                   <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 flex-1 text-sm font-extrabold leading-5 text-ink">{g.vendor}</p>
+                    <p className="min-w-0 flex-1 text-sm font-bold leading-5 text-ink">{g.vendor}</p>
                     <button
                       type="button"
                       aria-label={`${g.vendor} 발주 완료`}
                       aria-pressed={done}
+                      disabled={!orderGate.ok}
                       onClick={() => update({ orderChecks: { ...orderChecks, [g.id]: !done } })}
-                      className={cx('flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-2xs font-bold', done ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-ink-3')}
+                      className={cx('flex min-h-12 shrink-0 items-center gap-1 rounded-lg px-2 text-2xs font-bold', done ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-ink-3')}
                     >
                       {done ? <PackageCheck className="h-3.5 w-3.5" /> : null}
                       {done ? '발주 완료' : '발주 전'}
@@ -564,12 +599,12 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                   </div>
                   <ul className="mt-1.5 space-y-1">
                     {g.items.map((it, i) => (
-                      <li key={i} className="flex items-start justify-between gap-2 text-[13px] leading-5">
+                      <li key={i} className="flex items-start justify-between gap-2 text-xs leading-5">
                         <span className="min-w-0 text-ink-2">
                           <span className="font-bold text-ink">{it.name}</span>
-                          {it.spec ? <span className="text-ink-3"> / {it.spec}</span> : null}
+                          {it.spec && !calc.sizeUnknown ? <span className="text-ink-3"> / {it.spec}</span> : null}
                         </span>
-                        <span className="shrink-0 text-right font-bold tabular-nums text-ink-2">{it.qty}</span>
+                        <span className="shrink-0 text-right font-bold tabular-nums text-ink-2">{calc.sizeUnknown ? '규모 확인 후' : it.qty}</span>
                       </li>
                     ))}
                   </ul>
@@ -582,7 +617,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                       ))}
                     </div>
                   ) : null}
-                  <SmallButton className="mt-2 w-full" onClick={() => copyText(g.message, showToast, `${g.vendor} 발주 내용을 복사했습니다`)}>
+                  <SmallButton className="mt-2 w-full" disabled={!orderGate.ok} onClick={() => copyVendorText(g.message, showToast, `${g.vendor} 발주 내용을 복사했습니다`)}>
                     <Copy className="h-4 w-4" /> 이 업체 발주 내용 복사
                   </SmallButton>
                 </div>
@@ -590,7 +625,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             })}
           </div>
           {doneCount < orderGroups.length ? (
-            <SmallButton variant="dark" className="mt-2.5 w-full" onClick={buyAllOrder}>
+            <SmallButton variant="dark" className="mt-2.5 w-full" disabled={!orderGate.ok} onClick={buyAllOrder}>
               <Check className="h-4 w-4" /> 모두 발주 완료로 표시
             </SmallButton>
           ) : null}
@@ -600,8 +635,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       {/* 관리실 신고·보양 — 필요한 현장만 */}
       <SectionCard fold
         num="4"
-        title="관리실 신고·보양·사다리차 승인"
-        subtitle="이 4개를 해두면 인부가 헛걸음하지 않습니다. 해당 없는 항목은 자동으로 뺐습니다."
+        title="관리실 신고·가리기(보양)·사다리차 승인"
+        subtitle="이 4가지를 해두면 인부가 헛걸음하지 않습니다. 필요 없는 건 앱이 뺐습니다."
         status={statusFor(gates[1], 1)}
       >
         <div className="space-y-3">
@@ -619,12 +654,22 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
           <div className="rounded-2xl bg-slate-50 p-3">
             <p className="text-sm font-bold text-slate-600">이웃 인사·안내문</p>
-            <p className="mt-1.5 rounded-xl bg-white px-3 py-2 text-[13px] leading-6 text-ink-2 ring-1 ring-slate-200">{neighborMessage(c)}</p>
+            <p className="mt-1.5 rounded-xl bg-white px-3 py-2 text-xs leading-6 text-ink-2 ring-1 ring-slate-200">{neighborMessage(c)}</p>
+            {!neighborGate.ok || !noticeGate.ok ? (
+              <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+                아직 보낼 수 없습니다
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 font-semibold">
+                  {[...new Set([...neighborGate.missing, ...noticeGate.missing])].map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <SmallButton onClick={() => copyText(neighborMessage(c), showToast, '이웃 인사 문자를 복사했습니다')}>
+              <SmallButton disabled={!neighborGate.ok} onClick={() => copyGuardedText(neighborMessage(c), showToast, '이웃 인사 문자를 복사했습니다')}>
                 <Copy className="h-4 w-4" /> 인사 문자 복사
               </SmallButton>
-              <SmallButton variant="dark" onClick={() => (onOpenNotice ? onOpenNotice() : window.print())}>
+              <SmallButton variant="dark" disabled={!noticeGate.ok} onClick={() => (onOpenNotice ? onOpenNotice() : window.print())}>
                 <Printer className="h-4 w-4" /> 공사 안내문 뽑기
               </SmallButton>
             </div>
@@ -660,9 +705,9 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                     on ? 'border-brand bg-brand-soft text-brand-strong' : 'border-slate-200 bg-white text-ink-3 active:bg-slate-50'
                   )}
                 >
-                  <span className="block whitespace-nowrap text-sm font-extrabold">{p.day}일차</span>
+                  <span className="block whitespace-nowrap text-sm font-bold">{p.day}일차</span>
                   {p.iso ? (
-                    <span className={cx('block whitespace-nowrap text-2xs font-bold', on ? 'text-brand' : 'text-ink-3')}>{p.dateLabel}</span>
+                    <span className={cx('block whitespace-nowrap text-2xs font-bold', on ? 'text-brand-strong' : 'text-ink-3')}>{p.dateLabel}</span>
                   ) : null}
                 </button>
               );
@@ -675,11 +720,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           </p>
 
           <div className="rounded-2xl bg-brand-soft p-3">
-            <p className="text-2xs font-extrabold text-brand">
+            <p className="text-2xs font-bold text-brand-strong">
               {dayPlan?.day}일차 · {dayPlan?.phase}
             </p>
-            <p className="mt-1 text-[15px] font-black leading-6 text-brand-strong">{dayPlan?.crewText || crewLine}</p>
-            <p className="mt-0.5 text-2xs font-semibold text-brand">
+            <p className="mt-1 text-[0.9375rem] font-black leading-6 text-brand-strong">{dayPlan?.crewText || crewLine}</p>
+            <p className="mt-0.5 text-2xs font-semibold text-brand-strong">
               {trade === 'labor'
                 ? '요청 인원 그대로 파견'
                 : trade === 'waste'
@@ -692,12 +737,12 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-2xl bg-slate-50 p-3">
-              <p className="text-2xs font-extrabold text-ink-3">필요 차량</p>
-              <p className="mt-1 text-[13px] font-extrabold leading-5 text-ink">{dayPlan?.vehicle || vehicleLine}</p>
+              <p className="text-2xs font-bold text-ink-3">필요 차량</p>
+              <p className="mt-1 text-xs font-bold leading-5 text-ink">{dayPlan?.vehicle || vehicleLine}</p>
             </div>
             <div className="rounded-2xl bg-slate-50 p-3">
-              <p className="text-2xs font-extrabold text-ink-3">현장 환경</p>
-              <p className="mt-1 text-[12.5px] font-bold leading-5 text-ink-2">
+              <p className="text-2xs font-bold text-ink-3">현장 환경</p>
+              <p className="mt-1 text-xs font-bold leading-5 text-ink-2">
                 {c.lifting?.floor ? `지상 ${c.lifting.floor}층` : '층수 미입력'} ·{' '}
                 {c.lifting?.elevator === 'yes' ? '엘리베이터 있음' : c.lifting?.elevator === 'no' ? '엘리베이터 없음' : '엘베 확인 필요'}
                 <br />
@@ -716,11 +761,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           </div>
 
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-2xs font-extrabold text-ink-3">{dayPlan?.day}일차 핵심 작업</p>
+            <p className="text-2xs font-bold text-ink-3">{dayPlan?.day}일차 핵심 작업</p>
             <ul className="mt-1 space-y-0.5">
               {(dayPlan?.work || []).map((w) => (
-                <li key={w} className="flex gap-1.5 text-[13px] font-bold leading-5 text-ink">
-                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" strokeWidth={3} />
+                <li key={w} className="flex gap-1.5 text-xs font-bold leading-5 text-ink">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-strong" strokeWidth={3} />
                   <span>{w}</span>
                 </li>
               ))}
@@ -733,8 +778,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           </div>
 
           <div className="rounded-2xl bg-amber-50 p-3">
-            <p className="text-2xs font-extrabold text-amber-900">챙길 장비 · 주의사항</p>
-            <p className="mt-1 text-[12.5px] font-bold leading-5 text-amber-900">
+            <p className="text-2xs font-bold text-amber-900">챙길 장비 · 주의사항</p>
+            <p className="mt-1 text-xs font-bold leading-5 text-amber-900">
               {(dayPlan?.prep?.length ? dayPlan.prep : [prepLine]).join(' · ')}
             </p>
             {calc.lifting?.warnings?.length ? (
@@ -744,7 +789,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
           <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
             <span className="text-xs font-bold text-ink-3">{dayPlan?.day}일차 출근</span>
-            <span className="text-sm font-extrabold text-ink">{dayPlan?.dateLabel || startDate || c.dispatch?.date || '시공 시작일 미정'}</span>
+            <span className="text-sm font-bold text-ink">{dayPlan?.dateLabel || startDate || c.dispatch?.date || '시공 시작일 미정'}</span>
           </div>
         </div>
       </SectionCard>
@@ -762,7 +807,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         <div className="space-y-3">
           <StepGuide guide={guide3} />
           {isWaterproof ? (
-            <WaterproofBlock c={c} update={update} wp={wp} calc={calc} showToast={showToast} tick={tick} />
+            <WaterproofBlock c={c} update={update} wp={wp} calc={calc} showToast={showToast} tick={tick} dispatchGate={dispatchGate} waterGate={waterGate} />
           ) : (
             <GenericGateBlock gate={gates[2]} c={c} update={update} />
           )}
@@ -770,19 +815,19 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       </SectionCard>
 
       {/* 준공 */}
-      <SectionCard fold num="7" title="준공 검수·잔금 받고 마무리" subtitle="준공 사진·하자 종결·잔금 입금이 모두 확인되면 정산 완료입니다." status={statusFor(gates[3], 3)}>
+      <SectionCard fold num="7" title="공사 끝 확인·잔금 받고 마무리" subtitle="끝난 뒤 사진·하자 종결·잔금 입금이 모두 확인되면 정산 완료입니다." status={statusFor(gates[3], 3)}>
         <div className="space-y-3">
           <StepGuide guide={STEP_GUIDES.gate4} />
-          <CheckRow checked={!!c.gates?.donePhoto} onChange={(v) => setGate({ donePhoto: v })} label="준공 사진 있음" />
+          <CheckRow checked={!!c.gates?.donePhoto} onChange={(v) => setGate({ donePhoto: v })} label="끝난 뒤 사진 있음" />
           <CheckRow checked={!!c.gates?.defect} onChange={(v) => setGate({ defect: v })} label="하자 리스트 처리 끝" />
           <CheckRow
             checked={!!c.gates?.balancePaid}
             onChange={(v) => {
-              setGate({ balancePaid: v });
-              if (v) update({ gates: { ...c.gates, balancePaid: true }, collection: 'settled', paidAmount: calc.finalPrice });
+              if (v) confirmPayment('balance', 'balancePaid', 'settled');
+              else setGate({ balancePaid: false });
             }}
             label={`잔금 ${Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인`}
-            hint="준공 검수 후 지급"
+            hint="공사 끝나고 확인한 뒤 지급"
           />
           <BigButton variant="green" className="w-full" disabled={!gates[3].done} onClick={() => onMoveToArchive(c.id)}>
             정산 완료 → 보관함으로
@@ -790,8 +835,19 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {!gates[3].done ? <p className="text-center text-sm text-slate-500">3개를 모두 체크하면 열립니다.</p> : null}
 
           <Details label="미수금이 생겼을 때 (내용증명 초안)">
-            <pre className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{contentCertDraft(c, calc)}</pre>
-            <SmallButton className="mt-2 w-full" onClick={() => copyText(contentCertDraft(c, calc), showToast)}>
+            {!certGate.ok ? (
+              <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+                아직 보낼 수 없습니다
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 font-semibold">
+                  {certGate.missing.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <pre className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{contentCertDraft(c, calc)}</pre>
+            )}
+            <SmallButton className="mt-2 w-full" disabled={!certGate.ok} onClick={() => copyGuardedText(contentCertDraft(c, calc), showToast, '내용증명 초안을 복사했습니다')}>
               <Copy className="h-4 w-4" /> 내용증명 초안 복사
             </SmallButton>
           </Details>
@@ -804,7 +860,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   );
 }
 
-function WaterproofBlock({ c, update, wp, calc, showToast, tick }) {
+function WaterproofBlock({ c, update, wp, calc, showToast, tick, dispatchGate, waterGate }) {
   const setWp = (patch) => update({ gates: { ...c.gates, waterproof: { ...(c.gates?.waterproof || {}), ...patch } } });
   const setCheck = (key, val) =>
     update({
@@ -850,18 +906,20 @@ function WaterproofBlock({ c, update, wp, calc, showToast, tick }) {
 
       <Details label="아래층에 보낸 안내 문자">
         <pre className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{waterproofNotice(c)}</pre>
-        <SmallButton className="mt-2 w-full" onClick={() => copyText(waterproofNotice(c), showToast)}>
+        {waterGate && !waterGate.ok ? <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900" role="alert">아직 보낼 수 없습니다 — {waterGate.missing.join(' ')}</p> : null}
+        <SmallButton className="mt-2 w-full" disabled={waterGate && !waterGate.ok} onClick={() => copyGuardedText(waterproofNotice(c), showToast, '방수 안내 문자를 복사했습니다')}>
           <Copy className="h-4 w-4" /> 안내 문자 복사
         </SmallButton>
       </Details>
 
       {wp.ready ? (
         <div className="rounded-2xl bg-white p-3 ring-2 ring-emerald-300">
-          <p className="flex items-center gap-1.5 text-base font-extrabold text-emerald-800">
+          <p className="flex items-center gap-1.5 text-base font-bold text-emerald-800">
             <CheckCircle2 className="h-5 w-5" /> 타일 기공을 불러도 됩니다.
           </p>
           <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">{tileText}</pre>
-          <SmallButton className="mt-2 w-full" variant="dark" onClick={() => copyText(tileText, showToast, '타일 기공 안내 문자를 복사했습니다')}>
+          {dispatchGate && !dispatchGate.ok ? <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900" role="alert">아직 보낼 수 없습니다 — {dispatchGate.missing.join(' ')}</p> : null}
+          <SmallButton className="mt-2 w-full" variant="dark" disabled={dispatchGate && !dispatchGate.ok} onClick={() => copyGuardedText(tileText, showToast, '타일 기공 안내 문자를 복사했습니다')}>
             <Copy className="h-4 w-4" /> 타일 기공 안내 복사
           </SmallButton>
         </div>
@@ -870,7 +928,7 @@ function WaterproofBlock({ c, update, wp, calc, showToast, tick }) {
 
       <Details label="타일·줄눈 후 보행 금지 안내">
         <p className="text-base leading-7 text-slate-700">{tileWalkNotice()}</p>
-        <SmallButton className="mt-2 w-full" onClick={() => copyText(tileWalkNotice(), showToast)}>
+        <SmallButton className="mt-2 w-full" onClick={() => copyGuardedText(tileWalkNotice(), showToast, '보행 금지 안내를 복사했습니다')}>
           <Copy className="h-4 w-4" /> 보행 금지 안내 복사
         </SmallButton>
       </Details>

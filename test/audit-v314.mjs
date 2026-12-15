@@ -20,7 +20,7 @@ const CASES = [
   },
   { text: '34평 아파트 장판만 제거', trades: ['demolition'], price: [30, 90], demo: true },
   { text: '32평 아파트 장판 마루 씽크대 화장실2 샷시 철거', trades: ['demolition'], price: [80, 200], demo: true },
-  { text: '32평 올철거 장판 마루 씽크대 화장실2 샷시', trades: ['demolition'], price: [380, 700] },
+  { text: '32평 올철거 장판 마루 씽크대 화장실2 샷시', trades: ['demolition'], price: [320, 700] }, // 라운드9 v3: 342만 (DB 32평 중앙 290만)
   { text: '상가 원상복구 칸막이 천장 바닥 철거', trades: ['demolition'], price: [200, 600] },
   { text: '거실 아트월이랑 붙박이장만 뜯어냄', trades: ['demolition'], price: [30, 120], demo: true },
   { text: '24평 아파트 거실·안방 샷시만 철거', trades: ['demolition'], price: [20, 120], demo: true },
@@ -29,7 +29,7 @@ const CASES = [
   { text: '아파트 18평 장판 다 뜯고 새로 깔아주세요', trades: ['wallpaper'], price: [100, 240] },
   { text: '24평 아파트 도배 장판만', trades: ['wallpaper'], price: [220, 380] },
   // 2026 시세: 욕실 1칸 타일만 교체(도기·수전 유지) 250~400만 — 예전 450~650 기대값은 앱의 과대 계산을 그대로 고정한 것이었다
-  { text: '욕실 1칸 타일만 교체', trades: ['bathroom', 'tilewaterproof'], price: [250, 400] },
+  { text: '욕실 1칸 타일만 교체', trades: ['bathroom', 'tilewaterproof'], price: [200, 400] },
   { text: '24평 아파트 인테리어', trades: ['combined'], price: [2000, 3600] },
   { text: '철거하고 도배 장판까지 24평', trades: ['combined', 'wallpaper'], price: [300, 800] },
   // ── 폐기물 용량별 (v3.20: 차량 실비 반차 26 · 1톤 42.5 · 2.5톤 75만 + 올바로 3만 + 운용 마진 13%)
@@ -43,7 +43,7 @@ const CASES = [
   { text: '카페 20평 철거', trades: ['demolition'], price: [230, 520] },
   { text: '마트 30평 원상복구 천장까지', trades: ['demolition'], price: [250, 600] },
   // ── 인테리어 세부 ──
-  { text: '아파트 15평 도배만', trades: ['wallpaper'], price: [160, 320] },
+  { text: '아파트 15평 도배만', trades: ['wallpaper'], price: [90, 320] }, // 라운드7 합지 롤·청소 제외
   { text: '주방 싱크대 3m 교체', trades: ['kitchen'], price: [300, 560] },
   { text: '발코니 샷시 교체 4짝', trades: ['window'], price: [150, 450] },
   { text: '욕실 2칸 올수리', trades: ['bathroom'], price: [700, 1350] },

@@ -1,5 +1,5 @@
 // 관공서 일감 — 실제 나라장터 공고를 필터링하고, 투찰가·원가·남는 돈을 미리 계산한다.
-import data from '../data/bids.json';
+import data from '../data/bids.json' with { type: 'json' };
 import { TRADES } from './constants.js';
 import { cloneRates, DEFAULT_RATES } from './rates.js';
 
@@ -21,12 +21,20 @@ export function daysLeft(deadline, now = new Date()) {
   return Math.ceil(ms / 864e5);
 }
 
+// 공고 상태는 수집 당시 status가 아니라 마감일로 매번 다시 계산한다.
+// 수집 데이터가 며칠만 지나도 전부 '접수 중'으로 얼어붙어 헤더 건수가 거짓이 된다.
+export function bidStatus(bid, now = new Date()) {
+  const end = bid?.deadline ? new Date(bid.deadline) : null;
+  if (end && !Number.isNaN(end.getTime())) return end.getTime() < now.getTime() ? 'closed' : 'open';
+  return bid?.status === 'closed' ? 'closed' : 'open';
+}
+
 export function dLabel(deadline, now = new Date()) {
   const d = daysLeft(deadline, now);
   if (d === null) return '마감일 미정';
   if (d < 0) return '마감';
   if (d === 0) return '오늘 마감';
-  return `D-${d}`;
+  return `${d}일 남음`;
 }
 
 export function wonText(n) {
@@ -39,7 +47,7 @@ export function wonText(n) {
 // 투찰가 미리보기 — 사용자가 정한 기준: 추정가격 × 88%, 낙찰하한 87.745%
 export function bidPreview(bid) {
   const est = Number(bid?.price) || 0;
-  // 공공공사는 낙찰가의 88~93%가 실제 원가로 나가는 경우가 많다 — 보수적으로 잡는다.
+  // 공공공사는 낙찰가의 88~93%가 실제 원가로 나가는 경우가 많다 — 넉넉히 잡는다.
   const ratio = Number(bid?.costRatio) || (bid?.trade === '폐기물' ? 0.93 : 0.88);
   const bidPrice = Math.round(est * 0.88);
   const floor = Math.round(est * 0.87745);
@@ -60,7 +68,7 @@ export function bidPreview(bid) {
   };
 }
 
-export function filterBids(list, f = {}) {
+export function filterBids(list, f = {}, now = new Date()) {
   const region = f.region || 'all';
   const work = f.work || 'all';
   const max = Number(f.maxPrice) || 0;
@@ -69,23 +77,24 @@ export function filterBids(list, f = {}) {
   const openOnly = f.openOnly !== false;
 
   return list
-    .filter((b) => (openOnly ? b.status === 'open' : true))
+    .filter((b) => (openOnly ? bidStatus(b, now) === 'open' : true))
     .filter((b) => (region === 'all' ? true : region === 'andong' ? b.regionKey === 'andong' : b.regionKey === 'gyeongbuk'))
     .filter((b) => (work === 'all' ? true : (b.workTypes || []).includes(work)))
     .filter((b) => (max ? Number(b.price) <= max : true))
     .filter((b) => (noLicenseOnly ? !b.licenseRequired || Number(b.price) < 15000000 : true))
     .filter((b) => (hideRestricted ? !b.preference : true))
-    // 접수 중 먼저, 그 안에서 마감 임박 순. 마감된 공고는 맨 뒤.
+    // 접수 중 먼저, 그 안에서 마감 임박 순. 마감된 공고는 맨 뒤(최근 마감부터).
     .sort((a, b) => {
-      const ao = a.status === 'open' ? 0 : 1;
-      const bo = b.status === 'open' ? 0 : 1;
+      const ao = bidStatus(a, now) === 'open' ? 0 : 1;
+      const bo = bidStatus(b, now) === 'open' ? 0 : 1;
       if (ao !== bo) return ao - bo;
-      return String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+      const cmp = String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+      return ao === 0 ? cmp : -cmp;
     });
 }
 
 export function bidStats(list, now = new Date()) {
-  const open = list.filter((b) => b.status === 'open');
+  const open = list.filter((b) => bidStatus(b, now) === 'open');
   const soon = open.filter((b) => {
     const d = daysLeft(b.deadline, now);
     return d !== null && d >= 0 && d <= 5;
@@ -108,13 +117,13 @@ export function bidToCase(bid, rates = DEFAULT_RATES) {
     `[나라장터 공고] ${bid.title}`,
     `발주처: ${bid.org || '-'}`,
     `공고번호: ${bid.noticeNo || '-'}`,
-    `추정가격: ${manwon(p.est)} (부가세 포함 ${manwon(p.est + p.vat)})`,
-    `추천 투찰가: ${manwon(p.bidPrice)} (추정가의 88%) · 낙찰하한 ${manwon(p.floor)}`,
-    `마감일: ${deadline || '-'}${bid.status === 'closed' ? ' (이미 마감)' : ''}`,
+    `공고에 적힌 가격: ${manwon(p.est)} (부가세 포함 ${manwon(p.est + p.vat)})`,
+    `이 가격으로 입찰하면: ${manwon(p.bidPrice)} (공고 가격의 88%) · 이 아래면 탈락하는 선 ${manwon(p.floor)}`,
+    `마감일: ${deadline || '-'}${bidStatus(bid) === 'closed' ? ' (이미 마감)' : ''}`,
     `지역: ${bid.region || '-'}${bid.site ? ` · 현장: ${bid.site}` : ''}`,
     `공사 종류: ${(bid.workTypes || []).join(', ') || '-'}`,
     `면허: ${(bid.licenses || []).join(', ') || '제한 없음'}`,
-    bid.restrictionNote ? `투찰 제한: ${bid.restrictionNote}` : '',
+    bid.restrictionNote ? `입찰 제한: ${bid.restrictionNote}` : '',
     bid.summary ? `공고 요약: ${bid.summary}` : '',
     `공고 링크: ${bid.url || bid.g2b || '-'}`,
   ]
@@ -146,7 +155,7 @@ export function bidToCase(bid, rates = DEFAULT_RATES) {
       site: bid.site || '',
       region: bid.region || '',
       workTypes: bid.workTypes || [],
-      status: bid.status || '',
+      status: bidStatus(bid),
       estPrice: p.est,
       bidPrice: p.bidPrice,
       floor: p.floor,

@@ -92,7 +92,7 @@ export async function fetchWeather(region, { days = 4 } = {}) {
       if (cold.length) parts.push(`최저 ${Math.min(...cold.map((d) => d.tMin))}℃`);
       alert = {
         tone: rainy.length ? 'warn' : 'bad',
-        text: `🌧️ 비/한파 예보(${parts.join(' · ')}): 사다리차 작업·폐기물 상차·방수/타일 양생 일정 주의`,
+        text: `🌧️ 비/한파 예보(${parts.join(' · ')}): 사다리차 작업·폐기물 상차·방수/타일 굳히기(양생) 일정 주의`,
       };
     }
 
@@ -113,7 +113,7 @@ export function seasonalNote(month) {
     return {
       label: '겨울철 시공',
       lines: [
-        '일 최저 -8~2℃ — 방수·타일·미장 양생이 늦어 1~2일 더 잡으세요.',
+        '일 최저 -8~2℃ — 방수·타일·미장 굳히기(양생)이 늦어 1~2일 더 잡으세요.',
         '오전 결빙: 사다리차·외부 작업은 10시 이후가 안전합니다.',
         '난방이 없는 현장은 온풍기·부직포 보온이 필요합니다.',
       ],
@@ -133,6 +133,6 @@ export function seasonalNote(month) {
   }
   return {
     label: '가을철 시공',
-    lines: ['일 최저 2~12℃ — 방수·타일 양생에는 문제없는 편입니다.', '11월 하순부터는 오전 결빙과 난방 필요 여부를 확인하세요.'],
+    lines: ['일 최저 2~12℃ — 방수·타일 굳히기(양생)에는 문제없는 편입니다.', '11월 하순부터는 오전 결빙과 난방 필요 여부를 확인하세요.'],
   };
 }

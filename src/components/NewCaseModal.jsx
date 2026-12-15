@@ -13,7 +13,7 @@ import { AlertCard, BigButton, Details, Modal, Pill, Select, SmallButton, TextAr
 export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   const [step, setStep] = useState('input'); // input | result
   const [text, setText] = useState('');
-  // kind: 'screenshot'(숨고·카톡 스샷 — 올리면 글자를 읽는다) | 'site'(현장 사진 — 글자를 읽지 않고 바로 붙는다)
+  // kind: 'screenshot'(숨고·카톡 캡처 사진 — 올리면 글자를 읽는다) | 'site'(현장 사진 — 글자를 읽지 않고 바로 붙는다)
   const [photos, setPhotos] = useState([]); // {id, file, url, thumb, kind}
   const [ocrText, setOcrText] = useState('');
   const [sceneNote, setSceneNote] = useState('');
@@ -63,8 +63,8 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     if (body) body.scrollTop = 0;
   }, [step]);
 
-  // 스샷·현장 사진을 나눠 붙인다.
-  //  · 스샷(screenshot) → 바로 글자를 읽어 요청 글·지역·평수·공종을 채운다.
+  // 캡처 사진·현장 사진을 나눠 붙인다.
+  //  · 캡처 사진(screenshot) → 바로 글자를 읽어 요청 글·지역·평수·공종을 채운다.
   //  · 현장 사진(site)   → 글자를 읽지 않고 0초 만에 그대로 붙인다(AI 정밀 분석 때 사진으로 함께 본다).
   const addPhotos = async (fileList, kind) => {
     const room = 6 - photos.length;
@@ -103,18 +103,18 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     if (kind === 'screenshot') await readScreenshots(items);
   };
 
-  // 스샷에서만 글자를 읽는다. 읽은 글자는 입력칸에 넣고 공종·규모·지역을 바로 채운다.
+  // 캡처 사진에서만 글자를 읽는다. 읽은 글자는 입력칸에 넣고 공종·규모·지역을 바로 채운다.
   const readScreenshots = async (items) => {
     setSceneNote('');
     setError('');
-    setProgress(`💬 스샷 ${items.length}장에서 글자 읽는 중…`);
+    setProgress(`💬 캡처 사진 ${items.length}장에서 글자 읽는 중…`);
     try {
       const res = await ocrAnalyzeWithTimeout(items.map((it) => it.file), (pct, idx, total) =>
-        setProgress(`💬 스샷 ${idx || 1}/${total || items.length} 글자 읽는 중… ${pct ? `${pct}%` : ''}`)
+        setProgress(`💬 캡처 사진 ${idx || 1}/${total || items.length} 글자 읽는 중… ${pct ? `${pct}%` : ''}`)
       );
       if (res.isScenePhoto || !String(res.text || '').trim()) {
         // 사물·그림자를 글자로 오인한 경우 — 외계어를 넣지 않고 안내만 남긴다.
-        setSceneNote('이 스샷에서는 글자를 찾지 못했습니다. 현장 사진이면 📷 현장 사진으로 올려 주세요.');
+        setSceneNote('이 캡처 사진에서는 글자를 찾지 못했습니다. 현장 사진이면 📷 현장 사진으로 올려 주세요.');
         return;
       }
       const cleaned = String(res.text || '').trim();
@@ -134,7 +134,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       fillCustomer(r.patch);
     } catch (e) {
       const msg = String(e?.message || '');
-      setSceneNote(/[가-힣]/.test(msg) ? msg : '스샷 글자를 읽지 못했습니다. 요청 내용을 한 줄만 적어주시면 공종·규모를 잡아 드립니다.');
+      setSceneNote(/[가-힣]/.test(msg) ? msg : '캡처 사진 글자를 읽지 못했습니다. 요청 내용을 한 줄만 적어주시면 공종·규모를 잡아 드립니다.');
     } finally {
       setProgress(null);
     }
@@ -142,7 +142,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
   const applyAi = (a, baseText) => {
     // AI가 '전체 인테리어'로 읽어도, 글에 뜯는 말(철거·제거)만 있으면 철거로 바로잡는다.
-    // (스샷·글에서 '장판 제거 + 화장실 2개 + 샷시 + 싱크대 철거'를 combined로 읽어 1,000만원대 견적이 나갔다)
+    // (캡처 사진·글에서 '장판 제거 + 화장실 2개 + 샷시 + 싱크대 철거'를 combined로 읽어 1,000만원대 견적이 나갔다)
     const rule = baseText ? classifyRequest(baseText) : null;
     if (baseText && isDemoOnlyText(baseText) && rule?.patch?.demolition?.mode === 'partial') {
       a = {
@@ -197,7 +197,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     const sites = photos.filter((p) => p.kind === 'site');
     setError('');
     if (!typed && !photos.length) {
-      setError('붙여넣은 내용이 없습니다. 요청 글을 넣거나 스샷·현장 사진을 올려주세요.');
+      setError('붙여넣은 내용이 없습니다. 요청 글을 넣거나 캡처 사진·현장 사진을 올려주세요.');
       return;
     }
     setProgress(getGeminiKey() && sites.length ? '🤖 AI가 글·현장 사진을 함께 보는 중…' : '분류 중…');
@@ -206,7 +206,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       // 사진이 없으면 AI를 기다리지 않는다 — 손님이 글만 적은 현장은 내장 규칙 엔진이 즉시(수십 ms) 분류한다.
       // (예전에는 키가 있으면 글만 적어도 Gemini 응답을 기다려 5~20초 걸렸다)
       if (key && sites.length) {
-        // 현장 사진은 시각 정보로 그대로 넘긴다. 스샷은 이미 글자로 읽어 두었다.
+        // 현장 사진은 시각 정보로 그대로 넘긴다. 캡처 사진은 이미 글자로 읽어 두었다.
         const ai = await analyzeCaseWithGemini({
           apiKey: key,
           text: typed || (sites.length ? '(현장 사진만 있음 — 사진을 보고 판단)' : ''),
@@ -284,7 +284,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       ...(customer.phone.trim() ? { clientPhone: customer.phone.trim() } : {}),
       ...(customer.location.trim() ? { location: customer.location.trim() } : {}),
       ...(String(customer.km).trim() !== '' ? { distanceKm: String(customer.km).trim() } : {}),
-      // 사진은 스샷/현장 구분(kind)까지 함께 저장한다.
+      // 사진은 캡처 사진/현장 구분(kind)까지 함께 저장한다.
       photos: photos
         .map((p) => ({ name: p.thumb?.name || p.file?.name || '사진', dataUrl: p.thumb?.dataUrl || '', kind: p.kind }))
         .filter((p) => p.dataUrl),
@@ -312,7 +312,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     return result.rows.filter((r) => r.label !== '공종');
   }, [result]);
 
-  // 고객 정보 — 알고 있는 것만 적는 선택 입력. 접힌 채로 두어 '스샷 넣고 바로 생성' 동선을 막지 않는다.
+  // 고객 정보 — 알고 있는 것만 적는 선택 입력. 접힌 채로 두어 '캡처 사진 넣고 바로 생성' 동선을 막지 않는다.
   // 자동으로 뽑힌 고객 정보는 '빈칸일 때만' 채운다 — 사장님이 적은 값이 항상 우선.
   const fillCustomer = (patch = {}) =>
     setCustomer((v) => ({
@@ -322,7 +322,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       km: String(v.km || '') || String(patch.distanceKm ?? ''),
     }));
 
-  // 고객 정보 — 2단계(확인 화면)에서 빈칸만 채우면 된다. 1단계는 스샷·사진만 넣고 바로 넘어가게 둔다.
+  // 고객 정보 — 2단계(확인 화면)에서 빈칸만 채우면 된다. 1단계는 캡처 사진·사진만 넣고 바로 넘어가게 둔다.
   const customerInputs = (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
@@ -332,7 +332,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             value={customer.name}
             onChange={(e) => setCustomer((v) => ({ ...v, name: e.target.value }))}
             placeholder="예) 김 사장님"
-            className="field-input min-h-11 text-sm"
+            className="field-input min-h-12 text-sm"
             aria-label="고객 이름"
           />
         </label>
@@ -343,7 +343,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             value={customer.phone}
             onChange={(e) => setCustomer((v) => ({ ...v, phone: e.target.value }))}
             placeholder="010-0000-0000"
-            className="field-input min-h-11 text-sm"
+            className="field-input min-h-12 text-sm"
             aria-label="고객 연락처"
           />
         </label>
@@ -354,7 +354,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           value={customer.location}
           onChange={(e) => setCustomer((v) => ({ ...v, location: e.target.value }))}
           placeholder="예) 안동시 풍산읍 상가 2층"
-          className="field-input min-h-11 text-sm"
+          className="field-input min-h-12 text-sm"
           aria-label="현장 주소"
         />
       </label>
@@ -365,7 +365,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           value={customer.km}
           onChange={(e) => setCustomer((v) => ({ ...v, km: e.target.value }))}
           placeholder="예) 40 (모르면 비워두세요)"
-          className="field-input min-h-11 text-sm"
+          className="field-input min-h-12 text-sm"
           aria-label="현장까지 거리"
         />
       </label>
@@ -375,7 +375,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   const customerFields = (
     <div className="rounded-2xl bg-slate-50 p-3">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-extrabold text-ink">
+        <p className="text-sm font-bold text-ink">
           고객 정보 <span className="text-2xs font-bold text-ink-3">— 빈칸만 채우면 됩니다</span>
         </p>
         <Pill tone="plain">선택</Pill>
@@ -396,7 +396,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       onBack={headerBack}
       backLabel={step === 'result' ? '다시 입력' : '닫기'}
       title={step === 'input' ? '새 현장 만들기' : '자동으로 잡았습니다'}
-      subtitle={step === 'input' ? '숨고·카톡·스샷으로 자동 분류' : '공종·규모는 아래에서 고쳐도 됩니다'}
+      subtitle={step === 'input' ? '숨고·카톡·캡처 사진으로 자동 분류' : '공종·규모는 아래에서 고쳐도 됩니다'}
       footer={
         step === 'result' ? (
           <>
@@ -413,14 +413,14 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           {/* 1) 붙여넣기 · 사진 */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-sm font-extrabold text-ink">
+              <span className="text-sm font-bold text-ink">
                 <span className="mr-1 rounded-md bg-ink px-1.5 py-0.5 text-2xs font-black text-white">1</span>
                 숨고·카톡·메모를 그대로 넣으세요
               </span>
               {/* 상태 배지 하나만 — '자동 분류' 배지를 겹쳐 두면 두 줄로 꺾이고 뜻이 겹친다 */}
               <span
                 className={cx(
-                  'shrink-0 whitespace-nowrap rounded-lg px-1.5 py-0.5 text-[11px] font-extrabold',
+                  'shrink-0 whitespace-nowrap rounded-lg px-1.5 py-0.5 text-xs font-bold',
                   aiOn ? 'bg-brand text-white' : 'bg-slate-100 text-ink-3'
                 )}
               >
@@ -436,19 +436,19 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             />
           </div>
 
-          {/* 2) 사진 — 두 버튼: 스샷은 글자를 읽고, 현장 사진은 바로 붙는다 */}
+          {/* 2) 사진 — 두 버튼: 캡처 사진은 글자를 읽고, 현장 사진은 바로 붙는다 */}
           <div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => shotRef.current?.click()}
-                aria-label="숨고·카톡 스샷 올리기"
+                aria-label="숨고·카톡 캡처 사진 올리기"
                 className="flex min-h-[66px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-brand/30 bg-brand-soft px-2 text-brand-strong active:bg-brand/10"
               >
-                <span className="flex items-center gap-1 whitespace-nowrap text-[13px] font-extrabold leading-5">
-                  <span aria-hidden className="text-base leading-none">💬</span> 숨고·카톡 스샷
+                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-bold leading-5">
+                  <span aria-hidden className="text-base leading-none">💬</span> 숨고·카톡 캡처 사진
                 </span>
-                <span className="text-[11.5px] font-bold leading-4 text-brand/80">글자 읽기 · {shotCount}/6</span>
+                <span className="text-xs font-bold leading-4 text-brand-strong/80">글자 읽기 · {shotCount}/6</span>
               </button>
               <button
                 type="button"
@@ -456,10 +456,10 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 aria-label="현장 사진 올리기"
                 className="flex min-h-[66px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-200 bg-white px-2 text-ink active:bg-slate-50"
               >
-                <span className="flex items-center gap-1 whitespace-nowrap text-[13px] font-extrabold leading-5">
+                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-bold leading-5">
                   <span aria-hidden className="text-base leading-none">📷</span> 현장 사진
                 </span>
-                <span className="text-[11.5px] font-bold leading-4 text-ink-3">바로 첨부 · {siteCount}/6</span>
+                <span className="text-xs font-bold leading-4 text-ink-3">바로 첨부 · {siteCount}/6</span>
               </button>
             </div>
             <input
@@ -468,7 +468,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
               accept="image/*"
               multiple
               className="hidden"
-              aria-label="숨고·카톡 스샷 선택"
+              aria-label="숨고·카톡 캡처 사진 선택"
               onChange={(e) => {
                 addPhotos(e.target.files, 'screenshot');
                 e.target.value = '';
@@ -487,10 +487,10 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
               }}
             />
             <p className="mt-1.5 text-2xs font-semibold leading-4 text-ink-3">
-              <b className="text-brand-strong">스샷은 글자를 읽어</b> 내용을 채우고, <b className="text-ink-2">현장 사진은 글자를 읽지 않고</b> 바로
+              <b className="text-brand-strong">캡처 사진은 글자를 읽어</b> 내용을 채우고, <b className="text-ink-2">현장 사진은 글자를 읽지 않고</b> 바로
               붙어요. 현장 사진은 AI 정밀 분석 때 사진으로 함께 봅니다.
             </p>
-            <p className="mt-1 text-[11.5px] font-semibold leading-4 text-ink-4">
+            <p className="mt-1 text-xs font-semibold leading-4 text-ink-4">
               갤럭시에서 ‘갤러리’가 안 보이면 같은 화면의 <b>내 파일 &gt; 이미지</b>에서 골라도 똑같이 붙습니다.
             </p>
           </div>
@@ -519,20 +519,20 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                   />
                   <span
                     className={cx(
-                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-[11px] font-black leading-4',
+                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-xs font-black leading-4',
                       p.kind === 'screenshot' ? 'bg-brand text-white' : 'bg-ink/80 text-white'
                     )}
                   >
-                    {p.kind === 'screenshot' ? '스샷' : '현장'}
+                    {p.kind === 'screenshot' ? '캡처 사진' : '현장'}
                   </span>
                   <button
                     type="button"
-                    aria-label={p.kind === 'screenshot' ? '스샷 삭제' : '현장 사진 삭제'}
+                    aria-label={p.kind === 'screenshot' ? '캡처 사진 삭제' : '현장 사진 삭제'}
                     onClick={() => {
                       URL.revokeObjectURL(p.url);
                       setPhotos((list) => list.filter((x) => x.id !== p.id));
                     }}
-                    className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-rose-600"
+                    className="absolute right-1 top-1 flex h-12 w-12 items-center justify-center rounded-lg bg-white/90 text-rose-600"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -542,14 +542,14 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           ) : null}
 
           {attachNote ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-[13px] font-semibold leading-5 text-emerald-900">
+            <p className="flex items-start gap-1.5 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-semibold leading-5 text-emerald-900">
               <span aria-hidden className="mt-0.5">📷</span>
               <span>{attachNote}</span>
             </p>
           ) : null}
 
           {sceneNote ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-[13px] font-semibold leading-5 text-ink-2">
+            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
               <ScanText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
               <span>{sceneNote}</span>
             </p>
@@ -557,16 +557,16 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
           {ocrText ? (
             <div className="rounded-xl bg-emerald-50 px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800">
-                <ScanText className="h-3.5 w-3.5" /> 스샷에서 읽은 글자 (잡글자 제거)
+              <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                <ScanText className="h-3.5 w-3.5" /> 캡처 사진에서 읽은 글자 (잡글자 제거)
               </p>
-              <p className="mt-1 max-h-32 overflow-auto whitespace-pre-line text-[13px] font-semibold leading-5 text-emerald-900">{ocrText}</p>
+              <p className="mt-1 max-h-32 overflow-auto whitespace-pre-line text-xs font-semibold leading-5 text-emerald-900">{ocrText}</p>
             </div>
           ) : null}
 
           {result?.rows?.length && step === 'input' ? (
-            <p data-testid="shot-summary" className="rounded-xl bg-white px-3 py-2 text-[13px] font-bold leading-5 text-ink ring-1 ring-slate-200">
-              스샷에서 잡았어요 — {result.rows.map((r) => `${r.label} ${r.value}`).join(' · ')}
+            <p data-testid="shot-summary" className="rounded-xl bg-white px-3 py-2 text-xs font-bold leading-5 text-ink ring-1 ring-slate-200">
+              캡처 사진에서 잡았어요 — {result.rows.map((r) => `${r.label} ${r.value}`).join(' · ')}
             </p>
           ) : null}
 
@@ -603,7 +603,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                   className="flex min-h-[58px] items-center gap-2.5 rounded-2xl bg-white px-3 text-left ring-1 ring-slate-200 active:bg-slate-50"
                 >
                   <TradeIcon trade={t.id} size="sm" />
-                  <span className="min-w-0 flex-1 text-[13px] font-extrabold leading-4 text-ink">{t.label}</span>
+                  <span className="min-w-0 flex-1 text-xs font-bold leading-4 text-ink">{t.label}</span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
                 </button>
               ))}
@@ -611,27 +611,27 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           </Details>
 
           <p className="text-2xs font-semibold leading-4 text-ink-3">
-            스샷 글자는 기기 안에서만 읽습니다(무료 OCR · 첫 1회 20~40초). 현장 사진은 글자를 읽지 않아 바로 붙습니다.
+            캡처 사진 글자는 기기 안에서만 읽습니다(무료 OCR · 첫 1회 20~40초). 현장 사진은 글자를 읽지 않아 바로 붙습니다.
           </p>
         </div>
       ) : (
         <div className="space-y-4">
           {photos.length ? (
-            <p className="flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-[13px] font-bold text-ink-2">
+            <p className="flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-ink-2">
               <span aria-hidden>📎</span>
               <span>
-                {[shotCount ? `스샷 ${shotCount}장` : '', siteCount ? `현장 사진 ${siteCount}장` : ''].filter(Boolean).join(' · ')}이 함께 저장됩니다
+                {[shotCount ? `캡처 사진 ${shotCount}장` : '', siteCount ? `현장 사진 ${siteCount}장` : ''].filter(Boolean).join(' · ')}이 함께 저장됩니다
               </span>
             </p>
           ) : null}
           {draftCalc ? (
             <div data-testid="draft-quote" data-amount={Math.round(draftCalc.finalPrice)} className="rounded-2xl bg-ink px-4 py-3 text-white shadow-float">
-              <p className="text-2xs font-bold text-blue-200">이 내용으로 만들면 · 2. 가견적과 같은 금액</p>
-              <p className="num mt-0.5 text-[26px] font-black leading-8">
+              <p className="text-2xs font-bold text-blue-100">이 내용으로 만들면 · 2. 가견적과 같은 금액</p>
+              <p className="num mt-0.5 text-[1.625rem] font-black leading-8">
                 {Math.round(draftCalc.finalPrice).toLocaleString('ko-KR')}
-                <span className="ml-1 text-sm font-bold text-blue-200">만원</span>
+                <span className="ml-1 text-sm font-bold text-blue-100">만원</span>
               </p>
-              <p className="mt-0.5 text-2xs font-semibold leading-4 text-blue-200/90">
+              <p className="mt-0.5 text-2xs font-semibold leading-4 text-blue-100/90">
                 부가세 별도 · 예비비 {draftCalc.bufferRate}% 포함 · {draftCalc.targetSummary}
               </p>
             </div>
@@ -640,7 +640,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           {customerFields}
 
           {sceneNote ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-[13px] font-semibold leading-5 text-ink-2">
+            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
               <ScanText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
               <span>{sceneNote}</span>
             </p>
@@ -675,7 +675,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
               {result?.rows.map((r) => (
                 <div key={r.label} className="flex items-baseline justify-between gap-2">
                   <span className="text-xs font-bold text-ink-3">{r.label}</span>
-                  <span className="text-right text-sm font-extrabold text-ink">{r.value}</span>
+                  <span className="text-right text-sm font-bold text-ink">{r.value}</span>
                 </div>
               ))}
             </div>
@@ -694,7 +694,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
           {result?.patch?.rawInput ? (
             <div>
-              <p className="mb-1 text-xs font-extrabold text-ink-2">받은 내용으로 정리한 글</p>
+              <p className="mb-1 text-xs font-bold text-ink-2">받은 내용으로 정리한 글</p>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-white px-3 py-2 text-xs leading-5 text-ink-2 ring-1 ring-slate-200">
                 {result.patch.rawInput}
               </pre>
@@ -703,7 +703,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
           {/* 수정 */}
           <div>
-            <p className="mb-1.5 text-sm font-extrabold text-ink">공종 (다르면 눌러서 바꾸세요)</p>
+            <p className="mb-1.5 text-sm font-bold text-ink">공종 (다르면 눌러서 바꾸세요)</p>
             <div className="flex flex-wrap gap-1.5">
               {TRADE_LIST.map((t) => (
                 <button
@@ -714,7 +714,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                     setSizeUnit(t.defaultUnit);
                   }}
                   className={cx(
-                    'rounded-xl border px-2.5 py-2 text-xs font-extrabold',
+                    'rounded-xl border px-2.5 py-2 text-xs font-bold',
                     trade === t.id ? 'border-brand bg-brand-soft text-brand-strong' : 'border-slate-200 bg-white text-ink-2'
                   )}
                 >

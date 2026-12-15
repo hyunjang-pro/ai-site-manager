@@ -1,5 +1,5 @@
 // ── 시세 상식 검증 엔진 (v3.20) ─────────────────────────────────────────
-// 견적 엔진이 낸 고객가가 그 공종·규모의 **현실 시세**를 벗어나지 않게 막는 마지막 층.
+// 견적 엔진이 낸 손님 가격가 그 공종·규모의 **현실 시세**를 벗어나지 않게 막는 마지막 층.
 //
 // 범위는 네 값이다.  [min, low, high, max]   (만원 · 부가세 별도)
 //   min  — 이보다 싸면 사장님이 손해다(과도하게 낮음) → 마진을 올려 하한까지 끌어올린다
@@ -9,7 +9,7 @@
 //
 // 근거: 419건 실견적 DB(case_index 265건·공종 단가·패키지 티어)와 추가 수집 52건을
 //       등급·scope로 나눠 본 분포, reference.js 참고사례, 경북 인력사무소 시세, 폐기물 차량 단가표.
-//       low~high는 '보통 시세'이고 max는 고급 옵션까지 허용하는 비정상 상한이다. 신호등·전문가 검증도
+//       low~high는 '보통 시세'이고 max는 고급 옵션까지 허용하는 비정상 상한이다. 판단 표시·전문가 눈으로 다시 보기도
 //       이 band 하나만 쓴다(예전처럼 화면마다 다른 밴드를 만들지 않는다).
 //       금액은 모두 만원이며 부가세 별도(견적의 clientPrice와 같은 기준)다.
 
@@ -18,7 +18,7 @@ const num = (v, d = 0) => {
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : d;
 };
-// 규모가 작을 때도 최소선을 지킨다 — 출동·실측·마감 최소비
+// 규모가 작을 때도 최소선을 지킨다 — 출동·현장 확인·마감 최소비
 const atLeast = (floorWon, per, n) => R(Math.max(floorWon, per * n));
 const trim1 = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10));
 
@@ -33,6 +33,8 @@ export const MARKET_BANDS = {
         ? '철거'
         : kind === 'finish'
           ? '마감 철거'
+          : kind === 'strip'
+            ? '뜯기만 철거'
           : kind === 'structural'
             ? '건물 전체 철거'
             : kind === 'restore'
@@ -45,6 +47,7 @@ export const MARKET_BANDS = {
       const k = Math.max(1, Number(units) || 1);
       if (kind === 'partial') return { min: atLeast(15, 12, k), low: atLeast(25, 20, k), high: atLeast(90, 70, k), max: atLeast(220, 120, k), avg: atLeast(45, 40, k) };
       if (kind === 'finish') return { min: atLeast(20, 1.5, p), low: atLeast(40, 3.5, p), high: atLeast(100, 9, p), max: atLeast(180, 15, p), avg: atLeast(60, 6, p) };
+      if (kind === 'strip') return { min: atLeast(60, 4.5, p), low: atLeast(85, 5.5, p), high: atLeast(195, 13, p), max: atLeast(300, 20, p), avg: atLeast(135, 9, p) }; // 복구 없는 순수 철거 — 마감만과 원복 사이
       if (kind === 'structural') return { min: atLeast(300, 25, p), low: atLeast(500, 35, p), high: atLeast(1000, 75, p), max: atLeast(1500, 110, p), avg: atLeast(750, 55, p) }; // DB 단독주택 완파 평당 50~150만
       if (kind === 'restore') return { min: atLeast(80, 8, p), low: atLeast(140, 14, p), high: atLeast(280, 28, p), max: atLeast(420, 35, p), avg: atLeast(175, 17.5, p), sample: 10 }; // avg=실사례 중앙값 쪽
       // 주거·일반 전체철거는 상가 원복 등급으로 보지 않는다. DB 102건 평당 분포가 기준이다.
@@ -107,8 +110,12 @@ export const MARKET_BANDS = {
   // 타일·방수 — 소규모 방수+타일 45~110만 · 옥상 20평 우레탄 190~340만 · ㎡당 자재+시공 2.7~7.7만
   tilewaterproof: {
     name: '타일·방수',
-    basis: '소규모 방수+타일 45~110만 · 옥상 20평 우레탄 190~340만 · ㎡당 2.7~7.7만',
-    range: ({ n }) => ({ min: atLeast(35, 2.5, n), low: atLeast(55, 4, n), high: atLeast(110, 8, n), max: atLeast(180, 13, n), avg: atLeast(80, 6, n) }),
+    basis: '공법별 ㎡당: 철거+방수+타일 합산 11~17만 · 타일만 7~11만 · 방수만 3.5~6만 (단품 단가를 합산 공정에 대면 원가가 상한을 넘는다)',
+    range: ({ n, kind }) => {
+      if (kind === 'waterproof') return { min: atLeast(30, 2.5, n), low: atLeast(45, 3.5, n), high: atLeast(80, 6, n), max: atLeast(120, 9, n), avg: atLeast(60, 4.7, n) };
+      if (kind === 'tile') return { min: atLeast(40, 5, n), low: atLeast(60, 7, n), high: atLeast(110, 11, n), max: atLeast(160, 15, n), avg: atLeast(85, 9, n) };
+      return { min: atLeast(60, 8, n), low: atLeast(90, 11, n), high: atLeast(170, 17, n), max: atLeast(260, 24, n), avg: atLeast(130, 14, n) };
+    },
   },
   // 바닥 미장 — 20㎡ 50~72만 · 상가 40㎡ 90~130만 · 10평 174만(지역)
   plaster: {
@@ -154,8 +161,8 @@ export const MARKET_BANDS = {
   // 필름 — ㎡당 1.8~2.5만(자재+시공) · 34평 샷시·문짝·싱크대 리폼 200~450만
   film: {
     name: '필름',
-    basis: '㎡당 1.8~2.5만 · 34평 샷시·문짝·싱크대 리폼 200~450만',
-    range: ({ n }) => ({ min: atLeast(25, 1.5, n), low: atLeast(40, 2, n), high: atLeast(90, 3.5, n), max: atLeast(170, 6, n), avg: atLeast(60, 2.7, n) }),
+    basis: '㎡당 자재 0.9만+시공(하루 20㎡) 기준 보통 2.2~4만 · 34평 샷시·문짝·싱크대 리폼 200~450만',
+    range: ({ n }) => ({ min: atLeast(25, 1.6, n), low: atLeast(40, 2.2, n), high: atLeast(90, 4, n), max: atLeast(170, 6.5, n), avg: atLeast(60, 3.1, n) }),
   },
   // 기초·정지 — 미니굴삭기 25~40만/일 · 20㎡ 1일 124만 · 40㎡ 2일 246만
   groundwork: {
@@ -312,7 +319,7 @@ export function marketPosition(price, band) {
 
 // ── 자동 보정 ────────────────────────────────────────────────────────
 // price 는 '할증(야간·지하·양중 같은 현장 할증)을 뺀' 금액으로 넘긴다.
-// 마진 계산식(고객가 = 원가×(1+예비비) ÷ (1−마진))을 그대로 뒤집어 쓴다.
+// 마진 계산식(손님 가격 = 원가×(1+예비비) ÷ (1−마진))을 그대로 뒤집어 쓴다.
 export function marketSanity(ctx = {}) {
   const band = marketBand(ctx);
   const price = Math.max(0, R(ctx.price));
@@ -385,8 +392,8 @@ export function marketSanity(ctx = {}) {
     target: band.min,
     capped,
     reason: capped
-      ? `원가(${R(scale)}만)가 너무 낮아 남는 비율을 최대(60%)로 올려도 시세 하한(${band.min}만)에 못 미쳤어요. 단가표를 확인하세요.`
-      : `시세 하한(${band.min}만)보다 싸서 남는 비율을 ${trim1(out.fromMargin)}%에서 ${trim1(m2)}%로 올렸어요.`,
+      ? `원가(${R(scale)}만)가 너무 낮아 남는 비율을 최대(60%)로 올려도 보통 시세 아래쪽(${band.min}만)에 못 미쳤어요. 단가표를 확인하세요.`
+      : `보통 시세 아래쪽(${band.min}만)보다 싸서 남는 비율을 ${trim1(out.fromMargin)}%에서 ${trim1(m2)}%로 올렸어요.`,
   };
 }
 
@@ -395,7 +402,7 @@ export function marketSanity(ctx = {}) {
 export function marketHeadline(band) {
   if (!band) return '';
   const size = band.sizeLabel ? `${band.sizeLabel} ` : '';
-  return `보통 ${size}${band.name} 시세는 ${band.low}~${band.high}만 원 선이에요.`;
+  return `보통 ${size}${band.name} 시세는 ${band.low}~${band.high}만원 선이에요.`;
 }
 
 export function marketWhy(s = {}) {
@@ -431,6 +438,6 @@ export function marketWhy(s = {}) {
   else if (position === 'highish') out.push('보통보다 조금 높은 편이에요.');
   else if (position === 'lowish') out.push('보통보다 조금 낮게 잡혔어요. 남는 돈을 한 번 더 보세요.');
   else if (position === 'over') out.push('시세 상한을 넘었어요. 범위나 자재를 한 번 더 보세요.');
-  else if (position === 'below') out.push('시세 하한보다 낮아요. 이대로면 남는 돈이 거의 없어요.');
+  else if (position === 'below') out.push('보통 시세보다 싸요. 이대로면 남는 돈이 거의 없어요.');
   return out.slice(0, 3).join(' ');
 }

@@ -29,7 +29,7 @@ export const SURCHARGE_RULES = [
   {
     id: 'longCarry',
     when: (c, x) => x.survey('longCarry') && x.lifting.carryM < 30,
-    line: () => ({ category: '추가(운반)', name: '운반거리 30m 이상', detail: '잡부 반일 추가', amount: S.longCarry.l, mode: 'extra' }),
+    line: () => ({ category: '추가(운반)', name: '운반거리 30m 이상', detail: '보조 인부 반일 추가', amount: S.longCarry.l, mode: 'extra' }),
   },
   {
     id: 'noParking',
@@ -45,7 +45,7 @@ export const SURCHARGE_RULES = [
     id: 'materialLift',
     // 양중비가 lift 줄로 이미 붙은 현장은 여기서 또 붙이지 않는다 (이중 청구 방지).
     // 1층처럼 lift 줄이 없을 때 사용자가 직접 켠 경우에만 이 줄로 청구한다.
-    when: (c, x) => x.survey('materialLift') && !(x.lifting && x.lifting.cost > 0),
+    when: (c, x) => x.survey('materialLift') && !(x.lifting && x.lifting.cost > 0) && !['waste', 'labor'].includes(c?.trade), // 폐기물·인력은 양중비가 차량·인력에 포함
     line: (c, x) => ({
       category: '추가(운반)',
       name: '자재 올리기',
@@ -119,7 +119,7 @@ export const SURCHARGE_RULES = [
     line: (c, x) => ({
       category: '추가(폐기물)',
       name: '혼합 폐기물 분리·추가 처리',
-      detail: '성상 분리 인력 + 혼합 처리 단가',
+      detail: '종류별 분리 인력 + 혼합 처리 단가',
       amount: x.amount('wasteMixed', Math.max(15, Math.round(x.wasteTotal * 0.35))),
       mode: 'in',
       addToWaste: true,
@@ -149,7 +149,9 @@ export const SURCHARGE_RULES = [
   // ── 현장 (거주·보양·청소) ─────────────────────────
   {
     id: 'residential',
-    when: (c, x) => x.survey('residential'),
+    // 거주 중 시공 보양(가구 이동·먼지막이·매일 청소)은 시공 현장 몫이다.
+    // 폐기물 수거·인력 지원에 붙이면 반차·1명 견적이 시세 상한을 넘는다 (라운드10 fuzz 밴드 초과).
+    when: (c, x) => x.survey('residential') && !['waste', 'labor'].includes(c?.trade),
     line: (c, x) => ({
       category: '추가(현장)',
       name: '거주 중 시공 보양',
@@ -199,7 +201,7 @@ export const SURCHARGE_RULES = [
       const cleanRate = getRate(x.rates, ['labor', 'cleaner'], 19);
       return {
         category: '추가(현장)',
-        name: '준공 청소',
+        name: '마무리 청소',
         detail: `청소 ${cleanPeople}명 × ${cleanDays}일 × ${cleanRate}만 (${x.pyung}평 기준)`,
         amount: x.amount('afterCare', Math.round(cleanPeople * cleanDays * cleanRate)),
         mode: 'in',

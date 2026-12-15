@@ -3,12 +3,12 @@
 // 2026-11-27 제보로 고친 것:
 //  ① `files.map(fileToThumb)`처럼 넘기면 Array.map이 (파일, **인덱스**)를 넣어 두 번째 인자(max)가
 //     0·1·2가 되고, 썸네일이 1px로 뭉개졌다. 이제 max가 이상하면 기본값으로 돌아간다.
-//  ② 스샷 OCR은 글자가 작아서 900px로 줄이면 '상업공간 인테리어' 같은 줄이 통째로 사라지고
-//     '8m'이 '800'으로 읽혔다. 스샷은 1600px로 남기고, 저장 용량이 크면 단계적으로 줄인다.
+//  ② 캡처 사진 OCR은 글자가 작아서 900px로 줄이면 '상업공간 인테리어' 같은 줄이 통째로 사라지고
+//     '8m'이 '800'으로 읽혔다. 캡처 사진은 1600px로 남기고, 저장 용량이 크면 단계적으로 줄인다.
 export const THUMB_SCREENSHOT = 2400;
 export const THUMB_PHOTO = 1200;
 export const THUMB_DEFAULT = 900;
-const MAX_DATAURL = 300000; // 글자 수 기준(약 300KB) — 스샷 6장까지 localStorage에 들어가는 선
+const MAX_DATAURL = 300000; // 글자 수 기준(약 300KB) — 캡처 사진 6장까지 localStorage에 들어가는 선
 
 function draw(img, limit, quality) {
   const scale = Math.min(1, limit / Math.max(img.width, img.height));

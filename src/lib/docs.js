@@ -12,6 +12,10 @@ import { combinedTitle } from './classify.js';
 import { hasScope, hasInteriorStyle, scopeList, workTypeLabel } from './constants.js';
 import { getSupplier } from './supplier.js';
 import { resolveSurvey } from './site.js';
+import { josa } from './josa.js';
+import { clientDocForbidden, copyGateForText, sanitizeVendorText } from './copyGuard.js';
+
+export { clientDocForbidden, copyGateForText, sanitizeVendorText };
 
 // 사진 OCR·메모에서 온 날것 글자를 발주·배차 문자에 넣지 않는다.
 function shortMemo(text, max = 44) {
@@ -20,6 +24,14 @@ function shortMemo(text, max = 44) {
   const line = clean.split(/[.。/\n]/).map((x) => x.trim()).filter((x) => x.length >= 4)[0] || clean;
   return line.length > max ? `${line.slice(0, max)}…` : line;
 }
+
+// 현장 제목에 내부 말(원가·마진 등)을 적어 둔 경우 손님 문서에 그대로 싣지 않는다.
+export function clientSafeTitle(c) {
+  const t = String(c?.title || '').trim();
+  if (!t || /원가|마진|순익|남는\s*돈|예비비|식비|연인원|내부|교통비/.test(t)) return '현장';
+  return t;
+}
+const placeOf = (c) => c?.location || clientSafeTitle(c);
 
 // 직접 입력한 공종 이름은 문서 제목·문자에 그대로 쓴다.
 export function tradeLabelOf(c, calcOrTrade) {
@@ -41,7 +53,7 @@ export function tradeShortOf(c, calcOrTrade) {
 
 const EXCLUDED = {
   demolition: [
-    '가전·가구 등 생활폐기물 반출(철거 전 고객 준비)',
+    '가전·가구 등 생활폐기물 내보내기(철거 전 손님 준비)',
     '유리·간판·에어컨 실외기 철거',
     '석면 발견 시 조사·해체·처리',
     '구조 보강·구조도면 작성',
@@ -54,20 +66,20 @@ const EXCLUDED = {
     '문·몰딩 교체',
   ],
   bathroom: [
-    '급배수 배관 교체(노후 배관)',
+    '급수·배수 배관 교체(오래된 배관)',
     '환풍기·욕실 환기 설비',
     '구조체 균열 보수',
     '욕실 가구·거울·선반',
-    '바닥 방통 두께 조정',
+    '바닥 콘크리트 두께 조정',
   ],
   kitchen: [
     '후드·가스레인지·식기세척기 등 가전',
-    '급배수·가스 배관 이설',
+    '급수·배수·가스 배관 옮기기',
     '벽체 철거·구조 변경',
   ],
   carpentry: ['도장·페인트 마감', '가구 내부 수납 설계', '전기·조명 배선', '철거 후 구조 보강'],
   electric: ['한전 인입·계량기 증설', '소방 설비', '통신·인터넷 배선', '관공서 허가'],
-  plumbing: ['상수도 인입공사', '가스 배관 이설', '보일러 본체 교체', '건물 배관 전체 교체'],
+  plumbing: ['상수도 끌어오는 공사', '가스 배관 옮기기', '보일러 본체 교체', '건물 배관 전체 교체'],
   film: ['유리 교체·샷시 시공', '철거·바탕 보수', '외부 간판 필름'],
   groundwork: ['인허가·측량', '구조 설계·감리', '지하 매설물 이설', '폐기물 처리 허가'],
   combined: [
@@ -84,19 +96,27 @@ const EXCLUDED = {
 // 손님 문서에는 식비·교통비·연인원을 따로 적지 않는다 (일당 역산·내부 사정 노출 방지).
 // 식비·교통비는 인건비 줄에 합쳐서만 보인다.
 const CLIENT_COST_GROUPS = [
-  { key: 'material', name: '자재비', desc: '마감재·부자재 (아래 사용 자재 참조)', unit: '식' },
-  { key: 'labor', name: '공사 인력비', desc: '기공·보조 인력 투입', unit: '식' },
+  { key: 'material', name: '자재비', desc: '마감재·작은 자재 (아래 사용 자재 참조)', unit: '식' },
+  { key: 'labor', name: '공사 인력비', desc: '기술자·보조 인력 투입', unit: '식' },
   { key: 'waste', name: '폐기물 처리·운반비', desc: '철거 폐기물 상차·운반·처리', unit: '대' },
   { key: 'equip', name: '장비·운반비', desc: '사다리차·집게차·자재 운반', unit: '식' },
-  { key: 'extra', name: '현장 조건 반영', desc: '보양·신고·거주 중 관리 등', unit: '식' },
+  { key: 'extra', name: '현장 조건 반영', desc: '가리기·신고·거주 중 관리 등', unit: '식' },
 ];
 
 export function allocateClientLines(trade, calc, c) {
-  const agreedExtras = (calc?.items || []).filter((i) => i.isExtraLine && i.agreed && !i.excluded);
+  const agreedExtras = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.isExtraLine && i.agreed && !i.excluded);
   const extraDelta = agreedExtras.reduce((sum, i) => sum + (Number(i.clientDelta) || 0), 0);
   const price = Math.max(0, Math.round(calc?.clientPrice || 0) - extraDelta);
-  const items = (calc?.items || []).filter((i) => !i.excluded && !i.conditional && !i.isExtraLine && Number(i.amount) !== 0);
+  const items = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && !i.excluded && !i.conditional && !i.isExtraLine && Number.isFinite(Number(i.amount)) && Number(i.amount) !== 0);
   // 공고는 설계내역서 확인 전 — 항목을 나눠 쓰면 엉뚱한 비중이 생긴다
+  // 합의한 추가 작업 줄 — 이름에 내부 말이 있어도 줄을 버리지 않는다(버리면 줄합이 손님 가격와 어긋난다).
+  // 내부 말은 안전한 이름으로 바꿔 금액만 남긴다.
+  const extraClientLines = agreedExtras.map((i) => {
+    let name = String(i.clientName || i.name || '추가 작업');
+    if (/원가|마진|순익|예비|내부|석면|최소\s*(반영|출동|공사)|하한/.test(name)) name = '추가 작업';
+    const amount = Math.round(Number(i.clientDelta) || 0);
+    return { id: i.id, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount, qty: 1, unit: '식', unitPrice: amount };
+  });
   if (calc?.isBid) {
     const work = workTypeLabel(c?.bid?.workTypes) || '공고 공사';
     return [
@@ -109,6 +129,7 @@ export function allocateClientLines(trade, calc, c) {
         unit: '식',
         unitPrice: price,
       },
+      ...extraClientLines,
     ];
   }
 
@@ -125,7 +146,7 @@ export function allocateClientLines(trade, calc, c) {
   };
   const live = CLIENT_COST_GROUPS.filter((g) => weights[g.key] > 0);
   if (!live.length || price <= 0) {
-    return [{ id: 'total', name: '공사 일체', desc: '현장 조건에 맞춘 공사', amount: price, qty: 1, unit: '식', unitPrice: price }];
+    return [{ id: 'total', name: '공사 일체', desc: '현장 조건에 맞춘 공사', amount: price, qty: 1, unit: '식', unitPrice: price }, ...extraClientLines];
   }
 
   const totalWeight = live.reduce((s, g) => s + weights[g.key], 0);
@@ -136,24 +157,16 @@ export function allocateClientLines(trade, calc, c) {
   const order = raw.map((v, i) => ({ i, frac: v - Math.floor(v) })).sort((a, b) => b.frac - a.frac);
   for (let k = 0; k < rest; k += 1) amounts[order[k % order.length].i] += 1;
 
-  // 폐기물 차량 대수는 실제로 계상한 대수를 쓴다 (c.waste.trucks가 비어 있어도 1대처럼 보이지 않게)
+  // 폐기물 차량 대수는 실제로 계산한 대수를 쓴다 (c.waste.trucks가 비어 있어도 1대처럼 보이지 않게)
   const trucks = Math.max(1, Number(calc?.wasteTrucks) || Math.round(Number(c?.waste?.trucks) || 1));
   const descOf = (key) => {
     // 연인원·일당은 적지 않는다 (인건비 ÷ 연인원으로 일당이 역산된다)
-    if (key === 'labor') return '기공·보조 인력 투입';
+    if (key === 'labor') return '기술자·보조 인력 투입';
     if (key === 'waste') return `폐기물 상차·운반·처리 (${trucks}대 기준)`;
     if (key === 'equip') return '사다리차·집게차·자재 운반';
     if (key === 'extra') {
-      // 내부 경고·조사 항목 이름(석면 등)은 손님 문서에 그대로 적지 않는다
-      const names = [
-        ...new Set(
-          items
-            .filter((i) => /^추가\((현장|디테일|규제|구조|공고)\)$/.test(catOf(i)) && money(i))
-            .map((i) => i.name)
-            .filter((name) => !/석면|조사|검토|예비|내부/.test(name))
-        ),
-      ].slice(0, 3);
-      return names.length ? names.join(' · ') : '답사에서 확인된 현장 조건';
+      // 내부 항목명('소규모 현장 최소 반영'·'최소 출동비' 등)은 손님 문서에 적지 않는다 — 고정 문구만
+      return '현장 조건(운반·가리기·신고 등) 반영';
     }
     return null;
   };
@@ -173,18 +186,25 @@ export function allocateClientLines(trade, calc, c) {
       unitPrice: Math.round((amounts[i] / qtyOf(g.key)) * 10) / 10,
     }))
     .filter((l) => l.amount !== 0);
-  // 합의한 추가 작업은 이름·합의 금액 그대로 별도 줄 (내부 원가 아님)
-  agreedExtras.forEach((i) => {
-    const name = String(i.clientName || i.name || '추가 작업');
-    if (/원가|마진|순익|예비|내부|석면/.test(name)) return;
-    allocated.push({ id: i.id, name: `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount: Math.round(Number(i.clientDelta) || 0), qty: 1, unit: '식', unitPrice: Math.round(Number(i.clientDelta) || 0) });
-  });
+  allocated.push(...extraClientLines);
+  // 줄합 = 손님 가격 불변식 — 어떤 경로로든 어긋나면 가장 큰 줄에서 맞춘다
+  const target = Math.round(Number(calc?.clientPrice) || 0);
+  const diff = target - allocated.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+  if (diff !== 0 && allocated.length) {
+    const big = allocated.reduce((a, l) => (Math.abs(l.amount) > Math.abs(a.amount) ? l : a), allocated[0]);
+    if (big.amount + diff >= 0) {
+      big.amount += diff;
+      big.unitPrice = Math.round((big.amount / (big.qty || 1)) * 10) / 10;
+    } else {
+      allocated.push({ id: 'adjust', name: '공사 일체 조정', desc: '합의 금액 기준', amount: diff, qty: 1, unit: '식', unitPrice: diff });
+    }
+  }
   return allocated;
 }
 
 // 복합 현장 견적서에 '무엇이 포함됐는지' 공정 이름으로 적는다 (금액은 위 내역표에)
 const SCOPE_TITLES = {
-  demolition: ['철거·해체', '기존 마감 철거·폐기물 반출'],
+  demolition: ['철거·해체', '기존 마감 철거·폐기물 내보내기'],
   groundwork: ['기초·정지', '터파기·다짐·되메우기'],
   wallpaper: ['도배·장판', '기존 벽지 제거·초배·도배·장판'],
   floor: ['바닥 (장판·데코타일·강마루)', '기존 바닥 철거·바닥재 시공·걸레받이'],
@@ -192,11 +212,90 @@ const SCOPE_TITLES = {
   bathroom: ['욕실 리모델링', '철거·방수·타일·도기 교체'],
   kitchen: ['주방 (싱크대·상판)', '싱크대·상판·수전·후드'],
   entrance: ['현관 (중문·신발장·타일)', '중문·신발장·현관 타일'],
-  plaster: ['바닥 미장', '몰탈 미장·양생'],
+  plaster: ['바닥 미장', '몰탈 미장·굳히기'],
   carpentry: ['문·몰딩', '문틀·몰딩·걸레받이'],
   electric: ['전기·조명', '스위치·콘센트·조명'],
   window: ['창호', '창호 교체·단열'],
 };
+
+
+// 공정별 금액 — 손님 가격을 실제 견적 줄 비중으로만 나눈다.
+// 공정으로 나눌 근거가 없는 줄은 '공통'으로 묶고, 임의로 균등 배분하지 않는다.
+const PROCESS_PATTERNS = [
+  ['bathroom', /욕실|방수|도기|타일공|bath_/],
+  ['kitchen', /싱크대|상판|주방|후드|kitchen_/],
+  ['entrance', /현관|중문|신발장/],
+  ['groundwork', /터파기|기초|정지|다짐|되메우기|굴삭|골재|잔토|ground/],
+  ['plaster', /미장|몰탈|plaster/],
+  ['paint', /도장|페인트|퍼티|paint/],
+  ['window', /창호|샷시|window/],
+  ['electric', /전기|조명|스위치|콘센트|배선|electric/],
+  ['carpentry', /문틀|몰딩|목공|가벽|석고|carpentry/],
+  ['floor', /장판|데코타일|강마루|바닥재|floor/],
+  ['wallpaper', /벽지|도배|초배|wallpaper|labor_wall|submat/],
+  ['demolition', /철거|해체|폐기물|demolition|partial_/],
+];
+
+export function allocateProcessLines(calc, c) {
+  const price = Math.round(Number(calc?.clientPrice) || 0);
+  if (!(price > 0)) return [];
+  const trade = calc?.trade || c?.trade || 'unclassified';
+  if (calc?.isBid) {
+    return [{ key: 'bid', name: workTypeLabel(c?.bid?.workTypes) || '공고 공사', desc: '설계내역서·물량 확정 후 세부 내역 제시', amount: price }];
+  }
+  const agreedExtras = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.isExtraLine && i.agreed && !i.excluded);
+  const extraTotal = agreedExtras.reduce((s, i) => s + Math.round(Number(i.clientDelta) || 0), 0);
+  const basePrice = price - extraTotal;
+  const selected = trade === 'combined' && Array.isArray(c?.subScopes)
+    ? c.subScopes.filter((sc) => SCOPE_TITLES[sc])
+    : [];
+  let groups;
+  if (!selected.length && trade !== 'combined') {
+    groups = [{ key: trade, name: tradeShortOf(c, calc), desc: clientScopeText(c, calc), weight: 1 }];
+  } else {
+    const weights = new Map();
+    const items = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && !i.excluded && !i.conditional && !i.isExtraLine && Number.isFinite(Number(i.amount)) && Number(i.amount) !== 0);
+    items.forEach((i) => {
+      const text = `${i.id || ''} ${i.name || ''}`;
+      let key = 'common';
+      // 운반·가리기·신고·식비·일수 조정은 특정 공정으로 지어내지 않는다.
+      if (!/^(lift|protect|deposit|crew_cost|schedule_labor|residential)$/.test(String(i.id || ''))) {
+        const hit = PROCESS_PATTERNS.find(([, re]) => re.test(text));
+        if (hit) key = hit[0];
+      }
+      weights.set(key, (weights.get(key) || 0) + Number(i.amount));
+    });
+    const orderedKeys = [...selected, ...PROCESS_PATTERNS.map(([k]) => k).filter((k) => weights.has(k) && !selected.includes(k)), 'common'];
+    groups = orderedKeys
+      .filter((key, idx, arr) => arr.indexOf(key) === idx)
+      .map((key) => ({
+        key,
+        name: key === 'common' ? '공통' : SCOPE_TITLES[key][0],
+        desc: key === 'common' ? '운반·가리기·현장 관리' : SCOPE_TITLES[key][1],
+        weight: weights.get(key) || 0,
+      }))
+      .filter((g) => g.weight !== 0 || selected.includes(g.key));
+  }
+  const totalWeight = groups.reduce((s, g) => s + g.weight, 0);
+  if (!groups.length || !totalWeight) {
+    return [{ key: trade, name: tradeShortOf(c, calc), desc: clientScopeText(c, calc), amount: price }];
+  }
+  const amounts = groups.map((g) => (g.weight ? Math.round((g.weight / totalWeight) * basePrice) : null));
+  const allocated = amounts.reduce((s, v) => s + (v || 0), 0);
+  const diff = basePrice - allocated;
+  if (diff !== 0) {
+    let big = -1;
+    amounts.forEach((v, i) => { if (v != null && (big < 0 || Math.abs(v) > Math.abs(amounts[big]))) big = i; });
+    if (big >= 0) amounts[big] += diff;
+  }
+  const out = groups.map((g, i) => ({ key: g.key, name: g.name, desc: g.desc, amount: amounts[i] }));
+  agreedExtras.forEach((i) => {
+    let name = String(i.clientName || i.name || '추가 작업');
+    if (/원가|마진|순익|예비|내부|석면|양중|최소\s*(반영|출동|공사)|하한/.test(name)) name = '추가 작업';
+    out.push({ key: `extra-${i.id || name}`, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount: Math.round(Number(i.clientDelta) || 0) });
+  });
+  return out;
+}
 
 export function buildQuote(c, calc, design, waste) {
   const trade = calc?.trade || c?.trade || 'unclassified';
@@ -216,63 +315,71 @@ export function buildQuote(c, calc, design, waste) {
     : [];
 
   const clauses = [];
+  if (calc?.sizeUnknown) clauses.push('현장 규모가 아직 정해지지 않아, 본 금액은 규모를 가정한 추정입니다. 규모 확인 후 확정 금액을 다시 말씀드립니다.');
   clauses.push(
     c?.stage === 'prelim'
-      ? '본 금액은 가견적이며, 현장 실측 후 확정됩니다(자재 수급·현장 여건에 따라 ±5% 조정 가능).'
-      : '본 금액은 실측 기준 확정 견적입니다. 자재 수급 상황 변동 시 사전 협의합니다.'
+      ? '본 금액은 가견적이며, 현장 답사 후 확정됩니다(자재 수급·현장 여건에 따라 ±5% 조정 가능).'
+      : '본 금액은 현장 본 기준 확정 견적입니다. 자재 수급 상황 변동 시 사전 협의합니다.'
   );
   clauses.push(
-    '당초 견적에 없는 추가 작업은 사진·사유·금액·일정 4가지를 서면(문자)으로 합의한 뒤 진행합니다. 구두 지시만으로는 대금 청구가 어려울 수 있습니다(대법원 95다38066).'
+    '처음 견적에 없는 추가 작업은 사진·사유·금액·일정 4가지를 문자나 서면으로 합의한 뒤 진행합니다. 말로만 정하면 나중에 금액 다툼이 생길 수 있습니다.'
   );
   if (trade === 'demolition') {
-    clauses.push('폐기물 처리비는 계상된 차량 대수 기준이며, 초과 발생 시 차량 규모별 실비로 정산합니다(작업 전 사전 고지).');
+    clauses.push('폐기물 처리비는 차량 대수 기준으로 계산했습니다. 더 나오면 차 한 대 값만큼 추가되며, 작업 전에 먼저 알려드립니다.');
     clauses.push('철거 전 6부위(바닥·벽·천장·복도·승강기·인접세대)를 촬영해 보관하며, 공사 전 존재하던 파손은 배상 범위에서 제외됩니다.');
   }
   if (hasScope(c, 'bathroom')) {
-    clauses.push('방수 시공 후 담수시험 48시간을 거쳐 아래층 누수 확인 후 타일 시공합니다. 담수 사진 3컷(수위선·24시간·배수 직전)을 보관합니다.');
+    clauses.push('방수 시공 후 물을 채워 48시간 누수 확인을 거쳐 아래층 누수 확인 후 타일 시공합니다. 물을 채운 사진 3장(수위선·24시간·물 빼기 직전)을 보관합니다.');
     clauses.push('타일 시공 후 3일, 줄눈 시공 후 7일은 보행을 금지합니다. 보행 금지 기간 중 사용으로 발생한 파손은 하자 보수 대상이 아닙니다.');
     clauses.push('방수 하자보수 책임 기간은 3년입니다.');
   }
   // 복합·철거·토목 현장에 실제로 들어가는 공정만 특약을 넣는다
   if (trade !== 'demolition' && hasScope(c, 'demolition')) {
-    clauses.push('철거 폐기물은 성상별로 분리해 반출하고, 계량증명서·처리확인서를 공사 완료 후 전달합니다.');
+    clauses.push('철거 폐기물은 종류별로 나눠 내보내고, 계량증명서·처리확인서를 공사 완료 후 전달합니다.');
     clauses.push('철거 전 6부위(바닥·벽·천장·복도·승강기·인접세대)를 촬영해 보관하며, 공사 전 존재하던 파손은 배상 범위에서 제외됩니다.');
   }
   if (hasScope(c, 'groundwork')) {
     clauses.push('터파기 전 지하 매설물(배관·전선) 위치를 확인하며, 도면·지자체 확인으로 파악되지 않은 매설물 손상은 상호 협의해 처리합니다.');
-    clauses.push('잔토(남는 흙)와 골재는 허가업체를 통해 반출·반입하고, 처리 확인서를 보관합니다.');
+    clauses.push('남는 흙과 골재는 허가업체를 통해 내보내고 들여오며, 처리 확인서를 보관합니다.');
     clauses.push('되메우기 후 지반 침하는 6개월간 보수합니다(구조물 하중 부위 제외).');
   }
   if (trade === 'wallpaper') {
     clauses.push('기존 벽지 제거 후 벽 상태에 따라 초배를 추가할 수 있으며, 추가 시 사전 고지합니다.');
   }
   if (trade === 'kitchen') {
-    clauses.push('상판 가공 후 수전 홀 위치 변경은 불가합니다. 실측 확정 후 발주합니다.');
+    clauses.push('상판을 자른 뒤에는 수전 구멍 위치를 바꿀 수 없습니다. 현장에서 확정하고 주문합니다.');
   }
   if (asb.suspected) clauses.push(asb.clause);
 
-  const changeLines = (calc?.changeLogs || []).map((l) => ({
-    item: l.item || l.reason || '현장 변동',
-    reason: l.reason || '',
-    amount: (l.type === 'decrease' ? -1 : 1) * (Number(l.amount) || 0),
-    days: Number(l.days) || 0,
-    at: l.at || '',
-  }));
+  // 현장 변동은 원가 변동액·사유 원문을 손님 문서에 싣지 않는다.
+  // 합의한 변동만 안전한 이름으로, 나머지는 '반영됨' 한 줄로만 보인다.
+  const rawChangeLogs = Array.isArray(calc?.changeLogs) ? calc.changeLogs.filter((x) => x && typeof x === 'object') : [];
+  const changeLines = [];
+  rawChangeLogs.forEach((l) => {
+    if (l.agreed) {
+      let item = clientSafeText(String(l.item || '추가 작업'));
+      if (!item || /원가|마진|순익|예비|내부|석면|양중|최소/.test(item)) item = '합의한 현장 변동';
+      changeLines.push({ item, agreed: true });
+    }
+  });
+  if (rawChangeLogs.some((l) => !l.agreed)) changeLines.push({ item: '답사 후 현장 변동 반영됨', agreed: false });
 
   // 손님 문서에는 내부 원가·양중비 같은 우리 사정이 들어가지 않는다.
   const notes = [];
   if (c?.survey?.loadBearingWall) notes.push('내력벽 철거는 구조검토 없이 착공할 수 없습니다. 착공 전 구조기술사 검토가 필요합니다.');
   if (design?.detailRows?.length) notes.push(`선택 마감(${design.detailRows.map((d) => d.label).join(', ')}) 포함 — 공사 기간 ${design.days}일이 추가됩니다.`);
 
-  const baseLines = [
-    { name: '공사 범위', detail: calc?.targetSummary || '', amount: null },
-  ];
-  const scopeLines =
-    trade === 'combined' && Array.isArray(c?.subScopes) && c.subScopes.length
-      ? c.subScopes
-          .filter((sc) => SCOPE_TITLES[sc])
-          .map((sc) => ({ key: sc, name: SCOPE_TITLES[sc][0], desc: SCOPE_TITLES[sc][1] }))
-      : [];
+  // 공사 범위 줄에도 내부 요약 원문을 그대로 싣지 않는다 — 손님용으로 걸러낸 문장만
+  const safeSummary = (() => {
+    let t = clientSafeText(calc?.clientSummary || calc?.targetSummary || '');
+    if (/\d단계에서|포함 공종을|켜면 정확해집니다|넣으면 정확해집니다|가산출/.test(t)) {
+      t = '포함 범위를 확인한 뒤 확정합니다.';
+    }
+    if (calc?.sizeUnknown) t = t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡)/g, '규모 미정');
+    return t;
+  })();
+  const baseLines = safeSummary ? [{ name: '공사 범위', detail: safeSummary, amount: null }] : [];
+  const scopeLines = allocateProcessLines(calc, c);
 
   const pay = calc?.payments || { deposit: { ratio: 30, amount: 0 }, mid: { ratio: 40, amount: 0 }, balance: { ratio: 30, amount: 0 } };
   const depositRatio = pay.deposit.ratio;
@@ -280,7 +387,7 @@ export function buildQuote(c, calc, design, waste) {
   const balanceRatio = pay.balance.ratio;
 
   // 견적서 기본정보 — 실제 업체 견적서처럼 견적번호·유효기간·공사기간을 적는다
-  const issueDate = c?.createdAt || kstToday();
+  const issueDate = c?.quoteIssuedAt || c?.createdAt || kstToday();
   const workDays = Math.max(1, parseInt(c?.workDays, 10) || estimateWorkDays(c, calc));
   const startISO = c?.startDate || c?.dispatch?.date || '';
   const periodText = startISO
@@ -293,21 +400,21 @@ export function buildQuote(c, calc, design, waste) {
 
   return {
     title: c?.bid?.title
-      ? `${String(c.bid.title).slice(0, 40)} ${(calc?.changeLogs || []).length ? '최종 견적서' : '견적서'}`
-      : `${label} ${(calc?.changeLogs || []).length ? '최종 견적서' : '견적서'}`,
+      ? `${String(c.bid.title).slice(0, 40)} ${rawChangeLogs.length ? '최종 견적서' : '견적서'}`
+      : `${label} ${rawChangeLogs.length ? '최종 견적서' : '견적서'}`,
     client: c?.bid?.org || c?.clientName || '고객',
     site: c?.bid
       ? c.bid.site && c.bid.site !== c.bid.org
         ? c.bid.site
         : '공고 현장(발주처 확인)'
-      : c?.location || c?.title || '현장',
+      : placeOf(c),
     size: sizeText(c),
-    date: c?.createdAt || new Date().toISOString().slice(0, 10),
+    date: issueDate,
     baseLines,
     scopeLines,
     lines,
     materialSpecs,
-    summary: calc?.clientSummary || clientSafeText(calc?.targetSummary || ''),
+    summary: calc?.sizeUnknown && safeSummary ? `규모 미정 — 아래 금액은 규모를 가정한 추정입니다. ${safeSummary}` : safeSummary,
     changeLines,
     quoteNo,
     issueDate,
@@ -344,13 +451,16 @@ export function buildQuote(c, calc, design, waste) {
     })(),
     paymentText:
       depositRatio === 0
-        ? `선금 없음 · 완료 후 전액 ${won(pay.balance.amount)} 수금 (준공 검수 후)`
-        : `계약금 ${depositRatio}%(${won(pay.deposit.amount)}) · 중도금 ${midRatio}%(${won(pay.mid.amount)}) · 잔금 ${balanceRatio}%(${won(pay.balance.amount)}) — 잔금은 준공 검수 후`,
+        ? `선금 없음 · 완료 후 전액 ${won(pay.balance.amount)} 수금 (공사 끝나고 확인한 뒤)`
+        : `계약금 ${depositRatio}%(${won(pay.deposit.amount)}) · 중도금 ${midRatio}%(${won(pay.mid.amount)}) · 잔금 ${balanceRatio}%(${won(pay.balance.amount)}) — 잔금은 공사 끝나고 확인한 뒤`,
     wasteSummary: '',
   };
 }
 
+const TINY_PRICE_TEXT = '[금액 확인 필요]\n금액이 비어 있거나 1만원보다 작아 견적서를 만들 수 없습니다. 내가 부를 금액을 만원 단위로 먼저 넣어 주세요.';
+
 export function quoteText(doc, calc) {
+  if (!(Number(doc?.total) >= 1)) return TINY_PRICE_TEXT;
   const lines = [];
   lines.push(`[${doc.title}]`);
   lines.push(`${doc.client} / ${doc.site} / ${doc.size}`);
@@ -359,6 +469,13 @@ export function quoteText(doc, calc) {
   lines.push('');
   lines.push(`■ 공사 범위`);
   lines.push(doc.summary || doc.baseLines.map((b) => b.detail).filter(Boolean).join(' '));
+  if (doc.scopeLines?.length) {
+    lines.push('');
+    lines.push('■ 공정별 금액');
+    doc.scopeLines.forEach((s) => {
+      lines.push(` · ${s.name}${s.amount != null ? ` — ${Math.round(s.amount).toLocaleString('ko-KR')}만원` : ''}${s.desc ? ` (${s.desc})` : ''}`);
+    });
+  }
   lines.push('');
   lines.push(`■ 공사 내역`);
   doc.lines.forEach((l) =>
@@ -387,31 +504,64 @@ export function quoteText(doc, calc) {
   if (doc.changeLines.length) {
     lines.push('');
     lines.push('■ 현장 변동 반영 내역');
-    doc.changeLines.forEach((l) => {
-      lines.push(
-        doc.calledPrice === null || doc.calledPrice === undefined
-          ? ` · ${l.at ? `${l.at} ` : ''}${l.item} — ${l.amount > 0 ? '+' : ''}${l.amount}만원${l.reason ? ` (${l.reason})` : ''}`
-          : ` · ${l.at ? `${l.at} ` : ''}${l.item}`
-      );
-    });
-    lines.push(
-      doc.calledPrice === null || doc.calledPrice === undefined
-        ? ` 최초 견적 ${wonFull(doc.basePrice)} → 현재 ${wonFull(doc.subtotal)}`
-        : ' 답사 후 현장 변동(추가·감소)은 위 공사 내역 금액에 반영되어 있습니다.'
-    );
+    doc.changeLines.forEach((l) => lines.push(` · ${l.item}`));
+    lines.push(' 답사 후 현장 변동(추가·감소)은 위 공사 내역 금액에 반영되어 있습니다.');
   }
   if (doc.notes.length) {
     lines.push('');
     lines.push('■ 현장 안내');
     doc.notes.forEach((n) => lines.push(` · ${n}`));
   }
+  const sup = doc.supplier || {};
+  const supplierLines = [
+    sup.name ? `상호: ${sup.name}` : '',
+    sup.owner ? `대표: ${sup.owner}` : '',
+    sup.bizNo ? `사업자등록번호: ${sup.bizNo}` : '',
+    sup.phone ? `연락처: ${sup.phone}` : '',
+    sup.address ? `주소: ${sup.address}` : '',
+    sup.account ? `입금 계좌: ${sup.account}` : '',
+  ].filter(Boolean);
+  if (supplierLines.length) {
+    lines.push('');
+    lines.push('■ 업체 정보');
+    supplierLines.forEach((l) => lines.push(` ${l}`));
+  }
   return lines.join('\n');
 }
 
 // 문서·문자 복사 게이트 — 상태에 맞지 않거나 필수 칸이 비면 복사·인쇄를 막는다.
 // 기계치가 지어낸 날짜·계약이 들어간 문서를 그대로 보내는 사고를 막기 위한 장치다.
-export function docGate(c, calc, kind) {
+export function docGate(c, calc, kind, text = '') {
   const missing = [];
+  // 금액이 0·음수·비유한인 견적서·문자는 보내지 않는다 (금액 지우다 0이 남는 실수 차단)
+  if (['quote', 'estimate', 'subsidy'].includes(kind)) {
+    const finalPrice = Number(calc?.finalPrice);
+    const clientPrice = Number(calc?.clientPrice);
+    const calledSet = c?.calledPrice !== null && c?.calledPrice !== undefined && String(c.calledPrice).trim() !== '';
+    if (!Number.isFinite(finalPrice) || !Number.isFinite(clientPrice) || finalPrice <= 0 || clientPrice <= 0 || (calledSet && !(Number(c.calledPrice) > 0))) {
+      missing.push('금액이 0원이거나 비어 있어 보낼 수 없습니다. 내가 부를 금액을 먼저 넣어 주세요.');
+    } else if (finalPrice < 1 || clientPrice < 1) {
+      // 0.001만원(10원) 같은 극소 금액 — 만원 단위 입력 실수로 보고 막는다 (라운드10)
+      missing.push('금액이 1만원보다 작습니다. 만원 단위로 넣었는지 확인해 주세요. (예: 300만원이면 300)');
+    }
+  }
+  // 규모 미정 — 가정 규모로 만든 금액을 확정처럼 보내지 않는다 (라운드9 복합·기타, 라운드10 도배·철거 추가)
+  const gateTrade = calc?.trade || c?.trade;
+  if (['quote', 'estimate'].includes(kind) && calc?.sizeUnknown && ['combined', 'custom', 'unclassified', 'wallpaper', 'demolition'].includes(gateTrade)) {
+    missing.push('규모가 아직 정해지지 않았습니다. 몇 평인지 확인한 뒤 보내세요. 지금 금액은 규모를 가정한 추정입니다.');
+  }
+  if (kind === 'order' && calc?.sizeUnknown) {
+    missing.push('규모가 정해지지 않아 발주 수량을 확정할 수 없습니다. 몇 평인지 확인한 뒤 발주하세요.');
+  }
+  // 유효기간 지난 견적 — 견적서뿐 아니라 같은 금액의 안내 문자도 막는다 (라운드10)
+  if (kind === 'quote' || kind === 'estimate') {
+    try {
+      const doc = buildQuote(c, calc);
+      if (doc.validUntil && doc.validUntil < kstToday()) {
+        missing.push(`견적 유효기간(${doc.validUntil})이 지났습니다. 아래 '오늘 날짜로 다시 발행' 버튼을 누른 뒤 보내세요.`);
+      }
+    } catch (e) { /* 게이트 자체가 죽으면 안 된다 */ }
+  }
   const start = c?.startDate || c?.dispatch?.date || '';
   const sup = getSupplier();
   if (kind === 'cert') {
@@ -433,7 +583,14 @@ export function docGate(c, calc, kind) {
     if (!sup.phone) missing.push('우리 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
   }
   if (kind === 'dispatch') {
-    if (!start) missing.push('작업 날짜가 비어 있습니다. 날짜를 정한 뒤 보내세요.');
+    if (!start) missing.push('작업 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 보내세요.');
+    if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 정확한 주소를 넣어 주세요.');
+    if (!String(sup.phone || '').trim()) missing.push('담당 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
+    if (!(Number(c?.lifting?.floor) > 0)) missing.push('층수가 비어 있습니다. 1단계에서 층수를 확인한 뒤 보내세요.');
+    if (!['yes', 'no'].includes(c?.lifting?.elevator)) missing.push('엘리베이터 사용 여부가 확인되지 않았습니다. 1단계에서 확인한 뒤 보내세요.');
+  }
+  if (kind === 'water') {
+    if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 넣어 주세요.');
   }
   if (kind === 'subsidy') {
     const ap = c?.subsidyApplicant || {};
@@ -443,6 +600,26 @@ export function docGate(c, calc, kind) {
     if (!String(sup.name || c?.businessName || '').trim()) missing.push('우리 업체 상호가 비어 있습니다.');
     if (!String(sup.bizNo || '').trim()) missing.push('우리 업체 사업자등록번호가 비어 있습니다.');
   }
+  // 출력 직전 금지어 검사 — 호출부가 실제 복사할 글을 넘기면 그 글을 검사한다.
+  // 글을 안 넘긴 내부 호출(보낸 견적 기록 등)은 종류별 대표 문서를 만들어 검사한다.
+  let checkText = String(text || '');
+  if (!checkText) {
+    try {
+      if (kind === 'quote') checkText = quoteText(buildQuote(c, calc), calc);
+      else if (kind === 'estimate') checkText = clientQuoteMessage(c, calc);
+      else if (kind === 'dispatch') checkText = dispatchMessage(c, calc);
+      else if (kind === 'neighbor') checkText = neighborMessage(c);
+      else if (kind === 'notice') checkText = constructionNoticeText(c, calc);
+      else if (kind === 'cert') checkText = contentCertDraft(c, calc);
+      else if (kind === 'water') checkText = waterproofNotice(c);
+      else if (kind === 'walk') checkText = tileWalkNotice();
+      else if (kind === 'subsidyNotice') checkText = subsidyNotice(c);
+      else if (kind === 'subsidyAgency') checkText = subsidyAgencyNotice(c);
+    } catch (e) {
+      checkText = '';
+    }
+  }
+  if (checkText) missing.push(...copyGateForText(checkText).missing);
   return { ok: missing.length === 0, missing };
 }
 
@@ -451,7 +628,7 @@ export function docGate(c, calc, kind) {
 // 우리 업체 정보 — 모든 손님 문자·문서 끝에 자동으로 붙는다.
 export function supplierFooter(c) {
   const sup = getSupplier();
-  const name = sup.name || c?.businessName || '인력사무소 직영';
+  const name = sup.name || c?.businessName || '저희가 직접 사람 보내고 챙깁니다';
   const parts = [name];
   if (sup.owner) parts.push(`대표 ${sup.owner}`);
   if (sup.phone) parts.push(sup.phone);
@@ -466,7 +643,11 @@ export function dispatchMessage(c, calc) {
   const start = c?.startDate || c?.dispatch?.date || '';
   const dateText = start ? korDateLabel(start) : '날짜 미정';
   const time = c?.dispatch?.time || '08:00';
-  const place = c?.location || c?.title || '현장';
+  const place = String(c?.location || '').trim() || placeOf(c);
+  const sup = getSupplier();
+  const contact = String(sup.phone || '').trim();
+  const meeting = String(c?.dispatch?.meeting || '').trim();
+  const parking = String(c?.dispatch?.parking || '').trim();
   const floorText = lift.floor ? `지상 ${lift.floor}층` : '층수 확인 필요';
   const eveText =
     lift.elevator === 'yes'
@@ -474,7 +655,7 @@ export function dispatchMessage(c, calc) {
       : lift.elevator === 'no'
       ? '엘리베이터 없음(계단 운반)'
       : '엘리베이터 확인 필요';
-  const crew = c?.crew && c.crew.length ? c.crew : defaultCrew(calc?.trade, c, calc);
+  const crew = Array.isArray(c?.crew) && c.crew.filter((x) => x && typeof x === 'object').length ? c.crew.filter((x) => x && typeof x === 'object') : defaultCrew(calc?.trade, c, calc);
   const people = crew.map((p) => (p.unit === '대' ? `${p.role} ${p.count}대` : `${p.role} ${p.count}명`)).join(', ');
 
   const workLine = {
@@ -483,7 +664,7 @@ export function dispatchMessage(c, calc) {
     bathroom: '욕실 철거·방수·타일',
     kitchen: '기존 싱크대 철거 후 상판·수납 설치',
     tilewaterproof: '타일·방수 시공',
-    plaster: '바닥 미장·양생',
+    plaster: '바닥 미장·굳히기',
     window: '창호 철거·교체',
     carpentry: '가벽·문틀 세우고 석고·마감',
     electric: '배선·조명 설치',
@@ -499,7 +680,7 @@ export function dispatchMessage(c, calc) {
   let detail = trade.label;
   if (calc?.trade === 'waste') {
     const v = wasteVehicle(c);
-    detail = `${v.label} ${v.tons}톤 1대 · 성상 분리 후 상차`;
+    detail = `${v.label} ${v.tons}톤 1대 · 종류별 분리 후 상차`;
   } else if (calc?.trade === 'labor') {
     detail = `일용 인력 ${c?.sizeValue || 1}명 × ${c?.laborDays || 1}일`;
   } else if (calc?.clientSummary) {
@@ -508,7 +689,7 @@ export function dispatchMessage(c, calc) {
 
   const prep =
     calc?.trade === 'waste'
-      ? '작업장갑·안전화·마대(성상별)·계량증명서 챙길 것'
+      ? '작업장갑·안전화·마대(종류별)·계량증명서 챙길 것'
       : calc?.trade === 'labor'
       ? '기초안전보건교육 이수증·안전화·장갑'
       : calc?.trade === 'demolition'
@@ -521,10 +702,13 @@ export function dispatchMessage(c, calc) {
       : '마치면 작업 전·후 사진을 같은 자리에서 남겨주세요.';
 
   return [
-    '내일 작업 안내드립니다.',
+    start ? `[${dateText} 작업 안내]` : '[작업 날짜 미정 — 정해지면 다시 보냅니다]',
     '',
     `· 날짜·시간: ${start ? `${dateText} ${time}` : '날짜 미정 (정해지면 다시 보냅니다)'}`,
-    `· 현장: ${place} (${floorText} · ${eveText})`,
+    `· 현장 주소: ${place} (${floorText} · ${eveText})`,
+    ...(meeting ? [`· 집결 장소: ${meeting}`] : []),
+    ...(parking ? [`· 주차: ${parking}`] : []),
+    `· 담당 연락처: ${contact || '연락처 미입력'}`,
     `· 작업: ${label} — ${workLine}`,
     `· 내용: ${detail}`,
     `· 인원: ${people}`,
@@ -552,7 +736,7 @@ const NOTICE_SCOPE = {
   window: '창호 교체',
   tilewaterproof: '타일·방수',
   repair: '부분 수선',
-  waste: '폐기물 수거·반출',
+  waste: '폐기물 수거·내보내기',
   labor: '인력 지원',
 };
 
@@ -577,7 +761,7 @@ export function constructionNotice(c, calc) {
   const start = c?.startDate || c?.dispatch?.date || '';
   const days = Math.max(1, Math.round(Number(c?.workDays) || Number(calc?.workDays) || estimateWorkDays(c, calc) || 1));
   const end = start ? addDaysISO(start, days - 1) : '';
-  const place = c?.location || c?.title || '현장';
+  const place = placeOf(c);
   const time = c?.dispatch?.time || '08:00';
   const trade = calc?.trade || c?.trade;
   const indoor = trade !== 'groundwork' && (trade !== 'combined' || hasInteriorStyle(c));
@@ -600,12 +784,12 @@ export function constructionNotice(c, calc) {
     scope,
     company: (() => {
       const sup = getSupplier();
-      return sup.name ? `${sup.name}${sup.owner ? ` (대표 ${sup.owner})` : ''}` : c?.businessName || '인력사무소 직영';
+      return sup.name ? `${sup.name}${sup.owner ? ` (대표 ${sup.owner})` : ''}` : c?.businessName || '저희가 직접 사람 보내고 챙깁니다';
     })(),
     lines: indoor
       ? [
           noisyDay,
-          '엘리베이터·복도·현관은 보양한 뒤 사용하고, 작업이 끝나면 원상 복구합니다.',
+          '엘리베이터·복도·현관은 덮개로 가린 뒤 사용하고, 작업이 끝나면 원래대로 정리합니다.',
           '공용부에 짐을 쌓아두지 않습니다. 통행이 불편하면 바로 치우겠습니다.',
           '주차·통행·소음 때문에 불편하시면 아래 번호로 연락 주세요. 바로 조정하겠습니다.',
         ]
@@ -618,7 +802,7 @@ export function constructionNotice(c, calc) {
         ],
     contact: (() => {
       const sup = getSupplier();
-      return sup.phone ? `${sup.phone} (현장 담당)` : '010-____-____ (현장 담당)';
+      return sup.phone ? `${sup.phone} (현장 담당)` : '연락처를 설정에서 넣어 주세요';
     })(),
   };
 }
@@ -641,10 +825,10 @@ export function constructionNoticeText(c, calc) {
   ].join('\n');
 }
 
-// 인력사무소 직영 강점 + 보관함의 유사 완료 사례 1줄 (손님 문자에 선택적으로)
+// 직접 사람 보내고 챙기는 강점 + 보관함의 유사 완료 사례 1줄 (손님 문자에 선택적으로)
 export function strengthLines(c, calc, completedCases = []) {
   const lines = [];
-  lines.push('저희가 인력사무소를 직접 운영해서 중간 하청 없이 진행하고, 현장 인력도 저희가 직접 챙깁니다.');
+  lines.push('저희가 인력사무소를 직접 운영해서 중간 업체 없이 진행하고, 현장 인력도 저희가 직접 챙깁니다.');
   const sameTrade = (completedCases || []).filter((x) => x.trade === calc?.trade);
   const pick = sameTrade[0];
   if (pick) {
@@ -654,7 +838,7 @@ export function strengthLines(c, calc, completedCases = []) {
   return lines;
 }
 
-// 숨고에서 온 요청인지 — 스샷 글자(ocrRaw)·원문·메모에 숨고 흔적이 실제로 있을 때만 숨고용 문구를 쓴다.
+// 숨고에서 온 요청인지 — 캡처 사진 글자(ocrRaw)·원문·메모에 숨고 흔적이 실제로 있을 때만 숨고용 문구를 쓴다.
 // 카톡·전화·직접 입력으로 온 일반 문의는 숨고라고 부르면 안 된다(사용자 제보 #22480).
 export function isSoomgoCase(c) {
   // 정리본에서 '숨고' UI 글자를 지워도 출처는 유지된다 (요청서 파서가 잡아 둔 source)
@@ -663,7 +847,7 @@ export function isSoomgoCase(c) {
     .filter(Boolean)
     .join(' ');
   // 숨고 요청서 양식(서비스 분야 + 공급면적·공간 유형)은 숨고 글자가 지워져도 숨고 요청이다.
-  // 예전에 저장된 현장(source 없음)도 이 모양이면 숨고 멘트로 나간다.
+  // 예전에 저장된 현장(source 없음)도 이 모양이면 숨고 보낼 글로 나간다.
   if (/서비스\s*분야/.test(text) && /공급\s*면적|공간\s*유형/.test(text)) return true;
   return /숨고|순고|soomgo|SUMGGO|요청서|견적\s*보낸\s*고수|고수\s*\d+\s*명|채팅\s*하기/i.test(text);
 }
@@ -688,7 +872,7 @@ export function tentativePriceNotice(c) {
     : '아직 현장 사진이 없어서 주신 내용만으로 낸 가견적입니다. 현장을 보면 비용이 줄어들 수도, 늘어날 수도 있습니다.';
 }
 
-// 고객에게 보이는 '무엇을 하는 공사인지' 한 줄 — 앱 내부 요약(원가·일수)을 그대로 쓰지 않는다.
+// 손님에게 보이는 '무엇을 하는 공사인지' 한 줄 — 앱 내부 요약(원가·일수)을 그대로 쓰지 않는다.
 export function clientScopeText(c, calc) {
   const trade = calc?.trade || c?.trade;
   const size = sizeText(c);
@@ -700,10 +884,7 @@ export function clientScopeText(c, calc) {
     const partialRows = (calc?.items || []).filter((i) => String(i.id || '').startsWith('partial_') && /철거$/.test(i.name || ''));
     if (partialRows.length) {
       const parts = partialRows.map((i) => String(i.name).replace(/\s*철거$/, ''));
-      const last = parts[parts.length - 1] || '';
-      const code = last.trim().slice(-1).charCodeAt(0);
-      const hasBatchim = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 !== 0 : false;
-      return `${Array.from(new Set(parts)).join(', ')}${hasBatchim ? '을' : '를'} 뜯어내는 작업`;
+      return `${josa(Array.from(new Set(parts)).join(', '), '을/를')} 뜯어내는 작업`;
     }
     if (/마감재\(천장·바닥\)/.test(calc?.targetSummary || '')) return '천장·바닥 마감재를 걷어내는 작업';
     if (!pyung) return '현장 규모를 보고 정하는 철거·원상복구 작업';
@@ -725,26 +906,32 @@ export function clientScopeText(c, calc) {
   if (trade === 'carpentry' && c?.partition) {
     const p = c.partition;
     const wall = p.meters ? `가벽(경량벽체) ${p.meters}m를 세우고` : '가벽을 세우고';
-    const rooms = p.rooms ? ` 룸 ${p.rooms}개` : ' 칸막이 공간';
+    const rooms = p.rooms ? `룸 ${p.rooms}개` : '칸막이 공간';
     const doors = p.doors ? `문 ${p.doors}개` : '문';
-    return `${wall}${rooms}로 나누고 ${doors}를 다는 작업`;
+    return `${wall} ${josa(rooms, '으로/로')} 나누고 ${josa(doors, '을/를')} 다는 작업`;
   }
   if (trade === 'carpentry') return `${pyung ? `${pyung}평 ` : ''}문·몰딩·목공 작업`;
-  if (trade === 'waste') return `폐기물 ${c?.sizeValue || ''}${c?.sizeUnit === '톤' ? '톤' : ''}을 수거해 처리하는 작업`;
-  if (trade === 'wallpaper') return `${pyung || ''}평 도배·장판 작업`;
+  if (trade === 'waste') return c?.sizeValue ? `${josa(`폐기물 ${c.sizeValue}${c?.sizeUnit === '톤' ? '톤' : ''}`, '을/를')} 수거해 처리하는 작업` : '폐기물을 수거해 처리하는 작업';
+  if (trade === 'wallpaper') return pyung ? `${pyung}평 도배·장판 작업` : '도배·장판 작업';
   if (trade === 'labor') return `인력 ${c?.sizeValue || 1}명을 ${c?.laborDays || 1}일 보내는 일`;
   if (trade === 'combined') {
     const names = (c?.subScopes || []).map((s) => scopeNames[s] || (s.startsWith('x:') ? s.slice(2) : '')).filter(Boolean);
     if (names.length) return `${Array.from(new Set(names)).join('·')}까지 함께 하는 작업`;
+    // 포함 공종이 안 정해진 복합 — 가정 규모·내부 지시문을 손님 글에 싣지 않는다
+    return '포함 범위를 확인한 뒤 정하는 작업';
+  }
+  if (trade === 'custom' || trade === 'unclassified') {
+    return c?.tradeName ? `${String(c.tradeName).slice(0, 24)} 작업` : '범위를 확인한 뒤 정하는 작업';
   }
   return clientSafeText(calc?.targetSummary || tradeLabelOf(c, calc));
 }
 
-// 견적 보내기 멘트 — 숨고 요청서면 숨고 문구, 일반 문의면 고객님/사장님 호칭.
+// 견적 보내기 보낼 글 — 숨고 요청서면 숨고 문구, 일반 문의면 고객님/사장님 호칭.
 // 금액은 내가 부른 금액 기준, 내부 원가·순익은 절대 넣지 않는다.
 // 받는 사람이 읽는 글이다 — 인사 → 대략 금액 → 포함 내역 → 다음 안내 순서로, 보고서 같은 목록 대신
 // 현장 경험 많은 사장님이 카톡으로 쓰는 말투로 짧게 쓴다.
 export function clientQuoteMessage(c, calc) {
+  if (!(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
   const sup = getSupplier();
   const biz = sup.name || c?.businessName || '철거·인테리어';
   const soomgo = isSoomgoCase(c);
@@ -766,10 +953,10 @@ export function clientQuoteMessage(c, calc) {
   const items = (calc?.items || []).filter((i) => !i.excluded && Number(i.amount) !== 0);
   const has = (pred) => items.some(pred);
   const goods = [
-    has((i) => i.category === '폐기물') ? '폐기물 반출·처리' : '',
+    has((i) => i.category === '폐기물') ? '폐기물 내보내기·처리' : '',
     has((i) => i.category === '자재') ? '자재' : '',
     has((i) => i.category === '노무') ? '인력' : '',
-    Number(calc?.lifting?.cost) > 0 ? '자재·폐기물 운반' : '',
+    Number(calc?.lifting?.cost) > 0 ? '운반' : '',
   ].filter(Boolean);
   const includeLine = goods.length ? `${goods.join('·')}까지 다 포함한 금액입니다.` : '부가세를 뺀 금액입니다.';
   // '1.5일'은 사장님이 쓰는 말이 아니다 — 반나절·하루·하루 반나절로 바꿔 쓴다.
@@ -790,12 +977,15 @@ export function clientQuoteMessage(c, calc) {
     lines.push(`기간은 ${dayText} 정도 생각하고 있고, 현장 사정에 따라 하루 이틀은 달라질 수 있습니다.`);
   }
   lines.push('', tentativePriceNotice(c));
-  lines.push(`편하실 때 ${ask} 연락 주시면 현장 한번 뵙고 실측해서 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 비용 안 받습니다.`);
+  lines.push(`편하실 때 ${ask} 연락 주시면 현장에서 직접 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 비용 안 받습니다.`);
   if (['demolition', 'bathroom'].includes(trade) || /시공 없음/.test(calc?.targetSummary || '')) {
     lines.push('철거 도중에 나오는 가전·가구 같은 생활폐기물이나 석면은 상황 봐서 미리 말씀드리고 따로 처리합니다.');
   }
+  if (calc?.sizeUnknown) {
+    lines.push('아직 규모를 몰라서, 지금 금액은 규모를 가정한 추정입니다. 몇 평인지 알려주시면 그 기준으로 다시 말씀드리겠습니다.');
+  }
   // 범위가 자세히 없는 요청(부분 인테리어만 적힘) — 금액을 확정한 것처럼 쓰지 않는다
-  if (c?.needsCheck) {
+  if (c?.needsCheck && (trade === 'custom' || !calc?.sizeUnknown)) {
     lines.push('요청서에 시공 범위가 자세히 안 적혀 있어서, 무엇을 어디까지 하는지 확인한 뒤 정확한 금액으로 다시 말씀드리겠습니다.');
   }
   if ((trade === 'bathroom' || trade === 'tilewaterproof') && !/시공 없음/.test(calc?.targetSummary || '')) {
@@ -806,6 +996,7 @@ export function clientQuoteMessage(c, calc) {
 
 // 견적 안내 문자 — 손님에게 바로 보낼 수 있는 짧은 문자
 export function estimateSms(c, calc, completedCases = [], useStrength = true) {
+  if (!(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
   const trade = calc?.trade;
   const isDemoJob = /시공 없음/.test(calc?.targetSummary || '');
   let label = tradeLabelOf(c, calc) === '상가·주택 철거' ? '철거' : tradeLabelOf(c, calc);
@@ -814,7 +1005,7 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
   const scope = clientScopeText(c, calc);
   if (trade === 'demolition' && String(scope).includes('를 뜯어내는')) label = '부분 철거';
   const price = Math.round(calc?.finalPrice || 0);
-  const place = c?.location || c?.title || '현장';
+  const place = placeOf(c);
   const who = clientHonorific(c, calc);
   const sup = getSupplier();
   const biz = sup.name || c?.businessName || '철거·인테리어';
@@ -822,16 +1013,17 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
   const items = (calc?.items || []).filter((i) => !i.excluded && Number(i.amount) !== 0);
   const has = (pred) => items.some(pred);
   const goods = [
-    has((i) => i.category === '폐기물') ? '폐기물 반출' : '',
+    has((i) => i.category === '폐기물') ? '폐기물 내보내기' : '',
     has((i) => i.category === '자재') ? '자재' : '',
     has((i) => i.category === '노무') ? '인력' : '',
   ].filter(Boolean);
   const placeLine = place.includes(label) ? place : `${place} ${label}`;
   const lines = [
-    `[${label} 견적] ${who}, 안녕하세요. ${biz}입니다.`,
+    `[${label} 견적] 안녕하세요. ${who}, ${biz}입니다.`,
     `${placeLine} 건을 ${won(price)}으로 보고 있습니다. (${vat})`,
     `${scope}이고, ${goods.length ? `${goods.join('·')}까지 포함했습니다.` : '부가세를 뺀 금액입니다.'} 현장 한번 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 무료입니다.`,
   ];
+  if (calc?.sizeUnknown) lines.push('아직 규모를 몰라서, 지금 금액은 규모를 가정한 추정입니다. 몇 평인지 알려주시면 다시 말씀드리겠습니다.');
   if (useStrength) lines.push('', ...strengthLines(c, calc, completedCases));
   lines.push('', '궁금하신 점은 편하게 연락 주세요.');
   const footer = supplierFooter(c);
@@ -845,23 +1037,32 @@ function combinedWorkLine(c) {
     demolition: '철거·해체 후 마대 상차',
     groundwork: '터파기·정지·다짐',
     wallpaper: '기존 벽지 제거 후 도배·장판',
+    floor: '바닥재 철거·시공',
+    paint: '퍼티·도장',
     bathroom: '욕실 철거·방수·타일',
     kitchen: '기존 싱크대 철거 후 상판·수납 설치',
     entrance: '현관 중문·신발장·타일',
-    plaster: '바닥 미장·양생',
+    plaster: '바닥 미장·굳히기',
     carpentry: '문틀·몰딩·문 교체',
     electric: '전기·조명 배선',
+    plumbing: '배관·수전 교체',
+    film: '필름·시트지 시공',
+    window: '창호 철거·교체',
+    tilewaterproof: '타일·방수 시공',
+    repair: '부분 수선',
+    waste: '폐기물 수거·상차·운반',
+    labor: '일용 인력 지원',
   };
   const list = scopeList(c).map((s) => names[s]).filter(Boolean);
   const custom = scopeList(c).filter((s) => s.startsWith('x:')).map((s) => s.slice(2));
-  return [...list, ...custom].slice(0, 3).join(' → ');
+  return [...list, ...custom].join(' → ');
 }
 
 export function defaultCrew(trade, c, calc) {
   const size = parseFloat(c?.sizeValue) || 0;
   const unit = c?.sizeUnit || '평';
   const pyung = unit === '평' ? size : unit === '㎡' ? size / 3.3 : unit === '칸' ? size * 1.8 : size || 15;
-  // 가벽·칸막이(경량벽체) — '철거 기공·잡부'가 아니라 목수+보조가 나가는 현장이다
+  // 가벽·칸막이(경량벽체) — '철거 기공·보조 인부'가 아니라 목수+보조가 나가는 현장이다
   if (trade === 'carpentry' && c?.partition) {
     const crew = Number(calc?.crewPlan?.crew) || 2;
     return crew > 1 ? [{ role: '목수', count: 1 }, { role: '보조', count: crew - 1 }] : [{ role: '목수', count: 1 }];
@@ -893,7 +1094,7 @@ export function defaultCrew(trade, c, calc) {
     const scopes = scopeList(c);
     if (scopes.length && !scopes.some((x) => ['wallpaper', 'bathroom', 'kitchen', 'entrance', 'plaster', 'carpentry'].includes(x))) {
       const crew = [];
-      if (scopes.includes('demolition')) crew.push({ role: '철거 기공', count: 1 }, { role: '잡부', count: pyung >= 12 ? 2 : 1 });
+      if (scopes.includes('demolition')) crew.push({ role: '철거 기공', count: 1 }, { role: '보조 인부', count: pyung >= 12 ? 2 : 1 });
       if (scopes.includes('groundwork')) crew.push({ role: '굴삭기 기사', count: 1 }, { role: '다짐·보조', count: 1 });
       if (crew.length) return crew;
     }
@@ -901,51 +1102,63 @@ export function defaultCrew(trade, c, calc) {
   // 철거·복합(인테리어) — 견적이 고른 '추천 인원'을 그대로 쓴다 (4단계 '2명 1일'과 5단계 배정 인원이 다르면 안 된다)
   if (trade === 'demolition' && calc?.crewPlan?.crew) {
     const n = Math.max(1, Math.min(6, Number(calc.crewPlan.crew) || 1));
-    return n > 1 ? [{ role: '철거 기공', count: 1 }, { role: '잡부', count: n - 1 }] : [{ role: '철거 기공', count: 1 }];
+    return n > 1 ? [{ role: '철거 기공', count: 1 }, { role: '보조 인부', count: n - 1 }] : [{ role: '철거 기공', count: 1 }];
   }
   const helper = pyung >= 12 ? 2 : 1;
-  return [{ role: '철거 기공', count: 1 }, { role: '잡부', count: helper }];
+  return [{ role: '철거 기공', count: 1 }, { role: '보조 인부', count: helper }];
+}
+
+// 발주 전용 detail — 자재상에게 우리 내부 단가·로스율·계산식을 보내지 않는다.
+// 품명·규격·수량만 남긴다. 예) "벽 55.2평 ÷ 5평/롤 × 1.15(손실) × 4.2만" → "" (수량은 품명에 있음)
+//     "싱크대 3.2m × 38만/m" → "싱크대 3.2m"
+export function orderSafeDetail(detail) {
+  let t = String(detail || '');
+  t = t.replace(/\([^)]*(?:만|원가|로스|손실|단가)[^)]*\)/g, ' ');
+  // 계산식 조각(÷, × 숫자, × N만)부터 끝까지 걷어낸다
+  t = t.split(/÷|×\s*\d|\*\s*\d/)[0];
+  t = t.replace(/\d[\d.,]*\s*만\s*(?:\/\S+)?/g, ' ');
+  t = t.replace(/로스|손실|원가|단가|마진/g, ' ');
+  return t.replace(/\s{2,}/g, ' ').replace(/[\s·\-—]+$/g, '').trim();
 }
 
 export function orderMessage(c, calc, design) {
-  const combo = design?.combo || [];
-  const sizeVal = parseFloat(c?.sizeValue) || 0;
-  const unit = c?.sizeUnit || '평';
-  const lines = [`[자재 발주] ${c?.location || c?.title || '현장'} / ${sizeText(c)}`];
-  const materialItems = (calc?.items || []).filter((i) => i.category === '자재' && i.amount > 0);
+  const combo = Array.isArray(design?.combo) ? design.combo : [];
+  const sizeUnknown = !!calc?.sizeUnknown;
+  const lines = [`[자재 발주] ${placeOf(c)} / ${sizeText(c)}`];
+  if (sizeUnknown) lines.push('규모 확인 전이라 수량은 아직 정하지 않았습니다. 품목만 먼저 확인해 주세요.');
+  const materialItems = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.category === '자재' && Number(i.amount) > 0);
   materialItems.forEach((it) => {
-    lines.push(`· ${it.name} — ${it.detail || ''}`);
+    if (sizeUnknown) {
+      // 가정 규모로 계산한 수량(롤·평수)이 발주 문자로 나가지 않게 품명만 남긴다
+      lines.push(`· ${String(it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개|장|포|통|세트)/g, '').trim()}`);
+      return;
+    }
+    const detail = orderSafeDetail(it.detail);
+    lines.push(detail ? `· ${it.name} — ${detail}` : `· ${it.name}`);
   });
-  const wallpaperJob = hasScope(c, 'wallpaper');
-  if (wallpaperJob && sizeVal > 0 && (unit === '평' || unit === '㎡')) {
-    const pyung = unit === '㎡' ? sizeVal / 3.3 : sizeVal;
-    lines.push(`· 벽지 로스 10% 반영: 벽 ${(pyung * 2.3).toFixed(1)}평 × 1.1 = ${(pyung * 2.3 * 1.1).toFixed(1)}평분`);
-    lines.push(`· 장판 로스 10% 반영: ${Math.round(pyung * 2.3)}㎡ × 1.1 = ${Math.round(pyung * 2.3 * 1.1)}㎡`);
-  } else if (wallpaperJob && parseFloat(c?.sizeValue) > 0) {
-    lines.push(`· 소요량 ${c.sizeValue}${unit} × 1.1(로스 10%) = ${(parseFloat(c.sizeValue) * 1.1).toFixed(2)}${unit}`);
-  }
   // 선택 사양은 인테리어·마감 현장만 — 철거·정지에 '합지·타일'이 붙으면 안 된다
   if (combo.length && hasInteriorStyle(c)) {
     lines.push('', '[선택 사양]');
-    combo.forEach((s) => lines.push(`· ${s}`));
+    combo.forEach((x) => lines.push(`· ${orderSafeDetail(x) || x}`));
   }
-  lines.push('', `납기: ${c?.dispatch?.date || '착공 D-2'} 오전 / 하차: ${c?.lifting?.elevator === 'no' ? '계단 양중(사다리차)' : '엘리베이터 사용'}`);
-  return lines.join('\n');
+  const unload = c?.lifting?.elevator === 'no' ? '계단 운반(사다리차)' : c?.lifting?.elevator === 'yes' ? '엘리베이터 사용' : '하차 방법은 전화로 확인해 주세요';
+  lines.push('', `납기: ${c?.dispatch?.date || '착공 전'} 오전 / 하차: ${unload}`);
+  return sanitizeVendorText(lines.join('\n'));
 }
 
 export function changeMessage(c, log) {
-  const amount = Number(log?.amount) || 0;
+  const amount = Number.isFinite(Number(log?.amount)) ? Math.max(0, Number(log.amount)) : 0;
   const sup = getSupplier();
   const biz = sup.name || c?.businessName || '';
   const who = clientHonorific(c, { trade: c?.trade });
   const days = Number(log?.days) || 0;
   return [
-    `${who}, 안녕하세요. ${biz ? `${biz}입니다. ` : ''}${c?.location || c?.title || '현장'} 작업하다가 미리 말씀드릴 게 있어서 연락드렸어요.`,
+    `${who}, 안녕하세요. ${biz ? `${biz}입니다. ` : ''}${placeOf(c)} 작업하다가 미리 말씀드릴 게 있어 연락드립니다.`,
     '',
-    `${log?.item || '추가 작업'} 건입니다. ${log?.reason || '현장 상태 때문'}이라 같이 해야 하는 상황이에요.`,
+    `${log?.item || '추가 작업'} 건입니다. ${josa(log?.reason || '현장 상태 때문', '이라/라')} 같이 해야 하는 상황입니다.`,
     `금액은 ${amount.toLocaleString('ko-KR')}만원이고${days ? `, 기간은 ${days}일 더 걸립니다` : ''}. 처음 견적에 없던 부분이라 먼저 여쭤봅니다.`,
     '',
-    '해도 괜찮으시면 바로 진행하고, 사진이랑 같이 정리해서 보내드릴게요.',
+    '해도 괜찮으시면 바로 진행하고, 사진과 함께 정리해 보내드리겠습니다.',
     '',
     supplierFooter(c),
   ].join('\n');
@@ -954,17 +1167,17 @@ export function changeMessage(c, log) {
 export function neighborMessage(c) {
   const start = c?.startDate || c?.dispatch?.date || '';
   const sup = getSupplier();
-  const who = sup.phone ? `${sup.phone}` : '아래 번호';
+  const who = sup.phone ? josa(sup.phone, '으로/로') : '아래 번호로';
   const when = start ? `${korDateLabel(start)}부터` : '착공 날짜가 정해지면 다시 알려드리겠습니다. 그날부터';
-  return `안녕하세요, ${c?.location || '현장'} 공사 맡은 ${sup.name || '현장 담당'}입니다. ${when} 공사 들어갑니다. 소음이 큰 날은 철거하는 날이라 미리 인사드려요. 불편하시면 ${who}로 연락 주세요. 최대한 조정하겠습니다.`;
+  return `안녕하세요, ${c?.location || '현장'} 공사 맡은 ${sup.name || '현장 담당'}입니다. ${when} 공사 들어갑니다. 소음이 큰 날은 철거하는 날이라 미리 인사드려요. 불편하시면 ${who} 연락 주세요. 최대한 조정하겠습니다.`;
 }
 
 export function waterproofNotice(c) {
   return [
-    `${c?.location || '현장'} 방수 확인 때문에 연락드려요.`,
-    '오늘부터 48시간 물을 채워두고 아래층에 누수가 없는지 봅니다.',
-    '수위선, 24시간 뒤, 물 빼기 직전에 사진을 남기고 확인이 끝나면 바로 타일 들어갑니다.',
-    '아래층에 물 새는 기미가 보이면 바로 알려주세요.',
+    `${c?.location || '현장'} 방수 확인 때문에 연락드립니다.`,
+    '오늘부터 48시간 물을 채워 두고 아래층에 누수가 없는지 확인합니다.',
+    '수위선, 24시간 뒤, 물 빼기 직전에 사진을 남기고 확인이 끝나면 바로 타일 시공을 시작합니다.',
+    '아래층에 물 새는 기미가 보이면 바로 알려 주세요.',
   ].join('\n');
 }
 
@@ -973,9 +1186,11 @@ export function tileWalkNotice() {
 }
 
 export function contentCertDraft(c, calc) {
-  const total = calc?.finalPrice || 0;
-  const paid = calc?.paid || 0;
+  const total = Number.isFinite(Number(calc?.finalPrice)) ? Number(calc.finalPrice) : 0;
+  const paid = Number.isFinite(Number(calc?.paid)) ? Number(calc.paid) : 0;
   const remain = Math.max(0, total - paid);
+  // 받을 돈이 없으면 법적 조치 문구를 만들지 않는다 (완납 현장 오발송 차단)
+  if (!(remain > 0)) return '받을 돈이 0원이라 내용증명을 만들 수 없습니다. 입금 기록을 먼저 확인하세요.';
   const today = new Date();
   const due = new Date(today.getTime() + 14 * 864e5);
   const fmt = (d) => `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
@@ -988,8 +1203,6 @@ export function contentCertDraft(c, calc) {
     `2. 귀하는 ${wonFull(remain)}을 지급하지 않고 있습니다.`,
     `3. ${fmt(due)}까지 입금하여 주시기 바랍니다.`,
     `4. 미이행 시 지급명령 및 민사소송 등 법적 조치를 진행하겠습니다.`,
-    ``,
-    `※ 하자 핑계로 전액을 묶는 경우, 보수비 상당액만 보류하는 것이 원칙입니다. 미시공(공정 누락)은 정당하게 공제될 수 있습니다.`,
   ].join('\n');
 }
 
@@ -1000,9 +1213,9 @@ export function collectionLabel(c) {
 export function subsidyNotice(c) {
   const info = subsidyInfo(c);
   return [
-    `사장님, 가게 정리하실 때 철거비 나라에서 일부 돌려받으실 수 있는 거 아세요?`,
+    `사장님, 가게 정리하실 때 철거비를 나라에서 일부 돌려받으실 수 있습니다.`,
     `평당 20만원, 최대 600만원까지입니다. 부가세는 지원되지 않습니다.`,
-    info.pyung ? `이 현장(전용면적 ${info.pyung}평)이면 약 ${wonFull(info.limit)}까지 받으실 수 있어요.` : `최대 600만원까지 받으실 수 있습니다.`,
+    info.pyung ? `이 현장(전용면적 ${info.pyung}평)이면 약 ${wonFull(info.limit)}까지 받으실 수 있습니다.` : `최대 600만원까지 받으실 수 있습니다.`,
     '',
     `받으시려면 사업을 60일 이상 하셨고, 유상으로 빌린 상가여야 합니다. 철거는 사업자등록 업체에 맡기셔야 하고요(자력 철거·현금 거래는 안 됩니다).`,
     `서류는 임대차계약서, 폐업사실증명, 공사계약서, 세금계산서, 이체확인증, 철거 전후 사진입니다. 소상공인24(sbiz24.kr)나 1533-0100으로 신청하시면 됩니다.`,
@@ -1067,8 +1280,8 @@ export function buildSubsidySheet(c, calc) {
 
   return {
     title: '공사내역서 (점포철거비 지원금 제출용)',
-    workName: `${c?.location || c?.title || '현장'} 철거·원상복구 공사`,
-    site: c?.location || c?.title || '',
+    workName: `${placeOf(c)} 철거·원상복구 공사`,
+    site: c?.location || (clientSafeTitle(c) === '현장' ? '' : clientSafeTitle(c)),
     period: (() => {
       const start = c?.startDate || c?.dispatch?.date || '';
       if (!start) return '미정';
@@ -1099,7 +1312,7 @@ export function buildSubsidySheet(c, calc) {
     photos: [
       '철거 전 6부위(바닥·벽·천장·복도·승강기·인접세대) 동일 각도 촬영',
       '철거 후 같은 자리·같은 각도 촬영',
-      '자재·폐기물 반출 전후 사진',
+      '자재·폐기물 내보내기 전후 사진',
     ],
     signNote: '위 공사내역이 사실임을 확인합니다. (시공업체 대표자 직인 또는 서명)',
   };

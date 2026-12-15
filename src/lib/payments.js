@@ -1,0 +1,169 @@
+// 입금 단일 원장 — 받은 돈은 paymentsLog 한 곳에만 기록한다.
+// 홈(수금 상태·받은 돈 직접 입력) · 4단계 입금 기록 · 5단계 입금 확인 체크가
+// 전부 이 파일의 함수로 같은 원장을 고친다. paidAmount는 옛 저장본 호환용으로만
+// 읽고(sanitize에서 원장 항목으로 옮긴 뒤 0으로 비운다), 새 코드는 쓰지 않는다.
+
+export const PAYMENT_KINDS = [
+  { id: 'deposit', label: '계약금' },
+  { id: 'mid', label: '중도금' },
+  { id: 'balance', label: '잔금' },
+  { id: 'etc', label: '기타 입금' },
+];
+
+const KIND_BY_MEMO = [
+  [/계약금|선금/, 'deposit'],
+  [/중도금|중도/, 'mid'],
+  [/잔금/, 'balance'],
+];
+
+export function kindOfMemo(memo) {
+  const m = String(memo || '');
+  for (const [re, kind] of KIND_BY_MEMO) if (re.test(m)) return kind;
+  return 'etc';
+}
+
+const finiteAmount = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+// 깨진 백업·저장본의 원장 항목 정규화 — null·문자열·NaN·음수 금액은 버린다.
+// (음수 입금이 남은 돈을 부풀리던 경로 차단. 환불은 기록 삭제로 처리한다)
+export function normalizePaymentLog(log) {
+  if (!Array.isArray(log)) return [];
+  const out = [];
+  const seenIds = new Set();
+  log.forEach((p, i) => {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return;
+    const amount = finiteAmount(p.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    let id = typeof p.id === 'string' && p.id ? p.id : `pay-${i}`;
+    if (seenIds.has(id)) id = `${id}-${i}`;
+    seenIds.add(id);
+    const memo = typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금';
+    const kind = ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(p.kind) ? p.kind : kindOfMemo(memo);
+    out.push({
+      id,
+      date: typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(p.date) ? p.date.slice(0, 10) : '',
+      amount: Math.round(Math.min(amount, 1e7) * 10) / 10,
+      memo,
+      kind,
+    });
+  });
+  return out;
+}
+
+// 옛 paidAmount를 원장 항목으로 옮긴다. 이미 옮긴 항목(legacy)이 있으면 다시 넣지 않는다.
+// paidAmount와 원장이 둘 다 있던 저장본은 합계를 그대로 보존한다(돈이 사라지지 않게) —
+// 이중 기록이었다면 4단계 입금 기록에서 눈으로 보고 지울 수 있다.
+export function migratePayments(c) {
+  const log = normalizePaymentLog(c?.paymentsLog);
+  const legacyPaid = finiteAmount(c?.paidAmount);
+  if (Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')) {
+    log.unshift({
+      id: 'legacy-paid',
+      date: typeof c?.createdAt === 'string' ? c.createdAt.slice(0, 10) : '',
+      amount: Math.round(Math.min(legacyPaid, 1e7) * 10) / 10,
+      memo: '기존 받은 돈',
+      kind: 'legacy',
+    });
+  }
+  return log;
+}
+
+export function paymentTotal(log) {
+  return normalizePaymentLog(log).reduce((s, p) => s + p.amount, 0);
+}
+
+// 현장의 받은 돈 — 원장 합계가 유일한 값이다.
+// 단, sanitize를 거치지 않은 옛 모양(paidAmount만 있음)도 잃지 않게 읽는다.
+export function paidOf(c) {
+  const log = normalizePaymentLog(c?.paymentsLog);
+  const legacyPaid = finiteAmount(c?.paidAmount);
+  const legacy = Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid') ? Math.min(legacyPaid, 1e7) : 0;
+  return Math.round((log.reduce((s, p) => s + p.amount, 0) + legacy) * 10) / 10;
+}
+
+let seq = 0;
+export function newPaymentId() {
+  seq += 1;
+  return `pay-${Date.now().toString(36)}-${seq}`;
+}
+
+export function addPayment(log, { date = '', amount, memo = '입금', kind } = {}) {
+  const amt = finiteAmount(amount);
+  if (!Number.isFinite(amt) || amt <= 0) return normalizePaymentLog(log);
+  return [
+    ...normalizePaymentLog(log),
+    { id: newPaymentId(), date, amount: Math.round(amt * 10) / 10, memo: String(memo || '입금').trim() || '입금', kind: kind || kindOfMemo(memo) },
+  ];
+}
+
+export function updatePayment(log, id, patch = {}) {
+  return normalizePaymentLog(log).map((p) => {
+    if (p.id !== id) return p;
+    const amt = patch.amount !== undefined ? finiteAmount(patch.amount) : p.amount;
+    return {
+      ...p,
+      date: patch.date !== undefined ? patch.date : p.date,
+      amount: Number.isFinite(amt) && amt > 0 ? Math.round(amt * 10) / 10 : p.amount,
+      memo: patch.memo !== undefined ? String(patch.memo || '').trim() || p.memo : p.memo,
+      kind: patch.kind !== undefined ? patch.kind : p.kind,
+    };
+  });
+}
+
+export function removePayment(log, id) {
+  return normalizePaymentLog(log).filter((p) => p.id !== id);
+}
+
+// 5단계 입금 확인 체크 — 같은 단계 입금을 두 번 넣지 않는다(멱등).
+// 이미 그 단계 기록이 있거나, 받은 돈 합계가 그 단계까지의 누적 예정액에 닿아 있으면
+// 새 기록을 만들지 않는다(4단계·홈에서 먼저 적어 둔 돈과 이중 합산 방지).
+// 체크를 풀 때는 이 함수를 부르지 않는다 — 돈은 원장에서만 지운다(실수로 사라지지 않게).
+export function ensureStagePayment(log, { kind, amount, cumulative, date = '', memo } = {}) {
+  const clean = normalizePaymentLog(log);
+  const amt = finiteAmount(amount);
+  if (!kind || !Number.isFinite(amt) || amt <= 0) return clean;
+  if (clean.some((p) => p.kind === kind)) return clean;
+  const total = clean.reduce((s, p) => s + p.amount, 0);
+  const target = finiteAmount(cumulative);
+  if (Number.isFinite(target) && target > 0 && total >= target - 0.5) return clean;
+  // 일부만 받아 둔 상태면 누적 예정액까지 모자란 만큼만 넣는다 — 예정액 전액을 또 얹지 않는다.
+  // 중도금·잔금을 먼저 체크하면 그 앞 단계까지 받은 것으로 보고 누적액까지 채운다(순서 무관).
+  const add = Number.isFinite(target) && target > total ? target - total : amt;
+  if (!(add > 0)) return clean;
+  return [
+    ...clean,
+    { id: `pay-stage-${kind}`, date, amount: Math.round(add * 10) / 10, memo: memo || PAYMENT_KINDS.find((k) => k.id === kind)?.label || '입금', kind },
+  ];
+}
+
+// 홈 '실제로 받은 돈' 직접 입력 — 총액을 이 값으로 맞춘다.
+// 기존 기록을 한 줄로 합치는 대신, 차액만 조정 항목으로 남겨 기록을 지우지 않는다.
+// 총액을 기존 기록 합계보다 낮추려면 기록 자체를 고쳐야 하므로 조정 항목을 음수로 만들지 않고
+// 가장 최근 조정 항목부터 줄인다. 그래도 못 맞추면 null을 돌려 화면이 안내하게 한다.
+export function setPaidTotal(log, total, date = '') {
+  const clean = normalizePaymentLog(log).filter((p) => p.id !== 'pay-adjust');
+  const target = finiteAmount(total);
+  if (!Number.isFinite(target) || target < 0) return null;
+  const base = clean.reduce((s, p) => s + p.amount, 0);
+  const diff = Math.round((target - base) * 10) / 10;
+  if (diff < 0) return null;
+  if (diff === 0) return clean;
+  return [...clean, { id: 'pay-adjust', date, amount: diff, memo: '받은 돈 직접 입력', kind: 'manual' }];
+}
+
+// 금액 입력 파싱 — "1,000,000"·"100만원"·"100"을 모두 만원 숫자로 읽는다.
+// 원 단위로 적은 큰 숫자는 만원으로 나눠 읽되, 화면이 결과를 보여 주고 확인받게 한다.
+export function parseManwonInput(raw) {
+  const s = String(raw ?? '').replace(/,/g, '').trim();
+  if (!s) return { ok: false, reason: '금액을 적어주세요.' };
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*(만원|만|원)?$/);
+  if (!m) return { ok: false, reason: '숫자만 적어주세요. 예: 100 (만원 단위)' };
+  let n = Number(m[1]);
+  if (!Number.isFinite(n) || n <= 0) return { ok: false, reason: '0보다 큰 금액을 적어주세요.' };
+  if (m[2] === '원' || (!m[2] && n >= 100000)) n = n / 10000; // 원 단위 입력
+  if (n > 100000) return { ok: false, reason: '금액이 너무 큽니다. 만원 단위로 적어주세요. 예: 100' };
+  return { ok: true, amount: Math.round(n * 10) / 10 };
+}

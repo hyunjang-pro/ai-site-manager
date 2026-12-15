@@ -5,7 +5,7 @@ const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini
 export async function analyzeWithGemini({ apiKey, text, tradeHint }) {
   if (!apiKey) return { ok: false, reason: 'no_key' };
   const prompt = [
-    '너는 경북 철거·인테리어 현장 매니저다. 아래 고객 문의/메모를 읽고 JSON만 답한다.',
+    '너는 경북 철거·인테리어 현장 매니저다. 아래 고객 문의/메모를 읽고 JSON만 답한다. 짧고 쉬운 한국어로 쓰고, 손님에게 보낼 문장에는 원가·마진·순익·남는 돈·예비비·소개비·양중·하한·로스율을 쓰지 않는다.',
     '키: trade(demolition|wallpaper|bathroom|kitchen|combined|unclassified), sizeValue(숫자 또는 null), sizeUnit(평|㎡|m|칸|개|톤|모름), floor(숫자 또는 null), summary(한 문장), warnings(문자열 배열, 최대 3)',
     `공종힌트: ${tradeHint || '없음'}`,
     '문의:',

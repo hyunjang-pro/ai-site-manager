@@ -1,7 +1,7 @@
-// 전문가 검증 리포트 — 20년 차 현장 감리·제3자 입장에서 가견적을 따로 검증한다.
+// 전문가 눈으로 다시 보기 리포트 — 20년 차 현장 감리·제3자 입장에서 가견적을 따로 검증한다.
 // 가견적 계산(원가·마진)을 그대로 반복하지 않고,
-//  1) 시장 호가 밴드 안에서 우리 견적이 어디인지(독립 벤치마크)
-//  2) 이 현장 조건에서 터질 확률이 높은 숨은 추가비(리스크 감사)
+//  1) 다른 업체 가격 밴드 안에서 우리 견적이 어디인지(실제 견적 419건 기준)
+//  2) 이 현장 조건에서 터질 확률이 높은 숨은 추가비(걱정거리 감사)
 //  3) 손해 안 보고 수주하기 위한 계약 방어 조항
 // 세 가지를 낸다. Gemini가 연결되면 분석 내용만 AI가 다시 쓰고, 숫자 밴드는 DB 기준을 유지한다.
 import { similarCases } from './reference.js';
@@ -17,7 +17,7 @@ function scopeSet(c, calc) {
   return out;
 }
 
-// ---- 1. 시장 호가 밴드 (독립 벤치마크) ----
+// ---- 1. 다른 업체 가격 밴드 (실제 견적 419건 기준) ----
 // 사례 금액을 우리 현장 규모로 환산(같은 단위일 때)하고, 규모가 크게 다른 이상치(중간값의 0.45~2.2배 밖)는 뺀다.
 // → "34평 115만" 같은 다른 조건 견적이 15평 시장 최저로 둔갑해 판정을 흔드는 일을 막는다.
 export function marketBenchmark(c, calc, completedCases = []) {
@@ -42,7 +42,7 @@ export function marketBenchmark(c, calc, completedCases = []) {
   const kept = median > 0 ? scaled.filter((x) => x.mid >= median * 0.45 && x.mid <= median * 2.2) : scaled;
   const cases = kept.length >= 2 ? kept : scaled;
 
-  // 신호등·시세 안내와 같은 밴드(engine/sanity.js)를 쓴다. 사례는 근거로만 보여주고
+  // 판단 표시·시세 안내와 같은 밴드(engine/sanity.js)를 쓴다. 사례는 근거로만 보여주고
   // 사례 min/max로 별도 밴드를 만들면 화면마다 판정이 달라진다(P0-3).
   const band = calc?.sanity?.band || calc?.marketBand || null;
   const low = band?.low > 0 ? Math.round(band.low) : Math.round(Math.min(...cases.map((x) => x.low)));
@@ -58,26 +58,26 @@ export function marketBenchmark(c, calc, completedCases = []) {
   } else if (ours < low * 0.92) {
     verdict = {
       tone: 'bad',
-      label: '저가 수주 주의',
-      text: `시장 최저 ${n(low)}만보다 ${n(low - ours)}만 낮습니다. 이 가격이면 원가·하자 리스크를 우리가 떠안습니다.`,
+      label: '너무 싸게 잡은 건 아닌지 확인',
+      text: `시장 최저 ${n(low)}만보다 ${n(low - ours)}만 낮습니다. 이 가격이면 하자 나면 우리가 손해 봅니다.`,
     };
   } else if (ours > max) {
     verdict = {
       tone: 'warn',
       label: '고가 이탈 주의',
-      text: `고급 옵션 상한 ${n(max)}만보다 ${n(ours - max)}만 높습니다. 자재 등급·일정 근거를 문서로 보여주지 않으면 수주가 어렵습니다.`,
+      text: `고급 옵션 상한 ${n(max)}만보다 ${n(ours - max)}만 높습니다. 자재 등급·일정 근거를 문서로 보여주지 않으면 일이 안 잡힐 수 있습니다.`,
     };
   } else if (ours > high) {
     verdict = {
       tone: 'warn',
       label: '보통 시세보다 비쌈',
-      text: `보통 시세 ${n(low)}~${n(high)}만보다 ${n(ours - high)}만 높습니다. 조건·자재 근거를 문서로 붙이거나 금액을 조율하세요.`,
+      text: `보통 시세 ${n(low)}~${n(high)}만보다 ${n(ours - high)}만 높습니다. 조건·자재 근거를 문서로 붙이거나 금액을 낮추세요.`,
     };
   } else if (ours > avg * 1.15) {
     verdict = {
       tone: 'info',
-      label: '시장 상단',
-      text: `보통 시세 안이지만 기준값 ${n(avg)}만보다 ${n(ours - avg)}만 높은 상단입니다. 조건·자재 근거를 문서로 붙이면 설명이 됩니다.`,
+      label: '시세 높은 쪽',
+      text: `보통 시세 안이지만 기준값 ${n(avg)}만보다 ${n(ours - avg)}만 높은 쪽입니다. 조건·자재 왜 이 가격인지 견적서에 적어 보내면 설명이 됩니다.`,
     };
   } else {
     verdict = {
@@ -108,7 +108,7 @@ export function marketBenchmark(c, calc, completedCases = []) {
   };
 }
 
-// ---- 2. 숨은 함정 리스크 감사 ----
+// ---- 2. 숨은 함정 걱정거리 감사 ----
 export function hiddenRisks(c, calc) {
   const trade = calc?.trade || c?.trade;
   const scopes = scopeSet(c, calc);
@@ -140,7 +140,7 @@ export function hiddenRisks(c, calc) {
       title: '폐기물 성상 혼합 반출',
       why: '폐타일·폐보드를 혼합으로 반출하면 처리단가가 1톤 7.3만 → 19.3만으로 2.6배가 됩니다. 우리가 흡수하면 남는 돈이 통째로 사라집니다.',
       cost: '1톤당 +12만 · 3톤이면 +36만',
-      action: '반출 전 성상별 분리(불연·가연·재활용)를 현장 조건에 넣고, 분리 비용을 견적에 반영하세요.',
+      action: '반출 전 종류별 분리(불연·가연·재활용)를 현장 조건에 넣고, 분리 비용을 견적에 반영하세요.',
       severity: 'high',
     });
   }
@@ -170,10 +170,10 @@ export function hiddenRisks(c, calc) {
     add({
       id: 'counter',
       weight: 6,
-      title: '상판 실측·수전 홀 변경 불가',
-      why: '상판은 가공 후 수전 홀 위치를 바꿀 수 없습니다. 실측이 틀리면 상판을 다시 사야 합니다.',
+      title: '상판 현장 확인·수전 홀 변경 불가',
+      why: '상판은 가공 후 수전 홀 위치를 바꿀 수 없습니다. 답사가 틀리면 상판을 다시 사야 합니다.',
       cost: '재가공·재구매 40~80만',
-      action: '실측 확정(벽→수전 중심) 후 발주하고, 가공 후 변경 불가를 계약서에 적으세요.',
+      action: '현장 확인 확정(벽→수전 중심) 후 발주하고, 가공 후 변경 불가를 계약서에 적으세요.',
       severity: 'mid',
     });
   }
@@ -238,7 +238,7 @@ export function hiddenRisks(c, calc) {
       title: '설계내역서 물량 차이',
       why: '공고는 설계내역서와 현장이 다를 때가 많습니다. 물량이 10~20% 늘면 수주금액 그대로 원가만 오릅니다.',
       cost: '물량 10% 증가 시 남는 돈 절반 소실',
-      action: '설계내역서·현장설명서와 실측 물량을 대조하고, 물량 증감 정산 조항을 확인하세요.',
+      action: '설계내역서·현장설명서와 현장 확인 물량을 대조하고, 물량 증감 정산 조항을 확인하세요.',
       severity: 'high',
     });
   }
@@ -289,22 +289,22 @@ export function contractDefense(c, calc) {
   const tips = [];
   tips.push('당초 견적에 없는 추가 작업은 사진·사유·금액·일정 4가지를 문자로 합의한 뒤 진행하세요. 구두 지시만으로는 대금 청구가 어렵습니다(대법원 95다38066).');
   if (trade === 'demolition' || scopes.has('demolition') || scopes.has('waste')) {
-    tips.push('폐기물 처리비는 계상한 차량·톤 기준으로 하고, 초과분은 실비 정산한다는 문구를 넣으세요(작업 전 고지).');
+    tips.push('폐기물 처리비는 계산한 차량·톤 기준으로 하고, 초과분은 실비 정산한다는 문구를 넣으세요(작업 전 고지).');
   }
   if (['bathroom', 'tilewaterproof'].some((t) => scopes.has(t))) {
     tips.push('방수는 담수 48시간 확인 후 타일 착수, 하자보수 3년을 계약서에 적으세요.');
   }
   if (trade === 'kitchen' || scopes.has('kitchen')) {
-    tips.push('상판은 실측 확정 후 발주하고, 가공 후 수전 홀 변경 불가는 손님 확인을 받아 두세요.');
+    tips.push('상판은 현장 확인 확정 후 발주하고, 가공 후 수전 홀 변경 불가는 손님 확인을 받아 두세요.');
   }
   const year = parseInt(String(c?.asbestos?.builtYear || '').replace(/[^0-9]/g, '').slice(0, 4), 10) || 0;
   if (year && year <= 1999) {
     tips.push('석면 의심 자재가 나오면 조사·처리 비용은 별도라는 조항을 넣으세요.');
   }
   if (!calc?.isBid) {
-    tips.push('잔금은 20% 이상, 준공 검수 후 지급으로 두세요. 선금 100% 요구는 역으로 우리가 위험해집니다.');
+    tips.push('잔금은 20% 이상, 공사 끝나고 확인한 뒤 지급으로 두세요. 선금 100% 요구는 역으로 우리가 위험해집니다.');
   } else {
-    tips.push('공고는 설계내역서·현장설명서와 실측 물량을 대조하고, 물량 증감 정산 기준을 확인하세요.');
+    tips.push('공고는 설계내역서·현장설명서와 현장 확인 물량을 대조하고, 물량 증감 정산 기준을 확인하세요.');
   }
   return tips.slice(0, 2);
 }
@@ -337,7 +337,7 @@ export function mergeAiAudit(local, ai) {
     summary: str(ai.summary) || local.summary,
     market: {
       ...local.market,
-      // AI는 해석만 덧붙이고, 시장 밴드 숫자는 우리 DB 기준을 그대로 쓴다
+      // AI는 해석만 덧붙이고, 보통 시세 범위 숫자는 우리 DB 기준을 그대로 쓴다
       comment: str(ai.market) || str(ai.marketComment) || '',
     },
     risks: risks.length >= 2 ? risks : local.risks,
@@ -353,12 +353,12 @@ export function expertAudit(c, calc, completedCases = [], ai = null) {
   const headline = `${market.tradeLabel} 시장 ${n(market.low)}~${n(market.high)}만 · 우리 견적 ${n(market.ours)}만은 ${market.verdict.label}입니다`;
   const summary =
     market.verdict.tone === 'bad'
-      ? '감리 입장에서 이 가격은 시장 하한을 벗어났습니다. 범위를 줄이거나 가격을 올리지 않으면 하자 한 번에 적자입니다.'
+      ? '전문가 눈으로 이 가격은 보통 시세보다 쌉니다. 범위를 줄이거나 가격을 올리지 않으면 하자 한 번에 적자입니다.'
       : market.verdict.tone === 'warn'
-      ? '시장 상단을 넘었습니다. 가격을 유지하려면 자재 등급·공정 근거를 손님 문서로 보여주세요.'
+      ? '보통 시세보다 비쌉니다. 이 금액을 유지하려면 자재 등급·공정 근거를 손님 문서로 보여주세요.'
       : market.verdict.tone === 'info'
-      ? '시장 밴드의 위쪽입니다. 가격을 유지하려면 조건(층수·반출·자재) 근거를 문서로 붙이세요.'
-      : '시장 밴드 안의 가격입니다. 남은 것은 이 현장에서 터질 숨은 비용을 막는 일입니다.';
+      ? '보통 시세 범위의 위쪽입니다. 가격을 유지하려면 조건(층수·반출·자재) 근거를 문서로 붙이세요.'
+      : '보통 시세 범위 안의 가격입니다. 남은 것은 이 현장에서 터질 숨은 비용을 막는 일입니다.';
   const local = { market, risks, contract, headline, summary, source: 'local' };
   return mergeAiAudit(local, ai);
 }

@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Copy, Landmark, Printer, Send } from 'lucide-react';
 import { TRADES, hasScope, workTypeLabel } from '../../lib/constants.js';
 import { tradeShortOf } from '../../lib/docs.js';
-import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice } from '../../lib/docs.js';
+import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, changeMessage, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice } from '../../lib/docs.js';
 import { subsidyInfo, SUBSIDY_DOCS } from '../../lib/subsidy.js';
-import { BigButton, Card, Details, Field, Pill, SectionCard, SmallButton, TextInput, Toggle, cx } from '../ui.jsx';
-import { copyText } from '../../lib/clipboard.js';
+import { BigButton, Card, ConfirmSheet, Details, Field, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, cx } from '../ui.jsx';
+import { copyGuardedText } from '../../lib/clipboard.js';
 import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import { getSupplier, saveSupplier } from '../../lib/supplier.js';
+import { josa } from '../../lib/josa.js';
 
 const LETTERS = [
   { id: 'estimate', label: '견적 안내 문자', build: (c, calc, design, completedCases, useStrength) => estimateSms(c, calc, completedCases, useStrength) },
@@ -16,7 +17,7 @@ const LETTERS = [
   { id: 'water', label: '방수 물 채움 안내', build: (c) => waterproofNotice(c) },
   { id: 'walk', label: '타일·줄눈 보행 금지', build: () => tileWalkNotice() },
   { id: 'cert', label: '미수금 내용증명 초안', build: (c, calc) => contentCertDraft(c, calc) },
-  { id: 'subsidy', label: '점포철거비 지원금 안내', build: (c) => subsidyNotice(c) },
+  { id: 'subsidyNotice', label: '점포철거비 지원금 안내', build: (c) => subsidyNotice(c) },
   { id: 'notice', label: '공사 안내문 (엘베·현관 부착)', build: (c, calc) => constructionNoticeText(c, calc) },
 ];
 
@@ -25,6 +26,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
   const doc = useMemo(() => buildQuote(c, calc, design, waste), [c, calc, design, waste, supplierTick]);
   const text = useMemo(() => quoteText(doc, calc), [doc, calc]);
   const [letter, setLetter] = useState(null);
+  const [sentAsk, setSentAsk] = useState(false);
   const [localView, setLocalView] = useState('quote');
   const view = docView || localView;
   const changeView = (v) => (setDocView ? setDocView(v) : setLocalView(v));
@@ -34,7 +36,13 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
   // 이 현장에 실제로 있는 공정의 문서만 보여준다 (철거·정지에 방수·타일 안내가 붙으면 안 된다)
   const bathJob = hasScope(c, 'bathroom');
   const storeJob = subsidyInfo(c).storeish;
-  const letters = LETTERS.filter((l) => (l.id === 'water' || l.id === 'walk' ? bathJob : l.id === 'subsidy' ? storeJob : true));
+  const changeLetters = (Array.isArray(c.changeLogs) ? c.changeLogs : [])
+    .filter((l) => l && typeof l === 'object')
+    .map((l, i) => ({ id: `change-${l.id || i}`, gateKind: 'change', label: `추가 작업 문자${l.item ? ` · ${l.item}` : ''}`, build: () => changeMessage(c, l) }));
+  const letters = [
+    ...LETTERS.filter((l) => (l.id === 'water' || l.id === 'walk' ? bathJob : l.id === 'subsidyNotice' ? storeJob : true)),
+    ...changeLetters,
+  ];
   const views = [
     { id: 'quote', label: '견적서' },
     ...(storeJob ? [{ id: 'subsidy', label: '지원금 내역서' }] : []),
@@ -44,20 +52,21 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
   const bodyText = activeView === 'quote' ? text : activeView === 'subsidy' ? subsidySheetText(sheet) : noticeTextOut;
 
   const info = TRADES[calc.trade] || TRADES.unclassified;
-  const activeLetter = LETTERS.find((l) => l.id === letter);
+  const activeLetter = letters.find((l) => l.id === letter);
   const useStrength = c.smsStrength !== false;
   const letterText = activeLetter
     ? activeLetter.build(c, calc, design, completedCases, useStrength)
     : '';
   // 상태·필수 칸이 안 맞으면 복사·인쇄를 막고 무엇이 비었는지 크게 보여 준다
-  const bodyGate = docGate(c, calc, activeView === 'notice' ? 'notice' : activeView === 'subsidy' ? 'subsidy' : 'quote');
-  const letterGate = activeLetter ? docGate(c, calc, activeLetter.id) : { ok: true, missing: [] };
+  const bodyGate = docGate(c, calc, activeView === 'notice' ? 'notice' : activeView === 'subsidy' ? 'subsidy' : 'quote', bodyText);
+  const letterGate = activeLetter ? docGate(c, calc, activeLetter.gateKind || activeLetter.id, letterText) : { ok: true, missing: [] };
 
   const versions = Array.isArray(c.quoteVersions) ? c.quoteVersions : [];
   const issueVersion = (sent) => {
-    const gate = docGate(c, calc, 'quote');
+    const gate = docGate(c, calc, 'quote', text);
     if (!gate.ok) { showToast?.(`먼저 채워주세요: ${gate.missing.join(', ')}`); return; }
-    if (sent && !window.confirm('손님에게 보낸 견적으로 기록할까요? 보낸 판은 고칠 수 없고, 바꾸면 새 판을 발행해야 합니다.')) return;
+    if (sent && !sentAsk) { setSentAsk(true); return; }
+    setSentAsk(false);
     const no = versions.length + 1;
     const label = c.stage === 'prelim' ? '가견적' : no === 1 ? '가견적' : '수정본';
     // 스냅샷은 손님 문서 그대로만 저장한다 — 내부 원가 줄 저장 금지
@@ -70,23 +79,31 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       clauses: doc.clauses || [], excluded: doc.excluded || [],
     };
     update({ quoteVersions: [...versions, snap] });
-    showToast?.(sent ? `견적 ${no}번째 판을 보낸 것으로 기록했습니다` : `견적 ${no}번째 판을 저장했습니다`);
+    showToast?.(sent ? `${no}번째 견적을 보낸 것으로 기록했습니다` : `${no}번째 견적을 저장했습니다`);
   };
 
   return (
     <div className="space-y-4">
-      <SectionCard fold title="견적 버전" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새 판으로 발행하세요.">
+      <SectionCard fold title="보낸 견적 기록" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새로 보내 기록하세요.">
         <div className="space-y-2">
           {versions.length ? versions.slice().reverse().map((v) => (
             <div key={v.no} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-              <p className="text-[13px] font-bold text-ink">{v.no}번째 판 · {v.label} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
-              <p className="num text-[13px] font-extrabold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
+              <p className="text-xs font-bold text-ink">{v.no}번째로 보낸 견적 · {v.label} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
+              <p className="num text-xs font-bold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
             </div>
-          )) : <p className="text-[13px] font-semibold text-ink-3">아직 발행한 견적이 없습니다.</p>}
+          )) : <p className="text-xs font-semibold text-ink-3">아직 보낸 견적 기록이 없습니다.</p>}
           <div className="flex gap-2">
             <SmallButton onClick={() => issueVersion(false)}>지금 견적 저장하기</SmallButton>
             <SmallButton onClick={() => issueVersion(true)}>손님에게 보낸 것으로 기록</SmallButton>
           </div>
+          <ConfirmSheet
+            open={sentAsk}
+            title="손님에게 보낸 견적으로 기록할까요?"
+            body="보낸 견적은 고칠 수 없습니다. 금액을 바꾸면 새로 보내 기록해야 합니다."
+            confirmLabel="보낸 것으로 기록하기"
+            onClose={() => setSentAsk(false)}
+            onConfirm={() => issueVersion(true)}
+          />
         </div>
       </SectionCard>
       <Card className="p-4 no-print">
@@ -96,7 +113,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
               key={v.id}
               type="button"
               onClick={() => changeView(v.id)}
-              className={cx('min-h-10 rounded-lg px-1 text-[12.5px] font-extrabold', activeView === v.id ? 'bg-white text-ink shadow-card' : 'text-ink-3')}
+              className={cx('min-h-12 rounded-lg px-1 text-xs font-bold', activeView === v.id ? 'bg-white text-ink shadow-card' : 'text-ink-3')}
             >
               {v.label}
             </button>
@@ -110,11 +127,27 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           <Pill tone="info">원가·마진 숨김</Pill>
         </div>
         <p className="mt-2 text-sm text-slate-500">
-          각 공정 금액은 고객 청구 단가로만 나뉘어 있고 합계는 최종 견적가와 같습니다. 원가·남는 돈·일당은 문서에 나오지 않습니다.
+          공정별 금액과 내역 합계는 최종 견적가와 같습니다. 원가·남는 돈·일당은 문서에 나오지 않습니다.
         </p>
+        {activeView === 'quote' && doc.validUntil && bodyGate.missing.some((m) => m.includes('유효기간')) ? (
+          <div className="mt-3 rounded-2xl bg-rose-50 p-3 ring-1 ring-rose-300" role="alert">
+            <p className="text-[0.9375rem] font-bold text-rose-900">견적 유효기간({doc.validUntil})이 지났습니다</p>
+            <p className="mt-0.5 text-sm font-semibold leading-6 text-rose-900">지난 견적서를 그대로 보내면 금액 다툼이 생길 수 있어 복사를 막았습니다.</p>
+            <SmallButton
+              variant="brand"
+              className="mt-2 w-full"
+              onClick={() => {
+                update({ quoteIssuedAt: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) });
+                showToast?.('오늘 날짜로 견적서를 다시 발행했습니다');
+              }}
+            >
+              오늘 날짜로 다시 발행
+            </SmallButton>
+          </div>
+        ) : null}
         {!bodyGate.ok ? (
           <div className="mt-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300" role="alert">
-            <p className="text-[15px] font-extrabold text-amber-900">아직 보낼 수 없습니다</p>
+            <p className="text-[0.9375rem] font-bold text-amber-900">아직 보낼 수 없습니다</p>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold leading-6 text-amber-900">
               {bodyGate.missing.map((m, i) => (
                 <li key={i}>{m}</li>
@@ -123,7 +156,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           </div>
         ) : null}
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <BigButton variant="primary" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => copyText(bodyText, showToast, activeView === 'notice' ? '공사 안내문을 복사했습니다' : '문서를 복사했습니다')}>
+          <BigButton variant="primary" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => copyGuardedText(bodyText, showToast, activeView === 'notice' ? '공사 안내문을 복사했습니다' : '문서를 복사했습니다')}>
             <Copy className="h-5 w-5" /> 복사
           </BigButton>
           <BigButton variant="ghost" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => window.print()}>
@@ -138,14 +171,14 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       ) : activeView === 'quote' ? (
       <Card className="print-area p-5">
         <div className="border-b-2 border-slate-900 pb-3">
-          <h2 className="text-2xl font-extrabold text-slate-900">{doc.title}</h2>
+          <h2 className="text-2xl font-bold text-slate-900">{doc.title}</h2>
           <p className="mt-1 text-base text-slate-600">
             {doc.client} · {doc.site}
           </p>
           <p className="text-sm text-slate-500">
             {doc.size} · 작성일 {doc.date}
           </p>
-          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px] leading-5 text-slate-600">
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs leading-5 text-slate-600">
             <p>견적번호 <b className="font-bold text-slate-800">{doc.quoteNo}</b></p>
             <p>유효기간 {doc.validUntil}까지</p>
             <p className="col-span-2">공사기간 {doc.periodText}</p>
@@ -156,11 +189,12 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
         {doc.scopeLines?.length ? (
           <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
-            <p className="text-sm font-extrabold text-ink">포함 공정</p>
+            <p className="text-sm font-bold text-ink">공정별 금액</p>
             <ul className="mt-1 space-y-0.5">
               {doc.scopeLines.map((s) => (
-                <li key={s.key} className="text-sm leading-6 text-slate-700">
-                  · <b className="font-bold text-slate-800">{s.name}</b> — {s.desc}
+                <li key={s.key} className="flex items-baseline justify-between gap-3 text-sm leading-6 text-slate-700">
+                  <span>· <b className="font-bold text-slate-800">{s.name}</b> — {s.desc}</span>
+                  {s.amount != null ? <span className="num shrink-0 font-bold text-slate-800">{Math.round(s.amount).toLocaleString('ko-KR')}만원</span> : null}
                 </li>
               ))}
             </ul>
@@ -168,7 +202,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         ) : null}
 
         <div className="mt-4">
-          <p className="text-base font-extrabold text-ink">공사 내역 (재료비 · 노무비 · 경비)</p>
+          <p className="text-base font-bold text-ink">공사 내역 (재료비 · 노무비 · 경비)</p>
           <ul className="mt-1 space-y-1.5" data-testid="quote-lines">
             {doc.lines.map((m) => (
               <li key={m.id} className="flex items-start justify-between gap-3 text-base" data-quote-line data-amount={m.amount}>
@@ -192,7 +226,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
         {doc.materialSpecs.length ? (
           <div className="mt-4">
-            <p className="text-base font-extrabold text-ink">사용 자재</p>
+            <p className="text-base font-bold text-ink">사용 자재</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm leading-6 text-slate-700">
               {doc.materialSpecs.map((sp, i) => (
                 <li key={i}>{sp}</li>
@@ -215,16 +249,16 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             </div>
           ) : null}
           <div className="mt-2 flex items-end justify-between border-t border-slate-200 pt-2">
-            <span className="text-base font-extrabold">
+            <span className="text-base font-bold">
               합계
-              <span className="ml-1.5 align-middle text-[11px] font-bold text-slate-500">{doc.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
+              <span className="ml-1.5 align-middle text-xs font-bold text-slate-500">{doc.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
             </span>
-            <span className="text-3xl font-extrabold tabular-nums text-slate-900" data-testid="quote-total" data-amount={Math.round(doc.total)}>
+            <span className="text-3xl font-bold tabular-nums text-slate-900" data-testid="quote-total" data-amount={Math.round(doc.total)}>
               {Math.round(doc.total).toLocaleString('ko-KR')}
               <span className="ml-1 text-lg">만원</span>
             </span>
           </div>
-          {doc.vatNote ? <p className="mt-1 text-[12px] font-semibold leading-5 text-slate-600">{doc.vatNote}</p> : null}
+          {doc.vatNote ? <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">{doc.vatNote}</p> : null}
           <div className="mt-2 space-y-1 rounded-xl bg-white px-3 py-2">
             {doc.paymentPlan.deposit > 0 ? (
               <div className="flex justify-between text-sm font-bold text-slate-700">
@@ -241,7 +275,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
               </div>
             ) : null}
             <div className="flex justify-between text-sm font-bold text-slate-700">
-              <span>잔금 {doc.paymentPlan.balance}% (준공 검수 후)</span>
+              <span>잔금 {doc.paymentPlan.balance}% (공사 끝나고 확인한 뒤)</span>
               <span className="num">{Math.round(doc.payments.balance.amount).toLocaleString('ko-KR')}만원</span>
             </div>
           </div>
@@ -249,33 +283,18 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
         {doc.changeLines.length ? (
           <div className="mt-4">
-            <p className="text-base font-extrabold text-slate-900">현장 변동 반영 내역</p>
+            <p className="text-base font-bold text-slate-900">현장 변동 반영 내역</p>
             <ul className="mt-1 space-y-1">
               {doc.changeLines.map((l, i) => (
-                <li key={i} className="flex justify-between gap-2 text-base">
-                  <span className="text-slate-700">
-                    {l.at ? `${l.at} · ` : ''}
-                    {l.item}
-                  </span>
-                  {doc.calledPrice === null || doc.calledPrice === undefined ? (
-                    <span className={cx('shrink-0 font-bold tabular-nums', l.amount > 0 ? 'text-rose-700' : 'text-emerald-700')}>
-                      {l.amount > 0 ? '+' : ''}
-                      {l.amount}만
-                    </span>
-                  ) : null}
-                </li>
+                <li key={i} className="text-base text-slate-700">· {l.item}</li>
               ))}
             </ul>
-            <p className="mt-1 text-sm text-slate-600">
-              {doc.calledPrice === null || doc.calledPrice === undefined
-                ? `최초 견적 ${Math.round(doc.basePrice).toLocaleString('ko-KR')}만원 → 현재 ${Math.round(doc.subtotal).toLocaleString('ko-KR')}만원`
-                : '답사 후 현장 변동(추가·감소)은 위 공사 내역 금액에 반영되어 있습니다.'}
-            </p>
+            <p className="mt-1 text-sm text-slate-600">답사 후 현장 변동(추가·감소)은 위 공사 내역 금액에 반영되어 있습니다.</p>
           </div>
         ) : null}
 
         <div className="mt-4">
-          <p className="text-base font-extrabold text-slate-900">제외 사항</p>
+          <p className="text-base font-bold text-slate-900">제외 사항</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-base text-slate-700">
             {doc.excluded.map((e, i) => (
               <li key={i}>{e}</li>
@@ -284,7 +303,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         </div>
 
         <div className="mt-4">
-          <p className="text-base font-extrabold text-slate-900">특약</p>
+          <p className="text-base font-bold text-slate-900">특약</p>
           <ol className="mt-1 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-slate-700">
             {doc.clauses.map((cl, i) => (
               <li key={i}>{cl}</li>
@@ -294,7 +313,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
         {doc.notes.length ? (
           <div className="mt-4">
-            <p className="text-base font-extrabold text-slate-900">현장 안내</p>
+            <p className="text-base font-bold text-slate-900">현장 안내</p>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-700">
               {doc.notes.map((n, i) => (
                 <li key={i}>{n}</li>
@@ -304,8 +323,8 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         ) : null}
 
         {doc.supplier?.name ? (
-          <div className="mt-5 border-t border-slate-300 pt-3 text-[12px] leading-5 text-slate-700">
-            <p className="font-extrabold text-slate-900">{doc.supplier.name}{doc.supplier.owner ? ` · 대표 ${doc.supplier.owner}` : ''}</p>
+          <div className="mt-5 border-t border-slate-300 pt-3 text-xs leading-5 text-slate-700">
+            <p className="font-bold text-slate-900">{doc.supplier.name}{doc.supplier.owner ? ` · 대표 ${doc.supplier.owner}` : ''}</p>
             {doc.supplier.bizNo ? <p>사업자등록번호 {doc.supplier.bizNo}</p> : null}
             {doc.supplier.phone ? <p>연락처 {doc.supplier.phone}</p> : null}
             {doc.supplier.address ? <p>{doc.supplier.address}</p> : null}
@@ -336,11 +355,11 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       ) : null}
 
       {/* 상황별 문자 */}
-      <SectionCard num="2" title="상황별 문자" subtitle="필요한 것만 골라 복사하세요." className="no-print">
+      <SectionCard num="2" title="손님·인부에게 보낼 글 모음" subtitle="견적 문자·이웃 인사·인부 안내·추가 작업 문자가 모두 여기 있습니다. 2단계 견적 글과 같은 금액으로 나갑니다." className="no-print">
         <Toggle
           checked={useStrength}
           onChange={(v) => update && update({ smsStrength: v })}
-          label="인력사무소 직영 강점 + 완료 사례 1줄"
+          label="직접 사람 보내고 챙기는 강점 + 완료 사례 1줄"
           hint="견적 안내 문자에만 들어갑니다 (손님 문서·견적서는 그대로)"
           className="mb-3"
         />
@@ -352,7 +371,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
               onClick={() => setLetter(letter === l.id ? null : l.id)}
               className={cx(
                 'min-h-14 rounded-xl border px-2 text-sm font-bold',
-                LETTERS.length % 2 === 1 && idx === LETTERS.length - 1 ? 'col-span-2' : '',
+                letters.length % 2 === 1 && idx === letters.length - 1 ? 'col-span-2' : '',
                 letter === l.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'
               )}
             >
@@ -365,16 +384,16 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             {activeLetter.id === 'cert' ? (
               <div className="mb-3 grid grid-cols-2 gap-2">
                 <Field label="계약한 날짜">
-                  <TextInput type="date" value={c.contractDate || ''} onChange={(e) => update({ contractDate: e.target.value })} aria-label="계약한 날짜" />
+                  <KoreanDateInput value={c.contractDate || ''} onChange={(e) => update({ contractDate: e.target.value })} aria-label="계약한 날짜" />
                 </Field>
                 <Field label="공사 끝난 날짜">
-                  <TextInput type="date" value={c.completedDate || ''} onChange={(e) => update({ completedDate: e.target.value })} aria-label="공사 끝난 날짜" />
+                  <KoreanDateInput value={c.completedDate || ''} onChange={(e) => update({ completedDate: e.target.value })} aria-label="공사 끝난 날짜" />
                 </Field>
               </div>
             ) : null}
             {!letterGate.ok ? (
               <div className="mb-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300" role="alert">
-                <p className="text-[15px] font-extrabold text-amber-900">아직 보낼 수 없습니다</p>
+                <p className="text-[0.9375rem] font-bold text-amber-900">아직 보낼 수 없습니다</p>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold leading-6 text-amber-900">
                   {letterGate.missing.map((m, i) => (
                     <li key={i}>{m}</li>
@@ -387,7 +406,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
               variant="amber"
               className="mt-3 w-full"
               disabled={!letterGate.ok}
-              onClick={() => copyText(letterText, showToast, `${activeLetter.label}를 복사했습니다`)}
+              onClick={() => copyGuardedText(letterText, showToast, `${josa(activeLetter.label.replace(/\s*\(.*\)$/, ''), '을/를')} 복사했습니다`)}
             >
               <Copy className="h-5 w-5" /> 복사하기
             </BigButton>
@@ -404,9 +423,9 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         <Details label="이 견적서를 보낼 때 확인할 것" className="mt-3">
           <ul className="list-disc space-y-1 pl-5 text-sm leading-6">
             <li>금액이 맞는지, 부가세 포함/별도를 확인했나요?</li>
-            <li>제외 사항(폐기물·자재 운반·석면)을 고객이 읽었는지 확인하세요.</li>
+            <li>제외 사항(폐기물·자재 운반·석면)을 손님이 읽었는지 확인하세요.</li>
             <li>추가금은 사진·사유·금액·일정 4가지를 문자로 남기세요.</li>
-            <li>잔금은 20% 이상, 준공 검수 후 받는 조건으로 두세요.</li>
+            <li>잔금은 20% 이상, 공사 끝나고 확인한 뒤 받는 조건으로 두세요.</li>
           </ul>
         </Details>
       </SectionCard>
@@ -427,11 +446,11 @@ function NoticeSheet({ notice, showToast, text, gate }) {
     <div className="space-y-2">
       <Card className="print-area p-6">
         <div className="border-b-2 border-slate-900 pb-4 text-center">
-          <h2 className="text-[26px] font-black tracking-[0.3em] text-slate-900">{notice.title}</h2>
+          <h2 className="text-[1.625rem] font-black tracking-[0.3em] text-slate-900">{notice.title}</h2>
           <p className="mt-2 text-sm font-semibold text-slate-600">공사 기간 동안 이웃 여러분의 양해를 구합니다</p>
         </div>
 
-        <table className="mt-4 w-full border-collapse text-[13px]">
+        <table className="mt-4 w-full border-collapse text-xs">
           <tbody>
             {[
               ['공사 장소', notice.site],
@@ -441,7 +460,7 @@ function NoticeSheet({ notice, showToast, text, gate }) {
               ['시공', notice.company],
             ].map(([k, v]) => (
               <tr key={k} className="border-b border-slate-200">
-                <th className="w-24 bg-slate-50 px-2 py-2 text-left font-extrabold text-slate-700">{k}</th>
+                <th className="w-24 bg-slate-50 px-2 py-2 text-left font-bold text-slate-700">{k}</th>
                 <td className="px-2 py-2 leading-5 text-slate-800">{v}</td>
               </tr>
             ))}
@@ -449,8 +468,8 @@ function NoticeSheet({ notice, showToast, text, gate }) {
         </table>
 
         <div className="mt-5">
-          <p className="text-sm font-extrabold text-slate-900">이웃 여러분께</p>
-          <ul className="mt-1.5 space-y-2 text-[13px] leading-6 text-slate-700">
+          <p className="text-sm font-bold text-slate-900">이웃 여러분께</p>
+          <ul className="mt-1.5 space-y-2 text-xs leading-6 text-slate-700">
             {notice.lines.map((l, i) => (
               <li key={i} className="flex gap-1.5">
                 <span aria-hidden className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-slate-500" />
@@ -462,7 +481,7 @@ function NoticeSheet({ notice, showToast, text, gate }) {
 
         <div className="mt-6 rounded-xl border border-slate-300 px-4 py-3 text-center">
           <p className="text-xs font-bold text-slate-500">불편 사항·문의</p>
-          <p className="mt-1 text-lg font-extrabold text-slate-900">{notice.contact}</p>
+          <p className="mt-1 text-lg font-bold text-slate-900">{notice.contact}</p>
         </div>
         <p className="mt-4 text-center text-2xs font-semibold text-slate-500">
           A4 한 장으로 인쇄해 엘리베이터 안쪽·현관에 붙여 주세요.
@@ -470,7 +489,7 @@ function NoticeSheet({ notice, showToast, text, gate }) {
       </Card>
 
       <div className="grid grid-cols-2 gap-2 no-print">
-        <SmallButton disabled={gate && !gate.ok} onClick={() => copyText(text, showToast, '공사 안내문을 복사했습니다')}>
+        <SmallButton disabled={gate && !gate.ok} onClick={() => copyGuardedText(text, showToast, '공사 안내문을 복사했습니다')}>
           <Copy className="h-4 w-4" /> 안내문 글 복사
         </SmallButton>
         <SmallButton variant="dark" disabled={gate && !gate.ok} onClick={() => window.print()}>
@@ -492,12 +511,12 @@ function SubsidyBlock({ c, showToast }) {
       status={<Pill tone="info">최대 600만</Pill>}
     >
       <div className="rounded-xl bg-brand-soft px-3 py-3">
-        <p className="text-2xs font-bold text-brand">이 현장 예상 한도</p>
-        <p className="num mt-0.5 text-[24px] font-extrabold leading-7 text-brand-strong">
+        <p className="text-2xs font-bold text-brand-strong">이 현장 예상 한도</p>
+        <p className="num mt-0.5 text-[1.5rem] font-bold leading-7 text-brand-strong">
           {Math.round(info.limit).toLocaleString('ko-KR')}
           <span className="ml-0.5 text-sm font-bold">만원</span>
         </p>
-        <p className="mt-0.5 text-2xs text-brand">
+        <p className="mt-0.5 text-2xs text-brand-strong">
           전용면적 {info.pyung ? `${info.pyung}평 × ` : ''}평당 20만원 · 부가세 제외
         </p>
       </div>
@@ -509,7 +528,7 @@ function SubsidyBlock({ c, showToast }) {
 
       <button
         type="button"
-        onClick={() => copyText(subsidyNotice(c), showToast, '지원금 안내 문자를 복사했습니다')}
+        onClick={() => copyGuardedText(subsidyNotice(c), showToast, '지원금 안내 문자를 복사했습니다')}
         className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-sm font-bold text-white shadow-brand active:bg-brand-strong"
       >
         <Copy className="h-4 w-4" /> 지원금 안내 문자 복사
@@ -524,16 +543,16 @@ function SubsidySheet({ sheet, showToast, gate }) {
     <div className="space-y-2">
       <Card className="print-area p-5">
         <div className="border-b-2 border-slate-900 pb-3">
-          <h2 className="text-xl font-extrabold text-slate-900">{sheet.title}</h2>
+          <h2 className="text-xl font-bold text-slate-900">{sheet.title}</h2>
           <p className="mt-1 text-sm text-slate-600">{sheet.workName}</p>
           <p className="text-sm text-slate-500">
             {sheet.site} · 공사기간 {sheet.period}
           </p>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-xl bg-slate-50 p-3">
-            <p className="text-xs font-extrabold text-ink">신청인 (공급받는 자)</p>
+            <p className="text-xs font-bold text-ink">신청인 (공급받는 자)</p>
             <p className="mt-1 leading-5 text-ink-2">상호(점포명): {sheet.applicant.shopName}</p>
             <p className="leading-5 text-ink-2">대표자: {sheet.applicant.owner || '(서명)'}</p>
             <p className="leading-5 text-ink-2">사업자등록번호: {sheet.applicant.bizNo || '(기재)'}</p>
@@ -542,7 +561,7 @@ function SubsidySheet({ sheet, showToast, gate }) {
             <p className="leading-5 text-ink-2">전용면적: {sheet.applicant.areaSqm}㎡</p>
           </div>
           <div className="rounded-xl bg-slate-50 p-3">
-            <p className="text-xs font-extrabold text-ink">공급자 (시공업체)</p>
+            <p className="text-xs font-bold text-ink">공급자 (시공업체)</p>
             <p className="mt-1 leading-5 text-ink-2">상호: {sheet.supplier.name}</p>
             <p className="leading-5 text-ink-2">대표자: {sheet.supplier.owner || '(서명·직인)'}</p>
             <p className="leading-5 text-ink-2">사업자등록번호: {sheet.supplier.bizNo || '(기재)'}</p>
@@ -552,7 +571,7 @@ function SubsidySheet({ sheet, showToast, gate }) {
         </div>
 
         <div className="mt-3">
-          <table className="w-full table-fixed border-collapse text-[10px]">
+          <table className="w-full table-fixed border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 text-ink-2">
                 <th className="w-7 border border-slate-200 px-1 py-1">No</th>
@@ -568,7 +587,7 @@ function SubsidySheet({ sheet, showToast, gate }) {
                   <td className="border border-slate-200 px-1 py-1 text-center">{r.no}</td>
                   <td className="border border-slate-200 px-1 py-1">
                     <span className="block font-bold text-ink">{r.name}</span>
-                    <span className="block text-[9px] leading-3 text-ink-3">규격: {r.spec || '-'}</span>
+                    <span className="block text-xs leading-3 text-ink-3">규격: {r.spec || '-'}</span>
                   </td>
                   <td className="whitespace-nowrap border border-slate-200 px-1 py-1 text-center tabular-nums">
                     {r.qty}
@@ -591,30 +610,30 @@ function SubsidySheet({ sheet, showToast, gate }) {
             <span>부가세(10%)</span>
             <span className="num font-bold">{sheet.totals.vat.toLocaleString('ko-KR')}원</span>
           </div>
-          <div className="flex justify-between border-t border-slate-300 pt-1 text-base font-extrabold">
+          <div className="flex justify-between border-t border-slate-300 pt-1 text-base font-bold">
             <span>총합계</span>
             <span className="num">{sheet.totals.total.toLocaleString('ko-KR')}원</span>
           </div>
         </div>
 
-        <p className="mt-2 text-[11px] leading-5 text-slate-600">{sheet.note}</p>
+        <p className="mt-2 text-xs leading-5 text-slate-600">{sheet.note}</p>
 
         <div className="mt-3 rounded-xl border border-dashed border-slate-400 p-3">
-          <p className="text-xs font-extrabold text-ink">첨부 사진</p>
+          <p className="text-xs font-bold text-ink">첨부 사진</p>
           {sheet.photos.map((p, i) => (
-            <p key={i} className="mt-0.5 text-[11px] leading-5 text-ink-2">□ {p}</p>
+            <p key={i} className="mt-0.5 text-xs leading-5 text-ink-2">□ {p}</p>
           ))}
         </div>
 
-        <p className="mt-4 border-t border-slate-300 pt-2 text-center text-[11px] font-bold text-slate-700">{sheet.signNote}</p>
-        <div className="mt-1 flex justify-between text-[11px] text-slate-500">
+        <p className="mt-4 border-t border-slate-300 pt-2 text-center text-xs font-bold text-slate-700">{sheet.signNote}</p>
+        <div className="mt-1 flex justify-between text-xs text-slate-500">
           <span>작성일 {c0(new Date())}</span>
           <span>{sheet.supplier.name} (인)</span>
         </div>
       </Card>
 
       <div className="grid grid-cols-2 gap-2 no-print">
-        <SmallButton disabled={gate && !gate.ok} onClick={() => copyText(subsidySheetText(sheet), showToast, '공사내역서를 복사했습니다')}>
+        <SmallButton disabled={gate && !gate.ok} onClick={() => copyGuardedText(subsidySheetText(sheet), showToast, '공사내역서를 복사했습니다')}>
           <Copy className="h-4 w-4" /> 공사내역서 복사
         </SmallButton>
         <SmallButton variant="dark" disabled={gate && !gate.ok} onClick={() => window.print()}>
@@ -641,20 +660,20 @@ function SubsidyInfoForm({ c, update, showToast, onSaved }) {
   return (
     <div className="space-y-3 no-print">
       <Card className="p-4">
-        <p className="text-base font-extrabold text-ink">신청인 (공급받는 자) 정보</p>
+        <p className="text-base font-bold text-ink">신청인 (공급받는 자) 정보</p>
         <p className="mt-0.5 text-xs font-semibold text-ink-3">여기에 넣으면 아래 공사내역서와 인쇄·PDF에 그대로 찍힙니다.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Field label="상호(점포명)"><TextInput value={ap.shopName || ''} onChange={(e) => setAp('shopName', e.target.value)} aria-label="점포명" /></Field>
           <Field label="대표자"><TextInput value={ap.owner || ''} onChange={(e) => setAp('owner', e.target.value)} aria-label="신청인 대표자" /></Field>
           <Field label="사업자등록번호"><TextInput value={ap.bizNo || ''} onChange={(e) => setAp('bizNo', e.target.value)} inputMode="numeric" aria-label="신청인 사업자번호" /></Field>
-          <Field label="폐업일"><TextInput type="date" value={ap.closeDate || ''} onChange={(e) => setAp('closeDate', e.target.value)} aria-label="폐업일" /></Field>
+          <Field label="폐업일"><KoreanDateInput value={ap.closeDate || ''} onChange={(e) => setAp('closeDate', e.target.value)} aria-label="폐업일" /></Field>
           <Field label="소재지"><TextInput value={ap.address || ''} onChange={(e) => setAp('address', e.target.value)} aria-label="신청인 소재지" /></Field>
           <Field label="전용면적 (㎡)"><TextInput value={ap.areaSqm || ''} onChange={(e) => setAp('areaSqm', e.target.value)} inputMode="decimal" aria-label="전용면적" /></Field>
         </div>
       </Card>
 
       <Card className="p-4">
-        <p className="text-base font-extrabold text-ink">공급자 (우리 시공업체) 정보</p>
+        <p className="text-base font-bold text-ink">공급자 (우리 시공업체) 정보</p>
         <p className="mt-0.5 text-xs font-semibold text-ink-3">한 번 저장하면 다음 현장 서류에 자동으로 채워집니다.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Field label="상호"><TextInput value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} aria-label="공급자 상호" /></Field>

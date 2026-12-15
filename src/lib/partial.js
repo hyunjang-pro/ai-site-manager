@@ -275,7 +275,7 @@ export function partialPlan(c, rates) {
       amount: 0,
     });
   });
-  if (waste > 0) items.push({ id: 'partial_waste', category: '폐기물', name: `혼합 폐기물 반출 (${Math.max(1, Math.round(tons * 10) / 10)}톤)`, detail: '차량·상차·운반·처리 포함', amount: Math.round(waste) });
+  if (waste > 0) items.push({ id: 'partial_waste', category: '폐기물', name: `혼합 폐기물 반출 (${Math.max(1, Math.round(tons * 10) / 10)}톤)`, detail: '지방 혼합 반출 내부단가 · 차량·상차·운반·처리 포함', amount: Math.round(waste) });
   if (labor > 0) items.unshift({ id: 'partial_labor', category: '노무', name: `${info.items.length}품목 철거 노무 (${days}일)`, detail: multi ? `기공+보조 ${days}일 · 한 번 방문에 처리` : `기공 ${days}일`, amount: Math.round(labor) });
 
   let equip = 0;

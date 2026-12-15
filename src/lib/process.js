@@ -1,5 +1,5 @@
 // 공정 순서 · 기공 · 동시작업 간섭 모델
-// 작업일(사람이 나가는 날)과 달력일(양생·담수 대기 포함)을 나눠 보여준다.
+// 작업일(사람이 나가는 날)과 달력일(굳히기(양생)·담수 대기 포함)을 나눠 보여준다.
 
 export const PROCESSES = [
   { id: 'survey', label: '사전 확인', role: '사장님', space: '전체' },
@@ -9,7 +9,7 @@ export const PROCESSES = [
   { id: 'plumbing_rough', label: '설비 배관', role: '설비공', space: '욕실·주방' },
   { id: 'electric_rough', label: '전기 배선', role: '전기공', space: '전체' },
   { id: 'waterproof', label: '방수', role: '방수공', space: '욕실', cureDays: 2, cureLabel: '담수 48시간 — 이틀은 타일을 붙일 수 없습니다' },
-  { id: 'plaster', label: '미장', role: '미장공', space: '바닥', cureDays: 2, cureLabel: '미장 양생 — 마르기 전 타일·바닥·도배 불가' },
+  { id: 'plaster', label: '미장', role: '미장공', space: '바닥', cureDays: 2, cureLabel: '미장 굳히기(양생) — 마르기 전 타일·바닥·도배 불가' },
   { id: 'carpentry', label: '목공', role: '목수', space: '방·거실' },
   { id: 'window', label: '창호', role: '창호공', space: '벽' },
   { id: 'tile', label: '타일', role: '타일공+보조', space: '욕실·주방' },
@@ -18,7 +18,7 @@ export const PROCESSES = [
   { id: 'floor', label: '바닥(장판·마루)', role: '장판공', space: '방·거실' },
   { id: 'kitchen', label: '주방 가구', role: '주방 설치공', space: '주방' },
   { id: 'fixture', label: '도기·조명·마감', role: '설비공·전기공', space: '욕실·전체' },
-  { id: 'clean', label: '준공 청소·검수', role: '청소 인원', space: '전체' },
+  { id: 'clean', label: '마무리 청소·검수', role: '청소 인원', space: '전체' },
 ];
 
 const ORDER = PROCESSES.map((p) => p.id);

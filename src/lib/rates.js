@@ -19,7 +19,7 @@ export const DEFAULT_RATES = {
     window: 32, // 창호·샷시공
     painter: 26, // 페인트·탄성공 (도장)
     caulking: 25, // 코킹·실리콘공
-    cleaner: 19, // 준공 청소 인원
+    cleaner: 19, // 마무리 청소 인원
     repair: 28, // 부분 수선 기공 (도장·코킹이 아닌 보수)
     tilewaterproof: 35,
     daylabor: 19, // 인력 지원 원가(일당)
@@ -33,19 +33,20 @@ export const DEFAULT_RATES = {
     perWorker: 1, // 인부 1명 하루 식비 (만원)
   },
   waste: {
-    truckMixed: 35, // 2.5톤 혼합 폐기물 (2026 수도권 70~80만, 지방 반영)
+    truckMixed: 35, // 지방 혼합 반출 내부단가 — 실비 75만과 간극은 톤수·대수 모델과 함께 재검증(단독 인상 금지: MAPE 99%)
     truckHeavy: 52, // 5톤 중량 폐기물
     truck1: 42.5, // 1톤차 실비 (40~45만 중간값) — 생활폐기물 '한차' 기본
     truckHalf: 26, // 반차(0.5톤) — 1톤차의 60% 수준 (보조금 없을 때 실제 지급액)
     truck25: 75, // 2.5톤차 실비 (70~80만)
-    grapple: 31, // 집게차 1회
+    grapple: 31, // 집게차 상차만 (차량·처리 별도)
+    grappleTruck: 95, // 집게차량+운반+처리 (DB 3.5톤 80~140만) — 파쇄 확인 시 혼합차량 1대 대체
     perTon: 32, // 중간처리 72,721원/톤 + 수집운반·상차 인건비
     loading: 19, // 상차 인부 1일
     ticket: 3, // 폐기물 처리확인서·행정
   },
   plaster: {
     mortar: 2.8, // 바닥 미장(몰탈) 시공 ㎡당
-    material: 1.2, // 몰탈·메쉬·양생 자재
+    material: 1.2, // 몰탈·메쉬·굳히기 자재
     heating: 2.5, // 난방배관·단열 보강 ㎡당
     minimum: 30,
   },
@@ -72,7 +73,7 @@ export const DEFAULT_RATES = {
     cost: 19, // 지급 일당
     insurance: 2, // 4대보험·안전관리
   },
-  buffer: 6, // 보수적 예비비 % (0·5·6·8)
+  buffer: 6, // 넉넉히 잡은 예비비 % (0·5·6·8)
   ladder: {
     hour: 12,
     half: 35,
@@ -85,9 +86,10 @@ export const DEFAULT_RATES = {
     protect: 8, // 보양 1곳 (엘베·복도·현관)
     adminReport: 8, // 관리사무소 신고·동의서 대행
     materialLift: 15, // 자재 양중
-    cleanup: 45, // 준공 청소(34평 기준)
+    cleanup: 45, // 마무리 청소(34평 기준)
   },
   minimumJob: 40, // 단품 공사 최소 공사비 하한
+  minimumDemolitionSmall: 150, // 12평 이하 전체철거·원복 손님 가격 하한 (부분·마감 단품 제외)
 };
 
 export const RATE_FIELDS = [
@@ -97,7 +99,7 @@ export const RATE_FIELDS = [
     hint: '하루 일당입니다. 이 값으로 노무비를 계산합니다.',
     fields: [
       { path: ['labor', 'demolition'], label: '철거 기공', unit: '만원/일' },
-      { path: ['labor', 'helper'], label: '보조·잡부', unit: '만원/일' },
+      { path: ['labor', 'helper'], label: '보조·보조 인부', unit: '만원/일' },
     ],
   },
   {
@@ -124,7 +126,7 @@ export const RATE_FIELDS = [
       { path: ['labor', 'painter'], label: '페인트·탄성공', unit: '만원/일' },
       { path: ['labor', 'caulking'], label: '코킹·실리콘공', unit: '만원/일' },
       { path: ['labor', 'repair'], label: '수선·보수 기공', unit: '만원/일' },
-      { path: ['labor', 'cleaner'], label: '준공 청소 인원', unit: '만원/일' },
+      { path: ['labor', 'cleaner'], label: '마무리 청소 인원', unit: '만원/일' },
     ],
   },
   {
@@ -141,12 +143,13 @@ export const RATE_FIELDS = [
     group: '폐기물 차량·장비',
     icon: '🚛',
     fields: [
-      { path: ['waste', 'truckMixed'], label: '2.5톤 혼합 (견적)', unit: '만원/대' },
+      { path: ['waste', 'truckMixed'], label: '지방 혼합 반출 내부단가', unit: '만원/대' },
       { path: ['waste', 'truckHeavy'], label: '5톤 중량 (견적)', unit: '만원/대' },
       { path: ['waste', 'truck1'], label: '1톤차 실비', unit: '만원/대' },
       { path: ['waste', 'truck25'], label: '2.5톤차 실비', unit: '만원/대' },
       { path: ['waste', 'perTon'], label: '톤당 운반·처리', unit: '만원/톤' },
-      { path: ['waste', 'grapple'], label: '집게차', unit: '만원/회' },
+      { path: ['waste', 'grapple'], label: '집게차 상차만', unit: '만원/회' },
+      { path: ['waste', 'grappleTruck'], label: '집게차량(상차·운반·처리)', unit: '만원/대' },
     ],
   },
   {
@@ -162,13 +165,16 @@ export const RATE_FIELDS = [
       { path: ['site', 'protect'], label: '보양(1곳)', unit: '만원' },
       { path: ['site', 'adminReport'], label: '관리사무소 신고', unit: '만원' },
       { path: ['site', 'materialLift'], label: '자재 올리기', unit: '만원' },
-      { path: ['site', 'cleanup'], label: '준공 청소', unit: '만원' },
+      { path: ['site', 'cleanup'], label: '마무리 청소', unit: '만원' },
     ],
   },
   {
     group: '최소 공사비',
     icon: '📍',
-    fields: [{ path: ['minimumJob'], label: '단품 최소 공사비', unit: '만원' }],
+    fields: [
+      { path: ['minimumJob'], label: '단품 최소 공사비', unit: '만원' },
+      { path: ['minimumDemolitionSmall'], label: '소형 전체·원복 최소(12평 이하)', unit: '만원' },
+    ],
   },
   {
     group: '타일·방수·창호·수선 (2026)',
@@ -192,7 +198,7 @@ export const RATE_FIELDS = [
     ],
   },
   {
-    group: '보수적 견적 보호',
+    group: '손해 안 나게 잡기',
     icon: '🛡️',
     fields: [{ path: ['buffer'], label: '예비비(안전 버퍼)', unit: '%' }],
   },
@@ -201,7 +207,7 @@ export const RATE_FIELDS = [
 // 직종 목록 — 설정 일당과 '인부 종류' 고르기에 같이 쓴다.
 export const LABOR_ROLES = [
   { key: 'demolition', label: '철거 기공' },
-  { key: 'helper', label: '보조·잡부' },
+  { key: 'helper', label: '보조·보조 인부' },
   { key: 'wallpaper', label: '도배 기공' },
   { key: 'bathroom', label: '타일·욕실 기공' },
   { key: 'kitchen', label: '주방 설치 기공' },
@@ -215,7 +221,7 @@ export const LABOR_ROLES = [
   { key: 'painter', label: '페인트·탄성공' },
   { key: 'caulking', label: '코킹·실리콘공' },
   { key: 'repair', label: '수선·보수 기공' },
-  { key: 'cleaner', label: '준공 청소 인원' },
+  { key: 'cleaner', label: '마무리 청소 인원' },
 ];
 
 // 1평 = 3.305785㎡ — ㎡ 단가를 평당으로 바꿔 암산 없이 보여준다.
@@ -238,7 +244,7 @@ export function mergeRates(base, patch) {
       if (v && typeof v === 'object' && !Array.isArray(v)) {
         if (!target[k] || typeof target[k] !== 'object') target[k] = {};
         apply(target[k], v);
-      } else if (Number.isFinite(Number(v))) {
+      } else if ((typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v))) {
         target[k] = Number(v);
       }
     });
@@ -292,12 +298,13 @@ export function setRate(rates, path, value) {
 
 // 저장 직전 정리 — 비어 있거나 숫자가 아닌 칸은 기본 단가표 값으로 되돌린다.
 export function normalizeRates(rates) {
-  const next = cloneRates(rates || DEFAULT_RATES);
+  // 깨진 백업의 settings.rates가 문자열·숫자여도 설정 화면이 죽지 않게
+  const next = cloneRates(rates && typeof rates === 'object' && !Array.isArray(rates) ? rates : DEFAULT_RATES);
   const fix = (path) => {
     const raw = rateRaw(next, path);
     if (raw === '' || !Number.isFinite(Number(raw))) setRate(next, path, getRate(DEFAULT_RATES, path, 0));
   };
   RATE_FIELDS.forEach((group) => group.fields.forEach((f) => fix(f.path)));
-  [['buffer'], ['elevator'], ['minimumJob']].forEach(fix);
+  [['buffer'], ['elevator'], ['minimumJob'], ['minimumDemolitionSmall'], ['waste', 'grappleTruck']].forEach(fix);
   return next;
 }

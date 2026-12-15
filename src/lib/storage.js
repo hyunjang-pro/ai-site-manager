@@ -1,8 +1,9 @@
 // 저장·예시 데이터 — LocalStorage 자동 저장
-import { STORAGE_KEY, TRADES } from './constants.js';
+import { STORAGE_KEY, TRADES, STAGE_KEYS, COLLECTION_STAGES } from './constants.js';
 import { autoCaseTitle } from './classify.js';
 import { emptyWasteScopes } from './waste.js';
 import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
+import { migratePayments } from './payments.js';
 import { kstToday } from './date.js';
 
 const todayISO = () => kstToday();
@@ -45,8 +46,8 @@ function baseCase(overrides = {}) {
     wasteVehicle: '',
     asbestos: { builtYear: '', usage: 'unknown', ceiling: 'unknown', roof: 'unknown', insulation: 'no', areaSqm: '' },
     lifting: { floor: '', elevator: 'unknown', ladderAllowed: 'unknown', carryDistance: '', mode: '' },
-    demolition: { mode: '', items: [], access: '', exterior: false, scopeKind: '', scopeConfirmed: false, breaking: '', bathIncluded: false }, // scopeKind: strip/finish/restore/structural, ''=미확인
-    calibrationVersion: 2, // 보정 v2 (2026-12-15) — 기존 저장 현장은 sanitize에서 1로 고정
+    demolition: { mode: '', items: [], access: '', exterior: false, scopeKind: '', scopeConfirmed: false, breaking: '', bathIncluded: false, durationKind: '', expectedDays: '' }, // scopeKind: strip/finish/restore/structural, durationKind: oneDay/twoDay/multiDay, ''=미확인
+    calibrationVersion: 3, // 보정 v3 (라운드9: 기간 성격 분기+인원 배치) — 기존 저장 현장은 sanitize에서 옛 버전 고정
     fullInterior: false, // 집 전체·올수리 — 기본 포함 공정 보정
     survey: {},
     surveyAmounts: {},
@@ -98,12 +99,12 @@ function baseCase(overrides = {}) {
     changeLogs: [],
     lineEdits: {}, // 줄 직접 수정 {key:{kind,qty,unit,people,days,wage,amount,engineAmountMan,reason,at}}
     extraLines: [], // 현장에서 발견한 추가 작업 [{id,name,clientName,axis,amount,clientDelta,agreed,reason,at}]
-    quoteVersions: [], // 발행한 견적 버전 스냅샷 (보낸 버전은 수정·삭제 불가)
+    quoteVersions: [], // 발행한 보낸 견적 기록 스냅샷 (보낸 버전은 수정·삭제 불가)
     editJournal: [], // 바꾼 내역·되돌리기 [{at,label,before,after}]
     actuals: { days: '', waitDays: '', crewDays: '', costMan: '', contractMan: '', note: '' },
     scheduleEdit: { days: '', mode: '' }, // mode: people|wait|faster
     crew: [],
-    dispatch: { date: '', time: '08:00', vehicle: '1톤 포터', safetyEdu: true },
+    dispatch: { date: '', time: '08:00', vehicle: '1톤 포터', safetyEdu: true, meeting: '', parking: '' },
     agencyFeeRate: 10,
     negotiation: { proposal: '' },
     // 이 현장을 만들 때의 단가표 — 나중에 설정을 바꿔도 이 값으로 계속 계산된다
@@ -283,30 +284,125 @@ const SEED_CASES = [
 
 // 저장 파일이 오래됐거나 일부가 깨져도 앱이 죽지 않게, 예전 현장은 지금 기본값으로 한 번 덮어 읽는다.
 // (배열·객체 자리에 문자열이 들어간 경우가 실제로 있었다 — 그대로 쓰면 화면이 하얗게 죽는다)
+// 배열은 '배열인지'만 보지 않고 원소까지 거른다 — extraLines:[null] 같은 깨진 백업이
+// 계산·판단 표시을 throw시켜 장부 전체가 흰 화면이 되던 경로를 여기서 끊는다.
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const finiteOr = (v, fallback) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+// 금액·규모 상한 — 1e308 같은 값이 들어와도 Infinity 견적이 나가지 않게 자른다
+const clampNum = (v, min, max, fallback) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+};
+
 export function sanitizeStoredCase(c, rates) {
-  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  if (!isObj(c)) return null;
   const base = baseCase({ trade: TRADES[c.trade] ? c.trade : 'demolition' });
   const merged = { ...base, ...c };
-  ['waste', 'asbestos', 'lifting', 'design', 'customPlan', 'tileWork', 'plaster', 'dispatch', 'gates', 'subsidyApplicant', 'negotiation', 'paymentPlan', 'demolition'].forEach((k) => {
-    if (!merged[k] || typeof merged[k] !== 'object' || Array.isArray(merged[k])) merged[k] = base[k];
+  ['waste', 'asbestos', 'lifting', 'design', 'customPlan', 'tileWork', 'plaster', 'dispatch', 'gates', 'subsidyApplicant', 'negotiation', 'paymentPlan', 'demolition', 'lineEdits', 'actuals', 'scheduleEdit'].forEach((k) => {
+    if (!isObj(merged[k])) merged[k] = base[k];
   });
   ['survey', 'surveyAmounts', 'orderChecks', 'subsidyCheck', 'evidence', 'preview'].forEach((k) => {
-    if (!merged[k] || typeof merged[k] !== 'object' || Array.isArray(merged[k])) merged[k] = base[k];
+    if (!isObj(merged[k])) merged[k] = base[k];
   });
-  ['paymentsLog', 'photos', 'subScopes', 'customChecklist', 'excludedScopes', 'changeLogs', 'extraWorks', 'excludedWorks', 'excludedItems', 'crew', 'extraLines', 'quoteVersions', 'editJournal'].forEach((k) => {
-    if (merged[k] !== undefined && !Array.isArray(merged[k])) merged[k] = base[k] || [];
+  // 객체 배열 — null·문자열·숫자 원소는 버린다
+  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos'].forEach((k) => {
+    merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter(isObj);
   });
+  // 문자열 배열
+  ['subScopes', 'excludedScopes', 'extraWorks', 'excludedWorks', 'excludedItems'].forEach((k) => {
+    merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter((x) => typeof x === 'string');
+  });
+  // 중첩 객체가 깨진 경우까지 기본값으로 메운다 (gates.lift 등)
+  merged.gates = { ...base.gates, ...merged.gates, lift: { ...base.gates.lift, ...(isObj(merged.gates.lift) ? merged.gates.lift : {}) } };
+  merged.dispatch = { ...base.dispatch, ...merged.dispatch };
+  merged.design = { ...base.design, ...merged.design, details: Array.isArray(merged.design.details) ? merged.design.details.filter(isObj) : [] };
+  merged.demolition = { ...base.demolition, ...merged.demolition, items: Array.isArray(merged.demolition.items) ? merged.demolition.items.filter(isObj) : [] };
+  merged.waste = { ...base.waste, ...merged.waste, scopes: isObj(merged.waste.scopes) ? merged.waste.scopes : base.waste.scopes };
+  // 숫자 칸 유한성 — NaN/Infinity가 판단 표시·문서에 그대로 찍히지 않게
+  merged.marginRate = clampNum(merged.marginRate, 0, 90, base.marginRate);
+  if (merged.bufferRate !== undefined) merged.bufferRate = clampNum(merged.bufferRate, 0, 30, undefined);
+  merged.laborDays = clampNum(merged.laborDays, 0, 365, 1);
+  merged.agencyFeeRate = clampNum(merged.agencyFeeRate, 0, 100, 10);
+  ['customClientPrice', 'calledPrice'].forEach((k) => {
+    if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
+      const n = Number(merged[k]);
+      // 0·음수·비유한 호출가는 '안 부른 것'으로 되돌린다 — 0원 견적서가 나가는 경로 차단
+      merged[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
+    }
+  });
+  const sizeN = Number(merged.sizeValue);
+  merged.sizeValue = merged.sizeValue === '' || merged.sizeValue === null || merged.sizeValue === undefined || !Number.isFinite(sizeN) || sizeN <= 0
+    ? ''
+    : String(Math.min(sizeN, 100000));
+  if (!merged.sizeValue) merged.sizeUnknown = true;
+  // surveyAmounts·paymentPlan 안의 비유한 숫자도 걷어낸다
+  Object.keys(merged.surveyAmounts).forEach((k) => {
+    const n = Number(merged.surveyAmounts[k]);
+    if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
+    else merged.surveyAmounts[k] = Math.min(n, 1000000);
+  });
+  ['deposit', 'mid', 'balance'].forEach((k) => {
+    merged.paymentPlan[k] = clampNum(merged.paymentPlan[k], 0, 100, base.paymentPlan[k]);
+  });
+  // 줄 편집·추가 작업·변동 로그의 금액도 유한하게
+  Object.values(merged.lineEdits).forEach((ed) => {
+    if (!isObj(ed)) return;
+    ['qty', 'unit', 'people', 'days', 'wage', 'amount', 'engineAmountMan'].forEach((k) => {
+      if (ed[k] !== undefined) ed[k] = clampNum(ed[k], -1000000, 1000000, 0);
+    });
+  });
+  merged.extraLines = merged.extraLines.map((x) => ({
+    ...x,
+    amount: clampNum(x.amount, -1000000, 1000000, 0),
+    ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampNum(x.clientDelta, -1000000, 1000000, 0) } : {}),
+  }));
+  merged.changeLogs = merged.changeLogs.map((l) => ({
+    ...l,
+    // 부호는 type이 정한다 — amount에 음수가 들어오면 절댓값으로 읽고, 크기는 10억(10만만원)까지만
+    type: l.type === 'decrease' ? 'decrease' : 'increase',
+    amount: clampNum(Math.abs(Number(l.amount) || 0), 0, 100000, 0),
+    ...(l.costAmount !== undefined && l.costAmount !== '' && l.costAmount !== null
+      ? { costAmount: clampNum(Math.abs(Number(l.costAmount) || 0), 0, 100000, 0) }
+      : {}),
+    days: clampNum(l.days, -365, 365, 0),
+  }));
+  // 입금 단일 원장 — 옛 paidAmount를 원장 항목으로 옮기고 비운다(이중 합산 차단)
+  merged.paymentsLog = migratePayments(merged);
+  merged.paidAmount = 0;
+  // 단계·수금 상태가 깨진 값이면 기본값으로
+  if (!STAGE_KEYS.includes(merged.stage)) merged.stage = 'prelim';
+  if (!COLLECTION_STAGES.some((s) => s.id === merged.collection)) merged.collection = 'deposit_wait';
   // 보정 버전: 저장된 적 없는 현장은 옛 계산(v1) 고정 — 금액이 몰래 바뀌지 않는다
-  merged.calibrationVersion = c.calibrationVersion >= 2 ? 2 : 1;
-  merged.demolition = { ...base.demolition, ...(merged.demolition || {}) };
-  if (!merged.id) merged.id = base.id;
+  merged.calibrationVersion = c.calibrationVersion >= 3 ? 3 : c.calibrationVersion >= 2 ? 2 : 1;
+  // 기간 성격 답 정규화 — 깨진 값은 미확인으로
+  if (!['oneDay', 'twoDay', 'multiDay'].includes(merged.demolition.durationKind)) merged.demolition.durationKind = '';
+  merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
+    ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
+  if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;
   if (!TRADES[merged.trade]) merged.trade = 'unclassified';
-  if (typeof merged.sizeValue === 'number') merged.sizeValue = String(merged.sizeValue);
-  if (!merged.title) merged.title = '이름 없는 현장';
-  merged.unitPriceSnapshot = merged.unitPriceSnapshot && typeof merged.unitPriceSnapshot === 'object'
+  if (!merged.title || typeof merged.title !== 'string') merged.title = '이름 없는 현장';
+  merged.unitPriceSnapshot = isObj(merged.unitPriceSnapshot)
     ? mergeRates(DEFAULT_RATES, merged.unitPriceSnapshot)
-    : mergeRates(DEFAULT_RATES, rates || {});
+    : mergeRates(DEFAULT_RATES, isObj(rates) ? rates : {});
   return merged;
+}
+
+// 중복 id 정리 — 같은 id가 둘 있으면 수정·삭제가 둘 다 건드린다. 뒤쪽에 새 id를 준다.
+export function dedupeCaseIds(cases) {
+  const seen = new Set();
+  return (Array.isArray(cases) ? cases : []).map((c) => {
+    if (!c || !seen.has(c.id)) {
+      if (c) seen.add(c.id);
+      return c;
+    }
+    const next = { ...c, id: `case-${Math.random().toString(36).slice(2, 9)}` };
+    seen.add(next.id);
+    return next;
+  });
 }
 
 export function loadState() {
@@ -316,8 +412,9 @@ export function loadState() {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.cases)) {
         const settings = { ...defaultState().settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
+        settings.rates = mergeRates(DEFAULT_RATES, isObj(settings.rates) ? settings.rates : {});
         // 예전에 저장된 현장은 지금 설정 단가를 한 번 복사해 고정한다 (이후 설정 변경에 영향 없음)
-        const cases = parsed.cases.map((c) => sanitizeStoredCase(c, settings.rates)).filter(Boolean);
+        const cases = dedupeCaseIds(parsed.cases.map((c) => sanitizeStoredCase(c, settings.rates)).filter(Boolean));
         if (cases.length > 0) return { ...defaultState(), ...parsed, settings, cases };
         // 저장은 있는데 현장이 전부 깨졌다면 — 빈 장부가 아니라 예시로 되살린다
       }
@@ -331,7 +428,8 @@ export function loadState() {
 export function defaultState() {
   return {
     version: 1,
-    cases: SEED_CASES,
+    // 예시 현장도 같은 정규화를 거친다 — paidAmount가 입금 원장으로 옮겨져 이중 계산이 없다
+    cases: SEED_CASES.map((c) => sanitizeStoredCase(c)).filter(Boolean),
     settings: { apiKey: '', region: '안동', businessName: '경북 철거·인테리어', useAi: false, agencyFeeRate: 10, rates: cloneRates(DEFAULT_RATES) },
     lastSaved: '',
   };

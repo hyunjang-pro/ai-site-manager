@@ -191,9 +191,9 @@ export const TRADE_LIST = [
 // 장부 단계 (현황판 카운트와 동일)
 export const STAGES = [
   { id: 'prelim', label: '가견적', short: '가견적', hint: '첫 통화·요청서 단계' },
-  { id: 'survey', label: '실측예정', short: '실측', hint: '현장 실측 전' },
+  { id: 'survey', label: '답사 예정', short: '답사', hint: '현장 답사 전' },
   { id: 'working', label: '시공중', short: '시공중', hint: '철거·시공 진행' },
-  { id: 'balance', label: '잔금대기', short: '잔금', hint: '준공 후 정산 전' },
+  { id: 'balance', label: '잔금대기', short: '잔금', hint: '공사 끝난 뒤 정산 전' },
   { id: 'closed', label: '정산 완료', short: '완료', hint: '보관함으로 이동' },
 ];
 
@@ -244,7 +244,7 @@ export const SIZE_UNITS = ['평', '㎡', 'm', '칸', '개', '개소', '톤', '�
 
 export const STAGE_KEYS = STAGES.map((s) => s.id);
 
-// 실측 체크리스트 4분류 (15개 이상)
+// 답사 체크리스트 4분류 (15개 이상)
 export const SURVEY_GROUPS = [
   {
     id: 'access',
@@ -293,7 +293,7 @@ export const SURVEY_GROUPS = [
       { id: 'wasteIncluded', label: '폐기물 전부 내보내기 포함', hint: '생활폐기물 제외 명시' },
       { id: 'protectLevel', label: '가리기·먼지막이 필요(보양)', hint: '복도·엘베 보양' },
       { id: 'scopeCreep', label: '추가 요구 가능성 있음', hint: '범위 명시·4종 서면화' },
-      { id: 'afterCare', label: '준공 청소 요구', hint: '청소 인원 일당 × 2명(34평)' },
+      { id: 'afterCare', label: '마무리 청소 요구', hint: '청소 인원 일당 × 2명(34평)' },
     ],
   },
 ];
@@ -317,7 +317,7 @@ export const MISSING_LINES = [
   { id: 'adminDeposit', label: '관리사무소 신고', amount: 8, hint: '동의서 대행' },
   { id: 'materialLift', label: '자재 올리기', amount: 15, hint: '자재를 층까지' },
   { id: 'ladderSmall', label: '사다리차 소형', amount: 12, hint: '4층 규모 1회' },
-  { id: 'afterCare', label: '준공 청소', amount: 38, hint: '34평 · 청소 2명 × 19만' },
+  { id: 'afterCare', label: '마무리 청소', amount: 38, hint: '34평 · 청소 2명 × 19만' },
 ];
 
 export const EVIDENCE_SPOTS = [
@@ -353,7 +353,7 @@ export const WASTE_TYPE_LABEL = {
 
 export const REGION_DEFAULT = '안동';
 
-// 2026 하반기 보수적 원가 기본값 (설정에서 0·5·6·8%로 바꿀 수 있음)
+// 2026 하반기 넉넉히 잡은 원가 기본값 (설정에서 0·5·6·8%로 바꿀 수 있음)
 export const BUFFER_OPTIONS = [0, 5, 6, 8];
 export const BUFFER_DEFAULT = 6;
 

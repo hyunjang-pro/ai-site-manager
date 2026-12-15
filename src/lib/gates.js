@@ -23,7 +23,7 @@ export const STEP_GUIDES = {
       '이웃집에 인사 문자를 돌립니다(아래 문자 복사).',
       '사다리차 자리(주차·전선·소방통로)를 눈으로 확인합니다.',
     ],
-    tell: '기공에게 “○일 ○시 현장 집결, 철거 범위는 천장·벽체·바닥, 폐기물은 성상 분리해 마대에 담아 주세요.”',
+    tell: '기공에게 “○일 ○시 현장 집결, 철거 범위는 천장·벽체·바닥, 폐기물은 종류별 분리해 마대에 담아 주세요.”',
   },
   waterproof: {
     what: '방수 위에 물을 채워 48시간 두고 아래층 누수를 확인하는 단계입니다. 이걸 건너뛰고 타일을 깔면 누수 배상은 전부 우리 몫입니다.',
@@ -45,22 +45,22 @@ export const STEP_GUIDES = {
     tell: '도배 기공에게 “초배·퍼티 끝났고 24시간 건조했습니다. 오늘 정배 들어가 주세요.”',
   },
   kitchen: {
-    what: '기존 싱크대를 철거하고 물·가스를 잠근 뒤, 상판을 실측해 설치하는 단계입니다. 상판은 가공 후 변경이 안 됩니다.',
+    what: '기존 싱크대를 철거하고 물·가스를 잠근 뒤, 상판을 현장 확인해 설치하는 단계입니다. 상판은 가공 후 변경이 안 됩니다.',
     checks: [
       '급수·배수·가스 밸브를 잠그고 확인합니다.',
-      '상판 실측(수전 홀 위치, 싱크볼 좌우)을 확정합니다.',
+      '상판 현장 확인(수전 홀 위치, 싱크볼 좌우)을 확정합니다.',
       '철거 후 바닥·벽 상태(누수·곰팡이)를 확인합니다.',
     ],
-    tell: '설치 기공에게 “상판 실측 확정됐습니다. 수전 홀은 왼쪽, 싱크볼은 오른쪽입니다.”',
+    tell: '설치 기공에게 “상판 현장 확인 확정됐습니다. 수전 홀은 왼쪽, 싱크볼은 오른쪽입니다.”',
   },
   demolition: {
-    what: '마감재를 걷어내고 폐기물을 성상별로 분리해 반출하는 단계입니다. 섞으면 처리비가 최대 6배가 됩니다.',
+    what: '마감재를 걷어내고 폐기물을 종류별로 분리해 반출하는 단계입니다. 섞으면 처리비가 최대 6배가 됩니다.',
     checks: [
       '철거 전 6부위(바닥·벽·천장·복도·승강기·인접세대)를 촬영합니다.',
       '마대를 5종(콘크리트·목재·석고·금속·비닐)으로 나눕니다.',
       '숨은 물량(천장 위·벽 속)이 나오면 사진부터 찍습니다.',
     ],
-    tell: '철거 기공에게 “성상별로 마대 분리해서 담고, 천장 위 숨은 물량 나오면 바로 사진 찍어 주세요.”',
+    tell: '철거 기공에게 “종류별로 마대 분리해서 담고, 천장 위 숨은 물량 나오면 바로 사진 찍어 주세요.”',
   },
   groundwork: {
     what: '땅을 파고 고르고 다지는 단계입니다. 파기 전에 배관·전선 위치를 확인하지 않으면 복구비를 우리가 냅니다.',
@@ -73,14 +73,14 @@ export const STEP_GUIDES = {
     tell: '장비 기사에게 “매설 배관 위치 표시했으니 그 선은 건드리지 마시고, 잔토는 따로 모아 주세요. 되메우기는 30cm씩 다져주세요.”',
   },
   waste: {
-    what: '폐기물을 성상별로 나눠 상차하고 처리장으로 보내는 단계입니다. 계량증명서·처리확인서가 남아야 나중에 “어디에 버렸냐”는 말을 막을 수 있습니다.',
+    what: '폐기물을 종류별로 나눠 상차하고 처리장으로 보내는 단계입니다. 계량증명서·처리확인서가 남아야 나중에 “어디에 버렸냐”는 말을 막을 수 있습니다.',
     checks: [
       '수거 전 전체 사진을 남깁니다(짐이 있던 상태).',
-      '마대를 성상별(콘크리트·목재·석고·금속·비닐)로 나눠 상차합니다.',
+      '마대를 종류별(콘크리트·목재·석고·금속·비닐)로 나눠 상차합니다.',
       '상차 적재량과 계근 결과를 사진으로 남깁니다.',
       '복도·엘리베이터에 파손·오염이 없는지 확인합니다.',
     ],
-    tell: '인부에게 “성상별로 나눠 싣고, 계량증명서 받아 사진 찍어 보내주세요. 끝나면 빈 공간도 같은 자리에서 찍어주세요.”',
+    tell: '인부에게 “종류별로 나눠 싣고, 계량증명서 받아 사진 찍어 보내주세요. 끝나면 빈 공간도 같은 자리에서 찍어주세요.”',
   },
   labor: {
     what: '필요 인원과 숙련도를 정해 현장에 보내고, 작업 범위를 서면으로 남기는 단계입니다.',
@@ -99,11 +99,11 @@ export const STEP_GUIDES = {
   gate4: {
     what: '완성된 현장을 손님과 함께 확인하고, 하자 목록을 정리하고, 잔금을 받아 끝내는 단계입니다.',
     checks: [
-      '준공 사진을 같은 자리·같은 각도로 찍어 손님에게 보냅니다.',
+      '끝난 뒤 사진을 같은 자리·같은 각도로 찍어 손님에게 보냅니다.',
       '하자 목록을 글로 남기고 처리 완료를 표시합니다.',
       '잔금 입금을 확인한 뒤 정산 완료 처리합니다.',
     ],
-    tell: '손님에게 “준공 사진 보내드립니다. 하자 ○건은 ○일까지 처리하겠습니다. 잔금 확인되면 정산 마무리하겠습니다.”',
+    tell: '손님에게 “끝난 뒤 사진 보내드립니다. 하자 ○건은 ○일까지 처리하겠습니다. 잔금 확인되면 정산 마무리하겠습니다.”',
   },
 };
 
@@ -203,7 +203,7 @@ export function buildGates(c, trade) {
     title: '관리실 신고·보양·사다리차 승인 → 철거 인부 투입',
     prereqs: mgmtItems.map((m) => ({ ...m, done: !!lift[m.id] })),
     locks: ['철거 인부 투입', '집게차·덤프 진입'],
-    unlocks: '철거 기공·잡부 투입 가능',
+    unlocks: '철거 기공·보조 인부 투입 가능',
     warning: '사다리차 승인 전 철거 착수는 지연 1순위 원인입니다. 승인 없이는 인부를 부르지 마세요.',
     done: mgmtDone,
     gate1Done: !!g.deposit,
@@ -255,30 +255,30 @@ export function buildGates(c, trade) {
     gate3 = {
       id: 'g3',
       step: '3단계',
-      title: '철거·단수·가스 차단 → 상판 실측·설치',
+      title: '철거·단수·가스 차단 → 상판 현장 확인·설치',
       prereqs: [
         { id: 'demo', label: '기존 싱크대 철거', done: !!g.demo },
         { id: 'water', label: '급수·배수 차단 및 마감', done: !!g.water },
         { id: 'gas', label: '가스레인지 분리·차단', done: !!g.gas },
-        { id: 'measure', label: '상판 실측(수전 홀 위치 확정)', done: !!g.measure },
+        { id: 'measure', label: '상판 현장 확인(수전 홀 위치 확정)', done: !!g.measure },
       ],
       locks: ['상판 가공 발주', '설치 기공 배차'],
       unlocks: '상판 가공 발주 · 설치 기공 배차 가능',
-      warning: '상판 가공 후 수전 홀 위치 변경은 불가합니다. 실측·확정 후 발주하세요.',
+      warning: '상판 가공 후 수전 홀 위치 변경은 불가합니다. 현장 확인·확정 후 발주하세요.',
       done: !!(g.demo && g.water && g.gas && g.measure),
     };
   } else if (trade === 'waste') {
-    const prereqs = [{ id: 'separate', label: '마대 성상 분리(5종)', done: !!g.separate }];
+    const prereqs = [{ id: 'separate', label: '마대 종류별 분리(5종)', done: !!g.separate }];
     if (estTons >= 5) prereqs.push({ id: 'plan', label: `5톤 이상 처리계획서 신고 (${estTons}톤)`, done: !!g.plan });
     prereqs.push({ id: 'ticket', label: '처리확인서·계량증명서 준비', done: !!g.ticket });
     gate3 = {
       id: 'g3',
       step: '3단계',
-      title: '성상 분리·반출 → 차량 배차·처리',
+      title: '종류별 분리·반출 → 차량 배차·처리',
       prereqs,
       locks: ['차량 배차', '폐기물 반출'],
       unlocks: '차량 배차 · 폐기물 반출 가능',
-      warning: '섞인 마대 하나가 처리비를 3~6배로 만듭니다. 성상별로 나눠 두세요.',
+      warning: '섞인 마대 하나가 처리비를 3~6배로 만듭니다. 종류별로 나눠 두세요.',
       done: prereqs.every((p) => p.done),
     };
   } else if (trade === 'labor') {
@@ -310,18 +310,18 @@ export function buildGates(c, trade) {
       done: !!(g.demo && g.evidence),
     };
   } else if (trade === 'demolition' || (trade === 'combined' && hasScope(c, 'demolition'))) {
-    const prereqs = [{ id: 'separate', label: '마대 성상 분리(5종)', done: !!g.separate }];
+    const prereqs = [{ id: 'separate', label: '마대 종류별 분리(5종)', done: !!g.separate }];
     if (estTons >= 5) prereqs.push({ id: 'plan', label: `5톤 이상 처리계획서 신고 (${estTons}톤)`, done: !!g.plan });
     if (hasScope(c, 'groundwork')) prereqs.push({ id: 'buried', label: '지하 매설물·굴삭기 진입 확인', done: !!g.buried });
     prereqs.push({ id: 'evidence', label: '철거 전 6부위 촬영', done: !!g.evidence });
     gate3 = {
       id: 'g3',
       step: '3단계',
-      title: '폐기물 성상 분리·반출 계획 → 집게차·덤프 배차',
+      title: '폐기물 종류별 분리·반출 계획 → 집게차·덤프 배차',
       prereqs,
       locks: ['집게차·덤프 배차', '폐기물 반출'],
       unlocks: '집게차·덤프 배차 · 폐기물 반출 가능',
-      warning: '섞인 마대 하나가 단가를 3~6배로 만듭니다. 성상별로 나눠 두세요.',
+      warning: '섞인 마대 하나가 단가를 3~6배로 만듭니다. 종류별로 나눠 두세요.',
       done: prereqs.every((p) => p.done),
     };
   } else {
@@ -347,13 +347,13 @@ export function buildGates(c, trade) {
     step: '4단계',
     title: '준공 검수·잔금 → 정산 완료',
     prereqs: [
-      { id: 'donePhoto', label: '준공 사진', done: !!g.donePhoto },
+      { id: 'donePhoto', label: '끝난 뒤 사진', done: !!g.donePhoto },
       { id: 'defect', label: '하자 리스트 종결', done: !!g.defect },
       { id: 'balancePaid', label: '잔금 입금 확인', done: !!g.balancePaid },
     ],
     locks: ['정산 완료 처리'],
     unlocks: '정산 완료 처리 가능 (보관함으로 이동)',
-    warning: '준공 사진·하자 종결·잔금 입금 3개가 모두 있어야 정산 완료입니다.',
+    warning: '끝난 뒤 사진·하자 종결·잔금 입금 3개가 모두 있어야 정산 완료입니다.',
     done: !!(g.donePhoto && g.defect && g.balancePaid),
   };
 
@@ -385,7 +385,7 @@ export function buildTimeline(c, calc, gates = []) {
         done: depositDone && planDone,
         items: ['차량(반차·1톤·2.5톤) 확정', '상차 인부 확정', '반입 시간·처리장 확인', '현장 출입·주차'],
       },
-      { label: '당일 · 수거·상차·계근', done: gate3Done, items: ['성상별 수거', '상차·적재량 사진', '계량증명서 받기'] },
+      { label: '당일 · 수거·상차·계근', done: gate3Done, items: ['종류별 수거', '상차·적재량 사진', '계량증명서 받기'] },
       { label: '완료 · 사진·정산', done: gate4Done, items: ['수거 후 빈 공간 사진', '처리확인서 보관', '잔금 정산'] },
     ];
   }
@@ -412,13 +412,13 @@ export function buildTimeline(c, calc, gates = []) {
       {
         label: 'D-2 · D-1 사전 준비',
         done: depositDone,
-        items: ['반출 차량·장비 배차', '관리실 신고·보양', '성상 분리 마대 준비'],
+        items: ['반출 차량·장비 배차', '관리실 신고·보양', '종류별 분리 마대 준비'],
       },
       {
         label: '당일 · 반출·터파기',
         done: gate3Done,
         items: [
-          ...(demo ? ['철거·해체', '성상 분리 반출'] : []),
+          ...(demo ? ['철거·해체', '종류별 분리 반출'] : []),
           ...(ground ? ['터파기·정지', '다짐·되메우기'] : []),
           ...(!demo && !ground ? ['현장 작업', '반출·정리'] : []),
         ],
@@ -446,7 +446,7 @@ export function buildTimeline(c, calc, gates = []) {
         ? ['철거·반출', '주공정 시공', '마감 정리']
         : ['바탕 정리', '주공정 시공', '마감 정리'],
     },
-    { label: '완료 · 잔금', done: gate4Done, items: ['준공 사진', '하자 정리', '잔금 입금'] },
+    { label: '완료 · 잔금', done: gate4Done, items: ['끝난 뒤 사진', '하자 정리', '잔금 입금'] },
   ];
 }
 

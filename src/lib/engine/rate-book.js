@@ -13,20 +13,41 @@ const total = (x) => (x.m || 0) + (x.l || 0) + (x.e || 0) + (x.w || 0);
 export const RATE_BOOK = {
   // ── 철거 ──
   demolition: {
-    perManDayPyung: { restore: 5, finish: 8, strip: 5, structural: 1.5 }, // 보정 v2: DB crew 기준 5평/인·일
+    perManDayPyung: { restore: 5, finish: 8, strip: 6, structural: 1.5 }, // 보정 v2: DB crew 기준 5평/인·일
     perManDayPyungV1: { restore: 3.5, finish: 8, strip: 4.5, structural: 1.5 },
-    tonsPerPyung: { restore: 0.17, finish: 0.09, strip: 0.17, structural: 0.8 }, // 보정 v2
+    tonsPerPyung: { restore: 0.17, finish: 0.09, strip: 0.14, structural: 0.8 }, // 보정 v2
     tonsPerPyungV1: { restore: 0.2, finish: 0.1, strip: 0.26, structural: 0.8 },
     crew: { helperMinPyung: 12 },
-    // 상가 원상복구(천장·벽체·바닥 마감까지 뜯고 반출)는 안동·지방 시세 평당 22~25만(고객가)이다.
-    // 그 안에서 인건비 몫은 평당 12만 — 아래 층·물량 보정은 이 선을 넘지 않는다.
-    restoreLaborPerPyung: 11,
+    // 원복 인건비 하한 — 실공사 14건 백테스트로 기본 8만/평(편향 +32.7→+7.9%).
+    // 안동·경북 상가 시세(18~28만/평)를 방어하려면 현장에서 토글로 11만을 켠다(기본값 아님).
+    // 보정 v3 평수 구간 계수 (라운드9 추정, 라운드10 연속 보간) — 기간 답이 있는 전체철거만.
+    // DB 102건 실제/예측 비율 중앙값을 구간 표본수/(표본수+15)로 1.0 쪽 축소 추정한 값.
+    // 라운드9의 계단식(≤35평 1.133 → ≤60평 0.930)은 35→36평에서 고객가가 68만 떨어지는
+    // 절벽을 만들었다(교차검수 r9 P1). 계수 자체는 그대로 두고, 구간 대표 평수(앵커) 사이를
+    // 로그 선형으로 이어 절벽을 없앤다. 앵커는 DB 평수 뭉침(10·20·30·40평대)에 맞췄다.
+    // 기간 구간 계수·기간×평수 계수는 holdout에서 더 나빠 적용하지 않았다 (accuracy-r9.md).
+    segmentFactorAnchors: [
+      { pyung: 10, factor: 1.099 },
+      { pyung: 20, factor: 1.092 },
+      { pyung: 30, factor: 1.133 },
+      { pyung: 38, factor: 0.93 },
+      { pyung: 70, factor: 0.971 },
+    ],
+    // 원복 설비 많은 업종(음식·주점·미용) 계수 (라운드10) — 주방·덕트·배관·그리스트랩
+    // 철거가 붙어 같은 평수 사무실·학원보다 비싸다. DB 원복 10건 중 해당 5건의
+    // 실제/예측 중앙값 1.29를 n/(n+3)으로 축소한 1.17만, 상향만 적용한다.
+    // LOO MAPE 63.8→61.7%, 추가 B등급 4건 36.8→34.8% (accuracy-r10.md).
+    // 반대쪽(사무실 등 하향 0.64)은 부분 범위 제목이 섞여 있어 적용하지 않았다.
+    restoreTradeFactor: 1.17,
+    restoreTradePattern: /식당|음식점|고깃집|술집|호프|주점|와인|미용실|헤어|바버|횟집|분식|치킨|피자|베이커리|제과|정육|수산물|주방.*원상복구/,
+    restoreLaborPerPyung: 8,
+    restoreDefenseLaborPerPyung: 11,
     restoreScope: /원상복구|원복/, // '전체 철거·철거 공사'는 원복 증거가 아니다 (보정 v2)
     consumables: { min: 5, max: 10, perPyung: 0.53, axis: line(0, 0, 1, 0) },
   },
   // ── 도배·바닥 ──
   wallpaper: {
-    roll: { paper: line(4.2), silk: line(4.5) },
+    roll: { paper: line(2.0), silk: line(4.5) }, // 합지 롤 2.0만 — 공급가 역산 1.5~2.3만 (실크와 같은 4.2만은 과대)
     floor: { t18: line(1.1), t22: line(1.5), t45: line(2.6), deco: line(2.4), hard: line(3.4) },
     wallPyungPerPyung: 2.3,
     lossRate: 1.15,
@@ -34,12 +55,12 @@ export const RATE_BOOK = {
   },
   // ── 욕실 ──
   bathroom: {
-    tile: line(35, 25),
+    tile: line(35), // 타일 자재만 — 시공 노무는 타일공 줄 하나로만 센다(이중 계산 제거)
     tileStrip: line(0, 45),
     fixture: line(50),
     waterproof: line(12, 8),
     demolition: line(0, 80),
-    waste: line(0, 0, 0, 20),
+    waste: line(0, 0, 0, 0), // 올철거 '철거 및 폐기' 80만에 폐기 포함 — 별도 폐기 줄 중복 제거
     overlayWaste: line(0, 0, 0, 5),
     tileOnlyWaste: line(0, 0, 0, 12),
     ubrExtra: line(0, 90),
@@ -56,7 +77,8 @@ export const RATE_BOOK = {
     counterWaste: line(0, 0, 0, 10),
     demoOnly: line(0, 30),
     demoOnlyWaste: line(0, 0, 0, 28),
-    laborDays: 1.5, // 싱크대 도급단가에 설치 포함 — 철거·설비·마감 1.5일만 (이중계산 방지)
+    laborDays: 0.5, // 싱크대+상판은 도급 매입(설치 포함) — 자체 노무는 철거·설비 보조 0.5일만
+    passThroughMargin: 10, // 도급 매입액에는 일반 마진 대신 통과·관리 마진 10%만
   },
   // ── 타일·방수 (면적) ──
   tile: {
@@ -127,8 +149,8 @@ export const RATE_BOOK = {
   },
   // ── 필름 ──
   film: {
-    matPerSqm: line(1.8),
-    perDay: 14,
+    matPerSqm: line(0.9), // 필름 자재만 — ㎡당 자재+시공 시세 1.8~2.5만과 맞춘다
+    perDay: 20,
     minimum: 25,
     doorSqm: 3.6,
   },
@@ -246,4 +268,22 @@ export function axisAmount(entry, qty = 1) {
 // 인건비 일당은 사용자가 설정에서 바꿀 수 있으므로 rates에서 읽는다
 export function dayRate(rates, role, fallback) {
   return getRate(rates || ratesOf(null), ['labor', role], fallback);
+}
+
+// 평수 구간 계수 — 앵커 사이 로그 선형 보간 (계단 절벽 금지, 라운드10).
+// 앵커 밖은 끝값으로 고정한다.
+export function segmentFactorFor(pyung) {
+  const anchors = RATE_BOOK.demolition.segmentFactorAnchors;
+  const p = Number(pyung) || 0;
+  if (!(p > 0)) return 1;
+  if (p <= anchors[0].pyung) return anchors[0].factor;
+  for (let i = 1; i < anchors.length; i += 1) {
+    if (p <= anchors[i].pyung) {
+      const a = anchors[i - 1];
+      const b = anchors[i];
+      const t = (p - a.pyung) / (b.pyung - a.pyung);
+      return Math.exp(Math.log(a.factor) + (Math.log(b.factor) - Math.log(a.factor)) * t);
+    }
+  }
+  return anchors[anchors.length - 1].factor;
 }

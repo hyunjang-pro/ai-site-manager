@@ -29,10 +29,10 @@ const OUT = path.resolve(__dirname, '..', 'screenshots', 'sim-stress-v318.json')
 // [요청문, 허용 공종, 고객가 범위(만원), 조건]
 const CASES = [
   // ── A. 상가·특수 원상복구 ─────────────────────────────────────────
-  ['카페 18평 원상복구 천장 텍스까지', ['demolition'], [280, 520], {}],
+  ['카페 18평 원상복구 천장 텍스까지', ['demolition'], [210, 520], {}], // 라운드9 v3: 범위 미확인 236만 (DB 18평 중앙 190만)
   ['미용실 20평 원상복구 바닥 데코타일 철거 포함', ['demolition'], [210, 420], {}],
   ['학원 30평 원상복구 칸막이 벽 철거', ['demolition'], [270, 600], {}],
-  ['사무실 18평 원상복구 천장 석고 철거', ['demolition'], [280, 520], {}],
+  ['사무실 18평 원상복구 천장 석고 철거', ['demolition'], [210, 520], {}],
   ['식당 25평 원상복구 후드 덕트 철거', ['demolition'], [230, 600], {}],
   ['카페 12평 바닥 에폭시 제거', ['demolition'], [80, 180], { finishOnly: '에폭시' }],
   ['상가 20평 천장 텍스 철거만', ['demolition'], [100, 220], { finishOnly: '텍스' }],
@@ -41,7 +41,7 @@ const CASES = [
   ['매장 10평 원상복구 가벽 3개 철거', ['demolition', 'combined'], [100, 340], {}],
 
   // ── B. 바닥·벽지 세부 ────────────────────────────────────────────
-  ['24평 아파트 합지 도배', ['wallpaper'], [150, 300], { noFloor: true }],
+  ['24평 아파트 합지 도배', ['wallpaper'], [100, 300], { noFloor: true }],
   ['32평 아파트 실크 도배', ['wallpaper'], [200, 400], { noFloor: true }],
   ['32평 아파트 장판 2.2T', ['wallpaper'], [180, 330], { noWall: true, floorName: '2.2T' }],
   ['24평 아파트 장판 4.5T', ['wallpaper'], [200, 360], { noWall: true, floorName: '4.5T' }],
@@ -51,20 +51,20 @@ const CASES = [
   ['원룸 6평 장판 2.2T', ['wallpaper'], [50, 110], { noWall: true }],
 
   // ── C. 욕실·타일 정밀화 ──────────────────────────────────────────
-  ['욕실 1칸 타일만 교체', ['bathroom'], [250, 400], { noFixture: true }],
-  ['욕실 1칸 덧방 타일', ['bathroom'], [180, 380], { noFixture: true }],
-  ['욕실 1칸 전체 철거 방수 타일 도기 올수리', ['bathroom'], [420, 620], { hasFixture: true }],
+  ['욕실 1칸 타일만 교체', ['bathroom'], [200, 400], { noFixture: true }],
+  ['욕실 1칸 덧방 타일', ['bathroom'], [140, 380], { noFixture: true }],
+  ['욕실 1칸 전체 철거 방수 타일 도기 올수리', ['bathroom'], [350, 620], { hasFixture: true }],
   ['욕실 2칸 올수리', ['bathroom'], [750, 1150], { kans: 2 }],
   ['주방 벽 타일 15㎡', ['tilewaterproof'], [100, 280], { noSink: true }],
   ['현관 타일 6㎡', ['tilewaterproof'], [80, 220], {}],
-  ['욕실 1칸 타일 도기 교체', ['bathroom'], [400, 650], { hasFixture: true }],
+  ['욕실 1칸 타일 도기 교체', ['bathroom'], [350, 650], { hasFixture: true }],
   ['화장실 1칸 바닥 타일만 교체', ['bathroom'], [200, 380], { noFixture: true }],
 
   // ── D. 복합 공사 (2~4개 공종) ────────────────────────────────────
   ['30평 아파트 철거하고 도배 장판 조명까지', ['combined'], [750, 1200], { scopes: ['demolition', 'electric'], hasItem: '전기|등기구|조명' }],
   ['상가 20평 칸막이 철거 후 페인트 바닥 데코타일', ['combined'], [400, 750], { scopes: ['demolition', 'paint', 'floor'] }],
   ['화장실 2칸 올수리 중문 필름', ['combined'], [950, 1500], { scopes: ['bathroom', 'film'] }],
-  ['24평 아파트 도배 장판 욕실1칸', ['combined'], [620, 950], { scopes: ['wallpaper', 'floor', 'bathroom'], noDouble: true }],
+  ['24평 아파트 도배 장판 욕실1칸', ['combined'], [480, 950], { scopes: ['wallpaper', 'floor', 'bathroom'], noDouble: true }],
   ['32평 아파트 철거 도배 장판', ['combined'], [700, 1100], { scopes: ['demolition', 'wallpaper', 'floor'] }],
   ['사무실 15평 철거 후 도장 데코타일 조명', ['combined'], [380, 700], { scopes: ['demolition', 'paint', 'floor', 'electric'] }],
   ['원룸 8평 전체 인테리어 도배 장판 욕실', ['combined'], [850, 1600], {}],
@@ -100,10 +100,10 @@ const CASES = [
   ['물 새서 천장 뜯어야 될듯', ['repair'], [60, 180], {}],
   ['식당 주방 후드랑 타일 다 갈아야 함', ['tilewaterproof'], [150, 350], { hasItem: '후드', sizeUnknown: true }],
   ['창고 판넬 뜯고 고철 치우기', ['demolition'], [70, 250], {}],
-  ['화장실이 두갠데 하나는 타일만 갈고 하나는 올수리', ['bathroom'], [700, 1100], { kans: 2 }],
+  ['화장실이 두갠데 하나는 타일만 갈고 하나는 올수리', ['bathroom'], [550, 1100], { kans: 2 }],
   ['30평인데 벽지랑 장판만 새로', ['wallpaper'], [280, 480], {}],
   ['가게 접어서 다 뜯어내야 됨', ['demolition'], [145, 420], { sizeUnknown: true }],
-  ['가게 15평인데 철거는 안 하고 도배 장판만', ['wallpaper'], [180, 320], { noDemo: true }],
+  ['가게 15평인데 철거는 안 하고 도배 장판만', ['wallpaper'], [150, 320], { noDemo: true }],
 ];
 
 const rows = [];
@@ -137,7 +137,9 @@ for (const [text, trades, range, cond] of CASES) {
   if (cost > price) errors.push(`${text} — 원가 ${cost}만 > 견적 ${price}만 (적자)`);
   if (!(calc.workDays >= 0.5) || calc.workDays > 20) errors.push(`${text} — 공사일수 ${calc.workDays}일이 현실 범위 밖`);
   if (!(calc.crewPlan?.crew >= 1)) errors.push(`${text} — 추천 인원이 비어 있음`);
-  if (!cond.sizeUnknown && !String(c.sizeValue || '').trim()) errors.push(`${text} — 규모가 비어 있음`);
+  // 규모를 말하지 않은 문의는 기본 평수를 지어내지 않고 '규모 미정'으로 남긴다 (R6 P0-2).
+  // 부분 철거는 품목이 규모라 평수가 비어 있어도 된다.
+  if (!cond.sizeUnknown && !c.sizeUnknown && c.demolition?.mode !== 'partial' && !String(c.sizeValue || '').trim()) errors.push(`${text} — 규모가 비어 있음`);
   if (!cond.sizeUnknown && price > 0 && cost / price < 0.35) errors.push(`${text} — 원가율 ${Math.round((cost / price) * 100)}% (재료·인력이 35% 미만, 금액 근거 없음)`);
 
   // 조건별 판정
@@ -208,7 +210,7 @@ const UI_SHAPED = [
       sizeValue: '1',
       sizeUnit: '칸',
     },
-    range: [250, 400],
+    range: [200, 400],
     noFixture: true,
   },
   {

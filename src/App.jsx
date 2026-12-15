@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Building2, HardHat, Lock, Settings } from 'lucide-react';
+import { ArrowLeft, HardHat, Settings } from 'lucide-react';
 import HomeScreen from './components/HomeScreen.jsx';
 import Workspace from './components/Workspace.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
@@ -7,6 +7,7 @@ import LockScreen from './components/LockScreen.jsx';
 import NewCaseModal from './components/NewCaseModal.jsx';
 import BidsScreen from './components/BidsScreen.jsx';
 import { isUnlocked, setUnlocked } from './lib/auth.js';
+import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
 import { loadState, saveState, newCase, composeCase } from './lib/storage.js';
 import { BIDS, bidStats, bidToCase } from './lib/bids.js';
@@ -23,6 +24,8 @@ export default function App() {
   const [tab, setTab] = useState(1);
   const [toastMsg, setToastMsg] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [bigText, setBigTextState] = useState(() => getBigText());
+  useEffect(() => { applyBigText(bigText); }, [bigText]);
   const [newCaseOpen, setNewCaseOpen] = useState(false);
   const [savedAt, setSavedAt] = useState('');
   // 부모님·가족 폰에 보낸 #share= 링크 — 잠금을 풀 때 자동 적용한다
@@ -171,38 +174,33 @@ export default function App() {
   return (
     <div className="min-h-[100dvh] bg-canvas">
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur no-print">
-        <div className="mx-auto flex max-w-3xl items-center gap-2.5 px-4 py-2.5">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-1">
           {screen === 'case' || screen === 'bids' ? (
             <button
               type="button"
               onClick={() => setScreen('home')}
               aria-label="장부로 돌아가기"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-ink-2 active:bg-slate-200"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-ink-2 active:bg-slate-200"
             >
               <ArrowLeft className="h-5 w-5" strokeWidth={2.4} />
             </button>
           ) : (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-brand">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-brand">
               <HardHat className="h-5 w-5" strokeWidth={2.2} />
             </div>
           )}
           <div className="min-w-0 flex-1">
             <div
               className={
-                screen === 'case'
-                  ? 'line-clamp-2 text-[15px] font-bold leading-[19px] tracking-tight text-ink'
-                  : 'text-[15px] font-extrabold tracking-tight text-ink'
+                'truncate text-[0.9375rem] font-bold tracking-tight text-ink'
               }
             >
               {screen === 'case' ? activeCase?.title || '현장' : screen === 'bids' ? '관공서 일감' : 'AI 현장 매니저'}
             </div>
-            <div className="mt-0.5 flex items-center gap-1 text-2xs font-semibold text-ink-3">
-              {screen === 'case' ? (
-                <span className="truncate">
-                  {activeCase?.region || '지역 미입력'} · {activeCase?.clientName || '고객 미입력'}
-                </span>
-              ) : screen === 'bids' ? (
-                <span className="truncate">안동·경북 실제 공고 · 매일 갱신</span>
+            {screen === 'case' ? null : (
+            <div className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-ink-3">
+              {screen === 'bids' ? (
+                <span className="truncate">안동·경북 실제 공고 · 수집일 기준</span>
               ) : (
                 <>
                   <span
@@ -213,23 +211,30 @@ export default function App() {
                 </>
               )}
             </div>
+            )}
           </div>
           <button
             type="button"
             onClick={() => {
-              setUnlocked(false);
-              setUnlockedState(false);
+              const next = !bigText;
+              setBigText(next);
+              setBigTextState(next);
+              showToast(next ? '글자를 크게 바꿨습니다' : '글자를 보통으로 바꿨습니다');
             }}
-            aria-label="잠그기"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-ink-3 active:bg-slate-200"
+            aria-pressed={bigText}
+            aria-label="글자 크게 보기"
+            className={cx(
+              'flex h-12 shrink-0 items-center justify-center rounded-xl px-3 text-sm font-bold active:bg-slate-200',
+              bigText ? 'bg-ink text-white' : 'bg-slate-100 text-ink-2'
+            )}
           >
-            <Lock className="h-4 w-4" strokeWidth={2.2} />
+            글자 크게
           </button>
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
             aria-label="설정"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-ink-2 active:bg-slate-200"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-ink-2 active:bg-slate-200"
           >
             <Settings className="h-[18px] w-[18px]" strokeWidth={2.2} />
           </button>
@@ -272,6 +277,9 @@ export default function App() {
       <NewCaseModal open={newCaseOpen} onClose={() => setNewCaseOpen(false)} onCreate={handleCreate} settings={state.settings} />
       <SettingsModal
         open={settingsOpen}
+        bigText={bigText}
+        onBigText={(v) => { setBigText(v); setBigTextState(v); }}
+        onLock={() => { setSettingsOpen(false); setUnlocked(false); setUnlockedState(false); }}
         onClose={() => setSettingsOpen(false)}
         state={state}
         setState={setState}

@@ -14,25 +14,27 @@ export default {
           'sans-serif',
         ],
       },
+      // 라운드8: 노안 기준 타입 스케일 상향 + rem (글자 크게 토글 연동)
+      // 2xs=14(배지) xs=14(설명 최소) sm=15(본문) base=16 lg=18 — 13px 요소 없음
       fontSize: {
-        '2xs': ['12px', '16px'],
-        xs: ['13px', '18px'],
-        sm: ['13px', '19px'],
-        base: ['15px', '23px'],
-        lg: ['17px', '25px'],
-        xl: ['19px', '27px'],
-        '2xl': ['22px', '30px'],
-        '3xl': ['26px', '34px'],
-        '4xl': ['31px', '38px'],
-        '5xl': ['36px', '42px'],
+        '2xs': ['0.875rem', '1.25rem'], // 라운드9: 13px 폐지 — 배지도 14px
+        xs: ['0.875rem', '1.25rem'],
+        sm: ['0.9375rem', '1.375rem'],
+        base: ['1rem', '1.5rem'],
+        lg: ['1.125rem', '1.625rem'],
+        xl: ['1.25rem', '1.75rem'],
+        '2xl': ['1.375rem', '1.875rem'],
+        '3xl': ['1.625rem', '2.125rem'],
+        '4xl': ['1.9375rem', '2.375rem'],
+        '5xl': ['2.25rem', '2.625rem'],
       },
       colors: {
         canvas: '#F2F4F6',
         ink: {
           DEFAULT: '#191F28',
           2: '#4E5968',
-          3: '#8B95A1',
-          4: '#B0B8C1',
+          3: '#5F6B7A',
+          4: '#64707D',
         },
         brand: {
           DEFAULT: '#3182F6',

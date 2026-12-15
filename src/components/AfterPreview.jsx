@@ -85,7 +85,7 @@ export default function AfterPreview({
           at: kstToday(),
         },
       });
-      showToast('만든 사진을 AFTER에 올렸습니다 — 손님께 보여주세요');
+      showToast('만든 사진을 공사 후 사진으로 올렸습니다 — 손님께 보여주세요');
     } finally {
       setUploading(false);
     }
@@ -97,7 +97,7 @@ export default function AfterPreview({
       return;
     }
     if (!before) {
-      showToast('먼저 1단계 정보에서 현장 사진(비포)을 올려주세요');
+      showToast('먼저 1단계 정보에서 현장 사진(공사 전)을 올려주세요');
       return;
     }
     setBusy(true);
@@ -129,7 +129,7 @@ export default function AfterPreview({
           at: new Date().toISOString().slice(0, 10),
         },
       });
-      showToast('완공 예상 사진을 만들었습니다');
+      showToast('공사 후 예상 사진을 만들었습니다');
     } finally {
       setBusy(false);
     }
@@ -139,8 +139,8 @@ export default function AfterPreview({
     <Card className="p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-base font-extrabold text-ink">
-            <Sparkles className="h-4 w-4 text-brand" /> {title}
+          <p className="flex items-center gap-1.5 text-base font-bold text-ink">
+            <Sparkles className="h-4 w-4 text-brand-strong" /> {title}
           </p>
           <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">
             {mode === 'doc'
@@ -154,7 +154,7 @@ export default function AfterPreview({
       {/* BEFORE / AFTER */}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <div>
-          <p className="mb-1 text-2xs font-extrabold text-ink-3">BEFORE</p>
+          <p className="mb-1 text-2xs font-bold text-ink-3">BEFORE</p>
           <div className="overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200">
             {before ? (
               <img src={before} alt="공사 전" className="h-32 w-full object-cover" />
@@ -166,7 +166,7 @@ export default function AfterPreview({
           </div>
         </div>
         <div>
-          <p className="mb-1 text-2xs font-extrabold text-brand">AFTER (예상)</p>
+          <p className="mb-1 text-2xs font-bold text-brand-strong">AFTER (예상)</p>
           {after ? (
             <button
               type="button"
@@ -175,7 +175,7 @@ export default function AfterPreview({
               aria-label="공사 후 사진 크게 보기"
             >
               <img src={after} alt="공사 후 예상" className="h-32 w-full object-cover" />
-              <span className="absolute bottom-1 right-1 flex items-center gap-1 rounded-lg bg-ink/75 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="absolute bottom-1 right-1 flex items-center gap-1 rounded-lg bg-ink/75 px-1.5 py-0.5 text-xs font-bold text-white">
                 <Maximize2 className="h-3 w-3" /> 크게
               </span>
             </button>
@@ -216,7 +216,7 @@ export default function AfterPreview({
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-extrabold text-brand-strong">돈 안 드는 방법</p>
+              <p className="text-sm font-bold text-brand-strong">돈 안 드는 방법</p>
               <Pill tone="ok">무료</Pill>
             </div>
             <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-2">
@@ -225,7 +225,7 @@ export default function AfterPreview({
 
             <div className="mt-2.5 flex items-center gap-2">
               <StepNo n="1" />
-              <p className="text-[13px] font-extrabold text-ink">설명 복사하기</p>
+              <p className="text-xs font-bold text-ink">설명 복사하기</p>
             </div>
             <SmallButton variant="brand" className="mt-1.5 w-full" onClick={copyPrompt}>
               <Copy className="h-4 w-4" /> 설명 복사하기
@@ -233,14 +233,14 @@ export default function AfterPreview({
             <button
               type="button"
               onClick={() => setShowFull((v) => !v)}
-              className="mt-1 w-full text-left text-2xs font-bold text-brand underline decoration-dotted underline-offset-2"
+              className="mt-1 w-full text-left text-2xs font-bold text-brand-strong underline decoration-dotted underline-offset-2"
               aria-expanded={showFull}
             >
               복사될 설명 {showFull ? '접기' : '미리 보기'}
             </button>
             <div
               className={cx(
-                'mt-1 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-2.5 text-[11px] leading-[17px] text-ink-2 ring-1 ring-slate-200',
+                'mt-1 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-2.5 text-xs leading-[17px] text-ink-2 ring-1 ring-slate-200',
                 showFull ? 'max-h-64' : 'max-h-[3.6rem]'
               )}
             >
@@ -249,14 +249,14 @@ export default function AfterPreview({
 
             <div className="mt-2.5 flex items-center gap-2">
               <StepNo n="2" />
-              <p className="text-[13px] font-extrabold text-ink">Gemini·ChatGPT에 사진과 함께 넣기</p>
+              <p className="text-xs font-bold text-ink">Gemini·ChatGPT에 사진과 함께 넣기</p>
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-2">
               <a
                 href={GEMINI_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-ink-2 ring-1 ring-slate-200"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-ink-2 ring-1 ring-slate-200"
               >
                 <ExternalLink className="h-4 w-4" /> Gemini 열기
               </a>
@@ -264,7 +264,7 @@ export default function AfterPreview({
                 href={CHATGPT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-ink-2 ring-1 ring-slate-200"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-ink-2 ring-1 ring-slate-200"
               >
                 <ExternalLink className="h-4 w-4" /> ChatGPT 열기
               </a>
@@ -272,9 +272,9 @@ export default function AfterPreview({
 
             <div className="mt-2.5 flex items-center gap-2">
               <StepNo n="3" />
-              <p className="text-[13px] font-extrabold text-ink">만든 사진 여기에 올리기</p>
+              <p className="text-xs font-bold text-ink">만든 사진 여기에 올리기</p>
             </div>
-            <label className="mt-1.5 flex min-h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand/40 bg-white px-3 text-sm font-bold text-brand active:bg-brand-soft">
+            <label className="mt-1.5 flex min-h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand/40 bg-white px-3 text-sm font-bold text-brand-strong active:bg-brand-soft">
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
               {uploading ? '올리는 중…' : after ? '다른 사진으로 바꾸기' : '만든 사진 올리기'}
               <input
@@ -288,16 +288,16 @@ export default function AfterPreview({
                 }}
               />
             </label>
-            <p className="mt-1 text-[11px] font-semibold leading-4 text-ink-3">
+            <p className="mt-1 text-xs font-semibold leading-4 text-ink-3">
               휴대폰 사진첩에서 고르면 됩니다. 올린 사진은 6단계 견적서에도 함께 나옵니다.
             </p>
           </div>
 
           {/* 유료 키가 있는 사람만 — 기본은 접어 둔다 */}
           <details className="group mt-2 rounded-xl bg-slate-50/80 no-print">
-            <summary className="flex min-h-11 cursor-pointer items-center justify-between px-3 text-xs font-bold text-ink-3">
+            <summary className="flex min-h-12 cursor-pointer items-center justify-between px-3 text-xs font-bold text-ink-3">
               <span>유료 키가 있으면 앱에서 바로 만들기</span>
-              <span className="text-2xs text-slate-400 group-open:hidden">열기</span>
+              <span className="text-2xs text-slate-500 group-open:hidden">열기</span>
             </summary>
             <div className="px-3 pb-3">
               <p className="text-2xs font-semibold leading-4 text-ink-3">
@@ -336,7 +336,7 @@ export default function AfterPreview({
       <Modal open={compare} onClose={() => setCompare(false)} title="공사 전 → 공사 후" subtitle={c.title || ''}>
         <div className="space-y-3">
           <figure>
-            <figcaption className="mb-1 text-2xs font-extrabold text-ink-3">BEFORE · 공사 전</figcaption>
+            <figcaption className="mb-1 text-2xs font-bold text-ink-3">BEFORE · 공사 전</figcaption>
             <div className="overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200">
               {before ? (
                 <img src={before} alt="공사 전" className="max-h-[38vh] w-full object-contain" />
@@ -346,7 +346,7 @@ export default function AfterPreview({
             </div>
           </figure>
           <figure>
-            <figcaption className="mb-1 text-2xs font-extrabold text-brand">AFTER · 공사 후 (예상)</figcaption>
+            <figcaption className="mb-1 text-2xs font-bold text-brand-strong">AFTER · 공사 후 (예상)</figcaption>
             <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-brand/40">
               <img src={after} alt="공사 후 예상" className="max-h-[38vh] w-full object-contain" />
             </div>

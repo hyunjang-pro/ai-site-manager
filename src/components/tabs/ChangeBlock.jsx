@@ -3,7 +3,7 @@ import { Camera, Copy, Loader2, Trash2, Wand2 } from 'lucide-react';
 import { classifyChange } from '../../lib/parse.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
-import { copyText } from '../../lib/clipboard.js';
+import { copyGuardedText } from '../../lib/clipboard.js';
 import { changeMessage } from '../../lib/docs.js';
 import { BigButton, Details, Field, Pill, SectionCard, SmallButton, TextArea, TextInput } from '../ui.jsx';
 
@@ -75,7 +75,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
           placeholder="예) 철거 중 문틀 부식 확인해서 화장실 문틀 교체"
           aria-label="추가 공사 내용"
         />
-        <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50">
+        <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50">
           <Camera className="h-4 w-4" /> 현장 사진 붙이기 ({c.photos?.length || 0})
           <input
             type="file"
@@ -95,9 +95,9 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
 
         {ready ? (
           <div className="rounded-xl bg-slate-50 px-3 py-2.5">
-            <p className="text-sm font-extrabold text-ink">{parsed.item}</p>
+            <p className="text-sm font-bold text-ink">{parsed.item}</p>
             <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">사유: {parsed.reason}</p>
-            <p className="mt-1 text-sm font-extrabold text-rose-700">
+            <p className="mt-1 text-sm font-bold text-rose-700">
               +{parsed.amount}만원{parsed.days ? ` · 일정 +${parsed.days}일` : ''}
             </p>
           </div>
@@ -149,7 +149,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
               <div key={l.id} className="rounded-2xl border border-slate-200 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-base font-extrabold text-slate-900">{l.item}</p>
+                    <p className="text-base font-bold text-slate-900">{l.item}</p>
                     <p className="text-sm text-slate-600">{l.reason}</p>
                     <p className="mt-1 text-base font-bold tabular-nums text-slate-800">
                       {l.type === 'decrease' ? '-' : '+'}
@@ -165,15 +165,15 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
                         update({ changeLogs: (Array.isArray(c.changeLogs) ? c.changeLogs : []).filter((x) => x.id !== l.id) });
                         showToast('항목을 뺐습니다');
                       }}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400"
+                      className="flex h-12 w-12 items-center justify-center rounded-lg text-slate-500"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <SmallButton onClick={() => copyText(changeMessage(c, l), showToast, '고객에게 보낼 문자를 복사했습니다')}>
-                    <Copy className="h-4 w-4" /> 고객 문자
+                  <SmallButton onClick={() => copyGuardedText(changeMessage(c, l), showToast, '손님에게 보낼 문자를 복사했습니다')}>
+                    <Copy className="h-4 w-4" /> 손님 문자
                   </SmallButton>
                   <SmallButton
                     variant={l.agreed ? 'white' : 'dark'}
