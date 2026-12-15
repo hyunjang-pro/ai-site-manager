@@ -50,7 +50,8 @@ const demoPrice = (pyung, durationKind = '', scopeKind = '') => {
   let maxJump = 0;
   for (let p = 6; p <= 70; p += 1) maxJump = Math.max(maxJump, Math.abs(segmentFactorFor(p) - segmentFactorFor(p - 1)));
   ok('구간계수 1평당 변화 ≤0.03 (절벽 없음)', maxJump <= 0.03, String(maxJump));
-  ok('구간계수 앵커값 유지', Math.abs(segmentFactorFor(30) - 1.133) < 1e-9 && Math.abs(segmentFactorFor(38) - 0.93) < 1e-9);
+  // 라운드11: 30평 앵커는 정점 평활로 1.133→1.069 (round11 테스트에서 검증)
+  ok('구간계수 앵커값 유지', Math.abs(segmentFactorFor(38) - 0.93) < 1e-9);
 }
 
 // ── ② 게이트 잔여 ──

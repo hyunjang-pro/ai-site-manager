@@ -545,10 +545,11 @@ export function docGate(c, calc, kind, text = '') {
       missing.push('금액이 1만원보다 작습니다. 만원 단위로 넣었는지 확인해 주세요. (예: 300만원이면 300)');
     }
   }
-  // 규모 미정 — 가정 규모로 만든 금액을 확정처럼 보내지 않는다 (라운드9 복합·기타, 라운드10 도배·철거 추가)
-  const gateTrade = calc?.trade || c?.trade;
-  if (['quote', 'estimate'].includes(kind) && calc?.sizeUnknown && ['combined', 'custom', 'unclassified', 'wallpaper', 'demolition'].includes(gateTrade)) {
-    missing.push('규모가 아직 정해지지 않았습니다. 몇 평인지 확인한 뒤 보내세요. 지금 금액은 규모를 가정한 추정입니다.');
+  // 규모 미정 — 가정 규모·가정 규격으로 만든 금액을 확정처럼 보내지 않는다.
+  // 라운드9 복합·기타 → 라운드10 도배·철거 → 라운드11 전 공종(타일·주방·욕실·목공 등 포함).
+  // 추정 안내는 문자·견적서 본문에 그대로 남지만, 복사·발송은 규모 확인 뒤에만 열린다.
+  if (['quote', 'estimate'].includes(kind) && calc?.sizeUnknown) {
+    missing.push('규모가 아직 정해지지 않았습니다. 몇 평·몇 칸·길이가 얼마인지 확인한 뒤 보내세요. 지금 금액은 규모를 가정한 추정입니다.');
   }
   if (kind === 'order' && calc?.sizeUnknown) {
     missing.push('규모가 정해지지 않아 발주 수량을 확정할 수 없습니다. 몇 평인지 확인한 뒤 발주하세요.');
@@ -648,6 +649,10 @@ export function dispatchMessage(c, calc) {
   const contact = String(sup.phone || '').trim();
   const meeting = String(c?.dispatch?.meeting || '').trim();
   const parking = String(c?.dispatch?.parking || '').trim();
+  // 인부가 제일 궁금해하는 것 — 종료 시간·일당·지급일. 적어 둔 것만 넣고 지어내지 않는다 (라운드11)
+  const endTime = String(c?.dispatch?.endTime || '').trim();
+  const dayPay = Number(c?.dispatch?.dayPay) > 0 ? Math.round(Number(c.dispatch.dayPay)) : 0;
+  const payDay = String(c?.dispatch?.payDay || '').trim();
   const floorText = lift.floor ? `지상 ${lift.floor}층` : '층수 확인 필요';
   const eveText =
     lift.elevator === 'yes'
@@ -704,7 +709,8 @@ export function dispatchMessage(c, calc) {
   return [
     start ? `[${dateText} 작업 안내]` : '[작업 날짜 미정 — 정해지면 다시 보냅니다]',
     '',
-    `· 날짜·시간: ${start ? `${dateText} ${time}` : '날짜 미정 (정해지면 다시 보냅니다)'}`,
+    `· 날짜·시간: ${start ? `${dateText} ${time}${endTime ? `~${endTime}` : ''}` : '날짜 미정 (정해지면 다시 보냅니다)'}`,
+    ...(dayPay || payDay ? [`· 일당·지급: ${[dayPay ? `일당 ${dayPay.toLocaleString('ko-KR')}만원` : '', payDay ? `지급 ${payDay}` : ''].filter(Boolean).join(' · ')}`] : []),
     `· 현장 주소: ${place} (${floorText} · ${eveText})`,
     ...(meeting ? [`· 집결 장소: ${meeting}`] : []),
     ...(parking ? [`· 주차: ${parking}`] : []),
@@ -892,16 +898,20 @@ export function clientScopeText(c, calc) {
   }
   if (trade === 'bathroom') {
     const demo = /시공 없음/.test(calc?.targetSummary || '');
-    const kans = c?.sizeUnit === '칸' ? c.sizeValue : '1';
-    if (demo) return `욕실 ${kans}칸 타일·도기·천장을 뜯어내는 작업`;
+    // 규모 미정이면 가정 칸수(1칸)를 확정처럼 적지 않는다 (라운드11)
+    const kans = calc?.sizeUnknown ? null : (c?.sizeUnit === '칸' ? c.sizeValue : '1');
+    if (demo) return kans ? `욕실 ${kans}칸 타일·도기·천장을 뜯어내는 작업` : '욕실 타일·도기·천장을 뜯어내는 작업';
     const hasFixture = items.some((i) => i.id === 'fixture');
-    return `욕실 ${kans}칸을 철거하고 방수·타일${hasFixture ? '·도기' : ''}까지 새로 하는 작업`;
+    return kans
+      ? `욕실 ${kans}칸을 철거하고 방수·타일${hasFixture ? '·도기' : ''}까지 새로 하는 작업`
+      : `욕실을 철거하고 방수·타일${hasFixture ? '·도기' : ''}까지 새로 하는 작업`;
   }
   if (trade === 'kitchen') {
     const demo = /시공 없음/.test(calc?.targetSummary || '');
     if (demo) return '싱크대와 상판을 뜯어내는 작업';
-    const m = c?.sizeUnit === 'm' ? c.sizeValue : '3.2';
-    return `싱크대 ${m}m를 새로 설치하는 작업`;
+    // 규모 미정이면 가정 규격(3.2m)을 본문에 확정처럼 적지 않는다 (라운드11)
+    if (calc?.sizeUnknown || c?.sizeUnit !== 'm' || !c?.sizeValue) return '싱크대를 새로 설치하는 작업';
+    return `싱크대 ${c.sizeValue}m를 새로 설치하는 작업`;
   }
   if (trade === 'carpentry' && c?.partition) {
     const p = c.partition;
@@ -976,13 +986,14 @@ export function clientQuoteMessage(c, calc) {
   } else {
     lines.push(`기간은 ${dayText} 정도 생각하고 있고, 현장 사정에 따라 하루 이틀은 달라질 수 있습니다.`);
   }
+  // 규모 미정 안내는 맨 뒤가 아니라 금액 바로 앞에 둔다 — 가정 금액이 확정처럼 읽히지 않게 (라운드11)
+  if (calc?.sizeUnknown) {
+    lines.splice(2, 0, '아직 규모를 몰라서, 아래 금액은 규모를 가정한 추정입니다. 몇 평·몇 칸인지 알려주시면 그 기준으로 다시 말씀드리겠습니다.');
+  }
   lines.push('', tentativePriceNotice(c));
   lines.push(`편하실 때 ${ask} 연락 주시면 현장에서 직접 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 비용 안 받습니다.`);
   if (['demolition', 'bathroom'].includes(trade) || /시공 없음/.test(calc?.targetSummary || '')) {
     lines.push('철거 도중에 나오는 가전·가구 같은 생활폐기물이나 석면은 상황 봐서 미리 말씀드리고 따로 처리합니다.');
-  }
-  if (calc?.sizeUnknown) {
-    lines.push('아직 규모를 몰라서, 지금 금액은 규모를 가정한 추정입니다. 몇 평인지 알려주시면 그 기준으로 다시 말씀드리겠습니다.');
   }
   // 범위가 자세히 없는 요청(부분 인테리어만 적힘) — 금액을 확정한 것처럼 쓰지 않는다
   if (c?.needsCheck && (trade === 'custom' || !calc?.sizeUnknown)) {
@@ -1020,10 +1031,11 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
   const placeLine = place.includes(label) ? place : `${place} ${label}`;
   const lines = [
     `[${label} 견적] 안녕하세요. ${who}, ${biz}입니다.`,
+    // 규모 미정 안내는 금액보다 앞에 둔다 (라운드11)
+    ...(calc?.sizeUnknown ? ['아직 규모를 몰라서, 아래 금액은 규모를 가정한 추정입니다. 몇 평·몇 칸인지 알려주시면 다시 말씀드리겠습니다.'] : []),
     `${placeLine} 건을 ${won(price)}으로 보고 있습니다. (${vat})`,
     `${scope}이고, ${goods.length ? `${goods.join('·')}까지 포함했습니다.` : '부가세를 뺀 금액입니다.'} 현장 한번 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 무료입니다.`,
   ];
-  if (calc?.sizeUnknown) lines.push('아직 규모를 몰라서, 지금 금액은 규모를 가정한 추정입니다. 몇 평인지 알려주시면 다시 말씀드리겠습니다.');
   if (useStrength) lines.push('', ...strengthLines(c, calc, completedCases));
   lines.push('', '궁금하신 점은 편하게 연락 주세요.');
   const footer = supplierFooter(c);

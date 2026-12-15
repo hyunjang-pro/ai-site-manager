@@ -345,8 +345,17 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             <Field label="주차 안내 (있을 때만)" className="col-span-2">
               <TextInput value={c.dispatch?.parking || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), parking: e.target.value } })} placeholder="예: 지하 2층 방문 주차, 경비실 등록" aria-label="주차 안내" />
             </Field>
+            <Field label="인부 종료 시간 (있을 때만)">
+              <KoreanTimeInput allowEmpty value={c.dispatch?.endTime || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), endTime: e.target.value } })} aria-label="인부 종료 시간" />
+            </Field>
+            <Field label="일당 (만원, 있을 때만)">
+              <TextInput inputMode="decimal" value={c.dispatch?.dayPay ?? ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), dayPay: e.target.value } })} placeholder="예: 22" aria-label="일당 만원" />
+            </Field>
+            <Field label="지급일 안내 (있을 때만)" className="col-span-2">
+              <TextInput value={c.dispatch?.payDay || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), payDay: e.target.value } })} placeholder="예: 작업 끝난 날 계좌로 바로" aria-label="지급일 안내" />
+            </Field>
           </div>
-          <p className="text-xs font-semibold leading-5 text-ink-3">집결 장소·주차는 적어 둔 것만 인부 문자에 들어갑니다. 비워 두면 지어내지 않습니다.</p>
+          <p className="text-xs font-semibold leading-5 text-ink-3">집결 장소·주차·종료 시간·일당·지급일은 적어 둔 것만 인부 문자에 들어갑니다. 비워 두면 지어내지 않습니다.</p>
         </div>
       </SectionCard>
 

@@ -12,6 +12,7 @@ import { useExpertAudit } from '../../lib/useExpertAudit.js';
 import { verifyEstimate } from '../../lib/verify.js';
 import { subsidyInfo, SUBSIDY_CHECKS, SUBSIDY_DOCS, SUBSIDY_AGENCY, subsidyLimitText } from '../../lib/subsidy.js';
 import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate } from '../../lib/docs.js';
+import { computeEstimate } from '../../lib/pricing.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyGuardedText, copyVendorText } from '../../lib/clipboard.js';
@@ -850,6 +851,23 @@ function IntervalCard({ c, calc, update }) {
   const answerBreaking = (breaking) => update && update({ demolition: { ...(c.demolition || {}), breaking } });
   const answerDuration = (durationKind) =>
     update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
+  // 기간 답별 금액 미리보기 (라운드11) — 답 하나로 금액이 크게 바뀌는 부담을 줄인다.
+  // 내가 부른 금액·직접 입력가가 있으면 미리보기가 실제 금액과 어긋나므로 숨긴다.
+  const durationPreview = useMemo(() => {
+    if (!iv.questions.some((q) => q.id === 'duration')) return null;
+    if (c.calledPrice !== null && c.calledPrice !== undefined && String(c.calledPrice).trim() !== '') return null;
+    if (c.customClientPrice !== null && c.customClientPrice !== undefined && String(c.customClientPrice).trim() !== '') return null;
+    try {
+      const out = {};
+      for (const kind of ['oneDay', 'twoDay', 'multiDay']) {
+        const variant = { ...c, calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: kind } };
+        out[kind] = Math.round(computeEstimate(variant).suggestedPrice);
+      }
+      return out;
+    } catch (e) {
+      return null;
+    }
+  }, [c, iv]);
   const answerWaste = (included) =>
     update && update({ survey: { ...(c.survey || {}), wasteIncluded: included, wasteExcluded: !included } });
   return (
@@ -862,11 +880,11 @@ function IntervalCard({ c, calc, update }) {
         {price.toLocaleString('ko-KR')}
         <span className="ml-1 text-sm font-bold text-ink-3">만원</span>
       </p>
-      <p className="num mt-1 text-[0.9375rem] font-bold leading-6 text-ink-2">
+      <p className="num mt-1 text-[0.9375rem] font-semibold leading-6 text-ink-2">
         비슷한 현장 보통 {iv.typicalLow.toLocaleString('ko-KR')}~{iv.typicalHigh.toLocaleString('ko-KR')}만원
-        <span className="ml-1 text-xs font-bold text-ink-3">(가운데 {iv.median.toLocaleString('ko-KR')}만)</span>
+        <span className="ml-1 text-xs font-medium text-ink-3">(가운데 {iv.median.toLocaleString('ko-KR')}만)</span>
       </p>
-      <p className="num text-sm font-bold leading-5 text-ink-3">
+      <p className="num text-sm font-medium leading-5 text-ink-3">
         넓게 보면 {iv.wideLow.toLocaleString('ko-KR')}~{iv.wideHigh.toLocaleString('ko-KR')}만원
       </p>
       {/* 막대: 회색=넓은 범위, 초록=보통 범위, 검은 표식=우리 견적, 작은 표식=가운데값 */}
@@ -901,10 +919,13 @@ function IntervalCard({ c, calc, update }) {
                     >
                       <span className="block text-base font-black leading-5 text-ink">{label}</span>
                       <span className="block text-xs font-semibold leading-4 text-ink-3">{sub}</span>
+                      {durationPreview?.[value] > 0 ? (
+                        <span className="num mt-0.5 block text-sm font-bold leading-5 text-ink-2">약 {durationPreview[value].toLocaleString('ko-KR')}만원</span>
+                      ) : null}
                     </button>
                   ))}
                   <span className="col-span-3 text-xs font-semibold leading-4 text-ink-3">
-                    뜯는 범위와는 별개로, 걸리는 날수만 골라 주세요. 모르면 안 눌러도 됩니다 — 범위를 넓게 봐요.
+                    뜯는 범위와는 별개로, 걸리는 날수만 골라 주세요. 금액은 답에 따라 이렇게 달라져요. 모르면 안 눌러도 됩니다 — 범위를 넓게 봐요.
                   </span>
                 </span>
               ) : null}

@@ -104,7 +104,7 @@ function baseCase(overrides = {}) {
     actuals: { days: '', waitDays: '', crewDays: '', costMan: '', contractMan: '', note: '' },
     scheduleEdit: { days: '', mode: '' }, // mode: people|wait|faster
     crew: [],
-    dispatch: { date: '', time: '08:00', vehicle: '1톤 포터', safetyEdu: true, meeting: '', parking: '' },
+    dispatch: { date: '', time: '08:00', endTime: '', dayPay: '', payDay: '', vehicle: '1톤 포터', safetyEdu: true, meeting: '', parking: '' },
     agencyFeeRate: 10,
     negotiation: { proposal: '' },
     // 이 현장을 만들 때의 단가표 — 나중에 설정을 바꿔도 이 값으로 계속 계산된다

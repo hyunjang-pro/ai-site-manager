@@ -1690,9 +1690,12 @@ export function computeEstimate(c, opts = {}) {
   // 보정 v3 구간 계수 — 기간 답이 있고 원복·구조·품목이 아닌 전체철거만.
   // 원가는 그대로 두고 손님 가격만 시장 분포 쪽으로 옮긴다 (sanity 조정과 같은 성격).
   // 라운드10: 계단식을 앵커 보간으로 바꿔 35→36평 절벽을 없앴다 (rate-book segmentFactorFor).
+  const segmentEligible = durationAnswered && trade === 'demolition' && !['restore', 'structural', 'partial'].includes(demolitionKind) && demolitionPyung > 0;
   const segmentFactor = opts._segmentFactorOff ? 1
-    : durationAnswered && trade === 'demolition' && !['restore', 'structural', 'partial'].includes(demolitionKind) && demolitionPyung > 0
+    : segmentEligible
     ? segmentFactorFor(demolitionPyung)
+      // 며칠형 기간 계수 (라운드11) — 며칠형만 체계적으로 싸게 나오던 편향 교정
+      * (c?.demolition?.durationKind === 'multiDay' ? RATE_BOOK.demolition.multiDayFactor : 1)
     : 1;
   // 원복 설비 많은 업종 계수 (라운드10) — 범위 확인된 원복 + 음식·주점·미용 업종만 상향.
   const restoreTradeText = `${ownNotes} ${c?.spaceType || ''} ${c?.placeText || ''}`;
@@ -1711,7 +1714,13 @@ export function computeEstimate(c, opts = {}) {
     if ((c?.calibrationVersion || 1) < 3) return 0; // 옛 현장 금액 고정 원칙
     if (customPrice !== null || isBid || !(demolitionPyung > 5) || demolitionPyung > 60) return 0;
     const smaller = { ...c, sizeValue: String(Math.max(1, demolitionPyung - 1)), sizeUnit: '평' };
-    return computeEstimate(smaller, opts).suggestedPrice || 0;
+    const smallerPrice = computeEstimate(smaller, opts).suggestedPrice || 0;
+    // 며칠형 기울기 하한 (라운드11) — 평탄 구간(31~44평 동일가)을 없애고
+    // 평수가 늘면 금액도 최소 +0.5%/평씩 늘게 한다. 하루·이틀형은 holdout 악화로 제외.
+    if (segmentEligible && c?.demolition?.durationKind === 'multiDay' && !opts._segmentFactorOff) {
+      return Math.ceil(smallerPrice * (1 + RATE_BOOK.demolition.multiDaySlope));
+    }
+    return smallerPrice;
   };
   const monoFloor = monotonicFloor();
   let suggestedPrice = applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin));

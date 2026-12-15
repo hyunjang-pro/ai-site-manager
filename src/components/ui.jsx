@@ -277,13 +277,18 @@ export function KoreanDateInput({ value = '', onChange, className = '', ...rest 
 }
 
 // 시간 입력 한국어화 — '08:00 AM' 대신 오전/오후·시·분 선택. 값은 HH:MM 그대로.
-export function KoreanTimeInput({ value = '08:00', onChange, className = '', ...rest }) {
-  const m = String(value || '08:00').match(/^(\d{1,2}):(\d{2})/);
+export function KoreanTimeInput({ value = '08:00', onChange, className = '', allowEmpty = false, emptyHour = 17, ...rest }) {
+  const isEmpty = allowEmpty && !String(value || '').trim();
+  const m = String(value || `${String(emptyHour).padStart(2, '0')}:00`).match(/^(\d{1,2}):(\d{2})/);
   const h24 = m ? Number(m[1]) : 8;
   const minute = m ? m[2] : '00';
-  const ampm = h24 >= 12 ? '오후' : '오전';
+  const ampm = isEmpty ? '미정' : h24 >= 12 ? '오후' : '오전';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   const emit = (nextAmpm, nextH12, nextMinute) => {
+    if (nextAmpm === '미정') {
+      onChange?.({ target: { value: '' } });
+      return;
+    }
     let h = Number(nextH12) % 12;
     if (nextAmpm === '오후') h += 12;
     onChange?.({ target: { value: `${String(h).padStart(2, '0')}:${nextMinute}` } });
@@ -292,6 +297,7 @@ export function KoreanTimeInput({ value = '08:00', onChange, className = '', ...
   return (
     <span className={cx('flex items-center gap-1', className)} {...rest}>
       <select aria-label="오전 오후" className={sel} value={ampm} onChange={(e) => emit(e.target.value, h12, minute)}>
+        {allowEmpty ? <option value="미정">미정</option> : null}
         <option value="오전">오전</option>
         <option value="오후">오후</option>
       </select>
