@@ -335,6 +335,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               {korDateLabel(startDate)} ~ {korDateLabel(endDate)} · {workDays}일 (한국 시간 기준)
             </p>
           ) : null}
+          <Fold label="인부 안내에 넣을 것 (있을 때만)" hint="출근·종료 시간 · 집결 · 주차 · 일당 · 지급일 — 적어 둔 것만 인부 문자에 들어갑니다">
           <div className="grid grid-cols-2 gap-3">
             <Field label="인부 출근 시간">
               <KoreanTimeInput value={c.dispatch?.time || '08:00'} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), time: e.target.value } })} aria-label="인부 출근 시간" />
@@ -355,7 +356,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               <TextInput value={c.dispatch?.payDay || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), payDay: e.target.value } })} placeholder="예: 작업 끝난 날 계좌로 바로" aria-label="지급일 안내" />
             </Field>
           </div>
-          <p className="text-xs font-semibold leading-5 text-ink-3">집결 장소·주차·종료 시간·일당·지급일은 적어 둔 것만 인부 문자에 들어갑니다. 비워 두면 지어내지 않습니다.</p>
+          <p className="mt-2 text-xs font-semibold leading-5 text-ink-3">집결 장소·주차·종료 시간·일당·지급일은 적어 둔 것만 인부 문자에 들어갑니다. 비워 두면 지어내지 않습니다. 인부 문자는 6단계 글 모음에서 복사합니다.</p>
+          </Fold>
         </div>
       </SectionCard>
 
@@ -829,15 +831,10 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           <StepGuide guide={STEP_GUIDES.gate4} />
           <CheckRow checked={!!c.gates?.donePhoto} onChange={(v) => setGate({ donePhoto: v })} label="끝난 뒤 사진 있음" />
           <CheckRow checked={!!c.gates?.defect} onChange={(v) => setGate({ defect: v })} label="하자 리스트 처리 끝" />
-          <CheckRow
-            checked={!!c.gates?.balancePaid}
-            onChange={(v) => {
-              if (v) confirmPayment('balance', 'balancePaid', 'settled');
-              else setGate({ balancePaid: false });
-            }}
-            label={`잔금 ${Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인`}
-            hint="공사 끝나고 확인한 뒤 지급"
-          />
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold leading-5 text-ink-2">
+            잔금 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인은 위 <b>계약금·중도금·잔금 받기</b> 카드에서 체크하세요. 입금 기록은 4단계와 같은 하나의 원장입니다.
+            {c.gates?.balancePaid ? ' (지금은 입금 확인됨)' : ''}
+          </p>
           <BigButton variant="green" className="w-full" disabled={!gates[3].done} onClick={() => onMoveToArchive(c.id)}>
             정산 완료 → 보관함으로
           </BigButton>
@@ -928,7 +925,7 @@ function WaterproofBlock({ c, update, wp, calc, showToast, tick, dispatchGate, w
           </p>
           <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">{tileText}</pre>
           {dispatchGate && !dispatchGate.ok ? <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900" role="alert">아직 보낼 수 없습니다 — {dispatchGate.missing.join(' ')}</p> : null}
-          <SmallButton className="mt-2 w-full" variant="dark" disabled={dispatchGate && !dispatchGate.ok} onClick={() => copyGuardedText(tileText, showToast, '타일 기공 안내 문자를 복사했습니다')}>
+          <SmallButton className="mt-2 w-full" variant="dark" disabled={dispatchGate && !dispatchGate.ok} onClick={() => copyGuardedText(tileText, showToast, '타일 기공 안내 문자를 복사했습니다', { client: false })}>
             <Copy className="h-4 w-4" /> 타일 기공 안내 복사
           </SmallButton>
         </div>

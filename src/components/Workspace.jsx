@@ -208,6 +208,7 @@ export default function Workspace({
             apiKey={apiKey}
             completedCases={completedCases}
             onGoSurvey={() => goTab(3)}
+            onGoInfo={() => goTab(1)}
             onGoDoc={() => {
               setDocView('subsidy');
               goTab(6);

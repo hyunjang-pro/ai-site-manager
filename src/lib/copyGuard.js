@@ -3,26 +3,40 @@
 const FORBIDDEN = [
   ['원가', /원가/],
   ['마진', /마진/],
-  ['순익', /순익/],
-  ['남는 돈', /남는\s*돈/],
-  ['예비비', /예비비|예비\s*비용/],
-  ['소개비·알선료', /소개비|알선료|알선/],
+  ['순익', /순익|순이익|이익률/],
+  ['이익·수익', /이익|수익/],
+  ['이윤', /이윤/],
+  ['돈 남기기', /돈남기|돈남겨|남기는돈|남길돈/],
+  ['차익·먹기', /차익|남겨먹|떼먹|빼먹|챙겨먹|뒷돈/],
+  ['도급·매입가', /도급(?:가|비|액)|매입(?:가|액|비용)|하도급가/],
+  ['챙기기·꿀꺽·착복', /챙기기|챙겨가기|꿀꺽|착복/],
+  ['업체 몫', /업체몫|우리몫|내몫|사장님몫/],
+  ['남는 돈', /남는돈/],
+  ['예비비', /예비비|예비비용/],
+  ['소개비·알선료', /소개비|소개료|알선료|알선|수수료|리베이트|커미션/],
   ['양중', /양중/],
-  ['최소 반영·출동', /최소\s*(?:반영|출동|공사)/],
+  ['최소 반영·출동', /최소(?:반영|출동|공사)/],
   ['하한', /하한/],
   ['로스율', /로스/],
-  ['내부 단가', /청구\s*\d[\d,.]*\s*만\s*\/\s*일|내부\s*단가/],
-  // 앱 사용 지시문이 손님 글에 새는 경로 (규모 미정 복합 문자 '포함 공종을 1단계에서 켜면…')
-  ['내부 지시문', /\d단계에서|포함 공종을|켜면 정확해집니다|넣으면 정확해집니다|가산출/],
+  ['내부 단가', /청구\d[\d,.]*만\/일|내부단가/],
+  // 앱 내부 라벨·지시문이 손님 글에 새는 경로 (미분류 라벨, 규모 미정 복합 문자 등)
+  ['내부 지시문', /\d단계에서|포함공종을|켜면정확해집니다|넣으면정확해집니다|가산출|미분류|내용입력시자동분류/],
+];
+// 손님 글 전용 — 인부 안내 문자의 일당·식비는 받는 사람 정보라 막지 않는다.
+const CLIENT_ONLY = [
+  ['일당', /일당/],
+  ['식비·연인원', /식비|연인원/],
 ];
 
-export function clientDocForbidden(text) {
-  const t = String(text || '');
-  return FORBIDDEN.filter(([, re]) => re.test(t)).map(([label]) => label);
+// 띄어쓰기를 지우고 검사한다 — "원 가 100 마 진 40" 같은 우회를 막는다 (라운드13 QA).
+export function clientDocForbidden(text, { client = true } = {}) {
+  const t = String(text || '').replace(/\s+/g, '');
+  const list = client ? [...FORBIDDEN, ...CLIENT_ONLY] : FORBIDDEN;
+  return list.filter(([, re]) => re.test(t)).map(([label]) => label);
 }
 
-export function copyGateForText(text) {
-  const found = clientDocForbidden(text);
+export function copyGateForText(text, opts = {}) {
+  const found = clientDocForbidden(text, opts);
   return {
     ok: found.length === 0,
     missing: found.length

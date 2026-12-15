@@ -80,7 +80,7 @@ const demoPrice = (pyung, durationKind = '') => {
   const jump = at(30) - at(29);
   ok('29→30평 며칠 점프 완화 (53만→50만 미만, +15% 미만)', jump < 50 && jump / at(29) < 0.15,
     `29평 ${at(29)} → 30평 ${at(30)} (+${jump})`);
-  ok('30평 앵커 정점 평활 1.069', Math.abs(segmentFactorFor(30) - 1.069) < 1e-9, String(segmentFactorFor(30)));
+  ok('30평 앵커 정점 평활 1.007 (라운드13 번들A)', Math.abs(segmentFactorFor(30) - 1.007) < 1e-9, String(segmentFactorFor(30)));
   // 하루·이틀형 단조성도 유지
   for (const dk of ['oneDay', 'twoDay']) {
     let prev = -1; let bad = '';

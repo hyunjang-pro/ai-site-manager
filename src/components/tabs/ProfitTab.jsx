@@ -137,7 +137,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
   const [proposal, setProposal] = useState(initial);
 
   // ---- 내가 부른 금액(손님 합의가) — 이 화면의 기준 금액 (2단계 가견적과 같은 저장값) ----
-  // 금액은 2단계에서만 바꾼다. 여기서는 읽기 전용 + 손님이 깎자고 할 때 제안가 확정만.
+  // 금액은 2단계와 같은 상태를 쓴다 — 판단 카드 ± 버튼으로 바로 바꾼다 (라운드13).
   const { commit: commitCalled, appPrice, noCalled, effective: effectiveCalled } = useCalledPrice(c, calc, update);
   const [negoOpen, setNegoOpen] = useState(false);
   useEffect(() => {
@@ -309,7 +309,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
 
   return (
     <div className="space-y-4">
-      <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc) || aiSignalOf(c.aiAnalysis, calc) || finalSignal(calc, c)} caption="금액 판단은 여기서 합니다. 금액을 바꾸려면 2단계에서 바꾸세요." />
+      <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc) || aiSignalOf(c.aiAnalysis, calc) || finalSignal(calc, c)} caption="금액 판단은 여기서 합니다. 아래 ± 버튼으로 바로 바꿔 보세요." />
       {/* ① 최종 금액 — 4단계의 기준 금액. 바꾸면 순익·수금·홈 카드·견적서가 같이 바뀐다 */}
       <Card className="overflow-hidden p-0 ring-2 ring-brand/30">
         <div className="flex items-center justify-between gap-2 bg-brand-soft px-4 pb-2 pt-3">
@@ -317,7 +317,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-2xs font-black text-white">1</span>
             금액 판단하기
           </p>
-          <span className="rounded-lg bg-white px-1.5 py-0.5 text-xs font-bold text-brand-strong">읽기 전용</span>
+          <span className="rounded-lg bg-white px-1.5 py-0.5 text-xs font-bold text-brand-strong">2단계와 같은 금액</span>
         </div>
         <div className="p-4">
           <p className="text-sm font-bold text-ink-2">손님에게 부를 금액</p>
@@ -330,9 +330,15 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
               앱 계산가 {pers(appPrice)}만원{calc.adjustmentTotal ? ` · 답사 변동 ${calc.adjustmentTotal > 0 ? '+' : ''}${calc.adjustmentTotal}만 반영` : ''}
             </span>
           </p>
-          <SmallButton variant="white" className="mt-2.5 w-full" onClick={() => onGoEstimate?.()}>
-            금액은 2단계 가견적에서 바꾸기
-          </SmallButton>
+          {/* 2단계와 같은 상태 — 여기서 바꾸면 판단·남는 돈이 바로 바뀐다 (라운드13) */}
+          <div className="mt-2.5 grid grid-cols-4 gap-1.5" aria-label="부를 금액 조절">
+            {[-10, -5, 5, 10].map((d) => (
+              <SmallButton key={d} variant="white" className="min-h-11" onClick={() => commitCalled(String(Math.max(0, effectiveCalled + d)))}>
+                {d > 0 ? `+${d}만` : `${d}만`}
+              </SmallButton>
+            ))}
+          </div>
+          <p className="mt-1.5 text-2xs font-semibold text-ink-3">2단계 가견적 금액과 같은 금액입니다. 여기서 바꿔도 2단계에 그대로 반영됩니다.</p>
 
           {/* ② 이 금액에서 남는 돈 */}
           <p className="mt-4 flex items-center gap-1.5 text-xs font-bold text-ink">
@@ -424,117 +430,11 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
       </Card>
 
       {/* 보통 시세 안내 — 최종 금액을 정하기 전에 '이 정도가 보통'을 확인한다 */}
-      <MarketBandCard calc={calc} />
+      <SectionCard title="입금 기록 · 받을 돈" subtitle={`받은 돈 ${Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 돈 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원`}>
+        <PaymentLedger c={c} update={update} calc={calc} showToast={showToast} />
+      </SectionCard>
 
-
-      {/* 가견적 → 최종 비교 — 배지는 화면에 보이는 두 숫자의 차이와 반드시 같게 */}
-      <Card className={cx('p-4', calc.adjustmentTotal !== 0 && 'ring-1 ring-brand/25')}>
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-base font-bold text-ink">가견적 → 최종 견적</p>
-          <Pill tone={finalDelta === 0 ? 'plain' : finalDelta > 0 ? 'warn' : 'ok'} data-testid="glance-badge">
-            {finalDelta === 0 ? '변동 없음' : `${finalDelta > 0 ? '+' : ''}${finalDelta}만`}
-          </Pill>
-        </div>
-        <div className="mt-2 flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-3">
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-2xs font-bold text-ink-3">가견적 (답사 전)</p>
-            <p className="num mt-0.5 whitespace-nowrap text-lg font-black text-ink" data-testid="glance-base">{pers(calc.baseClientPrice)}<span className="ml-0.5 text-2xs font-bold text-ink-3">만</span></p>
-          </div>
-          <ArrowRight className="h-5 w-5 shrink-0 text-slate-500" />
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-2xs font-bold text-brand-strong">최종 견적</p>
-            <p className="num mt-0.5 whitespace-nowrap text-[clamp(1.125rem,6vw,24px)] font-black text-brand-strong" data-testid="glance-final">{pers(calc.clientPrice)}<span className="ml-0.5 text-2xs font-bold text-ink-3">만</span></p>
-          </div>
-        </div>
-        {calc.hasCalledPrice ? (
-          <p className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-2xs font-bold leading-4 text-brand-strong">
-            손님과 합의한 <b>{pers(calc.calledPrice)}만원</b>으로 계산합니다. 앱이 계산한 금액은 {pers(calc.appClientPrice)}만원이고,
-            위 배지는 처음 가견적 대비 실제 차이입니다.
-          </p>
-        ) : null}
-        {logs.length ? (
-          calc.hasCalledPrice ? (
-            // 내가 부른 금액을 썼을 때 — 앱 계산 변동은 접어 두고, 펼치면 두 단계를 함께 보여준다
-            <Details
-              className="mt-2"
-              label="앱 계산 변동 내역 보기"
-              right={
-                <span className="num text-xs font-bold text-ink-2">
-                  {appDelta > 0 ? '+' : ''}
-                  {appDelta}만
-                </span>
-              }
-            >
-              <div className="space-y-1">
-                <p className="text-2xs font-bold leading-4 text-ink-3">
-                  앱이 계산한 금액 기준입니다 — 가견적 {pers(calc.baseClientPrice)}만 → 앱 계산가 {pers(calc.appClientPrice)}만
-                </p>
-                {logs.map((l) => {
-                  const up = l.type !== 'decrease';
-                  return (
-                    <div key={l.id} className="flex items-start justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
-                      <p className="min-w-0 flex-1 text-xs font-bold leading-5 text-ink-2">
-                        <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
-                        {changeLabel(l)}
-                      </p>
-                      <span className={cx('num shrink-0 text-xs font-bold', up ? 'text-rose-600' : 'text-emerald-700')}>
-                        {up ? '+' : '-'}
-                        {Math.abs(Number(l.amount) || 0)}만
-                      </span>
-                    </div>
-                  );
-                })}
-                <div className="rounded-xl bg-white px-2.5 py-2 ring-1 ring-brand/30">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-ink-2">손님과 합의한 금액으로 조정</p>
-                    <span className="num shrink-0 text-xs font-bold text-brand-strong">
-                      {calledAdjust > 0 ? '+' : ''}
-                      {calledAdjust}만
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
-                    앱 계산가 {pers(calc.appClientPrice)}만 → 최종 {pers(calc.clientPrice)}만
-                  </p>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-1.5">
-                  <p className="text-2xs font-bold text-ink-2">
-                    처음 가견적 {pers(calc.baseClientPrice)}만 → 최종 {pers(calc.clientPrice)}만
-                  </p>
-                  <span className="num shrink-0 text-xs font-bold text-ink">
-                    {finalDelta > 0 ? '+' : ''}
-                    {finalDelta}만
-                  </span>
-                </div>
-              </div>
-            </Details>
-          ) : (
-            <div className="mt-2 space-y-1">
-              {logs.map((l) => {
-                const up = l.type !== 'decrease';
-                return (
-                  <div key={l.id} className="flex items-start justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
-                    <p className="min-w-0 flex-1 text-xs font-bold leading-5 text-ink-2">
-                      <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
-                      {changeLabel(l)}
-                    </p>
-                    <span className={cx('num shrink-0 text-xs font-bold', up ? 'text-rose-600' : 'text-emerald-700')}>
-                      {up ? '+' : '-'}
-                      {Math.abs(Number(l.amount) || 0)}만
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )
-        ) : (
-          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-2xs font-semibold leading-4 text-ink-3">
-            아직 답사 변동이 없습니다. 3단계 답사에서 달라진 점을 적으면 여기에 이유와 함께 쌓입니다.
-          </p>
-        )}
-      </Card>
-
-      {/* 네고 시뮬레이터 */}
-      <SectionCard fold num="3" title="③ 손님이 깎자고 할 때" subtitle="숫자를 바꾸면 남는 돈이 바로 바뀝니다. 가격만 깎지 말고 범위·자재로 맞추세요.">
+      <SectionCard num="3" title="③ 손님이 깎자고 할 때" subtitle="숫자를 바꾸면 남는 돈이 바로 바뀝니다. 가격만 깎지 말고 범위·자재로 맞추세요.">
         <div className="space-y-3">
           <Field label="손님이 부른 금액 (만원)">
             <TextInput
@@ -663,6 +563,117 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
         </div>
       </SectionCard>
 
+      <MarketBandCard calc={calc} />
+
+
+      {/* 가견적 → 최종 비교 — 배지는 화면에 보이는 두 숫자의 차이와 반드시 같게 */}
+      <Card className={cx('p-4', calc.adjustmentTotal !== 0 && 'ring-1 ring-brand/25')}>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-base font-bold text-ink">가견적 → 최종 견적</p>
+          <Pill tone={finalDelta === 0 ? 'plain' : finalDelta > 0 ? 'warn' : 'ok'} data-testid="glance-badge">
+            {finalDelta === 0 ? '변동 없음' : `${finalDelta > 0 ? '+' : ''}${finalDelta}만`}
+          </Pill>
+        </div>
+        <div className="mt-2 flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-3">
+          <div className="min-w-0 flex-1 text-center">
+            <p className="text-2xs font-bold text-ink-3">가견적 (답사 전)</p>
+            <p className="num mt-0.5 whitespace-nowrap text-lg font-black text-ink" data-testid="glance-base">{pers(calc.baseClientPrice)}<span className="ml-0.5 text-2xs font-bold text-ink-3">만</span></p>
+          </div>
+          <ArrowRight className="h-5 w-5 shrink-0 text-slate-500" />
+          <div className="min-w-0 flex-1 text-center">
+            <p className="text-2xs font-bold text-brand-strong">최종 견적</p>
+            <p className="num mt-0.5 whitespace-nowrap text-[clamp(1.125rem,6vw,24px)] font-black text-brand-strong" data-testid="glance-final">{pers(calc.clientPrice)}<span className="ml-0.5 text-2xs font-bold text-ink-3">만</span></p>
+          </div>
+        </div>
+        {calc.hasCalledPrice ? (
+          <p className="mt-2 rounded-xl bg-brand-soft px-3 py-2 text-2xs font-bold leading-4 text-brand-strong">
+            손님과 합의한 <b>{pers(calc.calledPrice)}만원</b>으로 계산합니다. 앱이 계산한 금액은 {pers(calc.appClientPrice)}만원이고,
+            위 배지는 처음 가견적 대비 실제 차이입니다.
+          </p>
+        ) : null}
+        {logs.length ? (
+          calc.hasCalledPrice ? (
+            // 내가 부른 금액을 썼을 때 — 앱 계산 변동은 접어 두고, 펼치면 두 단계를 함께 보여준다
+            <Details
+              className="mt-2"
+              label="앱 계산 변동 내역 보기"
+              right={
+                <span className="num text-xs font-bold text-ink-2">
+                  {appDelta > 0 ? '+' : ''}
+                  {appDelta}만
+                </span>
+              }
+            >
+              <div className="space-y-1">
+                <p className="text-2xs font-bold leading-4 text-ink-3">
+                  앱이 계산한 금액 기준입니다 — 가견적 {pers(calc.baseClientPrice)}만 → 앱 계산가 {pers(calc.appClientPrice)}만
+                </p>
+                {logs.map((l) => {
+                  const up = l.type !== 'decrease';
+                  return (
+                    <div key={l.id} className="flex items-start justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+                      <p className="min-w-0 flex-1 text-xs font-bold leading-5 text-ink-2">
+                        <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
+                        {changeLabel(l)}
+                      </p>
+                      <span className={cx('num shrink-0 text-xs font-bold', up ? 'text-rose-600' : 'text-emerald-700')}>
+                        {up ? '+' : '-'}
+                        {Math.abs(Number(l.amount) || 0)}만
+                      </span>
+                    </div>
+                  );
+                })}
+                <div className="rounded-xl bg-white px-2.5 py-2 ring-1 ring-brand/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-ink-2">손님과 합의한 금액으로 조정</p>
+                    <span className="num shrink-0 text-xs font-bold text-brand-strong">
+                      {calledAdjust > 0 ? '+' : ''}
+                      {calledAdjust}만
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
+                    앱 계산가 {pers(calc.appClientPrice)}만 → 최종 {pers(calc.clientPrice)}만
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-1.5">
+                  <p className="text-2xs font-bold text-ink-2">
+                    처음 가견적 {pers(calc.baseClientPrice)}만 → 최종 {pers(calc.clientPrice)}만
+                  </p>
+                  <span className="num shrink-0 text-xs font-bold text-ink">
+                    {finalDelta > 0 ? '+' : ''}
+                    {finalDelta}만
+                  </span>
+                </div>
+              </div>
+            </Details>
+          ) : (
+            <div className="mt-2 space-y-1">
+              {logs.map((l) => {
+                const up = l.type !== 'decrease';
+                return (
+                  <div key={l.id} className="flex items-start justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+                    <p className="min-w-0 flex-1 text-xs font-bold leading-5 text-ink-2">
+                      <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
+                      {changeLabel(l)}
+                    </p>
+                    <span className={cx('num shrink-0 text-xs font-bold', up ? 'text-rose-600' : 'text-emerald-700')}>
+                      {up ? '+' : '-'}
+                      {Math.abs(Number(l.amount) || 0)}만
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : (
+          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-2xs font-semibold leading-4 text-ink-3">
+            아직 답사 변동이 없습니다. 3단계 답사에서 달라진 점을 적으면 여기에 이유와 함께 쌓입니다.
+          </p>
+        )}
+      </Card>
+
+      {/* 네고 시뮬레이터 */}
+
       {/* 원가·최소 금액 — 내가 부른 금액에서 무엇이 남는지의 근거 (기본은 접어 둔다) */}
       <SectionCard
         fold
@@ -755,9 +766,6 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
         </div>
       </SectionCard>
 
-      <SectionCard fold title="입금 기록 · 받을 돈" subtitle={`받은 돈 ${Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 돈 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원`}>
-        <PaymentLedger c={c} update={update} calc={calc} showToast={showToast} />
-      </SectionCard>
       <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold leading-6 text-ink-2">견적 줄 고치기와 추가 작업 넣기는 <b className="text-ink">2단계 가견적</b> 아래에 있습니다.</p>
       {/* 원가·마진·수금 — 숫자를 직접 만질 때만 */}
       <SectionCard fold title="원가·수금 세부 조절" subtitle="남는 비율·단가를 직접 바꿉니다. 안 바꿔도 됩니다.">
@@ -776,7 +784,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
 
           <div className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-semibold leading-4 text-ink-3">
             지금은 <b className="num text-ink-2">{pers(listPrice)}만원</b>으로 계산합니다
-            {!noCalled ? ' (내가 부른 금액)' : ` (앱 계산가 ${pers(appPrice)}만원)`}. 금액은 2단계 가견적에서 바꾸세요.
+            {!noCalled ? ' (내가 부른 금액)' : ` (앱 계산가 ${pers(appPrice)}만원)`}. 금액은 위 판단 카드나 2단계에서 바꾸세요.
           </div>
 
           <Toggle

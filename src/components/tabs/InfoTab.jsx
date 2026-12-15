@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { BATHROOM_METHODS, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
-import { classifyRequest, summarizeRequest, autoCaseTitle } from '../../lib/classify.js';
+import { classifyRequest, summarizeRequest, autoCaseTitle, tradeCandidates } from '../../lib/classify.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT } from '../../lib/image.js';
 import {
@@ -491,6 +491,32 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
       >
         <div className="space-y-3">
           <div>
+            {c.trade === 'unclassified' ? (
+              <div className="mb-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200">
+                <p className="text-sm font-bold text-amber-900">어떤 공사인지 아직 정해지지 않았습니다. 혹시 이건가요?</p>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {tradeCandidates(c.rawInput || c.notes || '').map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="min-h-12 rounded-xl bg-white px-2 text-sm font-black text-ink ring-1 ring-amber-300 active:bg-brand-soft"
+                      onClick={() => {
+                        const t = TRADES[id];
+                        update({
+                          trade: id,
+                          sizeUnit: SIZE_UNITS.includes(c.sizeUnit) && c.sizeUnit !== '모름' ? c.sizeUnit : t.defaultUnit,
+                          marginRate: c.marginRate || t.defaultMargin,
+                          ...(c.titleAuto ? { title: autoCaseTitle(c, id, c.subScopes) } : {}),
+                        });
+                      }}
+                    >
+                      {TRADES[id]?.short || id}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-2xs font-semibold text-amber-800">고르기 전에는 견적 글을 보낼 수 없습니다. 아래에서 직접 골라도 됩니다.</p>
+              </div>
+            ) : null}
             <span className="mb-1.5 block text-sm font-bold text-ink-2">공종</span>
             <Segmented
               options={TRADE_LIST.map((t) => ({ value: t.id, label: t.short }))}

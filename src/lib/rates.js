@@ -241,11 +241,14 @@ export function mergeRates(base, patch) {
   const merged = cloneRates(DEFAULT_RATES);
   const apply = (target, source) => {
     Object.entries(source || {}).forEach(([k, v]) => {
+      if (!(k in target)) return; // 단가표에 없는 키(apiKey 등 오염)는 받지 않는다
       if (v && typeof v === 'object' && !Array.isArray(v)) {
-        if (!target[k] || typeof target[k] !== 'object') target[k] = {};
+        if (!target[k] || typeof target[k] !== 'object') return;
         apply(target[k], v);
       } else if ((typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v))) {
-        target[k] = Number(v);
+        // 음수·과대 단가는 기본값을 유지한다 (백업 오염으로 원가가 음수가 되는 경로 차단)
+        const n = Number(v);
+        if (n >= 0 && n <= 100000) target[k] = n;
       }
     });
   };

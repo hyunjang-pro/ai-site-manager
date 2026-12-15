@@ -343,7 +343,7 @@ export function sanitizeStoredCase(c, rates) {
   Object.keys(merged.surveyAmounts).forEach((k) => {
     const n = Number(merged.surveyAmounts[k]);
     if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
-    else merged.surveyAmounts[k] = Math.min(n, 1000000);
+    else merged.surveyAmounts[k] = Math.min(n, 10000);
   });
   ['deposit', 'mid', 'balance'].forEach((k) => {
     merged.paymentPlan[k] = clampNum(merged.paymentPlan[k], 0, 100, base.paymentPlan[k]);
@@ -352,14 +352,33 @@ export function sanitizeStoredCase(c, rates) {
   Object.values(merged.lineEdits).forEach((ed) => {
     if (!isObj(ed)) return;
     ['qty', 'unit', 'people', 'days', 'wage', 'amount', 'engineAmountMan'].forEach((k) => {
-      if (ed[k] !== undefined) ed[k] = clampNum(ed[k], -1000000, 1000000, 0);
+      if (ed[k] !== undefined) ed[k] = clampNum(ed[k], -10000, 10000, 0);
     });
   });
-  merged.extraLines = merged.extraLines.map((x) => ({
+  merged.extraLines = merged.extraLines.slice(0, 50).map((x) => ({
     ...x,
-    amount: clampNum(x.amount, -1000000, 1000000, 0),
-    ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampNum(x.clientDelta, -1000000, 1000000, 0) } : {}),
+    amount: clampNum(x.amount, -10000, 10000, 0),
+    ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampNum(x.clientDelta, -10000, 10000, 0) } : {}),
   }));
+  // 합산 상한 (라운드14) — 항목당 클램프만으로는 50줄 합산이 억 단위가 된다.
+  // 추가 작업 합계(원가·손님 몫 각각)와 답사 조정 합계에 천장을 둔다.
+  const capSum = (rows, key, cap) => {
+    let rest = cap;
+    rows.forEach((x) => {
+      const v = Number(x[key]) || 0;
+      if (v > rest) x[key] = Math.max(0, rest);
+      rest -= Math.max(0, Number(x[key]) || 0);
+    });
+  };
+  capSum(merged.extraLines, 'amount', 10000);
+  capSum(merged.extraLines.filter((x) => x.clientDelta !== undefined && x.clientDelta !== ''), 'clientDelta', 10000);
+  {
+    let rest = 5000;
+    Object.keys(merged.surveyAmounts).forEach((k) => {
+      if (merged.surveyAmounts[k] > rest) merged.surveyAmounts[k] = Math.max(0, rest);
+      rest -= Math.max(0, merged.surveyAmounts[k]);
+    });
+  }
   merged.changeLogs = merged.changeLogs.map((l) => ({
     ...l,
     // 부호는 type이 정한다 — amount에 음수가 들어오면 절댓값으로 읽고, 크기는 10억(10만만원)까지만
@@ -385,6 +404,12 @@ export function sanitizeStoredCase(c, rates) {
   if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;
   if (!TRADES[merged.trade]) merged.trade = 'unclassified';
   if (!merged.title || typeof merged.title !== 'string') merged.title = '이름 없는 현장';
+  const validISODate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  ['startDate', 'contractDate', 'completedDate', 'quoteIssuedAt'].forEach((k) => {
+    if (merged[k] && !validISODate(merged[k])) merged[k] = '';
+  });
+  if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
+  if (Number(merged.workDays) > 365) merged.workDays = '';
   merged.unitPriceSnapshot = isObj(merged.unitPriceSnapshot)
     ? mergeRates(DEFAULT_RATES, merged.unitPriceSnapshot)
     : mergeRates(DEFAULT_RATES, isObj(rates) ? rates : {});

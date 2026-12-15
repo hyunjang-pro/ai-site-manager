@@ -93,6 +93,8 @@ function looksLikeConditionValue(value = '') {
   if (YES_NO_VALUE.test(v)) return true;
   if (/^\d+(?:[.~]\d+)*\s*(?:톤|㎥|차)/.test(v)) return true; // '폐기물 양 1톤~2.5톤차'
   if (PROSE_VALUE.test(v)) return false;
+  // '엘베 없는 5층 24평 철거' — 조건 낱말로 시작해도 규모+공사 동작이 있으면 본문이다 (라운드13)
+  if (/(?:철거|도배|장판|타일|교체|설치|시공|리모델링)/.test(v) && /\d+\s*(?:평|칸|㎡)/.test(v)) return false;
   return CONDITION_VALUE_WORD.test(v);
 }
 
@@ -144,7 +146,8 @@ export function labelInfo(line = '') {
   const pair = splitLabelValue(s);
   if (pair) {
     const endsCondition = CONDITION_TAIL.test(pair.label) && !/분야|종류\s*$/.test(pair.label);
-    if (YES_NO_VALUE.test(pair.value) || endsCondition) return { role: 'condition', label: pair.label, value: pair.value };
+    const workWithSize = /(?:철거|도배|장판|타일|교체|설치|시공|리모델링)/.test(pair.value) && /\d+\s*(?:평|칸|㎡)/.test(pair.value);
+    if (!workWithSize && (YES_NO_VALUE.test(pair.value) || endsCondition)) return { role: 'condition', label: pair.label, value: pair.value };
   }
   return { role: 'content', label: '', value: s };
 }

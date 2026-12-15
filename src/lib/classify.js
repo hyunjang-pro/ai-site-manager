@@ -12,6 +12,8 @@ import { buildJobSpec } from './engine/jobspec.js';
 import { itemById } from './engine/lexicon.js';
 import { wasteQuoteMan, WASTE_VEHICLES } from './waste.js';
 import { josa } from './josa.js';
+import { stripNegatedScope } from './engine/text.js';
+import { analyzeScopeSignals, scaleSanityQuestion, scaleBoundaryWarning } from './scopeGuard.js';
 
 const PARTIAL_LABEL = Object.fromEntries(Object.entries(PARTIAL_ITEMS).map(([id, def]) => [id, def.label]));
 
@@ -34,6 +36,11 @@ const PARTIAL_SHORT = {
   bathroom: '욕실',
   shelf: '선반',
   door: '문짝',
+  lighting: '등기구',
+  masonry: '조적기둥',
+  molding: '몰딩',
+  tile: '타일',
+  shoecabinet: '신발장',
 };
 
 // 부분 철거 제목 — "안동 34평 장판·욕실2·샷시·싱크대 철거"처럼 무엇을 뜯는지 바로 보이게
@@ -117,6 +124,27 @@ export function autoCaseTitle(c, tradeOverride, scopesOverride) {
   return [region, size, label].filter(Boolean).join(' ') || '새 현장';
 }
 
+
+// 미분류 후보 — 일상어 부분 문자열로 가장 가까운 공종 2~3개를 고른다.
+const CANDIDATE_WORDS = [
+  [/누수|물이\s*새|배관|수도|보일러|하수/, ['plumbing', 'tilewaterproof', 'repair']],
+  [/문|창|샷시|창호/, ['carpentry', 'window', 'repair']],
+  [/전등|조명|전기|콘센트|인터폰/, ['electric', 'repair']],
+  [/욕실|화장실|샤워|변기/, ['bathroom', 'plumbing', 'repair']],
+  [/주방|싱크대|부엌/, ['kitchen', 'plumbing']],
+  [/도배|벽지|장판|마루|바닥/, ['wallpaper', 'repair']],
+  [/타일|방수|줄눈/, ['tilewaterproof', 'bathroom']],
+  [/철거|뜯|해체/, ['demolition', 'waste']],
+  [/폐기물|쓰레기|짐\s*정리/, ['waste', 'demolition']],
+  [/페인트|도장|필름|시트지/, ['film', 'repair']],
+  [/상담|견적|문의|점검/, ['repair', 'combined', 'demolition']],
+];
+export function tradeCandidates(text = '') {
+  const t = String(text || '');
+  for (const [re, trades] of CANDIDATE_WORDS) if (re.test(t)) return trades.slice(0, 3);
+  return ['repair', 'combined'];
+}
+
 export function classifyRequest(rawText = '', opts = {}) {
   const text = String(rawText || '')
     .replace(/\r/g, '\n')
@@ -131,14 +159,38 @@ export function classifyRequest(rawText = '', opts = {}) {
     ? signals.contentText.toLowerCase().replace(/\s+/g, ' ')
     : text.toLowerCase().replace(LABEL_WORDS, ' ').replace(/\s+/g, ' ');
 
+  // ── 부정·부분수량·단위 전처리 (라운드13 QA) ──────────────
+  // "장판은 안 해요/실크 말고 합지/폐기물 빼고"는 안 하기로 한 품목을 지우고 읽는다.
+  // 원문(rawInput·notes)은 그대로 남기고, 해석에만 지운 글을 쓴다.
+  const neg = stripNegatedScope(text);
+  let workText = neg.text;
+  const KOR_NUM = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6 };
+  workText = workText
+    .replace(/(\d+)\s*(칸|개|평|짝)\s*중\s*(?:에\s*)?(\d+)\s*\2\s*만/g, '$3$2만')
+    .replace(/(한|두|세|네|다섯|여섯)\s*(칸|개)\s*중\s*(?:에\s*)?(한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b]}${u}만`)
+    .replace(/(\d+(?:\.\d+)?)\s*cm/gi, (m, n) => (Number(n) >= 100 ? `${Math.round(Number(n)) / 100}m` : m));
   // ── 문장 해석 + 의도·공종 결정 (구조화 엔진) ──────────────
-  const spec = buildJobSpec(text, { sheet, signals });
+  const spec = buildJobSpec(workText, { sheet, signals });
   const parsed = spec.parsed;
   const facts = spec.facts;
   const t = parsed.text;
 
   let trade = spec.trade;
   if (trade === 'unclassified' && signals.interiorDeclared) trade = 'custom';
+  // "폐기물값은 따로 계산해주세요"는 폐기물 처리 의뢰가 아니다 — 폐기물 공종으로
+  // 오분류해 차량 가격을 만들지 않고, 공종 미정+확인 질문으로 막는다 (라운드15).
+  const wasteSeparateBilling = /폐기물(?:값|비용|비)?(?:은|는|을|를)?\s*따로\s*(?:계산|청구)/.test(text)
+    && !/\d+(?:\.\d+)?\s*톤|수거해\s*주세요|치워\s*주세요|처리해\s*주세요/.test(text);
+  // 철거 의뢰에 딸린 폐기물 표현(처리까지 포함·직접 하겠습니다·실어가지 마세요)이
+  // 폐기물 공종으로 오분류되지 않게 한다 (라운드17 P1-2). '폐기물만 수거'는 폐기물 공종 유지.
+  const wasteSubordinate = /철거|해체|원상복구|원복/.test(text)
+    && /폐기물|쓰레기|잔재/.test(text)
+    && !/(?:폐기물|쓰레기|집기)[^.]{0,14}만|수거만|치우기만/.test(text)
+    && (/포함|직접|저희가|우리가|안\s*해도|실어가지|가져가지|수거\s*안|버리는\s*건|처리까지|따로\s*계산/.test(text) || /\d+(?:\.\d+)?\s*평/.test(text));
+  if (trade === 'waste' && (wasteSeparateBilling || wasteSubordinate)) {
+    // 철거 맥락이면 철거 공종으로 되돌리고, 폐기물 따로 계산은 확인 질문으로 막는다
+    trade = /철거|해체|원상복구|원복/.test(text) ? 'demolition' : 'unclassified';
+  }
 
   const hints = [];
   const extraWorks = [];
@@ -163,12 +215,30 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 부분 철거에서 평수가 있으면 현장 넓이로 남긴다
   // 품목만 뜯는 요청('싱크대만 철거해서 버려주세요')은 구조화 파서가 놓칠 수 있어
   // 부분 철거 탐지를 한 번 더 본다 — 안 그러면 기본 15평 전체 철거로 확정 표시된다.
-  const detectedPartial = trade === 'demolition' && !spec.partial.length ? detectPartial(text) : null;
-  const partialItemsFound = spec.partial.length ? spec.partial : detectedPartial?.on ? detectedPartial.items : [];
+  // '부분철거/내부철거'라고 적고 품목을 나열했는데 시공 말이 없으면 복합 인테리어가 아니라
+  // 부분철거다 (라운드17 extra2 L04 — 마루·확장 낱말에 복합으로 새던 경로)
+  let forcedPartial = null;
+  if (trade !== 'demolition' && /부분\s*철거|내부\s*철거/.test(text)
+    && !/시공|교체|설치|새로|깔아|붙여|리모델링|인테리어/.test(text)) {
+    const det = detectPartial(workText);
+    if (det.on && det.items.length >= 3) { trade = 'demolition'; forcedPartial = det; }
+  }
+  const detectedPartial = forcedPartial || (trade === 'demolition' && !spec.partial.length ? detectPartial(workText) : null);
+  const partialItemsFound = forcedPartial?.on ? forcedPartial.items : spec.partial.length ? spec.partial : detectedPartial?.on ? detectedPartial.items : [];
   const partial = trade === 'demolition' && partialItemsFound.length ? { on: true, items: partialItemsFound, access: facts.access, exterior: partialItemsFound.some((i) => PARTIAL_ITEMS[i.id]?.exterior) } : { on: false };
   // 규모를 말하지 않은 문의에 기본 평수(15평·24평 등)를 확정처럼 붙이지 않는다.
   // 내부 계산은 추정 규모로 하되, 화면·제목·보낼 글에는 '규모 미정·추정'으로 드러낸다.
-  const sizeDefaulted = !!spec.size.defaulted;
+  // 폐기물 따로 계산 문구 때문에 공종을 되돌린 경우 규모도 평수로 되돌린다
+  if ((wasteSeparateBilling || wasteSubordinate) && trade === 'demolition' && facts.pyung) {
+    sizeValue = facts.pyung;
+    sizeUnit = '평';
+  }
+  let sizeDefaulted = !!spec.size.defaulted && !((wasteSeparateBilling || wasteSubordinate) && trade === 'demolition' && facts.pyung);
+  // 창호는 '몇 짝'으로 센다 — "창문 3짝 교체"를 규모 미정으로 막지 않는다 (라운드14 과차단)
+  if (trade === 'window' && sizeDefaulted) {
+    const pairM = text.match(/(\d+)\s*(?:짝|틀)(?:만)?(?![가-힣])/); // '창문 2짝만'도 짝수 확정 (라운드15)
+    if (pairM) { sizeValue = pairM[1]; sizeUnit = '짝'; sizeDefaulted = false; }
+  }
   const areaDefaulted = sizeDefaulted && ['평', '㎡'].includes(sizeUnit);
   const unitDefaulted = sizeDefaulted && !areaDefaulted;
   const inquiryOnly = /평당|얼마|가격|비용|궁금|문의|상담|점검/.test(t) && !facts.pyung && !facts.sqm;
@@ -508,6 +578,103 @@ export function classifyRequest(rawText = '', opts = {}) {
     hints.push('요청서에 무엇을 시공하는지 자세히 없습니다 — 첫 통화에서 범위를 확인한 뒤 금액을 정하세요.');
   }
 
+  // ── 부정·부분 범위·규모 상식 확인 (라운드13 QA) ──────────
+  // 정확히 반영한 부정은 알리고, 반영이 애매하면 확인 질문+게이트로 막는다.
+  const KNOWN_NEG = /일요일|토요일|주말|평일|잔금|계약금|중도금|부가세|엘베|주차|냉장고|세탁기|커튼|후드|수도계량기|계량기|현관문|중문|등기구|분합창|조적기둥|아일랜드|장판|도배|벽지|실크|합지|강마루|마루|폐기물|반출|잔재|쓰레기|집기|보일러|유리문|유리|대리석|실외기|덕트|스프링클러|방화문|난간|환풍기|쿡탑|인덕션|아트월|전광판|걸레받이|침실|작은방|큰방|드레스룸|팬트리|다용도실|세탁실|확장|상부장|하부장|샤워부스|욕조|신발장|수납장|거울|선반|아일랜드|철거|타일|줄눈|욕실|화장실|주방|싱크대|상판|창호|샷시|창문|문|몰딩|필름|페인트|방수|덧방|올철거|천장|바닥|벽|가구|에어컨|간판|붙박이|조명|전기|배관|수전|변기|세면대|도기|자재|거실|안방|현관|베란다|가벽|단열/;
+  if (neg.negated.length) {
+    hints.push(`'${neg.negated.join('·')}'은(는) 안 하기로 읽어 빼고 계산했습니다. 다르면 1단계에서 고쳐 주세요.`);
+    if (neg.negated.some((w) => /폐기물|반출|잔재|쓰레기/.test(w))) survey.wasteExcluded = true;
+    if (neg.negated.some((w) => !KNOWN_NEG.test(w)) && /철거|도배|장판|타일|욕실|주방|교체|설치|시공/.test(text)) {
+      patch.scopeCheck = { question: '안 하기로 한 범위가 어디까지인지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.' };
+    }
+    // 표적 없는 유지 신호로 철거 자체가 지워진 경우 — 무엇을 남길지 특정해 묻는다 (라운드16)
+    if (!patch.scopeCheck && neg.negated.some((w) => /철거/.test(w))
+      && /손\s*안\s*대|손대지|건들지|건드리지|놔두|그대로|남겨|보존/.test(text)) {
+      patch.scopeCheck = { question: '무엇을 손대지 말고 남길지 특정되지 않았습니다. 남길 범위를 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.' };
+    }
+  }
+  // 부정·부분 확인 게이트 (라운드14) — 정확히 반영 못 한 부정·연기·직접처리·부분 신호가
+  // 포함 범위와 충돌하면 표현이 처음 보는 것이어도 확인 질문으로 게이트를 닫는다.
+  if (!patch.scopeCheck) {
+    const guard = analyzeScopeSignals({
+      text, workText, negated: neg.negated, trade,
+      subScopes: patch.subScopes, wasteExcluded: survey.wasteExcluded === true,
+      partialOn: partial.on, partialItems: partial.on ? partial.items.map((i) => i.id) : [],
+    });
+    if (guard.unresolved.length) {
+      patch.scopeCheck = { question: guard.unresolved[0].question, signals: guard.unresolved.map((u) => `${u.kind}:${u.concept}`) };
+      hints.push(`범위 확인 필요 — ${guard.unresolved.map((u) => u.question).join(' ')}`);
+    }
+  }
+  // 규모 상식 범위 — 공종별 단위·규모 게이트 (창호 24평·주방 32m·욕실 10칸·240평 등)
+  if (!patch.scopeCheck) {
+    const scaleQ = scaleSanityQuestion(trade, patch.sizeValue, patch.sizeUnit);
+    if (scaleQ) patch.scopeCheck = { question: scaleQ };
+  }
+  // 빈집 철거 확인 (라운드16 P1-2) — '빈집'은 공실 상태 안내일 수도, 건물째 철거일
+  // 수도 있다. 구조 철거로 자동 확정(853만)하지 않고 실내 기준 가격 + 확인 질문으로 닫는다.
+  // 실내·원복·아파트 등 맥락이 분명하거나 건물째·단독주택 등 구조 표현이 분명하면 묻지 않는다.
+  if (!patch.scopeCheck && trade === 'demolition' && /빈\s*집/.test(text)
+    && !/실내|내부|원상복구|원복|아파트|빌라|오피스텔|상가|사무실|마감|인테리어|건물째|집째|건물\s*(?:철거|완파|전체|해체)|완파|단독주택|구옥|지붕\s*철거/.test(text)) {
+    patch.scopeCheck = { question: "'빈집' 철거라고 하셨는데, 건물째 뜯는 건지 실내만 철거하는 건지 확인해 주세요. 지금 금액은 실내 철거 기준입니다. 건물째 철거면 1단계에서 건물 전체 해체로 바꿔 주세요. 확인 전에는 견적을 보낼 수 없습니다.", signals: ['structural:빈집'] };
+    hints.push('빈집 철거 — 건물째인지 실내만인지 확인 필요 (지금 금액은 실내 기준)');
+  }
+  // 부분철거 수량 기본값 과소 확인 (라운드17) — 품목을 여럿 나열했는데 수량을 안 말하면
+  // 각 1개로 잡혀 실제보다 싸게 나간다(extra2 L04·L06). 개수 품목 4종 이상이 기본값이면 묻는다.
+  if (!patch.scopeCheck && trade === 'demolition' && partial.on) {
+    const countable = partial.items.filter((i) => ['개', '짝', '대', '칸', '개소'].includes(i.unit) && (Number(i.qty) || 0) <= 1);
+    const explicitQty = (text.match(/\d+\s*(?:개|짝|대|칸|개소|틀)/g) || []).length;
+    if (countable.length >= 4 && explicitQty < countable.length - 1) {
+      const names = countable.map((i) => PARTIAL_LABEL[i.id] || i.id).join('·');
+      patch.scopeCheck = { question: `철거 품목(${names}) 수량을 말하지 않아 각 1개로 잡았습니다. 품목마다 몇 개씩인지 확인해 주세요. 수량이 많으면 금액이 달라집니다. 확인 전에는 견적을 보낼 수 없습니다.`, signals: ['partial-qty:default'] };
+      hints.push('부분철거 품목 수량 확인 필요 — 각 1개 기본값으로 계산 중');
+    }
+  }
+  // 부분철거라고 했는데 품목을 특정 못 한 경우 — 전체철거가로 보내지 않고 확인한다 (라운드17)
+  if (!patch.scopeCheck && trade === 'demolition' && !partial.on
+    && (/부분\s*철거|내부\s*철거/.test(text)
+      || /([가-힣]{2,8})\s*\d+\s*(?:개|개소|짝|대|곳)\s*(?:철거|해체|제거|뜯어)/.test(text))) {
+    const counted = text.match(/([가-힣]{2,8})\s*\d+\s*(?:개|개소|짝|대|곳)\s*(?:철거|해체|제거|뜯어)/);
+    const knownWhole = counted && /욕실|화장실|방|창|문|평|층|상가|사무실/.test(counted[1]);
+    if (/부분\s*철거|내부\s*철거/.test(text) || (counted && !knownWhole)) {
+      patch.scopeCheck = { question: '일부만 철거하는 현장으로 보입니다. 어떤 품목을 몇 개 철거하는지 확인해 주세요. 지금 금액은 전체 철거 기준이라 그대로 보내면 안 됩니다. 확인 전에는 견적을 보낼 수 없습니다.', signals: ['partial:unrecognized'] };
+      hints.push('부분철거 품목 미특정 — 전체철거 금액으로 보내지 않게 확인 필요');
+    }
+  }
+  // 규모 경계값 경고 (라운드15 P2, 라운드16: 범위 질문이 있어도 숨기지 않는다)
+  {
+    const boundaryWarn = scaleBoundaryWarning(trade, patch.sizeValue, patch.sizeUnit);
+    if (boundaryWarn) {
+      patch.scaleWarning = boundaryWarn;
+      patch.needsCheck = true;
+      hints.push(boundaryWarn);
+    }
+  }
+  // 오분류 차단 완화 안내 (라운드16 P2) — 왜 막혔는지·무엇을 넣으면 되는지 방향 제시
+  if (trade === 'waste' && /집기/.test(text) && patch.sizeUnknown) {
+    hints.push('집기 치우기는 폐기물 수거로 잡았습니다 — 집기 양(몇 톤·차량 크기)을 넣으면 금액이 확정됩니다. 양을 모르면 사진으로 먼저 확인하세요.');
+  }
+  if (neg.negated.some((w) => /수전/.test(w))) {
+    hints.push("'수전'은 기존 것을 쓰는 것으로 읽었습니다 — 싱크대·욕실 가격에 수전이 들어 있는지 확인 질문으로 막아 두었습니다. 확인했어요를 누르면 지금 금액으로 보낼 수 있습니다.");
+  }
+  if (neg.negated.some((w) => /수납장/.test(w))) {
+    hints.push("'수납장'은 재사용으로 읽어 빼고 계산했습니다. 다르면 1단계에서 고쳐 주세요.");
+  }
+  // 후드 기존 것 사용 — 주방 기본형은 후드 교체를 포함하지 않으므로 금액은 그대로,
+  // 손님 문자에 '후드는 기존 것 사용'으로 반영한다 (라운드17 정확반영)
+  if (trade === 'kitchen' && /후드[^,.]{0,12}(?:기존|재사용|그대로|쓸게요|사용)/.test(text)) {
+    hints.push("'후드'는 기존 것을 쓰는 것으로 읽었습니다 — 지금 금액은 후드 교체 없이 잡았고, 손님 문자에도 그렇게 적었습니다.");
+  }
+  if (patch.scopeCheck) patch.needsCheck = true;
+  // 문의·상담·점검만 — 공종을 지어내지 않고 후보를 골라 달라고 안내한다
+  const inquiry = trade === 'unclassified' && /상담|견적만|점검|문의|가능할까요|얼마/.test(text);
+  if (inquiry) {
+    patch.inquiryOnly = true;
+    patch.needsCheck = true;
+    hints.push('공사 범위가 정해지지 않은 문의로 받았습니다 — 어떤 공사인지 아래 후보에서 골라 주세요. 확인 전에는 금액을 보낼 수 없습니다.');
+  }
+  const candidates = trade === 'unclassified' ? tradeCandidates(text) : [];
+
   // 정리본 — 원문 순서·라벨을 그대로 살리고 이 한 줄만 덧붙인다
   const autoLine = autoClassLine({ trade, partitionInfo, sizeValue, sizeUnit, tradeName: patch.tradeName });
   const summaryText = sheetToText(sheet, { autoLine }) || autoLine;
@@ -528,6 +695,8 @@ export function classifyRequest(rawText = '', opts = {}) {
     summary: summaryText,
     guard,
     confidence,
+    candidates,
+    inquiryOnly: inquiry,
     detected: trade !== 'unclassified',
   };
 }

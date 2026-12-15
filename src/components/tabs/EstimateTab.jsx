@@ -53,7 +53,7 @@ function StatNumber({ text, unit, tone = 'text-white' }) {
 }
 
 // 2단계 — 가견적: 1차 금액 · (마감 공종만) 스타일·자재 · 3자 시세 검증 · 답사 가이드.
-export default function EstimateTab({ c, update, calc, design, showToast, completedCases = [], onGoDoc, onGoSurvey }) {
+export default function EstimateTab({ c, update, calc, design, showToast, completedCases = [], onGoDoc, onGoSurvey, onGoInfo }) {
   const verify = useMemo(() => verifyEstimate(c, calc), [c, calc]);
   const called = useCalledPrice(c, calc, update);
   const sugoMsg = useMemo(() => clientQuoteMessage(c, calc), [c, calc]);
@@ -117,6 +117,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       {/* 판단 배너는 4단계에만 둔다 (라운드9) — 2단계는 금액 정해 보내기, 4단계는 판단하기 */}
 
       {calc.trade === 'waste' ? <WasteVehicleSwitch c={c} update={update} showToast={showToast} /> : null}
+      <CheckCard c={c} calc={calc} update={update} onGoInfo={onGoInfo} />
 
       {/* ① 가견적 (답사 전) — 진한 히어로 + 넉넉히 잡은 원가 */}
       <div className="flex items-center justify-between gap-2 px-1">
@@ -130,19 +131,19 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       </div>
       <Hero
         eyebrow={hasSurvey ? '1차 가견적 (답사 변동까지 반영)' : '1차 가견적 (답사 전 · 변동 가능)'}
-        value={Math.round(calc.hasCalledPrice ? calc.clientPrice : calc.appClientPrice).toLocaleString('ko-KR')}
+        value={Math.round(calc.hasCalledPrice ? (calc.displayClientPrice ?? calc.clientPrice) : (calc.displayAppClientPrice ?? calc.appClientPrice)).toLocaleString('ko-KR')}
         unit="만원"
         sub={
           calc.hasCalledPrice
-            ? `${c.includeVat ? '부가세 포함' : '부가세 별도'} · 내가 부를 금액 기준 · 앱 계산가 ${Math.round(calc.appClientPrice).toLocaleString('ko-KR')}만`
+            ? `${c.includeVat ? '부가세 포함' : '부가세 별도'} · 내가 부를 금액 기준 · 앱 계산가 ${Math.round(calc.displayAppClientPrice ?? calc.appClientPrice).toLocaleString('ko-KR')}만`
             : hasSurvey
             ? `${c.includeVat ? '부가세 포함' : '부가세 별도'} · 답사 변동 ${calc.adjustmentTotal > 0 ? '+' : ''}${Math.round(calc.adjustmentTotal).toLocaleString('ko-KR')}만 반영 · ${bufferLabel}`
             : `${c.includeVat ? '부가세 포함' : '부가세 별도'} · 현장 본 뒤 확정 · ${bufferLabel}`
         }
         badge={
-          calc.isBelowBreakEven || calc.isUncertain ? (
+          calc.priceOverBand || calc.isBelowBreakEven || calc.isUncertain ? (
             <span className="rounded-lg bg-rose-500/25 px-2 py-1 text-xs font-bold text-rose-100">
-              {calc.isBelowBreakEven ? '원가 이하' : '정보 부족'}
+              {calc.priceOverBand ? '시세 상한 초과 · 표시 상한 적용, 금액 확인 필요' : calc.isBelowBreakEven ? '원가 이하' : '정보 부족'}
             </span>
           ) : null
         }
@@ -341,7 +342,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
             ))}
             {ref.items.length ? (
               <p className="text-sm text-slate-600">
-                우리 견적 {ref.price}만원 · 사례 가운데 {ref.median}만원 (부가세 별도 기준)
+                우리 견적 {ref.price}만원 (부가세 별도 기준) · 사례 금액은 평수·범위가 달라 그대로 비교하면 안 됩니다
               </p>
             ) : null}
             <p className="text-xs text-slate-500">
@@ -837,10 +838,126 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
 
 // 구간 추정 카드 — 큰 숫자 + 막대. 보통 범위(열 곳 중 다섯)·넓은 범위(열 곳 중 여덟)·신뢰도.
 // 확인 질문에 답하면 구간이 좁아지는 것을 같은 자리에서 보여준다. 손님 문서에는 넣지 않는다.
+
+// 보내기 전 확인할 것 — 미답을 한 카드에 모으고 각 항목에 답/이동 버튼 (라운드13, 게이트는 그대로)
+function CheckCard({ c, calc, update, onGoInfo }) {
+  const iv = calc.interval;
+  const demo = calc.trade === 'demolition';
+  const answerScope = (scopeKind) =>
+    update && update({ demolition: { ...(c.demolition || {}), scopeKind, scopeConfirmed: true, scope: scopeKind === 'restore' ? 'restore' : 'partial' } });
+  const answerBreaking = (breaking) => update && update({ demolition: { ...(c.demolition || {}), breaking } });
+  const answerDuration = (durationKind) =>
+    update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
+  const answerWaste = (included) =>
+    update && update({ survey: { ...(c.survey || {}), wasteIncluded: included, wasteExcluded: !included } });
+  const wasteGate =
+    demo && ['oneDay', 'twoDay'].includes(c.demolition?.durationKind) && Number(c.sizeValue) >= 20 && c.sizeUnit === '평'
+    && c.survey?.wasteExcluded !== true && c.survey?.wasteIncluded !== true;
+  const restoreGate =
+    demo && /원상복구|원복/.test(`${c.notes || ''} ${c.rawInput || ''}`) && /가벽|텍스|샷시/.test(`${c.notes || ''} ${c.rawInput || ''}`)
+    && c.demolition?.scopeConfirmed !== true && c.demolition?.restoreScopeChecked !== true;
+  const questions = (iv?.questions || []).filter((q) => !(wasteGate && q.id === 'waste'));
+  const count = questions.length + (c.scopeCheck?.question ? 1 : 0) + (c.scaleWarning ? 1 : 0) + (wasteGate ? 1 : 0) + (restoreGate ? 1 : 0) + (calc.sizeUnknown && !questions.some((q) => q.id === 'size') ? 1 : 0);
+  if (!count && !demo && !c.scaleWarning) return null;
+  return (
+    <Card className="p-4 ring-1 ring-amber-200" >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-bold text-ink">보내기 전 확인할 것</p>
+        <Pill tone={count ? 'warn' : 'ok'}>{count ? `${count}개 남음` : '확인 끝'}</Pill>
+      </div>
+      <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">답하면 금액이 바로 다시 계산됩니다. 확인 전에는 견적 글을 보낼 수 없습니다.</p>
+      <div className="mt-2 space-y-2">
+        {c.scaleWarning ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-bold leading-5 text-amber-900">{c.scaleWarning}</p>
+            <SmallButton className="mt-1.5" onClick={() => update && update({ scaleWarning: null })}>규모 맞아요</SmallButton>
+          </div>
+        ) : null}
+        {c.scopeCheck?.question ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-bold leading-5 text-amber-900">{c.scopeCheck.question}</p>
+            <SmallButton className="mt-1.5" onClick={() => update && update({ scopeCheck: null })}>확인했어요</SmallButton>
+          </div>
+        ) : null}
+        {calc.sizeUnknown && !questions.some((q) => q.id === 'size') ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold text-ink-2">규모가 아직 정해지지 않았습니다</span>
+            <SmallButton onClick={() => onGoInfo?.()}>1단계에서 규모 넣기</SmallButton>
+          </div>
+        ) : null}
+        {questions.map((q) => (
+          <div key={q.id} className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold text-ink-2">{q.label}</span>
+            {q.id === 'duration' ? (
+              <>
+                <SmallButton onClick={() => answerDuration('oneDay')}>하루</SmallButton>
+                <SmallButton onClick={() => answerDuration('twoDay')}>이틀</SmallButton>
+                <SmallButton onClick={() => answerDuration('multiDay')}>며칠</SmallButton>
+              </>
+            ) : null}
+            {q.id === 'scope' ? (
+              <>
+                <SmallButton onClick={() => answerScope('finish')}>마감만</SmallButton>
+                <SmallButton onClick={() => answerScope('strip')}>뜯기만</SmallButton>
+                <SmallButton onClick={() => answerScope('restore')}>복구까지</SmallButton>
+              </>
+            ) : null}
+            {q.id === 'waste' ? (
+              <>
+                <SmallButton onClick={() => answerWaste(true)}>폐기물까지 맡아요</SmallButton>
+                <SmallButton onClick={() => answerWaste(false)}>손님이 따로 처리해요</SmallButton>
+              </>
+            ) : null}
+            {q.id === 'breaking' ? (
+              <>
+                <SmallButton onClick={() => answerBreaking('yes')}>깨는 작업 있어요</SmallButton>
+                <SmallButton onClick={() => answerBreaking('no')}>없어요</SmallButton>
+              </>
+            ) : null}
+            {q.id === 'floor' || q.id === 'size' ? <SmallButton onClick={() => onGoInfo?.()}>1단계에서 넣기</SmallButton> : null}
+          </div>
+        ))}
+        {wasteGate ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-bold leading-5 text-amber-900">이 금액에 폐기물 반출까지 들어 있나요? 지원금을 빼고 말한 금액은 아닌가요?</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <SmallButton onClick={() => answerWaste(true)}>폐기물까지 맡아요</SmallButton>
+              <SmallButton onClick={() => answerWaste(false)}>폐기물·지원금 별도예요</SmallButton>
+            </div>
+          </div>
+        ) : null}
+        {restoreGate ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-bold leading-5 text-amber-900">가벽·텍스·샷시 얘기가 있어 일부만 복구하는 현장으로 보입니다. 전부 복구하는 게 맞나요?</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'restore', scope: 'restore' } })}>전부 복구 맞아요</SmallButton>
+              <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'finish', scope: 'partial' } })}>일부만 복구예요</SmallButton>
+            </div>
+          </div>
+        ) : null}
+        {demo ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold text-ink-2">예상 일수</span>
+            <input
+              type="number" inputMode="numeric" min="0" max="30"
+              className="min-h-11 w-20 rounded-xl px-2 text-sm font-bold ring-1 ring-slate-200"
+              value={c.demolition?.expectedDays ?? ''}
+              placeholder="예: 4"
+              aria-label="예상 일수"
+              onChange={(e) => update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: e.target.value === '' ? '' : Number(e.target.value) } })}
+            />
+            <span className="text-2xs font-semibold text-ink-3">일 — 4일 이상이면 금액에 반영됩니다 (3일 이하는 그대로)</span>
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 function IntervalCard({ c, calc, update }) {
   const iv = calc.interval;
   if (!iv) return null;
-  const price = Math.round(calc.clientPrice);
+  const price = Math.round(calc.displayClientPrice ?? calc.clientPrice);
   const lo = Math.min(iv.wideLow, price);
   const hi = Math.max(iv.wideHigh, price);
   const span = Math.max(1, hi - lo);

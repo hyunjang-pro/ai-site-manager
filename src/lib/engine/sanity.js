@@ -247,7 +247,7 @@ export function bandScale(trade, ctx = {}) {
     case 'window':
     case 'film':
     case 'groundwork': {
-      const a = has ? (unit === '㎡' ? raw : p * 3.3) : trade === 'window' ? 6 : 20;
+      const a = has ? (unit === '㎡' ? raw : trade === 'window' && unit === '짝' ? raw * 2 : p * 3.3) : trade === 'window' ? 6 : 20;
       return { n: a, unit: '㎡', label: `${R(a)}㎡` };
     }
     case 'carpentry': {

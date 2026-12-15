@@ -33,7 +33,7 @@ export const ITEMS = [
     terms: /선반|진열대|진열장|액자장|코너장/ },
   { id: 'furniture', label: '가구', scope: 'waste', role: 'object', authority: 0, unit: '개', defaultQty: 1, partialId: 'furniture', demo: true,
     terms: /침대|소파|책상|식탁|장농|서랍장|가구|냉장고|세탁기/ },
-  { id: 'showcase', label: '신발장', scope: 'carpentry', role: 'object', authority: 1, unit: '개', defaultQty: 1, demo: true, install: true,
+  { id: 'showcase', label: '신발장', scope: 'carpentry', role: 'object', authority: 1, unit: '개', defaultQty: 1, partialId: 'shoecabinet', demo: true, install: true,
     terms: /신발장/ },
 
   // ── 주방 ────────────────────────────────────────
@@ -48,7 +48,9 @@ export const ITEMS = [
 
   // ── 욕실 ────────────────────────────────────────
   { id: 'bathroom', label: '욕실·화장실', scope: 'bathroom', role: 'space', authority: 2, unit: '칸', defaultQty: 1, partialId: 'bathroom', demo: true, install: true,
-    terms: /욕실|화장실|욕조|샤워부스|샤워기|바가지/ },
+    terms: /욕실|화장실|욕조|샤워부스|바가지/ },
+  { id: 'shower', label: '샤워기', scope: 'plumbing', role: 'sub', authority: 2, unit: '개', defaultQty: 1, demo: false, install: true, replace: true,
+    terms: /샤워기|샤워\s*헤드|샤워헤드/ },
   { id: 'toilet', label: '양변기', scope: 'bathroom', role: 'sub', authority: 2, unit: '개', defaultQty: 1, demo: true, install: true, replace: true,
     terms: /양변기|변기/ },
   { id: 'basin', label: '세면대', scope: 'bathroom', role: 'sub', authority: 2, unit: '개', defaultQty: 1, demo: true, install: true, replace: true,
@@ -57,7 +59,7 @@ export const ITEMS = [
     terms: /수전|수도꼭지|샤워\s*수전/ },
 
   // ── 타일·방수 ────────────────────────────────────
-  { id: 'tile', label: '타일', scope: 'tilewaterproof', role: 'scope', authority: 3, unit: '㎡', defaultQty: 12, demo: true, install: true, replace: true,
+  { id: 'tile', label: '타일', scope: 'tilewaterproof', role: 'scope', authority: 3, unit: '㎡', defaultQty: 12, partialId: 'tile', demo: true, install: true, replace: true,
     terms: /타일|줄눈|포세린|600\s*각|300\s*각|폴리싱|벽돌\s*타일/ },
   { id: 'waterproof', label: '방수', scope: 'tilewaterproof', role: 'scope', authority: 3, unit: '㎡', defaultQty: 12, demo: true, install: true,
     terms: /방수|담수|우레탄|액체\s*방수|에폭시\s*방수/ },
@@ -76,23 +78,25 @@ export const ITEMS = [
 
   // ── 창호·문 ──────────────────────────────────────
   { id: 'window', label: '샷시·창호', scope: 'window', role: 'scope', authority: 3, unit: '㎡', defaultQty: 6, partialId: 'window', demo: true, install: true, replace: true,
-    terms: /샷시|샤시|창호|창틀|유리창|미서기|폴딩도어|발코니\s*창|이중창|복층창/ },
+    terms: /분합창|분합문|샷시|샤시|창호|창틀|유리창|창문|미서기|폴딩도어|발코니\s*창|이중창|복층창|창\s*(?:교체|설치|철거)/ },
   { id: 'mosquito', label: '방충망', scope: 'repair', role: 'sub', authority: 2, unit: '짝', defaultQty: 4, install: true, replace: true,
     terms: /방충망|방충\s*망/ },
   { id: 'door', label: '문짝·문틀', scope: 'carpentry', role: 'object', authority: 1, unit: '개', defaultQty: 1, partialId: 'door', demo: true, install: true,
-    terms: /문짝|문틀|방화문|도어|문\s*\d+\s*(?:개|짝|틀)/ },
+    terms: /문짝|문틀|방화문|현관문|욕실문|화장실문|베란다문|방문\s*(?:교체|설치|철거|수리|만|하나|\d+\s*개)|도어|문\s*\d+\s*(?:개|짝|틀)|(?<![가-힣])문(?=\s*(?:교체|설치|철거|수리|만|하나|\d+\s*개))/ },
   { id: 'middoor', label: '중문', scope: 'repair', role: 'sub', authority: 2, unit: '짝', defaultQty: 1, demo: true, install: true, replace: true,
     terms: /중문|3\s*연동|삼연동/ },
   { id: 'glass', label: '유리', scope: 'window', role: 'sub', authority: 1, unit: '㎡', defaultQty: 4, demo: true, install: true, replace: true,
     terms: /유리|복층유리/ },
   { id: 'blind', label: '블라인드', scope: 'window', role: 'sub', authority: 1, unit: '개', defaultQty: 1, install: true,
-    terms: /블라인드/ },
+    terms: /블라인드|커튼|커텐|커튼레일/ },
 
   // ── 전기·조명 ────────────────────────────────────
-  { id: 'light', label: '조명·등기구', scope: 'electric', role: 'scope', authority: 3, unit: '개', defaultQty: 6, install: true, replace: true,
-    terms: /조명|등기구|형광등|다운라이트|레일\s*조명|led|엘이디/ },
-  { id: 'outlet', label: '콘센트·스위치', scope: 'electric', role: 'scope', authority: 3, unit: '개', defaultQty: 4, install: true, replace: true,
-    terms: /콘센트|스위치|매입등/ },
+  { id: 'light', label: '조명·등기구', scope: 'electric', role: 'scope', authority: 3, unit: '개', defaultQty: 6, partialId: 'lighting', demo: true, install: true, replace: true,
+    terms: /조명|등기구|전등|조명등|형광등|천장등|거실등|방등|벽등|다운라이트|레일\s*조명|샹들리에|led|엘이디/ },
+  { id: 'masonry', label: '조적기둥·벽', scope: 'demolition', role: 'object', authority: 1, unit: '개소', defaultQty: 1, partialId: 'masonry', demo: true,
+    terms: /조적기둥|조적벽|벽기둥|비내력\s*벽/ },
+  { id: 'outlet', label: '콘센트·스위치·인터폰', scope: 'electric', role: 'scope', authority: 3, unit: '개', defaultQty: 4, install: true, replace: true,
+    terms: /콘센트|스위치|매입등|인터폰|초인종|도어벨/ },
   { id: 'panel', label: '분전반', scope: 'electric', role: 'scope', authority: 3, unit: '개', defaultQty: 1, install: true, replace: true,
     terms: /분전반|분전함|누전\s*차단기|차단기|배선|전기\s*(?:공사|증설|배선)/ },
 
@@ -103,7 +107,7 @@ export const ITEMS = [
   // ── 목공·단열 ────────────────────────────────────
   { id: 'partition', label: '가벽·칸막이', scope: 'carpentry', role: 'object', authority: 2, unit: 'm', defaultQty: 3, partialId: 'partition', demo: true, install: true,
     terms: /가벽|경량\s*벽체|경량벽체|칸막이|파티션|판넬\s*벽|판넬벽|합판\s*벽/ },
-  { id: 'molding', label: '몰딩·걸레받이', scope: 'carpentry', role: 'sub', authority: 1, unit: 'm', defaultQty: 3, install: true, replace: true,
+  { id: 'molding', label: '몰딩·걸레받이', scope: 'carpentry', role: 'sub', authority: 1, unit: 'm', defaultQty: 3, partialId: 'molding', demo: true, install: true, replace: true,
     terms: /몰딩|걸레받이|경첩|손잡이/ },
   { id: 'insulation', label: '단열·이보드', scope: 'carpentry', role: 'scope', authority: 2, unit: 'm', defaultQty: 9, install: true,
     terms: /이보드|단열\s*보드|결로|단열/ },
@@ -121,6 +125,9 @@ export const ITEMS = [
     terms: /실리콘|코킹|틈\s*막이|틈막이/ },
   { id: 'repair', label: '수선·보수', scope: 'repair', role: 'scope', authority: 2, unit: '개소', defaultQty: 1, install: true,
     terms: /수선|보수|메꾸|때우/ },
+
+  { id: 'mold', label: '곰팡이', scope: 'repair', role: 'sub', authority: 2, unit: '개소', defaultQty: 1, install: true, removeScope: 'repair',
+    terms: /곰팡이/ },
 
   // ── 미장 ─────────────────────────────────────────
   { id: 'plaster', label: '바닥 미장', scope: 'plaster', role: 'scope', authority: 3, unit: '㎡', defaultQty: 33, install: true, demo: true,

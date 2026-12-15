@@ -113,6 +113,10 @@ function chooseTrade(parsed, mode, text) {
   }
   // ③ 철거만 — 뜯는 일뿐이면 철거 현장이다
   const demoOnly = isDemoOnlyText(text);
+  // 곰팡이 제거처럼 '제거'지만 철거가 아닌 일(removeScope)만 있으면 그 공종이다
+  if (removeOps.length && !buildOps.length && removeOps.every((o) => o.scope && o.scope !== 'demolition')) {
+    return tradeOfScope(removeOps[0].scope);
+  }
   if (removeOps.length && !buildOps.length) {
     const items = removeOps.map((o) => o.itemId);
     if (items.every((id) => itemById(id)?.scope === 'waste')) {
@@ -273,7 +277,7 @@ function chooseSize(trade, parsed, ops, mode) {
     return { value: def.value, unit: def.unit, defaulted: true };
   }
   if (trade === 'electric' || trade === 'plumbing') {
-    const op = pick(trade === 'electric' ? ['light', 'outlet', 'panel'] : ['pipe', 'faucet']);
+    const op = pick(trade === 'electric' ? ['light', 'outlet', 'panel'] : ['pipe', 'faucet', 'shower']);
     if (op && op.value > 0) return { value: op.value, unit: '개소' };
     if (f.pyung > 0) return { value: f.pyung, unit: '평' };
     return { value: 1, unit: '개소', defaulted: true };
@@ -333,10 +337,11 @@ const PARTIAL_DEFAULT = {
   airconOutdoor: { qty: 1, unit: '대' }, partition: { qty: 3, unit: 'm' }, window: { qty: 1, unit: '짝' }, ceiling: { qty: 5, unit: '평' },
   deck: { qty: 1, unit: '식' }, furniture: { qty: 1, unit: '개' }, floor: { qty: 10, unit: '평' }, decoTile: { qty: 10, unit: '평' },
   woodFloor: { qty: 10, unit: '평' }, wallpaper: { qty: 15, unit: '평' }, bathroom: { qty: 1, unit: '칸' }, shelf: { qty: 1, unit: '개' },
-  door: { qty: 1, unit: '개' },
+  door: { qty: 1, unit: '개' }, lighting: { qty: 1, unit: '개' }, masonry: { qty: 1, unit: '개소' },
+  molding: { qty: 10, unit: 'm' }, tile: { qty: 3, unit: '평' }, shoecabinet: { qty: 1, unit: '개' },
 };
 
-const ROOM_WORDS = /안방|거실|방\s*\d|방\s*하나|화장실|욕실|부엌|주방|베란다|발코니|현관|샷시|창호|싱크대|씽크대|선반|붙박이|문짝|에어컨|간판/;
+const ROOM_WORDS = /안방|거실|방\s*\d|방\s*하나|화장실|욕실|부엌|주방|베란다|발코니|현관|샷시|창호|싱크대|씽크대|선반|붙박이|문짝|에어컨|간판|등기구|분합창|조적|몰딩|걸레받이|신발장|타일|전등|조명/;
 const AREA_ONLY_ITEMS = ['floor', 'wallpaper', 'woodFloor', 'decoTile', 'ceiling'];
 
 function partialItems(parsed) {
@@ -368,6 +373,17 @@ function partialItems(parsed) {
     if (def.partialId === 'partition' && o.qty > 0 && o.unit === '개') qty = o.qty * 3;
     // 샷시는 '몇 짝'으로 센다 — 24평 같은 면적 숫자를 창 개수로 읽지 않는다
     if (def.partialId === 'window' && !(o.qty > 0 && ['짝', '개'].includes(o.unit))) qty = base.qty;
+    // 면적 품목(장판·마루·벽지)은 ㎡로 말했으면 평으로 환산한다 ('마루 철거 54㎡')
+    if (['floor', 'woodFloor', 'decoTile', 'wallpaper', 'ceiling'].includes(def.partialId) && o.qty > 0 && o.unit === '㎡') {
+      qty = Math.round((o.qty / 3.3) * 10) / 10;
+    }
+    // 타일 철거는 평으로 센다 — ㎡로 말했으면 환산, 면적을 안 말했으면 기본값(아파트 평수를 쓰지 않는다)
+    if (def.partialId === 'tile') qty = o.qty > 0 && o.unit === '㎡' ? Math.round((o.qty / 3.3) * 10) / 10
+      : o.qty > 0 && o.unit === '평' && /타일[^,.]{0,4}\d+(?:\.\d+)?\s*평/.test(parsed.text) ? o.qty : base.qty;
+    // 몰딩은 m로 센다 — 개수로 말한 숫자를 길이로 읽지 않는다
+    if (def.partialId === 'molding' && !(o.qty > 0 && o.unit === 'm')) qty = base.qty;
+    // 등기구는 개수로 센다 — 평수 숫자를 개수로 읽지 않는다
+    if (def.partialId === 'lighting' && !(o.qty > 0 && ['개', '대'].includes(o.unit))) qty = base.qty;
     // "거실·안방 샷시" — 창은 방·베란다마다 하나씩이다
     if (def.partialId === 'window' && !(o.qty > 0 && ['짝', '개'].includes(o.unit))) {
       const rooms = (parsed.text.match(/거실|안방|작은방|큰방|아이방|베란다|발코니/g) || []).length;
@@ -382,7 +398,7 @@ function itemUnitOfPartial(id) {
   const map = {
     sign: '개', sink: '개', builtin: '개', aircon: '대', airconOutdoor: '대', partition: 'm', window: '짝',
     ceiling: '평', deck: '식', furniture: '개', floor: '평', decoTile: '평', woodFloor: '평', wallpaper: '평',
-    bathroom: '칸', shelf: '개', door: '개',
+    bathroom: '칸', shelf: '개', door: '개', lighting: '개', masonry: '개소', molding: 'm', tile: '평', shoecabinet: '개',
   };
   return map[id] || '개';
 }

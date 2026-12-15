@@ -15,6 +15,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
   const [dayMode, setDayMode] = useState(c.scheduleEdit?.mode || 'people');
   const [dayDraft, setDayDraft] = useState(String(c.scheduleEdit?.days || calc.workDays || 1));
   const journal = Array.isArray(c.editJournal) ? c.editJournal : [];
+  const editWarnings = Array.isArray(calc?.lineEditWarnings) ? calc.lineEditWarnings : [];
 
   const pushJournal = (label, before) => [
     { at: now(), label, before },
@@ -39,7 +40,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
 
   const addExtra = () => {
     if (!extra.name.trim() || !(num(extra.amount) > 0)) { showToast?.('추가 작업 이름과 금액을 적어주세요'); return; }
-    if (/원가|마진|순익|예비|내부|석면/.test(extra.name)) { showToast?.('손님 문서에 나가는 이름이라 내부 말은 쓸 수 없습니다'); return; }
+    if (/원가|마진|순익|이익|수익|업체\s*몫|예비|내부|석면/.test(extra.name)) { showToast?.('손님 문서에 나가는 이름이라 내부 말은 쓸 수 없습니다'); return; }
     const line = { id: `x${Date.now()}`, name: extra.name.trim(), clientName: extra.name.trim(), axis: extra.axis || 'labor', kind: 'amount', amount: num(extra.amount), agreed: extra.agreed, reason: '현장에서 발견', at: now() };
     update({
       extraLines: [...(c.extraLines || []), line],
@@ -124,6 +125,9 @@ export default function LineEditor({ c, update, calc, showToast }) {
 
 
         <p className="px-1 pt-1 text-sm font-bold text-ink">견적 줄 고치기</p>
+        {editWarnings.map((w) => (
+          <p key={w} className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-bold leading-6 text-amber-900 ring-1 ring-amber-200">⚠ {w} 확인 전에는 신호등이 초록으로 뜨지 않습니다.</p>
+        ))}
         {items.map((i) => (
           <div key={i.key || i.id} className="rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
             <div className="flex items-center justify-between gap-2">

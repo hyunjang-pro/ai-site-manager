@@ -114,7 +114,7 @@ function bindAction(mention, clause, actions) {
 
 // 수량 짝짓기 — 품목과 단위가 맞는 숫자를 가장 가까운 것부터.
 const UNIT_ALIASES = {
-  평: ['평'],
+  평: ['평', '㎡'],
   '㎡': ['㎡', '평'],
   m: ['m'],
   칸: ['칸', '개'],
@@ -131,10 +131,18 @@ const UNIT_ALIASES = {
 function pickQuantity(mention, clause, quantities, mentions) {
   const allowed = UNIT_ALIASES[itemById(mention.itemId)?.unit] || ['개'];
   const inClause = quantities.filter((q) => q.start >= clause.start && q.end <= clause.end && !q.floor);
-  const grade = (q) => (allowed.includes(q.unit) ? 0 : 1);
+  // 창호는 면적(㎡)이 기본 단위지만 '분합창 2개소'처럼 개수로 말하면 그 숫자가 수량이다 (라운드17)
+  const grade = (q) => (allowed.includes(q.unit)
+    || (mention.itemId === 'window' && ['짝', '개', '개소'].includes(q.unit) && q.start >= mention.end && q.start - mention.end <= 3)
+    ? 0 : 1);
   const dist = (q) => (q.end <= mention.start ? mention.start - q.end : q.start - mention.end);
-  // 다른 품목에 더 가까운 숫자는 그 품목 몫이다
+  // 다른 품목에 더 가까운 숫자는 그 품목 몫이다.
+  // 품목 이름 바로 뒤에 붙은 숫자('분합창 2개소 조적기둥')는 앞 품목 몫으로 고정한다.
   const ownedBy = (q) => {
+    const prev = ['개', '짝', '대', '개소', '곳', '틀'].includes(q.unit) ? mentions
+      .filter((m) => m !== mention && m.end <= q.start && q.start - m.end <= 2 && mention.start >= q.end)
+      .sort((a, b) => b.end - a.end)[0] : null;
+    if (prev) return prev;
     let best = null;
     for (const m of mentions) {
       if (m === mention) continue;
@@ -145,9 +153,10 @@ function pickQuantity(mention, clause, quantities, mentions) {
   };
   const candidates = inClause
     .filter((q) => !ownedBy(q))
-    .map((q) => ({ q, grade: grade(q), dist: dist(q) }))
+    .map((q) => ({ q, grade: grade(q), dist: dist(q), after: q.start >= mention.end ? 0 : 1 }))
     .filter((c) => c.grade === 0 || (c.dist <= 10 && !['평', '㎡', '톤', '층', '명', '일', 'm'].includes(c.q.unit)))
-    .sort((a, b) => a.grade - b.grade || a.dist - b.dist);
+    // 품목 뒤 숫자가 그 품목 수량이다 ('50평 분합창 2개소'에서 50평은 현장 넓이)
+    .sort((a, b) => a.grade - b.grade || a.after - b.after || a.dist - b.dist);
   if (!candidates.length) return null;
   const { q } = candidates[0];
   return { value: q.value, unit: q.unit, key: q.key };
@@ -194,6 +203,11 @@ function resolveClause(clause, ctx) {
   resolved.forEach((r) => {
     r.scopeCandidate = r.actionScope || r.item.scope;
     r.authority = r.actionScope ? 3 : r.item.authority;
+    // 에어컨 설치·간판 설치 — 뜯는 물건이라도 설치 동작이면 철거 공종이 아니다
+    if (r.action === 'install' && r.item.scope === 'demolition' && r.item.demo) {
+      r.scopeCandidate = 'repair';
+      r.authority = 3;
+    }
   });
 
   // 바닥·타일·벽지·전기·배관은 그 자체가 공정이다 — 옆 동작(도배·교체)이 공종을 바꾸지 않는다
@@ -276,14 +290,20 @@ function resolveClause(clause, ctx) {
 
   // 욕실 도기·수전만 갈아 끼우는 일은 욕실 올수리가 아니라 부분 수선이다
   const fixtureItems = resolved.filter((r) => !['bathroom', 'repair', 'caulk'].includes(r.item.id));
-  const onlyFixtures = fixtureItems.length > 0 && fixtureItems.every((r) => ['toilet', 'basin', 'faucet'].includes(r.item.id));
+  const onlyFixtures = fixtureItems.length > 0 && fixtureItems.every((r) => ['toilet', 'basin', 'faucet', 'shower', 'door'].includes(r.item.id));
   const remodelWords = /올\s*수리|리모델링|인테리어|전체|타일|방수|철거|도기/.test(clause.text);
   if (onlyFixtures && !remodelWords) {
     fixtureItems.forEach((r) => {
-      r.scopeCandidate = r.item.id === 'faucet' ? 'plumbing' : 'repair';
+      r.scopeCandidate = ['faucet', 'shower'].includes(r.item.id) ? 'plumbing' : r.item.id === 'door' ? 'carpentry' : 'repair';
       r.authority = 3;
     });
     resolved.filter((r) => r.item.id === 'bathroom').forEach((r) => { r.contextOnly = true; });
+  }
+  // '싱크대 문짝 교체' — 싱크대는 문짝의 수식어다. 주방 전체로 번지지 않게 문맥으로만 둔다.
+  const doorMention = resolved.find((r) => r.item.id === 'door');
+  if (doorMention && !remodelWords) {
+    resolved.filter((r) => r.item.id === 'sink' && r.end <= doorMention.start && doorMention.start - r.end <= 2)
+      .forEach((r) => { r.contextOnly = true; });
   }
 
   return { clause, mentions: resolved, actions: cActions, spaceIds };
@@ -399,7 +419,7 @@ export function parseText(rawInput = '', opts = {}) {
         surfaces.push({ itemId: r.item.id, label: r.item.label, scope: surfaceOp.scope, qty: r.qty, unit: r.qtyUnit });
         return;
       }
-      const scope = act === 'remove' ? (r.item.scope === 'waste' ? 'waste' : 'demolition') : r.actionScope || r.scopeCandidate;
+      const scope = act === 'remove' ? (r.item.removeScope || (r.item.scope === 'waste' ? 'waste' : 'demolition')) : r.actionScope || r.scopeCandidate;
       ops.push(opOf(r, act, scope, cr));
     });
   });
@@ -414,13 +434,13 @@ export function parseText(rawInput = '', opts = {}) {
     if (!installAct) return;
     const nearSpace = (sid) =>
       (spaces || []).some((sp) => sp.id === sid && sp.start >= cr.clause.start && sp.end <= cr.clause.end && Math.abs(sp.start - installAct.start) <= 8);
-    if (nearSpace('kitchen') && !ids.some((id) => ['sink', 'counter', 'cabinet', 'hood'].includes(id))) {
+    if (nearSpace('kitchen') && !ids.some((id) => ['sink', 'counter', 'cabinet', 'hood', 'door'].includes(id))) {
       if (!ops.some((o) => o.clause === cr.clause && ['sink', 'counter'].includes(o.itemId))) {
         const meter = /(\d+(?:\.\d+)?)\s*(?:m|미터)(?!\s*[2²])/.exec(cr.clause.text);
         ops.push({ itemId: 'sink', label: '싱크대', scope: 'kitchen', action: 'install', qty: meter ? parseFloat(meter[1]) : 0, unit: 'm', clause: cr.clause, space: 'kitchen' });
       }
     }
-    if (nearSpace('bathroom') && !ids.some((id) => ['bathroom', 'tile', 'waterproof', 'toilet', 'basin', 'faucet'].includes(id))) {
+    if (nearSpace('bathroom') && !ids.some((id) => ['bathroom', 'tile', 'waterproof', 'toilet', 'basin', 'faucet', 'shower', 'door'].includes(id))) {
       ops.push({ itemId: 'bathroom', label: '욕실·화장실', scope: 'bathroom', action: 'install', qty: 0, unit: '칸', clause: cr.clause, space: 'bathroom' });
     }
   });
@@ -595,7 +615,7 @@ function readFacts(text, clauseResults, spaces, foreground = '') {
     // '부분 인테리어'는 요청서의 서비스 분류 라벨이다 — 전체 인테리어로 읽지 않는다
     remodelWord: /올\s*수리|올수리|리모델링|인테리어/.test(masked),
     wholeStrip: /올\s*철거|전체\s*철거|전부\s*철거|원상복구|다\s*뜯|전체\s*해체/.test(fg),
-    structural: /구옥|빈집|단독주택|건물\s*(?:철거|완파)|건물\s*전체|완파|지붕\s*철거|창고\s*철거|공장\s*철거/.test(fg),
+    structural: /구옥|단독주택|건물\s*(?:철거|완파)|건물\s*전체|완파|지붕\s*철거|창고\s*철거|공장\s*철거/.test(fg),
     paintWall: /벽\s*(?:만|도장|페인트)|벽체/.test(t),
     paintCeiling: /천장/.test(t),
     silk: /실크/.test(t),

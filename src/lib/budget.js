@@ -89,6 +89,9 @@ export function quoteSignal(calc, c) {
   const under = marketUnder(calc);
   if (under && tone === 'green') tone = 'yellow';
   if (under) reasons.unshift(under.reason);
+  const editWarn = Array.isArray(calc?.lineEditWarnings) ? calc.lineEditWarnings : [];
+  if (editWarn.length && tone === 'green') tone = 'yellow';
+  editWarn.forEach((w) => reasons.unshift(w));
   if (over) reasons.unshift(over.reason);
   const map = {
     green: { emoji: '🟢', title: '이 금액으로 보내도 좋습니다', tone: 'ok' },
@@ -126,13 +129,14 @@ export function finalSignal(calc, c) {
   if (c?.survey?.wasteMixed) risks.push('섞인 폐기물 (처리비 3~6배)');
   if (c?.survey?.existingLeak) risks.push('누수 흔적 (하자 책임 걱정)');
   if (c?.survey?.loadBearingWall) risks.push('내력벽 철거 (구조 확인 필요)');
+  (Array.isArray(calc?.lineEditWarnings) ? calc.lineEditWarnings : []).forEach((w) => risks.push(w));
   if (budget > 0 && target > budget) risks.push(`희망가 ${budget.toLocaleString('ko-KR')}만보다 ${(target - budget).toLocaleString('ko-KR')}만 높습니다`);
 
   const over = marketOver(calc, target);
   const under = marketUnder(calc, target);
   let level = 'green';
   if (margin <= 0 || (budget > 0 && target > budget * 1.1)) level = 'red';
-  else if (margin < 12 || risks.length >= 2 || (budget > 0 && target > budget) || over || under || calc.trade === 'unclassified') level = 'yellow';
+  else if (margin < 12 || risks.length >= 2 || (calc?.lineEditWarnings || []).length > 0 || (budget > 0 && target > budget) || over || under || calc.trade === 'unclassified') level = 'yellow';
   if (calc.trade === 'unclassified') risks.unshift('공사 종류 확정 전 금액');
 
   const map = {
@@ -159,7 +163,7 @@ export function aiSignalOf(ai, calc) {
   // AI 신호도 시세 밴드를 우회하지 못한다 — 밴드 high 초과면 초록 금지
   const over = calc ? marketOver(calc) : null;
   const under = calc ? marketUnder(calc) : null;
-  const level = sig.level === 'green' && (over || under || calc?.trade === 'unclassified') ? 'yellow' : sig.level;
+  const level = sig.level === 'green' && (over || under || calc?.trade === 'unclassified' || (calc?.lineEditWarnings || []).length > 0) ? 'yellow' : sig.level;
   const map = {
     green: { emoji: '🟢', tone: 'ok' },
     yellow: { emoji: '🟡', tone: 'warn' },

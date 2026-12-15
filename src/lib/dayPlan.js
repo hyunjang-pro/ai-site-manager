@@ -48,8 +48,13 @@ const PHASES = {
       prep: ['마대·보양재', '방수재·롤러', '커터·그라인더', '배수구 마감재'],
     },
     {
+      label: '담수 대기 (48시간)',
+      work: ['물 채워 담수 시작', '아래층 누수 확인', '타일 붙이지 않음 (48시간 대기)'],
+      prep: ['수위선 표시', '아래층 연락', '촬영용 휴대폰'],
+    },
+    {
       label: '담수 확인·타일',
-      work: ['담수 48시간 누수 확인', '타일 붙임(벽→바닥)', '줄눈·실리콘'],
+      work: ['담수 48시간 누수 확인 후 물 빼기', '타일 붙임(벽→바닥)', '줄눈·실리콘'],
       prep: ['레벨링 클립', '타일 절단기', '수평계', '줄눈·스펀지'],
     },
     {
@@ -65,8 +70,13 @@ const PHASES = {
       prep: ['마대·보양재', '방수재·롤러', '커터·그라인더'],
     },
     {
+      label: '담수 대기 (48시간)',
+      work: ['물 채워 담수 시작', '아래층 누수 확인', '타일 붙이지 않음 (48시간 대기)'],
+      prep: ['수위선 표시', '아래층 연락', '촬영용 휴대폰'],
+    },
+    {
       label: '담수·타일',
-      work: ['담수 누수 확인', '타일 붙임', '줄눈·실리콘'],
+      work: ['담수 48시간 누수 확인 후 물 빼기', '타일 붙임', '줄눈·실리콘'],
       prep: ['레벨링 클립', '타일 절단기', '수평계'],
     },
     {
@@ -229,7 +239,7 @@ export function fitPhases(phases, days) {
     const out = [];
     for (let i = 0; i < n - 1; i += 1) {
       const p = body[Math.min(i, body.length - 1)] || last;
-      out.push(i < body.length ? p : { ...p, label: `${p.label} (이어서)` });
+      out.push(i < body.length ? p : { ...p, label: `${p.label} (이어서)`, work: p.work.filter((w) => !/담수.*확인/.test(w)) });
     }
     out.push(last);
     return out;
@@ -252,7 +262,15 @@ function phasesOf(c, calc) {
   if (PHASES[trade]) return PHASES[trade];
   if (trade === 'combined') {
     const scopes = Array.isArray(c?.subScopes) && c.subScopes.length ? c.subScopes : [];
-    const out = scopes.map((s) => SCOPE_PHASE[s]).filter(Boolean);
+    // 실제 공정 순서대로 — 철거 먼저, 욕실은 방수→담수 대기→타일, 마감(도배·바닥)은 뒤로
+    const ORDER = ['demolition', 'groundwork', 'bathroom', 'tilewaterproof', 'kitchen', 'plaster', 'carpentry', 'electric', 'window', 'wallpaper', 'floor', 'entrance'];
+    const out = [];
+    ORDER.filter((sc) => scopes.includes(sc)).forEach((sc) => {
+      if (sc === 'bathroom' || sc === 'tilewaterproof') out.push(...PHASES[sc].slice(0, 3));
+      else if (SCOPE_PHASE[sc]) out.push(SCOPE_PHASE[sc]);
+      else if (sc === 'floor') out.push({ label: '바닥 마감', work: ['장판·마루 깔기', '걸레받이 마감'], prep: ['바닥재', '롤러'] });
+      else if (sc === 'window') out.push(...PHASES.window);
+    });
     out.push({ label: '마감·검수', work: ['마감 상태 점검', '현장 정리·청소', '끝난 뒤 사진'], prep: ['청소도구', '촬영용 휴대폰'] });
     return out.length > 1 ? out : [...PHASES.demolition];
   }
@@ -266,8 +284,11 @@ function crewText(crew) {
 }
 
 export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
-  const days = Math.max(1, Math.round(Number(workDays) || 1));
-  const phases = fitPhases(phasesOf(c, calc), days);
+  const rawPhases = phasesOf(c, calc);
+  const hasCureWait = rawPhases.some((p) => /담수 대기/.test(p.label));
+  // 담수 48시간 대기는 달력일이다 — 작업일수에 맞춰 단계를 합치면 다음날 타일이 된다 (라운드13 QA)
+  const days = Math.max(1, Math.round(Number(workDays) || 1), hasCureWait ? rawPhases.length : 0);
+  const phases = fitPhases(rawPhases, days);
   const base = Array.isArray(crew) && crew.length ? crew : [];
   const skilled = base.filter((p) => !ROLE_HELPER.test(String(p.role || '')));
   const start = isISODate(startDate) ? startDate : '';

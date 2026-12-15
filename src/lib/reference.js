@@ -207,7 +207,7 @@ export function similarCases(c, calc, completedCases = []) {
   const high = items.length ? Math.max(...items.map((r) => r.high)) : 0;
   const summary = insufficient
     ? '비슷한 실제 사례가 아직 적어요. 보통 시세 범위로 대신 보여드려요.'
-    : `비슷한 현장 ${items.length}곳의 보통 금액은 ${low}~${high}만(가운데 ${median}만)이에요. 우리 견적은 그보다 ${price >= median ? `${price - median}만 높아요` : `${median - price}만 낮아요`}.`;
+    : `비슷한 현장 ${items.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;
 
   // 판정은 사례 범위가 아니라 판단 표시·전문가와 같은 시세 밴드로 한다 (사례는 근거 표시용)
   const band = calc?.sanity?.band || calc?.marketBand;

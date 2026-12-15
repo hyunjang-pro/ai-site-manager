@@ -95,7 +95,7 @@ export function addPayment(log, { date = '', amount, memo = '입금', kind } = {
   if (!Number.isFinite(amt) || amt <= 0) return normalizePaymentLog(log);
   return [
     ...normalizePaymentLog(log),
-    { id: newPaymentId(), date, amount: Math.round(amt * 10) / 10, memo: String(memo || '입금').trim() || '입금', kind: kind || kindOfMemo(memo) },
+    { id: newPaymentId(), date, amount: Math.round(Math.min(amt, 1e7) * 10) / 10, memo: String(memo || '입금').trim() || '입금', kind: kind || kindOfMemo(memo) },
   ];
 }
 
@@ -106,7 +106,7 @@ export function updatePayment(log, id, patch = {}) {
     return {
       ...p,
       date: patch.date !== undefined ? patch.date : p.date,
-      amount: Number.isFinite(amt) && amt > 0 ? Math.round(amt * 10) / 10 : p.amount,
+      amount: Number.isFinite(amt) && amt > 0 ? Math.round(Math.min(amt, 1e7) * 10) / 10 : p.amount,
       memo: patch.memo !== undefined ? String(patch.memo || '').trim() || p.memo : p.memo,
       kind: patch.kind !== undefined ? patch.kind : p.kind,
     };
@@ -164,6 +164,10 @@ export function parseManwonInput(raw) {
   let n = Number(m[1]);
   if (!Number.isFinite(n) || n <= 0) return { ok: false, reason: '0보다 큰 금액을 적어주세요.' };
   if (m[2] === '원' || (!m[2] && n >= 100000)) n = n / 10000; // 원 단위 입력
+  // 99999를 만원으로 읽으면 9.9억 입금이 된다 — 단위 없는 5자리 이상은 확인을 요구한다 (라운드13 QA)
+  if (!m[2] && n >= 10000) return { ok: false, reason: '금액이 큽니다. 만원 단위인지 확인해 주세요. 예: 100만원이면 100, 원 단위면 1000000원' };
   if (n > 100000) return { ok: false, reason: '금액이 너무 큽니다. 만원 단위로 적어주세요. 예: 100' };
-  return { ok: true, amount: Math.round(n * 10) / 10 };
+  const amount = Math.round(n * 10) / 10;
+  if (!(amount > 0)) return { ok: false, reason: '금액이 너무 작습니다. 만원 단위로 적어주세요. 예: 100' };
+  return { ok: true, amount };
 }

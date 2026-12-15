@@ -6,6 +6,7 @@
 // 실제로는 90만원에 진행했다. 예전 코드는 '장판'(도배)·'화장실'(욕실)·'싱크대'(주방)를
 // 각각 시공 공종으로 읽어 복합 인테리어로 계산, 1,000만원이 넘었다.
 // 뜯는 말(철거·제거·반출)만 있으면 품목별 해체로 계산한다.
+import { stripNegatedScope } from './engine/text.js';
 import { getRate } from './rates.js';
 import { isDemoOnlyText } from './scope.js';
 
@@ -29,22 +30,33 @@ export const PARTIAL_ITEMS = {
   bathroom: { label: '욕실·화장실', unit: '칸', skilled: 2, helper: 1, daysPer: 0.35, minDays: 0.5, wastePer: 20, tonsPer: 0.4, consum: 2, defaultQty: 1, hint: '타일·도기·천장 해체' },
   shelf: { label: '선반·수납', unit: '개', skilled: 0, helper: 1, daysPer: 0.1, minDays: 0.25, wastePer: 3, tonsPer: 0.05, consum: 1, defaultQty: 1, hint: '벽 선반·수납장 분해' },
   door: { label: '문짝·문틀', unit: '개', skilled: 1, helper: 0, daysPer: 0.15, minDays: 0.25, wastePer: 3, tonsPer: 0.04, consum: 1, defaultQty: 1, hint: '경첩·문틀 분해 후 반출' },
+  // 라운드17 — extra2 파싱 실패 품목. 등기구 14개가 전체철거가로 나가던 경로를 품목으로 읽는다.
+  lighting: { label: '등기구·조명', unit: '개', skilled: 0, helper: 1, daysPer: 0.04, minDays: 0.5, wastePer: 0.5, tonsPer: 0.02, consum: 1, defaultQty: 1, hint: '등기구 분리·포장 후 반출' },
+  masonry: { label: '조적기둥·벽', unit: '개소', skilled: 1, helper: 1, daysPer: 0.35, minDays: 0.5, wastePer: 6, tonsPer: 0.2, consum: 1, defaultQty: 1, hint: '비내력 조적 파쇄 후 반출 (내력 여부는 현장 확인)' },
+  molding: { label: '몰딩·걸레받이', unit: 'm', skilled: 0, helper: 1, daysPer: 0.02, minDays: 0.25, wastePer: 0.3, tonsPer: 0.01, consum: 1, defaultQty: 10, hint: '몰딩·걸레받이 뜯어 마대' },
+  tile: { label: '타일', unit: '평', skilled: 1, helper: 1, daysPer: 0.12, minDays: 0.5, wastePer: 4, tonsPer: 0.15, consum: 2, defaultQty: 3, hint: '타일·몰탈 파쇄 후 반출' },
+  shoecabinet: { label: '신발장·수납장', unit: '개', skilled: 0, helper: 1, daysPer: 0.2, minDays: 0.25, wastePer: 6, tonsPer: 0.1, consum: 1, defaultQty: 1, hint: '분해 후 목재 폐기물 반출' },
 };
 
 const ITEM_MATCHERS = [
   ['airconOutdoor', /실외기|실외\s*기|옥외기/],
   ['aircon', /에어컨|에어콘|냉난방기|벽걸이/],
   ['sign', /간판|돌출간판|채널간판|사인물|사이니지|현판|입간판/],
-  ['builtin', /붙박이장|붙박이\s*장|드레스룸|장롱|수납장/],
+  ['builtin', /붙박이장|붙박이\s*장|붙박이(?!\s*창)|드레스룸|장롱/],
+  ['shoecabinet', /신발장|수납장|찬장/],
   ['shelf', /선반|진열대|진열장|액자장|코너장/],
-  ['door', /문짝|문틀|방화문|도어/],
+  ['door', /문짝|문틀|방화문|현관문|중문|방문|도어/],
+  ['lighting', /등기구|조명기구|전등|천장등|거실등|방등|벽등|다운라이트|레일\s*조명|샹들리에|조명/],
+  ['masonry', /조적기둥|조적벽|벽기둥|비내력\s*벽/],
+  ['molding', /몰딩|걸레받이|문선/],
+  ['tile', /타일/],
   ['sink', /싱크대|씽크대|개수대|조리대/],
   ['bathroom', /욕실|화장실|욕조|샤워부스/],
   ['decoTile', /데코타일|카펫/],
   ['woodFloor', /마루/],
   ['floor', /장판|바닥재/],
   ['wallpaper', /벽지|도배지|합지|실크/],
-  ['window', /샷시|샤시|창호|창틀|유리창|미서기|붙박이창/],
+  ['window', /분합창|분합문|샷시|샤시|창호|창틀|유리창|창문|미서기|붙박이창|이중창/],
   ['ceiling', /텍스|천장\s*재|천장\s*철거|천장\s*일부/],
   ['deck', /데크|창고|가건물|비닐하우스|조립식\s*창고/],
   ['partition', /가벽|경량벽체|칸막이|파티션|판넬\s*벽/],
@@ -82,7 +94,8 @@ function qtyNear(text, matchEnd, unit, keywordLen = 0) {
 
 // 글에서 '품목 + 수량 + 작업 난이도(스카이차/사다리)'를 읽는다.
 export function detectPartial(rawText = '') {
-  const text = String(rawText || '');
+  // 안 하기로 한 품목은 부분 철거 품목으로 세지 않는다 ("도배 장판 둘 다 안 하고 철거만")
+  const text = stripNegatedScope(String(rawText || '')).text;
   const t = text.toLowerCase().replace(/\s+/g, ' ');
   if (!t || !REMOVAL.test(t)) return { on: false };
   if (COLLECT_ONLY.test(t) && !/철거|해체|분해|뜯|제거/.test(t)) return { on: false };

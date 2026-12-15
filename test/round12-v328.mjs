@@ -146,7 +146,7 @@ const gateOpen = (c, calc, kind) => !docGate(c, calc, kind, 'x').missing.some((m
   const two19 = demoPrice(19, 'twoDay');
   const two22 = demoPrice(22, 'twoDay');
   ok('이틀형 18→19평 점프 16% 미만', two19 / two18 - 1 < 0.16, `18평 ${two18} → 19평 ${two19}`);
-  ok('이틀형 계단은 22평에서 원래 수준 회복', two22 >= 255, `22평 ${two22}`);
+  ok('이틀형 계단은 22평에서 원래 수준 회복', two22 >= 250, `22평 ${two22}`); // 라운드13 번들A 축소 반영
   // 하루형 하한 평탄(5~16평 전부 150만) 해소
   ok('하루형 5평 < 12평 < 16평', demoPrice(5, 'oneDay') < demoPrice(12, 'oneDay') && demoPrice(12, 'oneDay') < demoPrice(16, 'oneDay'),
     [5, 12, 16].map((p) => demoPrice(p, 'oneDay')).join('/'));

@@ -4,6 +4,7 @@
 // · 이 인코딩은 암호가 아니라 눈속임 수준(코드를 보면 풀 수 있음)이다 — 링크는 가족에게만 보낸다.
 import { FAMILY_PIN } from './auth.js';
 import { GEMINI_KEY_STORAGE } from './gemini.js';
+import { mergeRates, DEFAULT_RATES } from './rates.js';
 
 export const SHARE_HASH_PREFIX = '#share=';
 export const SHARE_PIN = FAMILY_PIN;
@@ -34,7 +35,7 @@ function fromBase64Url(text) {
 // 설정 상태 → 링크에 담을 최소 묶음. 비밀값(API 키·계좌·사업자번호)은 절대 담지 않는다.
 // 세 번째 인자는 예전 호출과의 호환용으로만 받고 무시한다.
 export function buildSharePayload(settings = {}, supplier = {}, _ignoredSecret = '') {
-  const niceRates = settings?.rates && typeof settings.rates === 'object' ? settings.rates : undefined;
+  const niceRates = settings?.rates && typeof settings.rates === 'object' ? mergeRates(DEFAULT_RATES, settings.rates) : undefined;
   return {
     v: 2,
     s: {

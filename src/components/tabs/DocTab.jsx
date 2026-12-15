@@ -84,6 +84,82 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
   return (
     <div className="space-y-4">
+      {/* 상황별 문자 */}
+      <SectionCard num="2" title="손님·인부에게 보낼 글 모음" subtitle="견적 문자·이웃 인사·인부 안내·추가 작업 문자가 모두 여기 있습니다. 2단계 견적 글과 같은 금액으로 나갑니다." className="no-print">
+        <Toggle
+          checked={useStrength}
+          onChange={(v) => update && update({ smsStrength: v })}
+          label="직접 사람 보내고 챙기는 강점 + 완료 사례 1줄"
+          hint="견적 안내 문자에만 들어갑니다 (손님 문서·견적서는 그대로)"
+          className="mb-3"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          {letters.map((l, idx) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => setLetter(letter === l.id ? null : l.id)}
+              className={cx(
+                'min-h-14 rounded-xl border px-2 text-sm font-bold',
+                letters.length % 2 === 1 && idx === letters.length - 1 ? 'col-span-2' : '',
+                letter === l.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'
+              )}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+        {activeLetter ? (
+          <div className="mt-3 rounded-2xl bg-slate-50 p-3">
+            {activeLetter.id === 'cert' ? (
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                <Field label="계약한 날짜">
+                  <KoreanDateInput value={c.contractDate || ''} onChange={(e) => update({ contractDate: e.target.value })} aria-label="계약한 날짜" />
+                </Field>
+                <Field label="공사 끝난 날짜">
+                  <KoreanDateInput value={c.completedDate || ''} onChange={(e) => update({ completedDate: e.target.value })} aria-label="공사 끝난 날짜" />
+                </Field>
+              </div>
+            ) : null}
+            {!letterGate.ok ? (
+              <div className="mb-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300" role="alert">
+                <p className="text-[0.9375rem] font-bold text-amber-900">아직 보낼 수 없습니다</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold leading-6 text-amber-900">
+                  {letterGate.missing.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <BigButton
+              variant="amber"
+              className="mb-3 w-full"
+              disabled={!letterGate.ok}
+              onClick={() => copyGuardedText(letterText, showToast, `${josa(activeLetter.label.replace(/\s*\(.*\)$/, ''), '을/를')} 복사했습니다`, { client: !['dispatch', 'water', 'walk'].includes(activeLetter.id) })}
+            >
+              <Copy className="h-5 w-5" /> 복사하기
+            </BigButton>
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">{letterText}</pre>
+            {activeLetter.id === 'estimate' ? (
+              <p className="mt-1.5 text-2xs font-semibold text-ink-3">
+                {useStrength ? '강점·완료 사례 1줄 포함' : '강점 줄 없이 기본 견적 안내만'}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-slate-500">문자를 고르면 내용이 나옵니다.</p>
+        )}
+
+        <Details label="이 견적서를 보낼 때 확인할 것" className="mt-3">
+          <ul className="list-disc space-y-1 pl-5 text-sm leading-6">
+            <li>금액이 맞는지, 부가세 포함/별도를 확인했나요?</li>
+            <li>제외 사항(폐기물·자재 운반·석면)을 손님이 읽었는지 확인하세요.</li>
+            <li>추가금은 사진·사유·금액·일정 4가지를 문자로 남기세요.</li>
+            <li>잔금은 20% 이상, 공사 끝나고 확인한 뒤 받는 조건으로 두세요.</li>
+          </ul>
+        </Details>
+      </SectionCard>
+
       <SectionCard fold title="보낸 견적 기록" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새로 보내 기록하세요.">
         <div className="space-y-2">
           {versions.length ? versions.slice().reverse().map((v) => (
@@ -164,6 +240,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           </BigButton>
         </div>
       </Card>
+
 
       {/* 견적서 미리보기 */}
       {activeView === 'notice' ? (
@@ -354,81 +431,6 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         />
       ) : null}
 
-      {/* 상황별 문자 */}
-      <SectionCard num="2" title="손님·인부에게 보낼 글 모음" subtitle="견적 문자·이웃 인사·인부 안내·추가 작업 문자가 모두 여기 있습니다. 2단계 견적 글과 같은 금액으로 나갑니다." className="no-print">
-        <Toggle
-          checked={useStrength}
-          onChange={(v) => update && update({ smsStrength: v })}
-          label="직접 사람 보내고 챙기는 강점 + 완료 사례 1줄"
-          hint="견적 안내 문자에만 들어갑니다 (손님 문서·견적서는 그대로)"
-          className="mb-3"
-        />
-        <div className="grid grid-cols-2 gap-2">
-          {letters.map((l, idx) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => setLetter(letter === l.id ? null : l.id)}
-              className={cx(
-                'min-h-14 rounded-xl border px-2 text-sm font-bold',
-                letters.length % 2 === 1 && idx === letters.length - 1 ? 'col-span-2' : '',
-                letter === l.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'
-              )}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
-        {activeLetter ? (
-          <div className="mt-3 rounded-2xl bg-slate-50 p-3">
-            {activeLetter.id === 'cert' ? (
-              <div className="mb-3 grid grid-cols-2 gap-2">
-                <Field label="계약한 날짜">
-                  <KoreanDateInput value={c.contractDate || ''} onChange={(e) => update({ contractDate: e.target.value })} aria-label="계약한 날짜" />
-                </Field>
-                <Field label="공사 끝난 날짜">
-                  <KoreanDateInput value={c.completedDate || ''} onChange={(e) => update({ completedDate: e.target.value })} aria-label="공사 끝난 날짜" />
-                </Field>
-              </div>
-            ) : null}
-            {!letterGate.ok ? (
-              <div className="mb-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300" role="alert">
-                <p className="text-[0.9375rem] font-bold text-amber-900">아직 보낼 수 없습니다</p>
-                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold leading-6 text-amber-900">
-                  {letterGate.missing.map((m, i) => (
-                    <li key={i}>{m}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">{letterText}</pre>
-            <BigButton
-              variant="amber"
-              className="mt-3 w-full"
-              disabled={!letterGate.ok}
-              onClick={() => copyGuardedText(letterText, showToast, `${josa(activeLetter.label.replace(/\s*\(.*\)$/, ''), '을/를')} 복사했습니다`)}
-            >
-              <Copy className="h-5 w-5" /> 복사하기
-            </BigButton>
-            {activeLetter.id === 'estimate' ? (
-              <p className="mt-1.5 text-2xs font-semibold text-ink-3">
-                {useStrength ? '강점·완료 사례 1줄 포함' : '강점 줄 없이 기본 견적 안내만'}
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <p className="mt-3 text-sm text-slate-500">문자를 고르면 내용이 나옵니다.</p>
-        )}
-
-        <Details label="이 견적서를 보낼 때 확인할 것" className="mt-3">
-          <ul className="list-disc space-y-1 pl-5 text-sm leading-6">
-            <li>금액이 맞는지, 부가세 포함/별도를 확인했나요?</li>
-            <li>제외 사항(폐기물·자재 운반·석면)을 손님이 읽었는지 확인하세요.</li>
-            <li>추가금은 사진·사유·금액·일정 4가지를 문자로 남기세요.</li>
-            <li>잔금은 20% 이상, 공사 끝나고 확인한 뒤 받는 조건으로 두세요.</li>
-          </ul>
-        </Details>
-      </SectionCard>
 
       <div className="no-print">
         <p className="text-center text-sm text-slate-500">
