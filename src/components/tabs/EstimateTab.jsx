@@ -335,7 +335,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                   </p>
                 </div>
                 <p className="text-xs text-ink-3">
-                  {[r.tradeLabel, r.size ? `${r.size}${r.unit}` : '', r.perPyung ? `평당 ${r.perPyung}만` : '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.gradeLabel].filter(Boolean).join(' · ')}
+                  {[r.tierLabel, r.tradeLabel, r.size ? `${r.size}${r.unit}` : '', r.perPyung ? `평당 ${r.perPyung}만` : '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.subsidyLabel, r.gradeLabel].filter(Boolean).join(' · ')}
                 </p>
                 <p className="text-xs text-ink-3">{r.note}</p>
                 <p className="text-2xs text-ink-4">{r.source}</p>

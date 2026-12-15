@@ -188,7 +188,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   const wasteSubordinate = /철거|해체|원상복구|원복/.test(text)
     && /폐기물|쓰레기|잔재/.test(text)
     && !/(?:폐기물|쓰레기|집기)[^.]{0,14}만|수거만|치우기만/.test(text)
-    && (/포함|직접|저희가|우리가|안\s*해도|실어가지|가져가지|수거\s*안|버리는\s*건|처리까지|따로\s*계산|업체\s*(?:부르지|호출하지)|쓰레기\s*봉투|봉투에\s*담아/.test(text) || /\d+(?:\.\d+)?\s*평/.test(text));
+    && (/포함|직접|저희가|우리가|안\s*해도|실어가지|가져가지|수거\s*안|버리는\s*건|처리까지|따로\s*계산|업체\s*(?:부르지|호출하지)|쓰레기\s*봉투|봉투에\s*담아|트럭으로|실어\s*(?:갈게요|나를게요)|따로\s*할게요|가져갈게요/.test(text) || /\d+(?:\.\d+)?\s*평/.test(text));
   if (trade === 'waste' && (wasteSeparateBilling || wasteSubordinate)) {
     // 철거 맥락이면 철거 공종으로 되돌리고, 폐기물 따로 계산은 확인 질문으로 막는다
     trade = /철거|해체|원상복구|원복/.test(text) ? 'demolition' : 'unclassified';
@@ -687,15 +687,20 @@ export function classifyRequest(rawText = '', opts = {}) {
       hints.push(`'${names.join('·')}'${josa(names.join('·'), '은/는').slice(names.join('·').length)} 남기는 것으로 읽어 철거 품목에서 뺐습니다. 다르면 1단계에서 고쳐 주세요.`);
     }
   }
-  // 단일 면적 품목 수량 기본값 게이트 (라운드18) — 타일처럼 면적으로 세는 품목 하나만
-  // 말하고 면적을 안 말하면 기본값(타일 3평)이 확정 가격으로 나간다. 면적을 확인한다.
-  // 평수 맥락이 있으면(24평 몰딩 등) 현장 규모로 가늠할 수 있어 막지 않는다.
-  if (!patch.scopeCheck && trade === 'demolition' && partial.on && partial.items.length === 1 && !facts.pyung) {
-    const only = partial.items[0];
-    if (only.unit === '평' && only.qtyDefaulted) {
-      const name = PARTIAL_LABEL[only.id] || only.id;
-      patch.scopeCheck = { question: `'${name}' 철거 면적을 말하지 않아 ${only.qty}평으로 잡았습니다. 몇 평(또는 몇 ㎡)인지 확인해 주세요. 면적에 따라 금액이 달라집니다. 확인 전에는 견적을 보낼 수 없습니다.`, signals: ['partial-qty:single-area-default'] };
-      hints.push(`단일 품목 면적 확인 필요 — ${name} ${only.qty}평 기본값으로 계산 중`);
+  // 면적·길이 품목 수량 기본값 게이트 (라운드18 타일 → 라운드19 천장·가벽·몰딩 확장) —
+  // 면적(평)·길이(m)로 세는 품목은 수량을 안 말하면 기본값(타일 3평·천장 5평·가벽 3m)이
+  // 확정 가격으로 나간다. 개수 품목 1개 함의와 달리 면적·길이는 기본값과 실제가 몇 배씩
+  // 벌어질 수 있어, 단일 품목이든 섞여 있든 기본값으로 잡힌 면적·길이 품목이 있으면 확인한다.
+  // 현장 평수 맥락이 있으면(24평 몰딩 등) 규모로 가늠할 수 있어 막지 않는다.
+  if (!patch.scopeCheck && trade === 'demolition' && partial.on && !facts.pyung) {
+    const measureDefaulted = partial.items.filter((i) => i.qtyDefaulted && ['평', 'm'].includes(i.unit));
+    if (measureDefaulted.length) {
+      const desc = measureDefaulted.map((i) => `'${PARTIAL_LABEL[i.id] || i.id}' ${i.qty}${i.unit}`).join('·');
+      const ask = measureDefaulted.some((i) => i.unit === '평') && measureDefaulted.some((i) => i.unit === 'm')
+        ? '면적은 몇 평(또는 몇 ㎡), 길이는 몇 m인지'
+        : measureDefaulted[0].unit === '평' ? '몇 평(또는 몇 ㎡)인지' : '길이가 몇 m인지';
+      patch.scopeCheck = { question: `${desc} 철거 규모를 말하지 않아 기본값으로 잡았습니다. ${ask} 확인해 주세요. 규모에 따라 금액이 달라집니다. 확인 전에는 견적을 보낼 수 없습니다.`, signals: ['partial-qty:measure-default'] };
+      hints.push(`면적·길이 품목 규모 확인 필요 — ${desc} 기본값으로 계산 중`);
     }
   }
   // 부분철거라고 했는데 품목을 특정 못 한 경우 — 전체철거가로 보내지 않고 확인한다 (라운드17)

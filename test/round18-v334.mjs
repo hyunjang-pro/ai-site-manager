@@ -8,9 +8,9 @@
 // 백테스트 표본 주석 (Don 확인 2026-12-15): 2020년 이후 사례는 백테스트 포함 가능.
 // extra2의 2021~2023년 4건은 포함하고, 날짜 불명 31건은 등급 분리 유지 —
 // extra2 주표본 수치(MAPE 28.9% 등)를 읽을 때 이 등급 분리를 전제로 한다.
-// 유사사례 풀: 앱 내장 참고 풀 43건(철거 11·욕실 7·도배장판 5·주방 4·복합 3·타일방수 3·그 외 각 2건).
-// 419건 실견적 DB·extra2 전체를 앱에 임베딩하지 않는다(다음 라운드 검토) — 풀은 근거 표시용이며
-// 사례 중앙값으로 우리 견적과 비교하지 않는다.
+// 유사사례 풀: 라운드19에서 수집 풀 470건 중 A/B·총액·평수 기준 293건(범위확인 95 +
+// 범위미기록 198)을 임베딩했고, 기존 43건은 시세 참고(C/D 포함)로 분리 표시한다.
+// 풀은 근거 표시용이며 사례 중앙값으로 우리 견적과 비교하지 않는다.
 import { classifyRequest } from '../src/lib/classify.js';
 import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
@@ -159,9 +159,9 @@ for (const text of probeNormal) {
   const c = composeCase({ trade: 'demolition', patch: { sizeValue: '24', sizeUnit: '평', notes: '24평 철거', rawInput: '24평 철거' } });
   c.calibrationVersion = 3;
   const sim = similarCases(c, computeEstimate(c), []);
-  ok('풀 전체 규모', sim.poolTotal === REFERENCE_CASES.length && sim.poolTotal === 43, `${sim.poolTotal}`);
-  ok('풀 공종 규모', sim.poolTrade === 11, `${sim.poolTrade}`);
-  ok('풀 근거 문구', sim.basis.includes('43건') && sim.basis.includes('철거 11건') && sim.basis.includes('비교하면 안 됩니다'), sim.basis);
+  ok('풀 전체 규모', sim.poolTotal === 293 && sim.poolCollected === 470, `${sim.poolTotal}/${sim.poolCollected}`);
+  ok('풀 공종 규모', sim.poolTrade > 200, `${sim.poolTrade}`);
+  ok('풀 근거 문구', sim.basis.includes('470건') && sim.basis.includes('293건') && sim.basis.includes('시세 참고 43건') && sim.basis.includes('비교하면 안 됩니다'), sim.basis);
   ok('사례 공종·지역·범위 표시', sim.items.length > 0 && sim.items.every((i) => i.tradeLabel) && sim.items.some((i) => i.regionLabel) && sim.items.some((i) => i.scopeLabel),
     JSON.stringify(sim.items.map((i) => [i.tradeLabel, i.regionLabel, i.scopeLabel])));
 }

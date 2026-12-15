@@ -1,5 +1,10 @@
-// 실제 발행·계약 견적 + 2026 지역 시세에서 뽑은 참고 사례.
-// 금액 단위: 만원, VAT 별도(일부 포함은 note에 표시), grade: A=공개 견적서, B=시공후기, C=지역 시세 집계, D=범위 추정
+// 유사사례 — 수집 풀 470건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
+// 293건: 범위확인 95 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
+// 43건은 기존 시세 참고(C/D 포함)라 실사례가 부족할 때만 분리 표시로 붙인다.
+// 금액 단위: 만원, 지원금 차감 전 총액 기준. grade: A=공개 견적서, B=실제 공사비,
+// C=업체 가격표, D=시세 추정. 풀 생성: node scripts/build-reference-pool.mjs
+import { POOL_META, POOL_ROWS } from './referencePool.js';
+export { POOL_META };
 export const REFERENCE_CASES = [
   // 철거 (평)
   { id: 'D-02', trade: 'demolition', size: 34, unit: '평', title: '김포 34평 아파트 철거', low: 115, high: 115, note: '폐기물 1.7톤 · 사다리차 소형 2회 포함', grade: 'A', source: '집지니 2026.10' },
@@ -88,7 +93,28 @@ const CASE_META = {
 };
 const GYEONGBUK = /안동|예천|경북|대구|구미|포항|경주|영주|문경|상주|김천|영천|경산|의성|청송|영양|봉화|울진|칠곡|성주|고령|청도|군위/;
 export const GRADE_LABEL = { A: '실제 견적서', B: '실제 공사비', C: '업체 가격표', D: '시세 추정', 우리: '우리 완료 현장' };
-export const SCOPE_LABEL = { restore: '복구까지', strip: '뜯기만', finish: '마감재만', full: '전체 철거', partial: '품목 철거', overlay: '덧방', structural: '건물 전체' };
+export const SCOPE_LABEL = { restore: '복구까지', strip: '뜯기만', finish: '마감재만', full: '전체 철거', partial: '품목 철거', overlay: '덧방', structural: '건물 전체', remodel: '올수리' };
+
+// 실사례 풀 디코딩 — 튜플 형식은 referencePool.js 머리말 참조
+const POOL_CASES = POOL_ROWS.map(([id, trade, scope, size, low, high, grade, region, place, waste, subsidy, detail, tags, title, note]) => ({
+  id, trade, scope, size, unit: '평', low, high, grade, title, note,
+  tier: detail ? 'detail' : 'nodetail',
+  source: detail ? '수집 실사례 (범위 확인)' : '시공사례 수집 (범위 상세 미기록)',
+  meta: {
+    scope,
+    place: place === 'c' ? 'commercial' : place === 'r' ? 'residential' : '',
+    region,
+    waste: waste === 1 ? true : waste === 0 ? false : null,
+    subsidy: subsidy === 1 ? true : subsidy === 0 ? false : null,
+    detail: detail === 1,
+    tags: tags ? tags.split(',') : [],
+  },
+}));
+// 시세 참고 중 실사례 풀과 같은 현장(공종·평수·금액 일치)은 중복 표시하지 않는다
+const POOL_KEYS = new Set(POOL_CASES.map((r) => `${r.trade}|${r.size}|${r.low}`));
+const CURATED_CASES = REFERENCE_CASES
+  .filter((r) => !POOL_KEYS.has(`${r.trade}|${r.size}|${r.low}`))
+  .map((r) => ({ ...r, tier: 'curated', meta: { ...(CASE_META[r.id] || {}), scope: CASE_META[r.id]?.scope || '', tags: [] } }));
 
 function sizeOf(c, calc) {
   const trade = calc?.trade || c?.trade;
@@ -112,47 +138,86 @@ function caseFacts(c, calc) {
     : c?.place === 'residential' || /아파트|빌라|주택|집|오피스텔/.test(text)
       ? 'residential'
       : '';
+  const partialItems = (c?.demolition?.mode === 'partial' ? c.demolition.items || [] : []).map((i) => i.id);
   return {
-    scope: calc?.demolitionKind || c?.demolition?.scopeKind || '',
+    // 부분품목 현장은 scope가 확정되지 않았어도 품목 철거다 — 전체/원복 사례를 붙이지 않는다 (라운드19 오염 수정)
+    scope: calc?.demolitionKind || c?.demolition?.scopeKind || (partialItems.length ? 'partial' : '')
+      || ((calc?.trade || c?.trade) === 'bathroom' ? (/덧방/.test(text) ? 'overlay' : /올철거|올수리/.test(text) ? 'remodel' : '') : ''),
     scopeConfirmed: c?.demolition?.scopeConfirmed === true,
+    partialItems,
     place,
     region: c?.region || '',
     waste: c?.survey?.wasteExcluded === true ? false : c?.survey?.wasteIncluded === true ? true : null,
   };
 }
 
-// 매칭 점수 — 낮을수록 비슷하다. scope가 확정된 현장에 다른 scope 사례는 붙이지 않는다.
-function matchScore(item, facts, value) {
-  // 규모가 3배 가까이 다르면 같은 현장으로 볼 수 없다 (88평 사례가 24평 요약을 오염)
-  if (item.size > value * 2.8 || item.size < value * 0.35) return Infinity;
-  let score = Math.abs(item.size - value) / Math.max(1, value); // 규모 거리
-  if (item.size >= value * 0.7 && item.size <= value * 1.3) score -= 0.15; // 규모 ±30% 안
+// 범위 호환 — 철거는 범위가 다르면 다른 일이다. 부분품목에 전체/원복, 원복에 전체를 붙이지 않는다.
+function scopeCompatible(itemScope, facts) {
+  const s = facts.scope;
+  if (!s) return true;
+  if (s === 'partial' || s === 'finish') return itemScope === 'partial' || itemScope === 'finish';
+  if (s === 'restore') return itemScope === 'restore';
+  if (s === 'full' || s === 'strip') return itemScope === 'full' || itemScope === 'finish' || itemScope === '';
+  if (s === 'structural') return itemScope === 'structural';
+  return true;
+}
+
+// 매칭 점수 — 낮을수록 비슷하다. Infinity면 붙이지 않는다.
+function matchScore(item, facts, value, unit, trade) {
   const meta = item.meta || {};
-  if (facts.scope && meta.scope) {
-    if (meta.scope === facts.scope) score -= 0.3;
-    else if (facts.scopeConfirmed && ['restore', 'strip', 'finish', 'partial'].includes(facts.scope)) return Infinity;
-    else score += 0.35;
+  if (trade === 'demolition' && !scopeCompatible(meta.scope, facts)) return Infinity;
+  // 부분품목은 품목 태그가 겹치는 부분사례만 — 등기구 철거에 강마루·간판 사례를 붙이지 않는다
+  if (facts.scope === 'partial' && facts.partialItems.length) {
+    const tags = meta.tags || [];
+    if (!tags.some((t) => facts.partialItems.includes(t))) return Infinity;
   }
+  let score = 0;
+  // 규모 거리 — 평수끼리 비교할 때만. 부분품목 개수(등기구 8개)와 사례 현장 평수는 비교 대상이 아니다.
+  if (unit === '평' && item.unit === '평' && facts.scope !== 'partial') {
+    if (item.size > value * 2.8 || item.size < value * 0.35) return Infinity;
+    score += Math.abs(item.size - value) / Math.max(1, value);
+    if (item.size >= value * 0.7 && item.size <= value * 1.3) score -= 0.15;
+  } else if (unit !== item.unit) {
+    score += 0.1; // 욕실 칸·주방 m와 사례 평수처럼 단위가 다른 경우
+  }
+  if (facts.scope && meta.scope) score += meta.scope === facts.scope ? -0.3 : 0.2;
+  if (facts.partialItems.length && meta.tags?.length) {
+    const hit = meta.tags.filter((t) => facts.partialItems.includes(t)).length;
+    score -= 0.2 * (hit / facts.partialItems.length);
+    // 품목이 많이 섞인 넓은 부분범위 사례는 단일 품목 현장과 다른 일이다 (싱크대만 vs 올수리 철거 10줄)
+    score += 0.07 * Math.max(0, meta.tags.length - facts.partialItems.length);
+  }
+  // 욕실 덧방/올철거는 공법이 달라 섞지 않는다
+  if (['overlay', 'remodel'].includes(facts.scope) && ['overlay', 'remodel'].includes(meta.scope) && meta.scope !== facts.scope) return Infinity;
   if (facts.place && meta.place) score += meta.place === facts.place ? -0.15 : 0.2;
   if (meta.region && GYEONGBUK.test(meta.region)) score -= 0.1; // 경북·인근 우선
-  if (facts.region && meta.region && meta.region.includes(facts.region)) score -= 0.1;
+  if (facts.region && meta.region && meta.region.includes(facts.region)) score -= 0.15;
   if (facts.waste !== null && meta.waste !== null && meta.waste !== undefined) score += meta.waste === facts.waste ? -0.05 : 0.1;
+  if (item.tier === 'nodetail') score += 0.25; // 범위 상세 미기록은 후순위
+  if (item.tier === 'curated') score += 0.4; // 시세 참고(C/D 포함)는 분리 표시 후순위
+  if (item.grade === 'A') score -= 0.05;
   return score;
 }
 
-const TRADE_LABEL = { demolition: '철거', bathroom: '욕실', kitchen: '주방', wallpaper: '도배·장판', tilewaterproof: '타일·방수', plaster: '미장', window: '창호', waste: '폐기물', labor: '인력', repair: '부분 수선', combined: '복합' };
+const TRADE_LABEL = { demolition: '철거', bathroom: '욕실', kitchen: '주방', wallpaper: '도배·장판', tilewaterproof: '타일·방수', plaster: '미장', window: '창호', waste: '폐기물', labor: '인력', repair: '부분 수선', combined: '복합', carpentry: '목공', electric: '전기', plumbing: '설비', film: '필름' };
+const TIER_LABEL = { detail: '실사례·범위확인', nodetail: '실사례·범위미기록', curated: '시세 참고', own: '우리 현장' };
 const decorate = (r) => ({
   ...r,
   tradeLabel: TRADE_LABEL[r.trade] || r.trade || '',
+  tierLabel: TIER_LABEL[r.tier] || '',
   regionLabel: r.meta?.region || '',
-  perPyung: r.unit === '평' && r.size > 0 ? Math.round(((r.low + r.high) / 2 / r.size) * 10) / 10 : null,
-  scopeLabel: SCOPE_LABEL[r.meta?.scope] || '',
+  // 평당은 평수 기준 범위(전체/원복/도배)에서만 뜻이 있다 — 품목 철거·욕실·주방은 표시하지 않는다
+  perPyung: r.unit === '평' && r.size > 0 && ['demolition', 'wallpaper', 'combined'].includes(r.trade) && r.meta?.scope !== 'partial'
+    ? Math.round(((r.low + r.high) / 2 / r.size) * 10) / 10
+    : null,
+  scopeLabel: r.trade === 'wallpaper' ? '도배·장판' : SCOPE_LABEL[r.meta?.scope] || '',
   placeLabel: r.meta?.place === 'commercial' ? '상가' : r.meta?.place === 'residential' ? '주거' : '',
-  wasteLabel: r.meta?.waste === true ? '폐기물 포함' : r.meta?.waste === false ? '폐기물 별도' : '',
+  wasteLabel: r.meta?.waste === true ? '폐기물 포함' : r.meta?.waste === false ? '폐기물 별도' : r.tier === 'nodetail' ? '폐기물 미기록' : '',
+  subsidyLabel: r.meta?.subsidy === true ? '지원금 차감 전 총액' : '',
   gradeLabel: GRADE_LABEL[r.grade] || r.grade || '',
 });
 
-// 보관함(정산 완료)에 쌓인 '우리 현장'을 먼저 보여주고, 그 뒤에 외부 사례를 붙인다.
+// 보관함(정산 완료) '우리 현장' → 실사례 풀(범위확인 우선) → 부족하면 시세 참고 분리 표시.
 // 사례가 부족하면 가상 사례를 만들지 않는다 — 부족하다고 말하고 시세 범위로 대신한다.
 export function similarCases(c, calc, completedCases = []) {
   const trade = calc?.trade || c?.trade || 'wallpaper';
@@ -163,12 +228,13 @@ export function similarCases(c, calc, completedCases = []) {
   const own = (completedCases || [])
     .filter((x) => (x.trade || trade) === trade && x.id !== c?.id)
     .map((x) => {
-      const p = Number(x._price ?? x.clientPrice ?? x.customClientPrice ?? 0);
+      const p = Number(x._price ?? x.clientPrice ?? x.finalPrice ?? x.customClientPrice ?? 0);
       const meta = {
-        scope: x.demolition?.scopeKind || '',
+        scope: x.demolition?.scopeKind || (x.demolition?.mode === 'partial' ? 'partial' : ''),
         place: x.place || '',
         region: x.region || '',
         waste: x.survey?.wasteExcluded === true ? false : null,
+        tags: (x.demolition?.items || []).map((i) => i.id),
       };
       const item = {
         id: `own-${x.id}`,
@@ -182,41 +248,50 @@ export function similarCases(c, calc, completedCases = []) {
         grade: '우리',
         source: '보관함 완료 현장',
         own: true,
+        tier: 'own',
         meta,
       };
-      item.distance = matchScore(item, facts, value);
+      item.distance = matchScore(item, facts, value, unit, trade);
       return item;
     })
     .filter((x) => x.low > 0 && Number.isFinite(x.distance))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, 2);
 
-  const db = REFERENCE_CASES.filter((r) => r.trade === trade)
-    .map((r) => {
-      const item = { ...r, meta: CASE_META[r.id] || {} };
-      item.distance = matchScore(item, facts, value);
-      return item;
-    })
+  const pool = POOL_CASES.filter((r) => r.trade === trade)
+    .map((r) => ({ ...r, distance: matchScore(r, facts, value, unit, trade) }))
     .filter((r) => Number.isFinite(r.distance))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, Math.max(3, 5 - own.length));
 
-  const items = [...own, ...db].map(decorate);
-  const insufficient = items.length < 3;
-  // 풀 규모·근거 (라운드18) — 전체 참고 풀과 이 공종 풀, 그중 추린 건수를 함께 보여준다.
-  // 사례 금액의 중앙값은 평수·범위가 달라 우리 견적과 직접 비교하는 기준이 아니다.
-  const poolTotal = REFERENCE_CASES.length;
-  const poolTrade = REFERENCE_CASES.filter((r) => r.trade === trade).length;
-  const basis = `참고 풀 전체 ${poolTotal}건 중 ${TRADE_LABEL[trade] || trade} ${poolTrade}건에서 공종·규모·범위·지역이 가까운 ${items.length}건을 추렸습니다`
+  // 시세 참고(C/D 포함)는 실사례가 3건 미만일 때만, 분리 표시로 채운다
+  const curated = own.length + pool.length < 3
+    ? CURATED_CASES.filter((r) => r.trade === trade)
+      .map((r) => ({ ...r, distance: matchScore(r, facts, value, unit, trade) }))
+      .filter((r) => Number.isFinite(r.distance))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 3 - own.length - pool.length)
+    : [];
+
+  const realItems = [...own, ...pool];
+  const items = [...realItems, ...curated].map(decorate);
+  const insufficient = realItems.length < 3;
+  const poolTotal = POOL_CASES.length;
+  const poolTrade = POOL_CASES.filter((r) => r.trade === trade).length;
+  const basis = `수집 ${POOL_META.collected}건 중 앱 실사례 풀 ${poolTotal}건(A/B·총액·평수 기준, 범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail})`
+    + ` · 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다.`
+    + ` ${TRADE_LABEL[trade] || trade} 실사례 ${poolTrade}건에서 공종·범위·규모·지역이 가까운 ${realItems.length}건을 추렸습니다`
     + `${own.length ? ` (우리 완료 현장 ${own.length}건 포함)` : ''}. 사례별 공종·평수·지역·범위를 함께 보세요 — 사례 금액을 한데 모아 낸 가운데값으로 우리 견적과 비교하면 안 됩니다.`;
 
-  const mids = items.map((r) => (r.low + r.high) / 2).sort((a, b) => a - b);
+  const mids = realItems.map((r) => (r.low + r.high) / 2).sort((a, b) => a - b);
   const median = mids.length ? Math.round(mids[Math.floor(mids.length / 2)]) : 0;
-  const low = items.length ? Math.min(...items.map((r) => r.low)) : 0;
-  const high = items.length ? Math.max(...items.map((r) => r.high)) : 0;
+  const low = realItems.length ? Math.min(...realItems.map((r) => r.low)) : 0;
+  const high = realItems.length ? Math.max(...realItems.map((r) => r.high)) : 0;
   const summary = insufficient
-    ? '비슷한 실제 사례가 아직 적어요. 보통 시세 범위로 대신 보여드려요.'
-    : `비슷한 현장 ${items.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;
+    ? `비슷한 실사례가 아직 적어요(실사례 ${realItems.length}건). 보통 시세 범위로 대신 보여드려요.${curated.length ? ` 시세 참고 ${curated.length}건은 아래에 따로 표시했습니다.` : ''}`
+    : low > 0 && high / low > 4
+      ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 범위가 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·평수를 함께 보세요.`
+      : `비슷한 실사례 ${realItems.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;
 
   // 판정은 사례 범위가 아니라 판단 표시·전문가와 같은 시세 밴드로 한다 (사례는 근거 표시용)
   const band = calc?.sanity?.band || calc?.marketBand;
@@ -224,5 +299,10 @@ export function similarCases(c, calc, completedCases = []) {
   if (band && price > band.high) verdict = { tone: 'warn', text: `보통 시세 ${band.low}~${band.high}만보다 높습니다 — 왜 비싼지 적어 보내거나 금액을 낮추세요` };
   else if (band && price > 0 && price < band.low * 0.92) verdict = { tone: 'bad', text: `보통 시세 ${band.low}~${band.high}만보다 낮습니다 — 범위 확인 필요` };
 
-  return { items, verdict, size: `${value}${unit}`, price, low, high, median, summary, insufficient, ownCount: own.length, poolTotal, poolTrade, basis };
+  return {
+    items, verdict, size: `${value}${unit}`, price, low, high, median, summary, insufficient,
+    ownCount: own.length, poolTotal, poolTrade, poolCollected: POOL_META.collected,
+    poolDetail: POOL_META.detail, poolNodetail: POOL_META.nodetail,
+    curatedCount: curated.length, basis,
+  };
 }

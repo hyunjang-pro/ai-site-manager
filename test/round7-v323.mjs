@@ -86,7 +86,7 @@ const simRestore = similarCases(
 );
 ok('원복 현장에 마감 사례 안 붙음', simRestore.items.every((r) => r.scopeLabel === '복구까지'), simRestore.items.map((r) => r.id).join(','));
 ok('유사사례 평당·등급 표시', simRestore.items.every((r) => r.perPyung > 0 && r.gradeLabel));
-ok('유사사례 요약 줄', /비슷한 현장/.test(simRestore.summary), simRestore.summary);
+ok('유사사례 요약 줄', /비슷한 실사례/.test(simRestore.summary), simRestore.summary);
 const simFilm = similarCases({ trade: 'film', sizeValue: '30', sizeUnit: '㎡' }, { trade: 'film', clientPrice: 100 }, []);
 ok('사례 부족 시 가상 사례 안 만듦', simFilm.insufficient && simFilm.items.length === 0, `${simFilm.items.length}`);
 
