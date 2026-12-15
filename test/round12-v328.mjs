@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase, mergeCasePatch } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { clientQuoteMessage, docGate, estimateSms, orderMessage, buildQuote, quoteText } from '../src/lib/docs.js';
@@ -21,6 +22,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   return { r, c, calc: computeEstimate(c) };
 };
 const gateBlocked = (c, calc, kind) => {

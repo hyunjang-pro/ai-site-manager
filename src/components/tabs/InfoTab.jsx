@@ -314,7 +314,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
         status={
           <div className="flex flex-col items-end gap-1">
             <Pill tone={c.rawInput ? 'ok' : 'warn'}>{c.rawInput ? '입력됨' : '비어 있음'}</Pill>
-            <span className={cx('rounded-lg px-1.5 py-0.5 text-xs font-bold', aiOn ? 'bg-brand text-white' : 'bg-slate-100 text-ink-3')}>
+            <span className={cx('rounded-lg px-1.5 py-0.5 text-xs font-medium', aiOn ? 'bg-brand text-white' : 'bg-slate-100 text-ink-3')}>
               {aiOn ? '🤖 AI 정밀 분석 ON' : 'AI 없이 자동 분류'}
             </span>
           </div>
@@ -332,7 +332,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
 
           <div>
             <span className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-ink-2">받은 내용 (정리본)</span>
+              <span className="text-sm font-semibold text-ink-2">받은 내용 (정리본)</span>
               {c.ocrRaw ? <Pill tone="info">사진에서 읽음</Pill> : null}
             </span>
             <TextArea
@@ -342,7 +342,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               placeholder={'예) 24평 빌라 도배·장판, 엘리베이터 없는 3층, 다음 주 착공 희망\n또는 숨고 요청서 스크린샷을 올리세요'}
               aria-label="받은 내용"
             />
-            <p className="mt-1 text-2xs font-semibold leading-4 text-ink-3">
+            <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
               사진 글자에서 시계·앱 버튼 같은 잡글자만 지웁니다. 공간 유형·서비스 분야·공급면적·예산처럼 요청서에 적힌 항목은 원문 그대로 남습니다.
             </p>
             {c.ocrRaw ? (
@@ -357,8 +357,8 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               <label className="chip cursor-pointer gap-1.5 border-brand/30 bg-brand-soft px-2 text-brand-strong">
                 <span aria-hidden className="text-base leading-none">💬</span>
                 <span className="flex flex-col items-start leading-4">
-                  <span className="whitespace-nowrap text-xs font-bold">숨고·카톡 캡처 사진</span>
-                  <span className="text-xs font-bold text-brand-strong/80">글자 읽기 · {shots.length}/6</span>
+                  <span className="whitespace-nowrap text-xs font-semibold">숨고·카톡 캡처 사진</span>
+                  <span className="text-xs font-semibold text-brand-strong/80">글자 읽기 · {shots.length}/6</span>
                 </span>
                 <input
                   ref={shotRef}
@@ -376,8 +376,8 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               <label className="chip cursor-pointer gap-1.5 border-slate-200 bg-white px-2 text-slate-700">
                 <span aria-hidden className="text-base leading-none">📷</span>
                 <span className="flex flex-col items-start leading-4">
-                  <span className="whitespace-nowrap text-xs font-bold">현장 사진</span>
-                  <span className="text-xs font-bold text-ink-3">바로 붙이기 · {sites.length}/6</span>
+                  <span className="whitespace-nowrap text-xs font-semibold">현장 사진</span>
+                  <span className="text-xs font-medium text-ink-3">바로 붙이기 · {sites.length}/6</span>
                 </span>
                 <input
                   ref={siteRef}
@@ -393,10 +393,10 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 />
               </label>
             </div>
-            <p className="mt-1 text-2xs font-semibold leading-4 text-ink-3">
+            <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
               캡처 사진은 글자를 읽어 내용을 채우고, 현장 사진은 글자를 읽지 않고 바로 저장합니다(AI 정밀 분석 때 사진으로 함께 봅니다).
             </p>
-            <p className="mt-1 text-xs font-semibold leading-4 text-ink-4">
+            <p className="mt-1 text-xs font-medium leading-4 text-ink-4">
               갤럭시에서 ‘갤러리’가 안 보이면 <b>내 파일 &gt; 이미지</b>에서 골라도 똑같이 붙습니다.
             </p>
           </div>
@@ -422,13 +422,13 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               type="button"
               onClick={readPhotos}
               disabled={analyzing}
-              className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50 disabled:opacity-50"
+              className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2 active:bg-slate-50 disabled:opacity-50"
             >
               <ScanText className="h-4 w-4" /> 캡처 사진 속 글자만 다시 읽기
             </button>
           ) : null}
           {ocrHint ? (
-            <p className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-bold text-blue-800">
+            <p className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-800">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> {ocrHint}
             </p>
           ) : null}
@@ -451,7 +451,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   )}
                   <span
                     className={cx(
-                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-xs font-black leading-4 text-white',
+                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-xs font-bold leading-4 text-white',
                       p.kind === 'screenshot' ? 'bg-brand' : 'bg-ink/80'
                     )}
                   >
@@ -499,7 +499,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                     <button
                       key={id}
                       type="button"
-                      className="min-h-12 rounded-xl bg-white px-2 text-sm font-black text-ink ring-1 ring-amber-300 active:bg-brand-soft"
+                      className="min-h-12 rounded-xl bg-white px-2 text-sm font-bold text-ink ring-1 ring-amber-300 active:bg-brand-soft"
                       onClick={() => {
                         const t = TRADES[id];
                         update({
@@ -514,10 +514,10 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                     </button>
                   ))}
                 </div>
-                <p className="mt-1.5 text-2xs font-semibold text-amber-800">고르기 전에는 견적 글을 보낼 수 없습니다. 아래에서 직접 골라도 됩니다.</p>
+                <p className="mt-1.5 text-xs font-semibold text-amber-800">고르기 전에는 견적 글을 보낼 수 없습니다. 아래에서 직접 골라도 됩니다.</p>
               </div>
             ) : null}
-            <span className="mb-1.5 block text-sm font-bold text-ink-2">공종</span>
+            <span className="mb-1.5 block text-sm font-semibold text-ink-2">공종</span>
             <Segmented
               options={TRADE_LIST.map((t) => ({ value: t.id, label: t.short }))}
               value={c.trade}
@@ -548,7 +548,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                     aria-label={`${s.label} ${on ? '빼기' : '넣기'}`}
                     onClick={() => toggleScope(s.id)}
                     className={cx(
-                      'min-h-12 rounded-full border px-3 text-xs font-bold',
+                      'min-h-12 rounded-full border px-3 text-xs font-semibold',
                       on ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-600'
                     )}
                   >
@@ -563,7 +563,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   type="button"
                   aria-label={`${tag.slice(2)} 빼기`}
                   onClick={() => update({ subScopes: (c.subScopes || []).filter((x) => x !== tag) })}
-                  className="min-h-12 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900"
+                  className="min-h-12 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900"
                 >
                   ✓ {tag.slice(2)} ✕
                 </button>
@@ -601,7 +601,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               </SmallButton>
             </div>
             {customScopes.length ? (
-              <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-2xs font-bold leading-4 text-amber-900">
+              <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-semibold leading-5 text-amber-900">
                 직접 적은 공종은 단가표에 없습니다. 견적에 넣으려면 <b>3. 답사 → 직접 추가 항목</b>에 금액을 적고 체크하세요.
               </p>
             ) : null}
@@ -676,7 +676,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 </Field>
               ) : null}
               {(c.calibrationVersion || 1) < 3 ? (
-                <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-2xs font-bold leading-4 text-amber-900">
+                <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-2xs font-semibold leading-4 text-amber-900">
                   이 현장은 옛 계산 방식으로 계산 중입니다. 금액이 몰래 바뀌지 않게 그대로 둡니다.
                   <button type="button" className="ml-2 min-h-12 px-2 font-bold underline" onClick={() => setRecalcAsk(true)}>새 방식으로 다시 계산</button>
                 </p>
@@ -783,7 +783,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 {(c.subScopes || []).map((x) => {
                   const label = { bathroom: '욕실', kitchen: '주방', wallpaper: '도배·장판', entrance: '현관', demolition: '철거', plaster: '바닥 미장', groundwork: '기초·정지', window: '창호' }[x] || String(x).replace(/^x:/, '');
                   return (
-                    <span key={x} className="rounded-lg bg-white px-2 py-1 text-2xs font-bold text-ink-2 ring-1 ring-slate-200">
+                    <span key={x} className="rounded-lg bg-white px-2 py-1 text-2xs font-semibold text-ink-2 ring-1 ring-slate-200">
                       포함 · {label}
                     </span>
                   );
@@ -795,7 +795,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                       key={`ex-${x}`}
                       type="button"
                       onClick={() => update({ excludedScopes: (c.excludedScopes || []).filter((y) => y !== x), subScopes: [...(c.subScopes || []), x] })}
-                      className="rounded-lg bg-rose-50 px-2 py-1 text-2xs font-bold text-rose-700 ring-1 ring-rose-200"
+                      className="rounded-lg bg-rose-50 px-2 py-1 text-2xs font-semibold text-rose-700 ring-1 ring-rose-200"
                       aria-label={`${label} 다시 포함`}
                     >
                       제외 · {label} ↩
@@ -803,7 +803,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   );
                 })}
               </div>
-              <p className="mt-1 text-2xs font-semibold leading-4 text-ink-3">위 칩을 눌러 넣거나 빼면 견적·문서가 바로 바뀝니다.</p>
+              <p className="mt-1 text-xs font-medium leading-5 text-ink-3">위 칩을 눌러 넣거나 빼면 견적·문서가 바로 바뀝니다.</p>
             </div>
           ) : null}
 
@@ -818,7 +818,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   aria-label="직접 공종 이름"
                 />
               </div>
-              <p className="mt-1 text-2xs font-semibold leading-4 text-amber-800">
+              <p className="mt-1 text-xs font-semibold leading-5 text-amber-800">
                 목록에 없는 현장은 이름만 적으면 제목·견적서·문자에 그 이름으로 나갑니다.
               </p>
             </div>
@@ -861,7 +861,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               href={c.bid.url}
               target="_blank"
               rel="noreferrer"
-              className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-blue-50 text-xs font-bold text-blue-900"
+              className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-blue-50 text-xs font-semibold text-blue-900"
             >
               나라장터 공고 열기
             </a>
@@ -916,11 +916,11 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 <TextInput inputMode="decimal" value={plan.waste ?? ''} onChange={(e) => setPlan({ waste: e.target.value })} placeholder="예) 30" aria-label="폐기물비" />
               </Field>
             </div>
-            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold leading-5 text-ink-2">
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
               원가 약 {Math.round(calc.totalDirectCost)}만 → 견적{' '}
               <b className="text-brand-strong">{Math.round(calc.finalPrice)}만원</b> (남는 돈 넉넉히 잡은 {Math.round(calc.netProfitBuffered)}만)
             </p>
-            <p className="text-2xs font-semibold leading-4 text-ink-3">{calc.targetSummary}</p>
+            <p className="text-2xs font-medium leading-4 text-ink-3">{calc.targetSummary}</p>
           </div>
         </SectionCard>
       ) : null}
@@ -930,48 +930,48 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
         <SectionCard fold num="4" title="🤖 AI 정밀 분석" subtitle="사진·글에서 읽은 현장 상태와 준비물입니다." status={<Pill tone="info">{c.aiAnalysis.summary ? '분석 완료' : '참고'}</Pill>}>
           <div className="space-y-2">
             {c.aiAnalysis.wishText ? (
-              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900">희망사항: {c.aiAnalysis.wishText}</p>
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">희망사항: {c.aiAnalysis.wishText}</p>
             ) : null}
             {c.aiAnalysis.costBreakdown?.length ? (
               <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-                <p className="text-xs font-bold text-ink-3">AI 원가 산출 근거</p>
+                <p className="text-xs font-medium text-ink-3">AI 원가 산출 근거</p>
                 {c.aiAnalysis.costBreakdown.map((b, i) => (
                   <div key={i} className="mt-1 flex items-start justify-between gap-2">
                     <span className="min-w-0 text-xs leading-4 text-ink-2">
                       <b className="text-ink">{b.label}</b> {b.detail}
                     </span>
-                    <span className="num shrink-0 text-xs font-bold text-ink">+{b.amount}만</span>
+                    <span className="num shrink-0 text-xs font-semibold text-ink">+{b.amount}만</span>
                   </div>
                 ))}
               </div>
             ) : null}
             {c.aiAnalysis.siteCondition ? (
-              <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs font-bold leading-5 text-brand-strong">{c.aiAnalysis.siteCondition}</p>
+              <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs font-semibold leading-5 text-brand-strong">{c.aiAnalysis.siteCondition}</p>
             ) : null}
             {c.aiAnalysis.includedScopes?.length ? (
-              <p className="text-xs font-bold leading-5 text-ink-2">
+              <p className="text-xs font-semibold leading-5 text-ink-2">
                 포함 공종: {c.aiAnalysis.includedScopes.join(' · ')}
                 {c.aiAnalysis.excludedScopes?.length ? ` / 제외: ${c.aiAnalysis.excludedScopes.join(' · ')}` : ''}
               </p>
             ) : null}
             {c.aiAnalysis.materials?.length ? (
               <div>
-                <p className="text-xs font-bold text-ink-3">필요 자재</p>
+                <p className="text-xs font-medium text-ink-3">필요 자재</p>
                 <p className="mt-0.5 text-xs font-semibold leading-6 text-ink-2">{c.aiAnalysis.materials.join(' · ')}</p>
               </div>
             ) : null}
             {c.aiAnalysis.crew?.length ? (
               <div>
-                <p className="text-xs font-bold text-ink-3">예상 인력</p>
+                <p className="text-xs font-medium text-ink-3">예상 인력</p>
                 <p className="mt-0.5 text-xs font-semibold leading-6 text-ink-2">
                   {c.aiAnalysis.crew.map((x) => `${x.role} ${x.count}명`).join(' · ')}
                 </p>
               </div>
             ) : null}
             {c.aiAnalysis.priceRange?.max > 0 ? (
-              <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-ink-2">
+              <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-ink-2">
                 <p>
-                  AI가 본 시세 {c.aiAnalysis.priceRange.min}~{c.aiAnalysis.priceRange.max}만원 <span className="font-semibold text-ink-3">(참고)</span>
+                  AI가 본 시세 {c.aiAnalysis.priceRange.min}~{c.aiAnalysis.priceRange.max}만원 <span className="font-medium text-ink-3">(참고)</span>
                 </p>
                 <p className="mt-0.5 text-brand-strong">
                   우리 단가표 견적 {Math.round(calc.finalPrice).toLocaleString('ko-KR')}만원 — 2단계 가견적과 같은 금액입니다
@@ -980,7 +980,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             ) : null}
             {c.aiAnalysis.surveyChecks?.length ? (
               <div className="rounded-xl bg-amber-50 px-3 py-2">
-                <p className="text-xs font-bold text-amber-900">답사 때 확인</p>
+                <p className="text-xs font-semibold text-amber-900">답사 때 확인</p>
                 <ul className="mt-1 space-y-0.5">
                   {c.aiAnalysis.surveyChecks.map((t, i) => (
                     <li key={i} className="text-xs font-semibold leading-5 text-amber-900">
@@ -1036,10 +1036,10 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           <div className="grid grid-cols-2 gap-2">
             {c.clientPhone ? (
               <a href={`tel:${String(c.clientPhone).replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">손님에게 전화 걸기</a>
-            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-ink-3">연락처를 넣으면 전화 버튼이 생깁니다</span>}
+            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-ink-3">연락처를 넣으면 전화 버튼이 생깁니다</span>}
             {c.location ? (
               <a href={`https://map.kakao.com/?q=${encodeURIComponent(c.location)}`} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-bold">지도에서 현장 보기</a>
-            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-ink-3">주소를 넣으면 지도 버튼이 생깁니다</span>}
+            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-ink-3">주소를 넣으면 지도 버튼이 생깁니다</span>}
           </div>
           <Field
             label="현장까지 거리 (km)"
@@ -1082,7 +1082,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               {pendingApply.rows.length ? (
                 pendingApply.rows.map((r, i) => (
                   <div key={i} className="rounded-2xl bg-slate-50 px-3 py-2.5">
-                    <p className="text-xs font-bold text-ink-3">{r.label}</p>
+                    <p className="text-xs font-medium text-ink-3">{r.label}</p>
                     <p className="mt-0.5 text-[0.9375rem] font-bold leading-6 text-ink">
                       {r.before} <span className="text-rose-600">→</span> {r.after}
                     </p>
@@ -1092,7 +1092,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-[0.9375rem] font-bold text-ink">공종·규모는 그대로이고 세부 내용만 채워집니다.</p>
               )}
             </div>
-            <p className="mt-3 text-xs font-semibold leading-5 text-ink-3">
+            <p className="mt-3 text-xs font-medium leading-5 text-ink-3">
               바꾼 뒤에도 ‘자동 분류 전으로 되돌리기’ 버튼으로 원래대로 돌릴 수 있습니다.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">

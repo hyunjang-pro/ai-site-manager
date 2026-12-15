@@ -61,7 +61,8 @@ const demoPrice = (pyung, durationKind = '', scopeKind = '') => {
     const calc = computeEstimate(c);
     ok(`규모 미정 ${trade} 손님 문자 게이트 차단`, !docGate(c, calc, 'estimate', clientQuoteMessage(c, calc)).ok);
     ok(`규모 미정 ${trade} 견적서 게이트 차단`, !docGate(c, calc, 'quote').ok);
-    const c2 = mk(trade, { sizeValue: '24', sizeUnit: '평', notes });
+    // 라운드32: 20평+ 철거는 장소를 모르면 장소 질문이 먼저다 — 답한 상태로 규모 게이트만 본다
+    const c2 = mk(trade, { sizeValue: '24', sizeUnit: '평', notes, ...(trade === 'demolition' ? { placeAnswer: 'residential' } : {}) });
     ok(`규모 확인 ${trade} 게이트 통과`, docGate(c2, computeEstimate(c2), 'estimate', clientQuoteMessage(c2, computeEstimate(c2))).ok,
       docGate(c2, computeEstimate(c2), 'estimate', clientQuoteMessage(c2, computeEstimate(c2))).missing.join(','));
   }
@@ -163,7 +164,11 @@ const demoPrice = (pyung, durationKind = '', scopeKind = '') => {
 // ── ⑥ UX 잔여 ──
 {
   const home = read('src/components/HomeScreen.jsx');
-  ok('홈 단계 건수 축소', home.includes('text-sm font-bold leading-5 text-white'));
+  // 라운드26 비주얼: 흰 히어로 위 ink 숫자로 위계 상향 (text-sm white → text-base ink)
+  // 라운드27 굵기 예산(font-black 44→30, 히어로·큰 제목만): 단계 건수는
+  // 보조 숫자라 font-black→font-bold로 한 단계 내림. 크기(text-base)·ink
+  // 색은 유지돼 단계 라벨(text-xs semibold ink-3)보다 위계는 그대로 위다.
+  ok('홈 단계 건수 위계(라운드26→27 굵기 예산)', home.includes('text-base font-bold leading-5 text-ink'));
   const workspace = read('src/components/Workspace.jsx');
   ok('정산완료 미수금 배너', workspace.includes('정산 완료로 표시돼 있는데 아직 받을 돈이'));
 }

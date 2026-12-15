@@ -155,3 +155,44 @@ export function vehicleRealCost(waste = {}, compute = null, rates = null) {
     mode: oneTon <= twoHalf ? 'oneTon' : 'twoHalf',
   };
 }
+
+// ── 성상 모델 (라운드29): 범위별 성상 구성비 × kg/㎡ 로 톤수를 만든다 ──
+// 기존 tonsPerPyung 계수(마감0.09/뜯기0.14/원복0.17/구조0.8)를 성상 합으로
+// 재현하도록 동시 재보정했다 — 단가만 올리면 MAPE가 붕괴하므로(원인분석)
+// 톤수·차량·단가를 한 묶음으로 검증한다. 부피 계수(bulkFactor>1)는 차량 경계
+// 평수에서 대수를 늘려 백테스트 MAPE를 30.2→30.4로 악화시켜 기각했고,
+// 집기만(부피 큰 가구)만 1.1을 유지한다. 성상별 처리단가 가중평균은 내부 참고값.
+export const WASTE_COMPOSITION = {
+  // 비율 = 바닥면적 대비 해당 성상 면적비
+  fixture: { floor: 0.3, wall: 0.25, kitchen: 0.3, bulkFactor: 1.1 },
+  finish: { floor: 1.0, ceiling: 0.8, wall: 0.6, kitchen: 0.12, bulkFactor: 1.0 },
+  strip: { floor: 1.0, ceiling: 1.0, wall: 0.8, kitchen: 0.15, tile: 0.15, masonry: 0.04, bulkFactor: 1.0 },
+  restore: { floor: 1.0, ceiling: 1.0, wall: 1.0, kitchen: 0.2, tile: 0.2, masonry: 0.065, bulkFactor: 1.0 },
+  structural: { floor: 1.0, ceiling: 1.0, wall: 1.0, kitchen: 0.27, masonry: 1.2, bulkFactor: 1.0 },
+};
+const SQM_PER_PYUNG = 3.3058;
+export function compositionWaste(scopeKind, pyung) {
+  const profile = WASTE_COMPOSITION[scopeKind] || WASTE_COMPOSITION.restore;
+  const area = Math.max(0, Number(pyung) || 0) * SQM_PER_PYUNG;
+  const byMaterial = {};
+  let kg = 0;
+  for (const s of WASTE_SCOPES) {
+    const ratio = profile[s.id];
+    if (!ratio || !s.kgPerSqm) continue;
+    const part = area * ratio * s.kgPerSqm;
+    kg += part;
+    byMaterial[s.material] = (byMaterial[s.material] || 0) + part;
+  }
+  const tons = kg / 1000;
+  return {
+    tons: +tons.toFixed(1),
+    tonsRaw: tons,
+    bulkTons: +tons.toFixed(1) * (profile.bulkFactor || 1),
+    bulkFactor: profile.bulkFactor || 1,
+    byMaterial,
+    // 성상별 처리단가 가중평균 (원/톤) — 내부 참고값, 손님 문서 비노출
+    disposalWonPerTon: kg > 0
+      ? Math.round(Object.entries(byMaterial).reduce((sum, [m, v]) => sum + v * (WASTE_UNIT_PRICE[m]?.price || 0), 0) / kg)
+      : 0,
+  };
+}

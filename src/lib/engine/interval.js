@@ -35,6 +35,7 @@ const DURATION_Q = {
   multiDay: [0.71, 0.81, 1.04, 1.25, 1.52],
 };
 const PARTIAL_Q = [0.55, 0.75, 1.0, 1.35, 1.9];
+const FIXTURE_Q = [0.5, 0.7, 0.95, 1.3, 1.75]; // 집기만 (라운드29)
 const STRUCTURAL_Q = [0.4, 0.6, 0.9, 1.4, 2.0];
 
 // 욕실·주방·도배는 행 단위 케이스가 없어 반셀끝 분포(중앙·P25·P75)를 사전분포로 쓴다.
@@ -116,6 +117,9 @@ export function estimateInterval(ctx = {}) {
   } else if (trade === 'demolition' && kind === 'strip') {
     q = STRIP_Q;
     basis = '뜯기만 철거 분포(전체철거 분포를 좁힌 값)';
+  } else if (trade === 'demolition' && kind === 'fixture') {
+    q = FIXTURE_Q;
+    basis = '집기만 철거 분포(전체철거 분포를 좁힌 값)';
   } else if (trade === 'demolition' && kind === 'partial') {
     q = PARTIAL_Q;
     basis = '품목 철거 분포';
@@ -148,7 +152,7 @@ export function estimateInterval(ctx = {}) {
 
   // 확인 질문 — 답할수록 구간이 좁아진다. 아직 모르는 것만 질문으로 남긴다.
   let factor = 1;
-  if (trade === 'demolition' && kind !== 'partial') {
+  if (trade === 'demolition' && kind !== 'partial' && kind !== 'fixture') {
     if (!ctx.durationKnown) {
       questions.push({ id: 'duration', label: '며칠 걸리는 일인지 (뜯는 범위와는 별개예요)', shrinkPct: 30 });
       factor *= 1.12; // 기간 무응답 — 구간을 넓히고 신뢰도에 드러낸다 (라운드10)
@@ -160,6 +164,22 @@ export function estimateInterval(ctx = {}) {
     else factor *= 0.96;
     if (!ctx.wasteKnown) questions.push({ id: 'waste', label: '폐기물 반출까지 맡는지', shrinkPct: 6 });
     else factor *= 0.97;
+    // 식별 축 분리 (라운드29): 지원금은 상가·원복·저가 구간에서만, 원복 기준선은 복구 확정 때만 묻는다
+    if (ctx.subsidyNeeded && !ctx.subsidyKnown) questions.push({ id: 'subsidy', label: '지원금을 빼고 말한 금액인지, 빼기 전 총액인지', shrinkPct: 10 });
+    else if (ctx.subsidyKnown) {
+      factor *= 0.97;
+      // 지원금 답 구간 차등 (라운드30): 차감 후 금액(net)은 총액 기준 시장 분포보다
+      // 아래에 있어 구간을 위로, 총액/없음은 그대로 둔다. 점추정 가격은 바꾸지 않는다.
+      if (ctx.subsidyBasis === 'net') q = q.map((v) => v * 1.12);
+    }
+    if (ctx.restoreBaselineNeeded && !ctx.restoreBaselineKnown) questions.push({ id: 'restoreBaseline', label: '원복 기준 — 설비까지 원래대로인지, 마감 복구까지인지', shrinkPct: 12 });
+    else if (ctx.restoreBaselineKnown) {
+      // 원복 기준선 구간 차등 (라운드30): 설비 원위치는 일이 더 커 구간이 위로,
+      // 마감 복구는 좁아진다. 가격 계수는 Don 결정 대기라 점추정은 그대로다.
+      if (ctx.restoreBaseline === 'fixture') { q = q.map((v) => v * 1.08); factor *= 0.98; }
+      else if (ctx.restoreBaseline === 'finish') { q = q.map((v) => v * 0.97); factor *= 0.94; }
+      else factor *= 0.96;
+    }
   }
   if (ctx.sizeUnknown) {
     questions.push({ id: 'size', label: '몇 평인지(규모)', shrinkPct: 20 });

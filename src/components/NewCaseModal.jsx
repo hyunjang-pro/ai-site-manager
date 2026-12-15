@@ -334,7 +334,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="mb-1 block text-xs font-bold text-ink-2">고객 이름</span>
+          <span className="mb-1 block text-xs font-semibold text-ink-2">고객 이름</span>
           <input
             value={customer.name}
             onChange={(e) => setCustomer((v) => ({ ...v, name: e.target.value }))}
@@ -344,7 +344,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-bold text-ink-2">연락처</span>
+          <span className="mb-1 block text-xs font-semibold text-ink-2">연락처</span>
           <input
             inputMode="tel"
             value={customer.phone}
@@ -356,7 +356,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
         </label>
       </div>
       <label className="block">
-        <span className="mb-1 block text-xs font-bold text-ink-2">현장 주소</span>
+        <span className="mb-1 block text-xs font-semibold text-ink-2">현장 주소</span>
         <input
           value={customer.location}
           onChange={(e) => setCustomer((v) => ({ ...v, location: e.target.value }))}
@@ -366,7 +366,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
         />
       </label>
       <label className="block">
-        <span className="mb-1 block text-xs font-bold text-ink-2">현장까지 거리 (km)</span>
+        <span className="mb-1 block text-xs font-semibold text-ink-2">현장까지 거리 (km)</span>
         <input
           inputMode="decimal"
           value={customer.km}
@@ -383,11 +383,11 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     <div className="rounded-2xl bg-slate-50 p-3">
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-bold text-ink">
-          고객 정보 <span className="text-2xs font-bold text-ink-3">— 빈칸만 채우면 됩니다</span>
+          고객 정보 <span className="text-2xs font-medium text-ink-3">— 빈칸만 채우면 됩니다</span>
         </p>
         <Pill tone="plain">선택</Pill>
       </div>
-      <p className="mb-2 mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
+      <p className="mb-2 mt-0.5 text-xs font-medium leading-5 text-ink-3">
         자동으로 잡힌 값은 채워 뒀습니다. 거리까지 적으면 가견적에 교통비가 바로 들어갑니다.
       </p>
       {customerInputs}
@@ -410,7 +410,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             <BigButton className="w-full" onClick={create}>
               <Wand2 className="h-5 w-5" /> 이 내용으로 가견적 보기
             </BigButton>
-            <p className="mt-1 text-center text-2xs text-ink-3">1단계 정보는 나중에 언제든 고칠 수 있습니다</p>
+            <p className="mt-1 text-center text-xs text-ink-3">1단계 정보는 나중에 언제든 고칠 수 있습니다</p>
           </>
         ) : null
       }
@@ -421,13 +421,13 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-sm font-bold text-ink">
-                <span className="mr-1 rounded-md bg-ink px-1.5 py-0.5 text-2xs font-black text-white">1</span>
+                <span className="mr-1 rounded-md bg-ink px-1.5 py-0.5 text-2xs font-bold text-white">1</span>
                 숨고·카톡·메모를 그대로 넣으세요
               </span>
               {/* 상태 배지 하나만 — '자동 분류' 배지를 겹쳐 두면 두 줄로 꺾이고 뜻이 겹친다 */}
               <span
                 className={cx(
-                  'shrink-0 whitespace-nowrap rounded-lg px-1.5 py-0.5 text-xs font-bold',
+                  'shrink-0 whitespace-nowrap rounded-lg px-1.5 py-0.5 text-xs font-semibold',
                   aiOn ? 'bg-brand text-white' : 'bg-slate-100 text-ink-3'
                 )}
               >
@@ -452,10 +452,10 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 aria-label="숨고·카톡 캡처 사진 올리기"
                 className="flex min-h-[66px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-brand/30 bg-brand-soft px-2 text-brand-strong active:bg-brand/10"
               >
-                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-bold leading-5">
+                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold leading-5">
                   <span aria-hidden className="text-base leading-none">💬</span> 숨고·카톡 캡처 사진
                 </span>
-                <span className="text-xs font-bold leading-4 text-brand-strong/80">글자 읽기 · {shotCount}/6</span>
+                <span className="text-xs font-semibold leading-4 text-brand-strong/80">글자 읽기 · {shotCount}/6</span>
               </button>
               <button
                 type="button"
@@ -463,10 +463,10 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 aria-label="현장 사진 올리기"
                 className="flex min-h-[66px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-200 bg-white px-2 text-ink active:bg-slate-50"
               >
-                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-bold leading-5">
+                <span className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold leading-5">
                   <span aria-hidden className="text-base leading-none">📷</span> 현장 사진
                 </span>
-                <span className="text-xs font-bold leading-4 text-ink-3">바로 첨부 · {siteCount}/6</span>
+                <span className="text-xs font-medium leading-4 text-ink-3">바로 첨부 · {siteCount}/6</span>
               </button>
             </div>
             <input
@@ -493,11 +493,11 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 e.target.value = '';
               }}
             />
-            <p className="mt-1.5 text-2xs font-semibold leading-4 text-ink-3">
+            <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">
               <b className="text-brand-strong">캡처 사진은 글자를 읽어</b> 내용을 채우고, <b className="text-ink-2">현장 사진은 글자를 읽지 않고</b> 바로
               붙어요. 현장 사진은 AI 정밀 분석 때 사진으로 함께 봅니다.
             </p>
-            <p className="mt-1 text-xs font-semibold leading-4 text-ink-4">
+            <p className="mt-1 text-xs font-medium leading-4 text-ink-4">
               갤럭시에서 ‘갤러리’가 안 보이면 같은 화면의 <b>내 파일 &gt; 이미지</b>에서 골라도 똑같이 붙습니다.
             </p>
           </div>
@@ -526,7 +526,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                   />
                   <span
                     className={cx(
-                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-xs font-black leading-4',
+                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-xs font-bold leading-4',
                       p.kind === 'screenshot' ? 'bg-brand text-white' : 'bg-ink/80 text-white'
                     )}
                   >
@@ -564,7 +564,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
           {ocrText ? (
             <div className="rounded-xl bg-emerald-50 px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
                 <ScanText className="h-3.5 w-3.5" /> 캡처 사진에서 읽은 글자 (잡글자 제거)
               </p>
               <p className="mt-1 max-h-32 overflow-auto whitespace-pre-line text-xs font-semibold leading-5 text-emerald-900">{ocrText}</p>
@@ -572,7 +572,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           ) : null}
 
           {result?.rows?.length && step === 'input' ? (
-            <p data-testid="shot-summary" className="rounded-xl bg-white px-3 py-2 text-xs font-bold leading-5 text-ink ring-1 ring-slate-200">
+            <p data-testid="shot-summary" className="rounded-xl bg-white px-3 py-2 text-xs font-semibold leading-5 text-ink ring-1 ring-slate-200">
               캡처 사진에서 잡았어요 — {result.rows.map((r) => `${r.label} ${r.value}`).join(' · ')}
             </p>
           ) : null}
@@ -610,21 +610,21 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                   className="flex min-h-[58px] items-center gap-2.5 rounded-2xl bg-white px-3 text-left ring-1 ring-slate-200 active:bg-slate-50"
                 >
                   <TradeIcon trade={t.id} size="sm" />
-                  <span className="min-w-0 flex-1 text-xs font-bold leading-4 text-ink">{t.label}</span>
+                  <span className="min-w-0 flex-1 text-xs font-semibold leading-4 text-ink">{t.label}</span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
                 </button>
               ))}
             </div>
           </Details>
 
-          <p className="text-2xs font-semibold leading-4 text-ink-3">
+          <p className="text-2xs font-medium leading-4 text-ink-3">
             캡처 사진 글자는 기기 안에서만 읽습니다(무료 OCR · 첫 1회 20~40초). 현장 사진은 글자를 읽지 않아 바로 붙습니다.
           </p>
         </div>
       ) : (
         <div className="space-y-4">
           {photos.length ? (
-            <p className="flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-ink-2">
+            <p className="flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-ink-2">
               <span aria-hidden>📎</span>
               <span>
                 {[shotCount ? `캡처 사진 ${shotCount}장` : '', siteCount ? `현장 사진 ${siteCount}장` : ''].filter(Boolean).join(' · ')}이 함께 저장됩니다
@@ -633,7 +633,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           ) : null}
           {draftCalc ? (
             <div data-testid="draft-quote" data-amount={Math.round(draftCalc.finalPrice)} className="rounded-2xl bg-ink px-4 py-3 text-white shadow-float">
-              <p className="text-2xs font-bold text-blue-100">이 내용으로 만들면 · 2. 가견적과 같은 금액</p>
+              <p className="text-2xs font-semibold text-blue-100">이 내용으로 만들면 · 2. 가견적과 같은 금액</p>
               <p className="num mt-0.5 text-[1.625rem] font-black leading-8">
                 {Math.round(draftCalc.finalPrice).toLocaleString('ko-KR')}
                 <span className="ml-1 text-sm font-bold text-blue-100">만원</span>
@@ -677,11 +677,11 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           ) : null}
 
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-2xs font-bold text-ink-3">자동으로 잡은 내용</p>
+            <p className="text-2xs font-medium text-ink-3">자동으로 잡은 내용</p>
             <div className="mt-2 space-y-1.5">
               {result?.rows.map((r) => (
                 <div key={r.label} className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-bold text-ink-3">{r.label}</span>
+                  <span className="text-xs font-medium text-ink-3">{r.label}</span>
                   <span className="text-right text-sm font-bold text-ink">{r.value}</span>
                 </div>
               ))}
@@ -701,7 +701,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
           {result?.patch?.rawInput ? (
             <div>
-              <p className="mb-1 text-xs font-bold text-ink-2">받은 내용으로 정리한 글</p>
+              <p className="mb-1 text-xs font-semibold text-ink-2">받은 내용으로 정리한 글</p>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-white px-3 py-2 text-xs leading-5 text-ink-2 ring-1 ring-slate-200">
                 {result.patch.rawInput}
               </pre>
@@ -721,7 +721,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                     setSizeUnit(t.defaultUnit);
                   }}
                   className={cx(
-                    'rounded-xl border px-2.5 py-2 text-xs font-bold',
+                    'rounded-xl border px-2.5 py-2 text-xs font-semibold',
                     trade === t.id ? 'border-brand bg-brand-soft text-brand-strong' : 'border-slate-200 bg-white text-ink-2'
                   )}
                 >
@@ -733,7 +733,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">규모</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">규모</span>
               <input
                 inputMode="decimal"
                 value={sizeValue}
@@ -744,7 +744,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">단위</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">단위</span>
               <Select value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value)} className="min-h-12 text-sm" aria-label="단위">
                 {SIZE_UNITS.map((u) => (
                   <option key={u} value={u}>{u}</option>
@@ -752,7 +752,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
               </Select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">층수</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">층수</span>
               <input
                 inputMode="numeric"
                 value={floor}
@@ -763,7 +763,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">엘리베이터</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">엘리베이터</span>
               <Select value={elevator} onChange={(e) => setElevator(e.target.value)} className="min-h-12 text-sm" aria-label="엘리베이터">
                 <option value="unknown">확인 필요</option>
                 <option value="yes">있음</option>
@@ -772,7 +772,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             </label>
           </div>
 
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-2xs font-semibold text-ink-3">
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-2xs font-medium text-ink-3">
             버튼을 누르면 바로 <b className="text-ink-2">2. 가견적</b>으로 넘어갑니다
           </p>
         </div>

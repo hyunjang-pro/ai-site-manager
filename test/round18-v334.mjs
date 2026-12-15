@@ -12,6 +12,7 @@
 // 범위미기록 198)을 임베딩했고, 기존 44건은 시세 참고(C/D 포함)로 분리 표시한다.
 // 풀은 근거 표시용이며 사례 중앙값으로 우리 견적과 비교하지 않는다.
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate } from '../src/lib/docs.js';
@@ -26,6 +27,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -159,9 +163,9 @@ for (const text of probeNormal) {
   const c = composeCase({ trade: 'demolition', patch: { sizeValue: '24', sizeUnit: '평', notes: '24평 철거', rawInput: '24평 철거' } });
   c.calibrationVersion = 3;
   const sim = similarCases(c, computeEstimate(c), []);
-  ok('풀 전체 규모', sim.poolTotal === 304 && sim.poolCollected === 497, `${sim.poolTotal}/${sim.poolCollected}`);
+  ok('풀 전체 규모', sim.poolTotal === 316 && sim.poolCollected === 509, `${sim.poolTotal}/${sim.poolCollected}`);
   ok('풀 공종 규모', sim.poolTrade > 200, `${sim.poolTrade}`);
-  ok('풀 근거 문구', sim.basis.includes('497건') && sim.basis.includes('304건') && sim.basis.includes('시세 참고 44건') && sim.basis.includes('비교하면 안 됩니다'), sim.basis);
+  ok('풀 근거 문구', sim.basis.includes('509건') && sim.basis.includes('316건') && sim.basis.includes('시세 참고 44건') && sim.basis.includes('비교하면 안 됩니다'), sim.basis);
   ok('사례 공종·지역·범위 표시', sim.items.length > 0 && sim.items.every((i) => i.tradeLabel) && sim.items.some((i) => i.regionLabel) && sim.items.some((i) => i.scopeLabel),
     JSON.stringify(sim.items.map((i) => [i.tradeLabel, i.regionLabel, i.scopeLabel])));
 }

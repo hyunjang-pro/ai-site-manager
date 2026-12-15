@@ -15,10 +15,11 @@ export default {
         ],
       },
       // 라운드8: 노안 기준 타입 스케일 상향 + rem (글자 크게 토글 연동)
-      // 2xs=14(배지) xs=14(설명 최소) sm=15(본문) base=16 lg=18 — 13px 요소 없음
+      // 라운드27 밀도 예산: 2xs=14(배지 전용) xs=15(설명 최소) sm=15(본문)
+      // base=16 lg=18 — 설명줄이 배지 크기로 내려가지 않는다. 정보 항목 수 동일.
       fontSize: {
         '2xs': ['0.875rem', '1.25rem'], // 라운드9: 13px 폐지 — 배지도 14px
-        xs: ['0.875rem', '1.25rem'],
+        xs: ['0.9375rem', '1.375rem'],
         sm: ['0.9375rem', '1.375rem'],
         base: ['1rem', '1.5rem'],
         lg: ['1.125rem', '1.625rem'],
@@ -30,15 +31,18 @@ export default {
       },
       colors: {
         canvas: '#F2F4F6',
+        // 라운드26: ink-3/4를 한 단계 어둡게 — 흰 배경·캔버스 위 작은 글자 대비 확보
         ink: {
           DEFAULT: '#191F28',
-          2: '#4E5968',
-          3: '#5F6B7A',
-          4: '#64707D',
+          2: '#46525F',
+          3: '#55616F',
+          4: '#5B6774',
         },
+        // 라운드27: 흰 글자 on brand 대비 3.71:1 → DEFAULT를 strong 단계로
+        // 내려 5.41:1 확보(주 버튼·선택 상태). strong은 hover·강조용 7.73:1.
         brand: {
-          DEFAULT: '#3182F6',
-          strong: '#1B64DA',
+          DEFAULT: '#1B64DA',
+          strong: '#154FA8',
           soft: '#E8F3FF',
         },
       },
@@ -49,7 +53,7 @@ export default {
       boxShadow: {
         card: '0 1px 2px rgba(17,24,39,0.04), 0 8px 24px -16px rgba(17,24,39,0.16)',
         float: '0 12px 32px -14px rgba(17,24,39,0.30)',
-        brand: '0 8px 20px -8px rgba(49,130,246,0.55)',
+        brand: '0 8px 20px -8px rgba(27,100,218,0.55)',
       },
       keyframes: {
         shake: {

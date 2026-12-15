@@ -41,7 +41,7 @@ export default function MarketBandCard({ calc, className = '', compact = false }
           <TrendingUp className="h-4 w-4 text-brand-strong" strokeWidth={2.6} />
           보통 시세 안내
         </p>
-        <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-2xs font-bold leading-4', tone.pill)}>
+        <span className={cx('inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-2xs font-semibold leading-4', tone.pill)}>
           <tone.Icon className="h-3.5 w-3.5" strokeWidth={2.6} />
           {tone.label}
         </span>
@@ -55,14 +55,14 @@ export default function MarketBandCard({ calc, className = '', compact = false }
       {compact ? null : (
         <div className="mt-2 rounded-2xl bg-slate-50 px-3 py-2.5">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-xs font-bold text-ink-3">우리 견적</p>
-            <p className="text-xs font-bold text-ink-3">
+            <p className="text-xs font-medium text-ink-3">우리 견적</p>
+            <p className="text-xs font-medium text-ink-3">
               보통 <span className="num text-ink-2">{band.low}~{band.high}</span>만
             </p>
           </div>
           <p className="num mt-0.5 text-[1.375rem] font-black leading-7 tracking-tight text-ink">
             {fmt(price)}
-            <span className="ml-1 text-sm font-bold text-ink-3">만원</span>
+            <span className="ml-1 text-sm font-medium text-ink-3">만원</span>
           </p>
           {/* 시세 막대 — 회색 트랙(하한~상한) 안에 초록 구간(보통 시세), 지금 견적은 표식 하나 */}
           <div className="relative mt-2 h-3" aria-hidden>
@@ -76,7 +76,7 @@ export default function MarketBandCard({ calc, className = '', compact = false }
               style={{ left: `calc(${pct(price)}% - 3px)` }}
             />
           </div>
-          <div className="mt-1 flex justify-between text-xs font-bold text-ink-4">
+          <div className="mt-1 flex justify-between text-xs font-medium text-ink-4">
             <span>{band.min}만</span>
             <span>{band.max}만</span>
           </div>
@@ -91,17 +91,17 @@ export default function MarketBandCard({ calc, className = '', compact = false }
       ) : null}
 
       {s.cannotFix === 'costAboveMax' || (s.position === 'over' && s.locked) ? (
-        <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold leading-5 text-rose-900 ring-1 ring-rose-200" role="alert">
+        <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold leading-5 text-rose-900 ring-1 ring-rose-200" role="alert">
           원가가 이미 보통 시세 상한({band.max}만)보다 높아서, 앱이 금액을 억지로 낮추지 않았습니다.
           거주 중·양중 같은 현장 조건이 붙었는지, 물량·범위가 맞는지 한 번 더 확인하세요.
         </p>
       ) : s.adjusted ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200">
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
           앱이 시세에 맞춰 금액을 자동으로 조정했어요.
         </p>
       ) : null}
 
-      <p className="mt-1.5 text-xs font-semibold leading-4 text-ink-3">
+      <p className="mt-1.5 text-xs font-medium leading-4 text-ink-3">
         {String(band.basis).split(' · ')[0]} · 2026년 지역 시세{surchargeNote}
       </p>
     </Card>

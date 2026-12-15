@@ -9,6 +9,7 @@
 //     기존 44건은 시세 참고(C/D 포함) 분리 표시. 부분품목에는 품목 태그가 맞는 부분사례만 붙인다.
 // 가격정책 계수(원복 축소·저가 할인·지역계수)는 적용하지 않았다 — 원복 가격은 r18과 동일해야 한다.
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate } from '../src/lib/docs.js';
@@ -23,6 +24,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -120,7 +124,7 @@ ok('욕조 뒤집힘 아님', intake('욕조는 남기고 욕실 철거해주세
 const probeNormal = [
   '24평 철거', '18평 상가 철거', '34평 도배 장판', '욕실 1칸 철거해주세요',
   '싱크대 3.5m 교체해주세요', '창호 8짝 교체해주세요', '폐기물 1톤 수거해주세요',
-  '인력 3명 하루', '등기구 8개 철거', '현관문 1개 교체해주세요', '20평 카페 원상복구',
+  '인력 3명 하루', '등기구 8개 철거', '현관문 1개 교체해주세요', '20평 카페 원상복구 설비까지 원래대로',
   '명절 지나고 24평 도배 장판 해주세요', // 일정은 연기 아님
   '한 달 있다가 24평 철거 해주세요',
   '폐기물 1톤 실어 가주세요', // 실어 달라는 요청은 폐기물 공종
@@ -138,9 +142,9 @@ for (const text of probeNormal) {
 
 // ── 케이스 풀 임베딩 ──
 {
-  ok('수집 풀 규모', POOL_META.collected === 497, `${POOL_META.collected}`);
-  ok('임베딩 규모', POOL_META.embedded === 304 && POOL_ROWS.length === 304, `${POOL_META.embedded}/${POOL_ROWS.length}`);
-  ok('범위확인/미기록 분리', POOL_META.detail === 106 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
+  ok('수집 풀 규모', POOL_META.collected === 509, `${POOL_META.collected}`);
+  ok('임베딩 규모', POOL_META.embedded === 316 && POOL_ROWS.length === 316, `${POOL_META.embedded}/${POOL_ROWS.length}`);
+  ok('범위확인/미기록 분리', POOL_META.detail === 118 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
   ok('시세 참고 분리 유지', REFERENCE_CASES.length === 44, `${REFERENCE_CASES.length}`);
   ok('임베딩 등급 A/B만', POOL_ROWS.every((r) => ['A', 'B'].includes(r[6])));
   ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => r[3] > 0 && r[4] > 0 && r[5] >= r[4]));
@@ -178,8 +182,8 @@ const simOf = (text) => {
   const full = simOf('24평 철거');
   ok('전체철거 사례만', full.items.length >= 3 && full.items.every((i) => i.scopeLabel === '전체 철거'),
     full.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('풀 근거 문구 정확', full.basis.includes('수집 497건') && full.basis.includes('304건')
-    && full.basis.includes('범위확인 106') && full.basis.includes('시세 참고 44건(C/D 포함)')
+  ok('풀 근거 문구 정확', full.basis.includes('수집 509건') && full.basis.includes('316건')
+    && full.basis.includes('범위확인 118') && full.basis.includes('시세 참고 44건(C/D 포함)')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
   ok('지원금 총액 기준 표시', full.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액'),
     full.items.map((i) => i.subsidyLabel).join(','));

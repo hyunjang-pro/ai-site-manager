@@ -3,11 +3,12 @@
 // 여기서 정하는 것: 의도 모드 → 공종 → 규모 → 세부 공종 → 현장 조건.
 // 화면·견적·문서는 모두 이 명세 하나만 본다. (예전에는 classify·pricing·docs가
 // 각자 문장을 다시 읽어서 같은 현장이 화면마다 다른 금액이 됐다)
-import { itemById, SCOPE_LABEL, PLACES, SCOPE_TO_TRADE } from './lexicon.js';
+import { itemById, SCOPE_LABEL, SCOPE_TO_TRADE } from './lexicon.js';
 import { parseText } from './parse.js';
 import { readTiers } from './tiers.js';
 import { isDemoOnlyText } from '../scope.js';
-import { wholeScopeAdditive } from './text.js';
+import { wholeScopeAdditive, wholeScopeFinishAdditive, wholeScopeDeclaration } from './text.js';
+import { inferPlace } from '../place.js';
 
 // 4가지 의도 모드 — 사람을 보내는 일 / 관공서 공고 / 단독 부분 교체 / 일반·복합 공사
 export const MODES = {
@@ -76,6 +77,9 @@ function tradeOfScope(scope) {
 }
 
 function chooseTrade(parsed, mode, text) {
+  // 마감재·조명 얹힘 (라운드24): 전체철거+마감재 제거 얹힘은 도배·전기 복합이
+  // 아니라 전체 철거다 (도배지 448만·조명 432만 과대 차단).
+  if (wholeScopeFinishAdditive(text)) return 'demolition';
   const f = parsed.facts;
   const ops = parsed.ops;
   if (mode === 'labor') return 'labor';
@@ -122,7 +126,7 @@ function chooseTrade(parsed, mode, text) {
     const items = removeOps.map((o) => o.itemId);
     if (items.every((id) => itemById(id)?.scope === 'waste')) {
       // "15평 상가 철거 원상복구, 폐기물 포함" — 건물을 비우는 일은 폐기물 수거가 아니다
-      const buildingScale = (f.pyung >= 6 || f.wholeStrip) && (PLACES.commercial.test(text) || PLACES.residential.test(text) || f.wholeStrip);
+      const buildingScale = (f.pyung >= 6 || f.wholeStrip) && (inferPlace(text) !== 'unknown' || f.wholeStrip);
       return buildingScale ? 'demolition' : 'waste';
     }
     // "주방 철거" — 품목 이름 없이 장소만 말한 해체는 그 공간의 철거다 (건물 평수를 말했으면 전체 철거)
@@ -231,6 +235,11 @@ function chooseSize(trade, parsed, ops, mode) {
     return f.people ? { value: f.people, unit: '명' } : { value: 1, unit: '명', defaulted: true };
   }
   if (trade === 'demolition') {
+    // 전체 선언(㎡ 포함)이면 규모는 선언 규모다 — 품목이 얹혀도 부분 규모로 줄지 않는다 (라운드30)
+    if (wholeScopeDeclaration(parsed.text) > 0) {
+      if (f.pyung > 0) return { value: f.pyung, unit: '평' };
+      if (f.sqm > 0) return { value: f.sqm, unit: '㎡' };
+    }
     // 부분 철거는 품목 수량이 규모, 전체 철거는 평수
     const partial = parsed.ops.some((o) => o.action === 'remove' && o.itemId !== 'whole' && itemById(o.itemId)?.partialId);
     if (partial && !f.wholeStrip) {
@@ -351,7 +360,7 @@ function partialItems(parsed) {
   const seen = new Set();
   const ids = parsed.ops.filter((o) => o.action === 'remove').map((o) => itemById(o.itemId)?.partialId).filter(Boolean);
   const allArea = ids.length > 0 && ids.every((id) => AREA_ONLY_ITEMS.includes(id));
-  const wholePhrase = /원상복구|올\s*철거|전체\s*해체|전부\s*철거/.test(parsed.text) || (/전체\s*철거/.test(parsed.text) && !allArea);
+  const wholePhrase = /원상복구|원복|올\s*철거|전체\s*해체|전부\s*철거/.test(parsed.text) || (/전체\s*철거/.test(parsed.text) && !allArea); // 원복 약어 포함 (라운드33)
   if (wholePhrase) return [];
   // 전체범위+품목 얹힘(라운드23) — 부분품목으로 축소하지 않는다
   if (wholeScopeAdditive(parsed.text)) return [];
@@ -512,7 +521,10 @@ export function buildJobSpec(rawText, { sheet = null, signals = null } = {}) {
   const demoOnly = isDemoOnlyText(requestText);
 
   // 현장 성격
-  const place = PLACES.commercial.test(parsed.text) ? 'commercial' : PLACES.residential.test(parsed.text) ? 'residential' : '';
+  // 장소 추론은 place.js 단일 판정 (라운드32) — 오피스텔(애매)·모르는 업종은 ''로 두고
+  // 답처럼 굳히지 않는다. classify가 placeInferred에만 넣는다.
+  const inferredPlace = inferPlace(parsed.text);
+  const place = inferredPlace === 'commercial' || inferredPlace === 'residential' ? inferredPlace : '';
 
   return {
     mode,

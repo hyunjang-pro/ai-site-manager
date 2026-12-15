@@ -7,6 +7,7 @@ import { computeWaste } from '../lib/waste.js';
 import { translateDesign } from '../lib/design.js';
 import { buildGates } from '../lib/gates.js';
 import { combinedTitle } from '../lib/classify.js';
+import { needsActuals } from '../lib/actuals.js';
 import InfoTab from './tabs/InfoTab.jsx';
 import EstimateTab from './tabs/EstimateTab.jsx';
 import SurveyTab from './tabs/SurveyTab.jsx';
@@ -74,7 +75,7 @@ export default function Workspace({
       <div className="border-b border-slate-200/70 bg-white no-print">
         {/* 라운드9: 요약 한 줄 — 공종·규모 / 견적·남는 돈 / 상태 칩을 한 행에 */}
         <div className="flex items-center gap-2 px-4">
-          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-semibold text-ink-3">
+          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-ink-3">
             <TradeIcon trade={calc.trade} size="sm" className="h-6 w-6 shrink-0 rounded-md" />
             <span className="truncate">
               {tradeLabel} · {sizeText(activeCase)}
@@ -83,9 +84,9 @@ export default function Workspace({
           <p className="shrink-0 text-right leading-4">
             <span className="num whitespace-nowrap text-lg font-black tracking-tight text-ink">
               {Math.round(calc.finalPrice).toLocaleString('ko-KR')}
-              <span className="ml-0.5 text-xs font-bold text-ink-3">만원</span>
+              <span className="ml-0.5 text-xs font-medium text-ink-3">만원</span>
             </span>
-            <span className="block text-xs font-semibold text-ink-3">
+            <span className="block text-xs font-medium text-ink-3">
               남는 돈{' '}
               <b className={cx('num whitespace-nowrap font-bold', calc.netProfitBuffered > 0 ? 'text-emerald-700' : 'text-rose-700')}>
                 {Math.round(calc.netProfitBuffered).toLocaleString('ko-KR')}만
@@ -98,7 +99,7 @@ export default function Workspace({
             type="button"
             onClick={() => setStageSheet(true)}
             aria-label={`지금 상태 ${STAGE_LABEL[activeCase.stage] || ''}. 눌러서 바꾸기`}
-            className="flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-slate-100 px-3 text-sm font-bold text-ink-2 active:bg-slate-200"
+            className="flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-slate-100 px-3 text-sm font-semibold text-ink-2 active:bg-slate-200"
           >
             {STAGE_LABEL[activeCase.stage] || '상태'}
             <ChevronDown className="h-4 w-4" strokeWidth={2.6} />
@@ -124,7 +125,7 @@ export default function Workspace({
                     active ? 'bg-ink text-white' : 'bg-slate-50 text-ink-2 active:bg-slate-100'
                   )}
                 >
-                  <span className={cx('num text-xs font-black', active ? 'text-blue-200' : 'text-ink-3')}>{t.n}</span>
+                  <span className={cx('num text-xs font-bold', active ? 'text-blue-200' : 'text-ink-3')}>{t.n}</span>
                   <span className="whitespace-nowrap text-sm font-bold">{t.label}</span>
                 </button>
               );
@@ -162,7 +163,7 @@ export default function Workspace({
                       <span className="block text-base font-bold text-ink">{s.label}</span>
                       <span className="block text-xs font-medium text-ink-3">{s.hint}</span>
                     </span>
-                    {active ? <Check className="h-5 w-5 shrink-0 text-brand-strong" strokeWidth={3} /> : stageIdx > i ? <span className="text-xs font-bold text-ink-3">지남</span> : null}
+                    {active ? <Check className="h-5 w-5 shrink-0 text-brand-strong" strokeWidth={3} /> : stageIdx > i ? <span className="text-xs font-medium text-ink-3">지남</span> : null}
                   </button>
                 );
               })}
@@ -183,7 +184,13 @@ export default function Workspace({
           updateCase({ stage: 'closed', collection: 'settled' });
           setPendingStage(null);
           setStageSheet(false);
-          showToast?.('정산 완료로 바꿨습니다');
+          // 완료 시점 실측 입력 유도 (라운드32): 기록이 없으면 시공 탭 실측 카드로 데려간다
+          if (needsActuals({ ...activeCase, stage: 'closed', collection: 'settled' })) {
+            goTab(5);
+            showToast?.('정산 완료 — 계약·정산 금액만 적어 주세요');
+          } else {
+            showToast?.('정산 완료로 바꿨습니다');
+          }
         }}
       />
 

@@ -1,4 +1,5 @@
 import { hasScope } from './constants.js';
+import { resolvePlace } from './place.js';
 
 // 폐업 소상공인 점포철거비 지원금 (희망리턴패키지 원스톱폐업지원)
 // 근거: 소상공인시장진흥공단 2026년 공고 — 전용면적 3.3㎡(1평)당 20만원, 최대 600만원(2025-07-11 이후 폐업), 부가세 제외.
@@ -11,25 +12,12 @@ export const SUBSIDY_RULES = {
   phone: '1533-0100',
 };
 
-const STORE_TEXT = /상가|점포|매장|폐업|원상복구|임차|사무실|식당|음식점|카페|학원|병원|약국|마트|편의점|미용실|네일|피시방|PC방|공장|창고|근린|상업|건물|빌딩/;
-// 주거용은 점포철거비 대상이 아니다 (건축물대장 용도가 주거면 지원 불가).
-// '상가주택'처럼 상가가 섮인 건물은 상가로 본다.
-const HOME_TEXT = /아파트|오피스텔|빌라|원룸|투룸|기숙사|주거용|주택|단독주택|전원주택|농가|한옥/;
-
-function isResidential(text = '') {
-  if (/상가주택|상가\s*건물|1층\s*상가|근린상가|상가\s*임대/.test(text)) return false;
-  return HOME_TEXT.test(text);
-}
-
 export function subsidyInfo(c) {
-  const text = `${c?.title || ''} ${c?.notes || ''} ${c?.rawInput || ''} ${c?.location || ''}`;
   const demoJob = c?.trade === 'demolition' || hasScope(c, 'demolition');
-  // 점포철거비는 '상가 점포' 철거만 — 주거(아파트·주택·빌라) 철거에 "정부 지원 300만"을
-  // 안내하면 손님에게 잘못된 약속을 하게 된다. 상가 글자가 없으면 상가로 단정하지 않는다.
-  const storeish =
-    demoJob &&
-    !isResidential(text) &&
-    (STORE_TEXT.test(text) || (!c?.trade || c?.trade === 'demolition' || c?.trade === 'combined'));
+  // 장소 판정 단일화 (라운드32): 상가로 판정된(답 또는 추론) 철거만 점포철거비 대상이다.
+  // 주거·오피스텔(애매)·모르는 업종에는 손님 문서에 지원금 약속을 싣지 않는다.
+  // '집이에요' 답이면 상가 글자가 있어도 주거, '상가예요' 답이면 아파트 글자가 있어도 상가.
+  const storeish = demoJob && resolvePlace(c).isCommercial;
   const value = parseFloat(c?.sizeValue);
   const unit = c?.sizeUnit;
   let pyung = null;

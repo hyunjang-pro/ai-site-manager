@@ -5,6 +5,7 @@ import { emptyWasteScopes } from './waste.js';
 import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
 import { migratePayments } from './payments.js';
 import { kstToday } from './date.js';
+import { inferPlace } from './place.js';
 
 const todayISO = () => kstToday();
 
@@ -21,6 +22,7 @@ function baseCase(overrides = {}) {
     location: '',
     region: '안동',
     trade,
+    place: '', // commercial/residential — 장소 질문 답 (라운드30)
     sizeValue: '',
     sizeUnit: info.defaultUnit,
     notes: '',
@@ -46,7 +48,7 @@ function baseCase(overrides = {}) {
     wasteVehicle: '',
     asbestos: { builtYear: '', usage: 'unknown', ceiling: 'unknown', roof: 'unknown', insulation: 'no', areaSqm: '' },
     lifting: { floor: '', elevator: 'unknown', ladderAllowed: 'unknown', carryDistance: '', mode: '' },
-    demolition: { mode: '', items: [], access: '', exterior: false, scopeKind: '', scopeConfirmed: false, breaking: '', bathIncluded: false, durationKind: '', expectedDays: '' }, // scopeKind: strip/finish/restore/structural, durationKind: oneDay/twoDay/multiDay, ''=미확인
+    demolition: { mode: '', items: [], access: '', exterior: false, scopeKind: '', scopeConfirmed: false, breaking: '', bathIncluded: false, durationKind: '', expectedDays: '', restoreBaseline: '' }, // scopeKind: fixture/strip/finish/restore/structural, restoreBaseline: fixture/finish, durationKind: oneDay/twoDay/multiDay, ''=미확인
     calibrationVersion: 3, // 보정 v3 (라운드9: 기간 성격 분기+인원 배치) — 기존 저장 현장은 sanitize에서 옛 버전 고정
     fullInterior: false, // 집 전체·올수리 — 기본 포함 공정 보정
     survey: {},
@@ -101,7 +103,9 @@ function baseCase(overrides = {}) {
     extraLines: [], // 현장에서 발견한 추가 작업 [{id,name,clientName,axis,amount,clientDelta,agreed,reason,at}]
     quoteVersions: [], // 발행한 보낸 견적 기록 스냅샷 (보낸 버전은 수정·삭제 불가)
     editJournal: [], // 바꾼 내역·되돌리기 [{at,label,before,after}]
-    actuals: { days: '', waitDays: '', crewDays: '', costMan: '', contractMan: '', note: '' },
+    placeAnswer: '', // 부모님이 답한 장소 (commercial/residential) — 추론과 분리 (라운드32)
+    placeInferred: '', // 자동 추론 장소 — 답처럼 굳히지 않는다
+    actuals: { days: '', waitDays: '', crewDays: '', costMan: '', contractMan: '', sentMan: '', settledMan: '', identify: {}, note: '' }, // 실측: 발송가(자동/수동)·계약가·정산가·식별 답 정답 여부 (라운드31)
     scheduleEdit: { days: '', mode: '' }, // mode: people|wait|faster
     crew: [],
     dispatch: { date: '', time: '08:00', endTime: '', dayPay: '', payDay: '', vehicle: '1톤 포터', safetyEdu: true, meeting: '', parking: '' },
@@ -399,6 +403,46 @@ export function sanitizeStoredCase(c, rates) {
   merged.calibrationVersion = c.calibrationVersion >= 3 ? 3 : c.calibrationVersion >= 2 ? 2 : 1;
   // 기간 성격 답 정규화 — 깨진 값은 미확인으로
   if (!['oneDay', 'twoDay', 'multiDay'].includes(merged.demolition.durationKind)) merged.demolition.durationKind = '';
+  if (!['fixture', 'finish'].includes(merged.demolition.restoreBaseline)) merged.demolition.restoreBaseline = '';
+  // 실측 기록 정규화 (라운드31) — 깨진 값은 비우고, 식별 답은 yes/no만 남긴다
+  merged.actuals = { ...base.actuals, ...merged.actuals };
+  ['sentMan', 'settledMan', 'contractMan', 'costMan'].forEach((k) => {
+    const v = merged.actuals[k];
+    if (v !== '' && v !== null && v !== undefined) {
+      const n = Number(v);
+      merged.actuals[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
+    }
+  });
+  // 일수·연인원도 정규화 (라운드32 P2) — 'abc'·'-3'이 그대로 저장되지 않게
+  [['days', 365], ['waitDays', 365], ['crewDays', 3650]].forEach(([k, cap]) => {
+    const v = merged.actuals[k];
+    if (v !== '' && v !== null && v !== undefined) {
+      const n = Number(v);
+      merged.actuals[k] = Number.isFinite(n) && n >= 0 ? String(Math.min(n, cap)) : '';
+    }
+  });
+  merged.actuals.identify = isObj(merged.actuals.identify)
+    ? Object.fromEntries(Object.entries(merged.actuals.identify).filter(([k, v]) => ['waste', 'subsidy', 'baseline', 'scope', 'duration'].includes(k) && ['yes', 'no'].includes(v)))
+    : {};
+  // 장소 답/추론 분리 마이그레이션 (라운드32): 옛 c.place는 자동 추론과 답이 섞여 있었다.
+  // 문장 추론과 같은 값이면 추론으로 옮기고 답은 비운다(모르는 장소는 다시 묻는다).
+  // 추론과 다르면 부모님이 답한 값으로 보고 placeAnswer에 남긴다.
+  if (!['commercial', 'residential'].includes(merged.placeAnswer)) merged.placeAnswer = '';
+  if (!['commercial', 'residential'].includes(merged.placeInferred)) merged.placeInferred = '';
+  if (['commercial', 'residential'].includes(merged.place) && !merged.placeAnswer) {
+    const inferredNow = inferPlace(`${merged.notes || ''} ${merged.rawInput || ''} ${merged.spaceType || ''} ${merged.placeText || ''} ${merged.title || ''} ${merged.location || ''}`);
+    if (merged.place === inferredNow) {
+      merged.placeInferred = merged.place;
+      merged.place = '';
+    } else if (inferredNow === 'ambiguous') {
+      // 오피스텔은 옛 판정이 '오피스' 부분일치로 상가로 굳힌 값일 수 있다 — 답으로 보지 않고 다시 묻는다
+      merged.place = '';
+      merged.placeInferred = '';
+    } else {
+      merged.placeAnswer = merged.place;
+    }
+  }
+  if (merged.survey && !['gross', 'net', 'none'].includes(merged.survey.subsidyBasis)) merged.survey.subsidyBasis = '';
   merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
     ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
   if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;

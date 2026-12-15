@@ -6,7 +6,7 @@ import { ratesOf, getRate } from './rates.js';
 import { MATERIAL_RATES, RATE_BOOK, axisAmount, segmentFactorFor } from './engine/rate-book.js';
 import { createLedger, axisOf, AXES } from './engine/ledger.js';
 import { siteSurchargeLines } from './engine/surcharge.js';
-import { wasteVehicle, wasteQuoteMan, WASTE_QUOTE_MARGIN } from './waste.js';
+import { wasteVehicle, wasteQuoteMan, WASTE_QUOTE_MARGIN, compositionWaste } from './waste.js';
 import { partialPlan, partialOf } from './partial.js';
 import { resolveSurvey } from './site.js';
 import { materialSetFor } from './materials.js';
@@ -15,11 +15,12 @@ import { bathroomDemoOnly, kitchenDemoOnly, isDemoOnlyText } from './scope.js';
 import { estimateWorkDays } from './schedule.js';
 import { marketSanity, marketPosition, marketWhy } from './engine/sanity.js';
 import { stripConditionText } from './engine/labels.js';
-import { stripNegatedScope } from './engine/text.js';
+import { stripNegatedScope, wholeScopeAdditive, wholeScopeFinishAdditive } from './engine/text.js';
 import { paidOf } from './payments.js';
 import { computeLifting, needsLadder } from './engine/lifting.js';
 import { estimateInterval } from './engine/interval.js';
 import { josa } from './josa.js';
+import { resolvePlace } from './place.js';
 export { computeLifting, needsLadder };
 
 export const MAN = 10000; // 원 → 만원
@@ -234,7 +235,10 @@ export function computeEstimate(c, opts = {}) {
     const finishOnly =
       scopeKind === 'finish' ||
       (/데코타일|텍스|장판|마루|벽지|도배|에폭시|몰딩|걸레받이|칠판|거울/.test(ownNotes) &&
-      !/조적|콘크리트|철골|벽체|가벽|전체|원상복구|전부|올\s*철거/.test(ownNotes));
+      !/조적|콘크리트|철골|벽체|가벽|전체|원상복구|전부|올\s*철거/.test(ownNotes) &&
+      // 마감재 얹힘 (라운드24): 전체철거에 장판·벽지 제거를 얹은 문장은 마감재만
+      // 철거가 아니다 — 141만 과소 할인으로 뒤집지 않는다.
+      !wholeScopeFinishAdditive(ownNotes) && !wholeScopeAdditive(ownNotes));
     // '올철거·전체 철거'는 마감재만이 아니라 천장·벽체·바닥을 다 뜯는 원상복구 현장이다
     const wholeStrip = /올\s*철거|전체\s*철거|전부\s*철거|원상복구/.test(ownNotes);
     const skilled = getRate(rates, ['labor', 'demolition'], 22);
@@ -245,9 +249,10 @@ export function computeEstimate(c, opts = {}) {
       scopeKind === 'structural' ||
       /구옥|단독주택|건물\s*(철거|완파|해체)|건물\s*전체|건물째|집째|건물\s*통째|완파|지붕\s*철거/.test(ownNotes) ||
       (/(주택|단독|건물|창고|공장)/.test(ownNotes) && /전체\s*철거|전부\s*철거|철거\s*전체|해체/.test(ownNotes));
+    const fixtureConfirmed = scopeKind === 'fixture' && scopeConfirmed; // 집기만 (라운드29 식별 축)
     const stripConfirmedEarly = (scopeKind === 'strip' || scopeKind === 'partial') && scopeConfirmed;
     // 뜯기만은 2명 팀 반일 단위 — 3명 팀 일 단위 올림이면 전체철거와 같은 값이 된다
-    const helperCount = finishOnly ? (c?.demolition?.bathIncluded || scopeKind === 'finish' ? 1 : 0) : stripConfirmedEarly ? 1 : pyung >= 12 ? 2 : 1;
+    const helperCount = fixtureConfirmed ? 1 : finishOnly ? (c?.demolition?.bathIncluded || scopeKind === 'finish' ? 1 : 0) : stripConfirmedEarly ? 1 : pyung >= 12 ? 2 : 1;
     const crewSize = 1 + helperCount;
     // 인력(명·일) 기준으로 일수를 잡는다 — 2026 현장 기준 원상복구는 1인 1일 3.5평,
     // 순수 철거(마감만)는 4.5평, 마감재 한 가지만 뜯는 일은 8평,
@@ -258,13 +263,13 @@ export function computeEstimate(c, opts = {}) {
     const stripConfirmed = (scopeKind === 'strip' || scopeKind === 'partial') && scopeConfirmed;
     // 기간 성격은 범위(scope)를 확정하지 않는다 — 범위를 확인한 현장에서는 범위 프로필이 이기고,
     // 기간은 인원·일수 배치에만 쓴다. 범위 미확인일 때만 기간 성격으로 가벼움/무거움을 가른다.
-    const durationFinish = !scopeConfirmed && !structural && durationKind === 'oneDay';
+    const durationFinish = !scopeConfirmed && !structural && durationKind === 'oneDay' && !fixtureConfirmed;
     const durationStrip = !scopeConfirmed && !structural && durationKind === 'twoDay';
     const effFinish = finishOnly || durationFinish;
     const effStrip = stripConfirmed || durationStrip;
-    demolitionKind = structural ? 'structural' : effFinish ? 'finish' : effStrip ? 'strip' : scopeKind === 'restore' || /원상복구|원복/.test(ownNotes) ? 'restore' : 'full'; // 밴드·구간은 말한 범위로, 인건비 하한은 확인했을 때만
+    demolitionKind = structural ? 'structural' : fixtureConfirmed ? 'fixture' : effFinish ? 'finish' : effStrip ? 'strip' : scopeKind === 'restore' || /원상복구|원복/.test(ownNotes) ? 'restore' : 'full'; // 밴드·구간은 말한 범위로, 인건비 하한은 확인했을 때만
     const prod = calibV2 ? RATE_BOOK.demolition.perManDayPyung : RATE_BOOK.demolition.perManDayPyungV1;
-    const perManDay = structural ? prod.structural : effFinish ? prod.finish : effStrip ? prod.strip : prod.restore;
+    const perManDay = structural ? prod.structural : fixtureConfirmed ? (prod.fixture || 10) : effFinish ? prod.finish : effStrip ? prod.strip : prod.restore;
     demolitionPyung = pyung;
     const manDays = pyung / perManDay;
     // v3 인원 배치: 고정 3명×정수일 올림(20평=24평 같은 값, 연인원 과다)을 버리고
@@ -306,8 +311,11 @@ export function computeEstimate(c, opts = {}) {
     // 지방 시세(평당 22~25만)보다 훨씬 싸게 나가 사장님이 손해를 본다.
     // 현장 성격은 '서비스 대상' 칸에도 적힌다 — 그 칸은 공법 판단에서는 지웠지만(단독주택→건물 해체 방지)
     // 상가·주거 구분은 살려야 상가 원상복구 평당 하한이 빠지지 않는다.
-    const placeNote = `${c?.spaceType || ''} ${c?.placeText || ''} ${c?.place === 'commercial' ? '상가' : c?.place === 'residential' ? '주거' : ''}`;
-    const commercialPlace = /상가|상점|매장|식당|음식점|카페|사무실|오피스|근린|상업|학원|병원|약국|공장|창고|숍|미용실|편의점|마트|베이커리|노래방|가게|점포|피시방|당구장/.test(`${ownNotes} ${placeNote} ${c?.location || ''}`.toLowerCase());
+    // 장소 판정 단일화 (라운드32): 답(placeAnswer)이 추론을 이기고, 오피스텔·모르는
+    // 업종은 상가로 단정하지 않는다. 판정 어휘는 place.js 한 곳에만 있다.
+    const placeInfo = resolvePlace(c, ownNotes);
+    const commercialPlace = placeInfo.isCommercial;
+    const residentialPlace = placeInfo.isResidential;
     const restoreScope = RATE_BOOK.demolition.restoreScope.test(ownNotes);
     // v2: 원복 인건비 하한은 사람이 범위를 확인했을 때만. 미확인 범위를 원복으로 단정하지 않는다.
     const commercialRestore = !finishOnly && !structural && commercialPlace &&
@@ -325,8 +333,22 @@ export function computeEstimate(c, opts = {}) {
     intervalFacts = {
       scopeConfirmed,
       breakingKnown: ['yes', 'no'].includes(c?.demolition?.breaking) || /집게차|파쇄/.test(notes),
-      placeKnown: commercialPlace || /아파트|빌라|주택|집|주거|오피스텔/.test(`${ownNotes} ${placeNote}`) || !!c?.place,
+      // 모르는 업종·오피스텔은 장소를 아는 셈 치지 않는다 — 장소 질문이 뜬다 (라운드32)
+      placeKnown: placeInfo.kind !== 'unknown',
       wasteKnown: c?.survey?.wasteExcluded === true || c?.survey?.wasteIncluded === true,
+      subsidyKnown: ['gross', 'net', 'none'].includes(c?.survey?.subsidyBasis),
+      subsidyBasis: c?.survey?.subsidyBasis || '',
+      // 주거 현장에는 점포철거비 지원금 질문을 띄우지 않는다 (라운드30 오발 제거)
+      // 주거는 원복 문장이어도 지원금 질문을 띄우지 않는다 (라운드31 표시·질문 오발 차단)
+      // 게이트 경계(20평)와 질문 목록을 맞춘다 — 19.9평 상가에 지원금 질문만 뜨는 혼란 방지 (라운드32 P2)
+      subsidyNeeded: !residentialPlace && placeInfo.kind !== 'unknown'
+        && (commercialPlace && (pyung >= 20 || /원상복구|원복|폐업|지원금/.test(ownNotes))),
+      restoreBaselineKnown: ['fixture', 'finish'].includes(c?.demolition?.restoreBaseline),
+      restoreBaseline: c?.demolition?.restoreBaseline || '',
+      // 원복 문장이면 기준선 질문을 처음부터 보여준다 — 범위를 확인한 뒤에야 새 질문이
+      // 생기는 연쇄를 없앤다 (라운드30). 게이트는 복구 확정 뒤에만 건다.
+      restoreBaselineNeeded: !((scopeConfirmed && ['fixture', 'finish', 'strip', 'partial'].includes(scopeKind)))
+        && ((scopeKind === 'restore' && scopeConfirmed) || /원상복구|원복/.test(ownNotes)),
       durationKnown: !!durationKind || expectedDays > 0,
       durationKind: durationKind || (expectedDays >= 4 ? 'multiDay' : ''),
       pyung,
@@ -337,8 +359,13 @@ export function computeEstimate(c, opts = {}) {
     // 요청서에 '폐기물 처리 여부: 아니요'라고 답한 현장은 손님이 직접 처리한다 — 차량·반출 비용을 넣지 않는다.
     const wasteExcluded = c?.survey?.wasteExcluded === true;
     const tonCoef = calibV2 ? RATE_BOOK.demolition.tonsPerPyung : RATE_BOOK.demolition.tonsPerPyungV1;
-    const tons = wasteExcluded ? 0 : +(pyung * (structural ? tonCoef.structural : effFinish ? (c?.demolition?.bathIncluded ? 0.17 : tonCoef.finish) : effStrip ? tonCoef.strip : tonCoef.restore)).toFixed(1);
-    const autoTrucks = tons <= 0.8 ? 1 : Math.max(1, Math.ceil(tons / 2.5));
+    // 성상 모델 (라운드29): v2+는 성상 구성비×kg/㎡ 합으로 톤수를 만들고, 부피 계수로
+    // 차량 대수를 정한다. 계수는 기존 톤수와 같게 동시 재보정해 백테스트 MAPE를 유지한다.
+    const wasteScope = structural ? 'structural' : fixtureConfirmed ? 'fixture' : effFinish ? 'finish' : effStrip ? 'strip' : 'restore';
+    const comp = calibV2 && !(effFinish && c?.demolition?.bathIncluded) ? compositionWaste(wasteScope, pyung) : null;
+    const tons = wasteExcluded ? 0 : comp ? comp.tons : +(pyung * (structural ? tonCoef.structural : effFinish ? (c?.demolition?.bathIncluded ? 0.17 : tonCoef.finish) : effStrip ? tonCoef.strip : tonCoef.restore)).toFixed(1);
+    const bulkTons = comp ? comp.bulkTons : tons;
+    const autoTrucks = tons <= 0.8 ? 1 : Math.max(1, Math.ceil(bulkTons / 2.5));
     const truckCount = wasteExcluded ? 0 : Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks);
     const heavy = c?.waste?.heavy === true;
     // 0.8톤 이하는 반차, 그 위는 2.5톤 혼합. 차량 단가에는 상차·운반·처리 인건비가 포함이다.
@@ -360,8 +387,13 @@ export function computeEstimate(c, opts = {}) {
 
     const sizeNote = !sizeVal || sizeUnit === '모름' ? '규모 미입력 — 현장 확인 필요 · ' : '';
     const durationLabel = durationKind === 'oneDay' ? '하루' : durationKind === 'twoDay' ? '이틀' : durationKind === 'multiDay' ? '며칠' : '';
+    // 원복 기준선 표시 차등 (라운드30): 가격 계수(원복 축소)는 Don 결정 사항이라 건드리지
+    // 않고, 기준선 답을 요약·구간에 드러내 두 답이 같은 화면으로 보이지 않게 한다.
+    const baselineLabel = demolitionKind === 'restore' && c?.demolition?.restoreBaseline === 'fixture'
+      ? ' · 설비까지 원래대로' : demolitionKind === 'restore' && c?.demolition?.restoreBaseline === 'finish'
+      ? ' · 마감 복구까지' : '';
     targetSummary =
-      `${sizeNote}${pyung}평 ${structural ? '건물 전체 철거·해체' : finishOnly ? '마감재(천장·바닥) 철거' : demolitionKind === 'restore' ? '철거 + 원상복구(천장·벽체·바닥)' : stripConfirmed ? '뜯기만 철거(복구 없음)' : durationLabel ? `전체 철거 (${durationLabel} 걸리는 일)` : '전체 철거(범위 확인 전)'} · 약 ${days}일 공정`;
+      `${sizeNote}${pyung}평 ${structural ? '건물 전체 철거·해체' : fixtureConfirmed ? '집기만 철거·반출' : finishOnly ? '마감재(천장·바닥) 철거' : demolitionKind === 'restore' ? '철거 + 원상복구(천장·벽체·바닥)' : stripConfirmed ? '뜯기만 철거(복구 없음)' : durationLabel ? `전체 철거 (${durationLabel} 걸리는 일)` : '전체 철거(범위 확인 전)'}${baselineLabel} · 약 ${days}일 공정`;
     workDays = days;
     plannedCrew = {
       crew: effCrewSize,
@@ -1966,6 +1998,12 @@ export function computeEstimate(c, opts = {}) {
     breakingKnown: intervalFacts.breakingKnown,
     placeKnown: intervalFacts.placeKnown,
     wasteKnown: intervalFacts.wasteKnown,
+    subsidyKnown: intervalFacts.subsidyKnown,
+    subsidyNeeded: intervalFacts.subsidyNeeded,
+    subsidyBasis: intervalFacts.subsidyBasis || '',
+    restoreBaselineKnown: intervalFacts.restoreBaselineKnown,
+    restoreBaselineNeeded: intervalFacts.restoreBaselineNeeded,
+    restoreBaseline: intervalFacts.restoreBaseline || '',
     floorKnown: !!lifting.floor || /\d+층/.test(notes),
     restorePartialHint: demolitionKind === 'restore' && /가벽|텍스|샷시|천장만|바닥만/.test(ownNotes),
     bidLocked,

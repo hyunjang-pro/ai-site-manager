@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifyRequest, tradeCandidates } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase, sanitizeStoredCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate, estimateSms, buildQuote, quoteText, changeMessage } from '../src/lib/docs.js';
@@ -23,6 +24,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   return { r, c, calc: computeEstimate(c) };
 };
 const mk = (trade, patch = {}) => { const c = composeCase({ trade, patch }); c.calibrationVersion = 3; return c; };
@@ -185,7 +189,7 @@ ok('DURATION_Q 재산출', read('src/lib/engine/interval.js').includes('oneDay: 
   // 폐기물·지원금 게이트: 20평+ 하루/이틀 미답 차단, 별도 답이면 제외 가격으로 열림
   const c = mk('demolition', { sizeValue: '24', sizeUnit: '평', demolition: { durationKind: 'oneDay' } });
   ok('폐기물 미답 게이트', !docGate(c, computeEstimate(c), 'quote').ok);
-  const c2 = mk('demolition', { sizeValue: '24', sizeUnit: '평', demolition: { durationKind: 'oneDay' }, survey: { wasteExcluded: true } });
+  const c2 = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential', demolition: { durationKind: 'oneDay' }, survey: { wasteExcluded: true, subsidyBasis: 'none' } }); // 라운드29 축 분리 + 라운드32 장소 답
   const calc2 = computeEstimate(c2);
   ok('폐기물 별도 열림·가격 하락', docGate(c2, calc2, 'quote').ok && calc2.clientPrice < computeEstimate(c).clientPrice);
   // 원복 부분힌트 게이트
@@ -213,7 +217,7 @@ ok('DURATION_Q 재산출', read('src/lib/engine/interval.js').includes('oneDay: 
   const doc = read('src/components/tabs/DocTab.jsx');
   ok('글 모음 미리보기 위', doc.indexOf('손님·인부에게 보낼 글 모음') < doc.indexOf('{/* 견적서 미리보기 */}'));
   const est = read('src/components/tabs/EstimateTab.jsx');
-  ok('확인 카드', est.includes('보내기 전 확인할 것') && est.includes('예상 일수') && est.includes('폐기물·지원금 별도예요'));
+  ok('확인 카드', est.includes('보내기 전 확인할 것') && est.includes('예상 일수') && est.includes('지원금 빼고 말한 금액'));
   const info = read('src/components/tabs/InfoTab.jsx');
   ok('미분류 후보 버튼', info.includes('혹시 이건가요?') && info.includes('tradeCandidates'));
 }

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate, estimateSms, clientScopeText } from '../src/lib/docs.js';
@@ -20,6 +21,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -174,7 +178,7 @@ ok('정상 규모 무경고', !intake('창문 4짝 전부 교체').r.patch.scale
 
 // ── P2-3 줄 0원·음수 게이트 강화 ──
 {
-  const c = mk('demolition', { sizeValue: '24', sizeUnit: '평' });
+  const c = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential' });
   ok('편집 전 게이트 열림', docGate(c, computeEstimate(c), 'quote').ok);
   c.lineEdits = { labor: { amount: 0 } };
   const calc = computeEstimate(c);
@@ -182,13 +186,13 @@ ok('정상 규모 무경고', !intake('창문 4짝 전부 교체').r.patch.scale
   ok('0원 편집 게이트 차단', !docGate(c, calc, 'quote').ok);
   ok('0원 편집 견적서 차단', !docGate(c, calc, 'estimate').ok);
   ok('0원 편집 신호 노랑 이하', finalSignal(calc, c).level !== 'green');
-  const cNeg = mk('demolition', { sizeValue: '24', sizeUnit: '평', lineEdits: { labor: { amount: -10 } } });
+  const cNeg = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential', lineEdits: { labor: { amount: -10 } } });
   ok('음수 편집 게이트 차단', !docGate(cNeg, computeEstimate(cNeg), 'quote').ok);
-  const cBig = mk('demolition', { sizeValue: '24', sizeUnit: '평', lineEdits: { labor: { amount: 500 } } });
+  const cBig = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential', lineEdits: { labor: { amount: 500 } } });
   const calcBig = computeEstimate(cBig);
   ok('큰폭 편집 경고 유지', calcBig.lineEditWarnings.length >= 1);
   ok('큰폭 편집은 경고만(게이트 열림)', docGate(cBig, calcBig, 'quote').ok);
-  const cSmall = mk('demolition', { sizeValue: '24', sizeUnit: '평', lineEdits: { labor: { amount: 90 } } });
+  const cSmall = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential', lineEdits: { labor: { amount: 90 } } });
   ok('작은 편집 게이트 열림', docGate(cSmall, computeEstimate(cSmall), 'quote').ok);
 }
 

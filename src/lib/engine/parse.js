@@ -9,7 +9,8 @@
 //  · 품목은 authority(공종 지목 강도)가 가장 높은 하나만 공종을 정한다 → "주방 벽 타일"은 주방이 아니라 타일
 //  · 도장·필름·코킹은 **표면** 공사다 — 그 대상(문짝·샷시·싱크대)은 별도 공종이 아니라 대상일 뿐
 //  · 수량 단위가 공종을 좁힌다 → "욕실 1칸 타일"은 욕실(칸) · "욕실 타일 20㎡"는 타일(㎡)
-import { ITEMS, SPACES, PLACES, itemById } from './lexicon.js';
+import { ITEMS, SPACES, itemById } from './lexicon.js';
+import { inferPlace } from '../place.js';
 import { normalizeText, normalizeNumerals, clauseSpans, findQuantities, findTonRange, korDays } from './text.js';
 import { readDiscourse, blankSpans } from './discourse.js';
 import { conditionLineSpans } from './labels.js';
@@ -603,18 +604,18 @@ function readFacts(text, clauseResults, spaces, foreground = '') {
     counts: countQ.map((c) => c.value),
     elevator: elevatorNo ? 'no' : elevatorYes ? 'yes' : elevatorWord ? 'unknown' : 'unknown',
     basement: /지하\s*\d?\s*층|반지하|b1|비1층/i.test(t),
-    commercial: PLACES.commercial.test(t),
-    residential: PLACES.residential.test(t),
+    commercial: inferPlace(t) === 'commercial',
+    residential: inferPlace(t) === 'residential',
     vacant: /공실|빈집|비어\s*있/.test(t) && !/입주\s*중|영업\s*중|거주\s*중/.test(t),
     occupied: /입주\s*중|영업\s*중|거주\s*중|살고\s*있|사람이\s*살/.test(t),
     access: /스카이|고소작업|크레인|붐\s*리프트|리프트차/.test(t) ? 'sky' : /사다리/.test(t) ? 'ladder' : '',
     night: /야간|심야|밤\s*작업|철야/.test(t),
-    weekend: /주말|공휴일/.test(t),
+    weekend: /주말|공휴일|토요일|일요일/.test(t),
     urgent: /급한|빨리|내일|이번\s*주/.test(t),
     fullInterior: /집\s*전체|아파트\s*인테리어|전체\s*인테리어|전체\s*공사|전체를|풀\s*인테리어|올\s*리모델링/.test(masked),
     // '부분 인테리어'는 요청서의 서비스 분류 라벨이다 — 전체 인테리어로 읽지 않는다
     remodelWord: /올\s*수리|올수리|리모델링|인테리어/.test(masked),
-    wholeStrip: /올\s*철거|전체\s*철거|전부\s*철거|원상복구|다\s*뜯|전체\s*해체/.test(fg),
+    wholeStrip: /올\s*철거|전체\s*철거|전부\s*철거|원상복구|원복|다\s*뜯|전체\s*해체/.test(fg), // 원복=원상복구 약어 (라운드33)
     structural: /구옥|단독주택|건물\s*(?:철거|완파)|건물\s*전체|완파|지붕\s*철거|창고\s*철거|공장\s*철거/.test(fg),
     paintWall: /벽\s*(?:만|도장|페인트)|벽체/.test(t),
     paintCeiling: /천장/.test(t),

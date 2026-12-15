@@ -32,7 +32,7 @@ export const ITEMS = [
   { id: 'shelf', label: '선반', scope: 'carpentry', role: 'object', authority: 0, unit: '개', defaultQty: 1, partialId: 'shelf', demo: true,
     terms: /선반|진열대|진열장|액자장|코너장/ },
   { id: 'furniture', label: '가구', scope: 'waste', role: 'object', authority: 0, unit: '개', defaultQty: 1, partialId: 'furniture', demo: true,
-    terms: /침대|소파|책상|식탁|장농|서랍장|가구|냉장고|세탁기/ },
+    terms: /침대|소파|책상|식탁|장농|장롱|서랍장|책장|피아노|화장대|옷장|테이블|의자|가구|냉장고|세탁기/ },
   { id: 'showcase', label: '신발장', scope: 'carpentry', role: 'object', authority: 1, unit: '개', defaultQty: 1, partialId: 'shoecabinet', demo: true, install: true,
     terms: /신발장/ },
 
@@ -164,10 +164,11 @@ export const SPACES = [
   { id: 'outer', label: '외부', terms: /외벽|외부|옥외|야외|마당/ },
 ];
 
-// 업종 — 상가/사무실/주택 구분 (평당 단가와 부대비용이 갈린다)
+// 업종 — 상가/사무실/주택 구분. 판정 어휘는 place.js 한 곳에서만 관리한다 (라운드32)
+import { COMMERCIAL_TEXT, RESIDENTIAL_TEXT } from '../place.js';
 export const PLACES = {
-  commercial: /상가|상점|매장|식당|음식점|카페|사무실|오피스|근린|상업|학원|병원|약국|공장|창고|숍|미용실|네일|편의점|호프|주점|베이커리|제과|마트|은행|노래방|가게|점포|피시방|PC방|당구장|세탁소|부동산|문구점|철물점/,
-  residential: /아파트|주택|빌라|오피스텔|원룸|투룸|쓰리룸|단독|전원|농가|한옥|기숙사|주거|구옥/,
+  commercial: COMMERCIAL_TEXT,
+  residential: RESIDENTIAL_TEXT,
   building: /빌딩|건물|층|상가\s*건물/,
 };
 

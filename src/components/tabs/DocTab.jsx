@@ -141,7 +141,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             </BigButton>
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">{letterText}</pre>
             {activeLetter.id === 'estimate' ? (
-              <p className="mt-1.5 text-2xs font-semibold text-ink-3">
+              <p className="mt-1.5 text-xs font-medium text-ink-3">
                 {useStrength ? '강점·완료 사례 1줄 포함' : '강점 줄 없이 기본 견적 안내만'}
               </p>
             ) : null}
@@ -164,10 +164,10 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         <div className="space-y-2">
           {versions.length ? versions.slice().reverse().map((v) => (
             <div key={v.no} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-              <p className="text-xs font-bold text-ink">{v.no}번째로 보낸 견적 · {v.label} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
-              <p className="num text-xs font-bold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
+              <p className="text-xs font-semibold text-ink">{v.no}번째로 보낸 견적 · {v.label} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
+              <p className="num text-xs font-semibold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
             </div>
-          )) : <p className="text-xs font-semibold text-ink-3">아직 보낸 견적 기록이 없습니다.</p>}
+          )) : <p className="text-xs font-medium text-ink-3">아직 보낸 견적 기록이 없습니다.</p>}
           <div className="flex gap-2">
             <SmallButton onClick={() => issueVersion(false)}>지금 견적 저장하기</SmallButton>
             <SmallButton onClick={() => issueVersion(true)}>손님에게 보낸 것으로 기록</SmallButton>
@@ -189,7 +189,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
               key={v.id}
               type="button"
               onClick={() => changeView(v.id)}
-              className={cx('min-h-12 rounded-lg px-1 text-xs font-bold', activeView === v.id ? 'bg-white text-ink shadow-card' : 'text-ink-3')}
+              className={cx('min-h-12 rounded-lg px-1 text-xs font-medium', activeView === v.id ? 'bg-white text-ink shadow-card' : 'text-ink-3')}
             >
               {v.label}
             </button>
@@ -328,7 +328,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           <div className="mt-2 flex items-end justify-between border-t border-slate-200 pt-2">
             <span className="text-base font-bold">
               합계
-              <span className="ml-1.5 align-middle text-xs font-bold text-slate-500">{doc.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
+              <span className="ml-1.5 align-middle text-xs font-semibold text-slate-500">{doc.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
             </span>
             <span className="text-3xl font-bold tabular-nums text-slate-900" data-testid="quote-total" data-amount={Math.round(doc.total)}>
               {Math.round(doc.total).toLocaleString('ko-KR')}
@@ -338,20 +338,20 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           {doc.vatNote ? <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">{doc.vatNote}</p> : null}
           <div className="mt-2 space-y-1 rounded-xl bg-white px-3 py-2">
             {doc.paymentPlan.deposit > 0 ? (
-              <div className="flex justify-between text-sm font-bold text-slate-700">
+              <div className="flex justify-between text-sm font-semibold text-slate-700">
                 <span>계약금 {doc.paymentPlan.deposit}%</span>
                 <span className="num">{Math.round(doc.payments.deposit.amount).toLocaleString('ko-KR')}만원</span>
               </div>
             ) : (
-              <p className="text-sm font-bold text-slate-700">선금 없음 — 완료 후 전액 {Math.round(doc.payments.balance.amount).toLocaleString('ko-KR')}만원 수금</p>
+              <p className="text-sm font-semibold text-slate-700">선금 없음 — 완료 후 전액 {Math.round(doc.payments.balance.amount).toLocaleString('ko-KR')}만원 수금</p>
             )}
             {doc.paymentPlan.mid > 0 ? (
-              <div className="flex justify-between text-sm font-bold text-slate-700">
+              <div className="flex justify-between text-sm font-semibold text-slate-700">
                 <span>중도금 {doc.paymentPlan.mid}%</span>
                 <span className="num">{Math.round(doc.payments.mid.amount).toLocaleString('ko-KR')}만원</span>
               </div>
             ) : null}
-            <div className="flex justify-between text-sm font-bold text-slate-700">
+            <div className="flex justify-between text-sm font-semibold text-slate-700">
               <span>잔금 {doc.paymentPlan.balance}% (공사 끝나고 확인한 뒤)</span>
               <span className="num">{Math.round(doc.payments.balance.amount).toLocaleString('ko-KR')}만원</span>
             </div>
@@ -470,7 +470,7 @@ function NoticeSheet({ notice, showToast, text, gate }) {
         </table>
 
         <div className="mt-5">
-          <p className="text-sm font-bold text-slate-900">이웃 여러분께</p>
+          <p className="text-sm font-semibold text-slate-900">이웃 여러분께</p>
           <ul className="mt-1.5 space-y-2 text-xs leading-6 text-slate-700">
             {notice.lines.map((l, i) => (
               <li key={i} className="flex gap-1.5">
@@ -482,7 +482,7 @@ function NoticeSheet({ notice, showToast, text, gate }) {
         </div>
 
         <div className="mt-6 rounded-xl border border-slate-300 px-4 py-3 text-center">
-          <p className="text-xs font-bold text-slate-500">불편 사항·문의</p>
+          <p className="text-xs font-semibold text-slate-500">불편 사항·문의</p>
           <p className="mt-1 text-lg font-bold text-slate-900">{notice.contact}</p>
         </div>
         <p className="mt-4 text-center text-2xs font-semibold text-slate-500">
@@ -513,12 +513,12 @@ function SubsidyBlock({ c, showToast }) {
       status={<Pill tone="info">최대 600만</Pill>}
     >
       <div className="rounded-xl bg-brand-soft px-3 py-3">
-        <p className="text-2xs font-bold text-brand-strong">이 현장 예상 한도</p>
+        <p className="text-2xs font-semibold text-brand-strong">이 현장 예상 한도</p>
         <p className="num mt-0.5 text-[1.5rem] font-bold leading-7 text-brand-strong">
           {Math.round(info.limit).toLocaleString('ko-KR')}
           <span className="ml-0.5 text-sm font-bold">만원</span>
         </p>
-        <p className="mt-0.5 text-2xs text-brand-strong">
+        <p className="mt-0.5 text-xs text-brand-strong">
           전용면적 {info.pyung ? `${info.pyung}평 × ` : ''}평당 20만원 · 부가세 제외
         </p>
       </div>
@@ -554,7 +554,7 @@ function SubsidySheet({ sheet, showToast, gate }) {
 
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-xl bg-slate-50 p-3">
-            <p className="text-xs font-bold text-ink">신청인 (공급받는 자)</p>
+            <p className="text-xs font-semibold text-ink">신청인 (공급받는 자)</p>
             <p className="mt-1 leading-5 text-ink-2">상호(점포명): {sheet.applicant.shopName}</p>
             <p className="leading-5 text-ink-2">대표자: {sheet.applicant.owner || '(서명)'}</p>
             <p className="leading-5 text-ink-2">사업자등록번호: {sheet.applicant.bizNo || '(기재)'}</p>
@@ -563,7 +563,7 @@ function SubsidySheet({ sheet, showToast, gate }) {
             <p className="leading-5 text-ink-2">전용면적: {sheet.applicant.areaSqm}㎡</p>
           </div>
           <div className="rounded-xl bg-slate-50 p-3">
-            <p className="text-xs font-bold text-ink">공급자 (시공업체)</p>
+            <p className="text-xs font-semibold text-ink">공급자 (시공업체)</p>
             <p className="mt-1 leading-5 text-ink-2">상호: {sheet.supplier.name}</p>
             <p className="leading-5 text-ink-2">대표자: {sheet.supplier.owner || '(서명·직인)'}</p>
             <p className="leading-5 text-ink-2">사업자등록번호: {sheet.supplier.bizNo || '(기재)'}</p>
@@ -621,13 +621,13 @@ function SubsidySheet({ sheet, showToast, gate }) {
         <p className="mt-2 text-xs leading-5 text-slate-600">{sheet.note}</p>
 
         <div className="mt-3 rounded-xl border border-dashed border-slate-400 p-3">
-          <p className="text-xs font-bold text-ink">첨부 사진</p>
+          <p className="text-xs font-semibold text-ink">첨부 사진</p>
           {sheet.photos.map((p, i) => (
             <p key={i} className="mt-0.5 text-xs leading-5 text-ink-2">□ {p}</p>
           ))}
         </div>
 
-        <p className="mt-4 border-t border-slate-300 pt-2 text-center text-xs font-bold text-slate-700">{sheet.signNote}</p>
+        <p className="mt-4 border-t border-slate-300 pt-2 text-center text-xs font-semibold text-slate-700">{sheet.signNote}</p>
         <div className="mt-1 flex justify-between text-xs text-slate-500">
           <span>작성일 {c0(new Date())}</span>
           <span>{sheet.supplier.name} (인)</span>
@@ -642,7 +642,7 @@ function SubsidySheet({ sheet, showToast, gate }) {
           <Printer className="h-4 w-4" /> 인쇄·PDF
         </SmallButton>
       </div>
-      <p className="text-2xs font-semibold leading-4 text-ink-3 no-print">
+      <p className="text-2xs font-medium leading-4 text-ink-3 no-print">
         공단은 지정 서식을 두지 않습니다. 위 항목(신청인·시공업체 정보, 품명·수량·단가·공급가액, 전후 사진, 직인)이 확인되면 됩니다. 제출 전 실제 사업자번호·폐업일을 채우고 업체 직인을 찍으세요.
       </p>
     </div>
@@ -663,7 +663,7 @@ function SubsidyInfoForm({ c, update, showToast, onSaved }) {
     <div className="space-y-3 no-print">
       <Card className="p-4">
         <p className="text-base font-bold text-ink">신청인 (공급받는 자) 정보</p>
-        <p className="mt-0.5 text-xs font-semibold text-ink-3">여기에 넣으면 아래 공사내역서와 인쇄·PDF에 그대로 찍힙니다.</p>
+        <p className="mt-0.5 text-xs font-medium text-ink-3">여기에 넣으면 아래 공사내역서와 인쇄·PDF에 그대로 찍힙니다.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Field label="상호(점포명)"><TextInput value={ap.shopName || ''} onChange={(e) => setAp('shopName', e.target.value)} aria-label="점포명" /></Field>
           <Field label="대표자"><TextInput value={ap.owner || ''} onChange={(e) => setAp('owner', e.target.value)} aria-label="신청인 대표자" /></Field>
@@ -676,7 +676,7 @@ function SubsidyInfoForm({ c, update, showToast, onSaved }) {
 
       <Card className="p-4">
         <p className="text-base font-bold text-ink">공급자 (우리 시공업체) 정보</p>
-        <p className="mt-0.5 text-xs font-semibold text-ink-3">한 번 저장하면 다음 현장 서류에 자동으로 채워집니다.</p>
+        <p className="mt-0.5 text-xs font-medium text-ink-3">한 번 저장하면 다음 현장 서류에 자동으로 채워집니다.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Field label="상호"><TextInput value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} aria-label="공급자 상호" /></Field>
           <Field label="대표자"><TextInput value={sup.owner} onChange={(e) => setSup({ ...sup, owner: e.target.value })} aria-label="공급자 대표자" /></Field>

@@ -44,7 +44,7 @@ export default function LockScreen({ onUnlock }) {
             <HardHat className="h-7 w-7" strokeWidth={2.2} />
           </div>
           <h1 className="mt-4 text-xl font-bold tracking-tight text-ink">AI 현장 매니저</h1>
-          <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-ink-3 shadow-card">
+          <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-ink-3 shadow-card">
             <Lock className="h-3 w-3" strokeWidth={2.6} /> 가족 전용
           </p>
           <p className="mt-5 text-sm font-semibold text-ink-2">비밀번호 4자리를 눌러 주세요</p>
@@ -66,7 +66,7 @@ export default function LockScreen({ onUnlock }) {
           ))}
         </div>
 
-        <p className={cx('mt-3 h-5 text-center text-xs font-bold', error ? 'text-rose-600' : 'invisible')} aria-live="polite">
+        <p className={cx('mt-3 h-5 text-center text-xs font-semibold', error ? 'text-rose-600' : 'invisible')} aria-live="polite">
           {error ? '비밀번호가 맞지 않습니다' : ''}
         </p>
 

@@ -83,7 +83,7 @@ export function Card({ children, className = '', ...rest }) {
 export function SectionLabel({ children, right, className = '' }) {
   return (
     <div className={cx('mb-2 flex items-center justify-between px-1', className)}>
-      <h2 className="text-sm font-bold text-ink-2">{children}</h2>
+      <h2 className="text-sm font-semibold text-ink-2">{children}</h2>
       {right}
     </div>
   );
@@ -153,7 +153,7 @@ export function Pill({ tone = 'plain', children, className = '', icon = true, do
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-bold leading-4',
+        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold leading-4',
         TONES[tone] || TONES.plain,
         className
       )}
@@ -169,7 +169,7 @@ export function Pill({ tone = 'plain', children, className = '', icon = true, do
 export function Details({ label = '자세히 보기', children, className = '', defaultOpen = false, right }) {
   return (
     <details className={cx('group rounded-xl bg-slate-50/80', className)} open={defaultOpen}>
-      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-bold text-ink-2">
+      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-semibold text-ink-2">
         <span>{label}</span>
         <span className="flex items-center gap-2">
           {right}
@@ -188,11 +188,11 @@ export function Fold({ label, hint, children, className = '', defaultOpen = fals
       <summary className="flex min-h-[58px] cursor-pointer items-center justify-between gap-3 px-4 py-3">
         <span className="min-w-0">
           <span className="block text-[0.9375rem] font-bold leading-5 text-ink">{label}</span>
-          {hint ? <span className="mt-0.5 block text-xs font-semibold leading-4 text-ink-3">{hint}</span> : null}
+          {hint ? <span className="mt-0.5 block text-xs font-medium leading-4 text-ink-3">{hint}</span> : null}
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {badge}
-          <span className="text-xs font-bold text-brand-strong group-open:hidden">열기</span>
+          <span className="text-xs font-semibold text-brand-strong group-open:hidden">열기</span>
           <ChevronDown className="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
         </span>
       </summary>
@@ -245,7 +245,7 @@ export function SectionCard({ num, title, subtitle, status, locked, lockHint, ch
 export function Field({ label, hint, children, className = '' }) {
   return (
     <label className={cx('block', className)}>
-      <span className="mb-1.5 block text-sm font-bold text-ink-2">{label}</span>
+      <span className="mb-1.5 block text-sm font-semibold text-ink-2">{label}</span>
       {children}
       {hint ? <span className="mt-1 block text-xs leading-4 text-ink-3">{hint}</span> : null}
     </label>
@@ -446,10 +446,10 @@ export function Metric({ label, value, unit = '만', tone = 'plain', className =
   };
   return (
     <div className={cx('rounded-xl px-2 py-2.5 text-center', tones[tone] || tones.plain, className)}>
-      <p className={cx('text-xs font-bold', labelTone[tone] || labelTone.plain)}>{label}</p>
+      <p className={cx('text-xs font-semibold', labelTone[tone] || labelTone.plain)}>{label}</p>
       <p className="num mt-1 text-base font-bold leading-5">
         {typeof value === 'number' ? Math.round(value).toLocaleString('ko-KR') : value}
-        {unit ? <span className="ml-0.5 text-2xs font-bold opacity-60">{unit}</span> : null}
+        {unit ? <span className="ml-0.5 text-2xs font-semibold opacity-60">{unit}</span> : null}
       </p>
     </div>
   );
@@ -463,7 +463,7 @@ export function RangeMeter({ min, base, max, unit = '만', className = '', showL
   return (
     <div className={className}>
       {showLabels ? (
-        <div className="mb-1.5 flex items-baseline justify-between text-xs font-semibold text-ink-3">
+        <div className="mb-1.5 flex items-baseline justify-between text-xs font-medium text-ink-3">
           <span>
             최소 <b className="num text-xs text-ink-2">{Math.round(min).toLocaleString('ko-KR')}</b>
           </span>
@@ -481,7 +481,7 @@ export function RangeMeter({ min, base, max, unit = '만', className = '', showL
           style={{ left: `${pos(lo)}%`, right: `${100 - pos(hi)}%` }}
         />
         <span
-          className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand shadow-[0_1px_4px_rgba(49,130,246,0.6)]"
+          className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand shadow-[0_1px_4px_rgba(27,100,218,0.6)]"
           style={{ left: `${pos(base)}%` }}
         />
       </div>
@@ -548,7 +548,7 @@ export function Modal({ open, onClose, title, children, footer, subtitle, onBack
               type="button"
               onClick={onBack || onClose}
               aria-label={backLabel}
-              className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 text-sm font-bold text-ink-2 active:bg-slate-200"
+              className="flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 text-sm font-semibold text-ink-2 active:bg-slate-200"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2.6} />
               <span>{backLabel}</span>
@@ -576,27 +576,28 @@ export function Modal({ open, onClose, title, children, footer, subtitle, onBack
   );
 }
 
-/* ── 히어로 카드 (진한 네이비 + 큰 숫자) ─────────────────── */
+/* ── 히어로 카드 (라운드26: 흰 surface + 큰 숫자) ───────────
+   진한 네이비 블록이 홈·입찰·견적 세 화면에 반복되고 작은 라벨이
+   blue-100이라 대비가 약했다. 흰 배경에 ink 숫자로 위계를 세우고,
+   색은 배지·선택 상태에만 남긴다. 정보 항목 수는 그대로다. */
 export function Hero({ eyebrow, value, unit, sub, badge, right, children, className = '' }) {
   return (
-    <div className={cx('hero-card relative overflow-hidden rounded-3xl px-5 pb-4 pt-3.5 text-white', className)}>
-      <span aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-blue-500/25 blur-2xl" />
-      <span aria-hidden className="pointer-events-none absolute -bottom-16 -left-8 h-32 w-32 rounded-full bg-emerald-400/15 blur-2xl" />
+    <div className={cx('hero-card relative overflow-hidden rounded-3xl px-5 pb-4 pt-4 text-ink', className)}>
       <div className="relative flex items-start justify-between gap-2">
-        <p className="text-xs font-bold tracking-wide text-blue-100">{eyebrow}</p>
+        <p className="text-sm font-medium tracking-wide text-ink-3">{eyebrow}</p>
         <div className="flex shrink-0 items-center gap-1.5">
           {badge}
           {right}
         </div>
       </div>
       {value !== undefined ? (
-        <p className="relative mt-1 flex items-baseline gap-1">
-          <span className="num text-[2rem] font-black leading-[38px] tracking-tight">{value}</span>
-          {unit ? <span className="text-base font-bold text-blue-100">{unit}</span> : null}
+        <p className="relative mt-1.5 flex items-baseline gap-1.5">
+          <span className="num text-[2.25rem] font-black leading-[42px] tracking-tight text-ink">{value}</span>
+          {unit ? <span className="text-base font-bold text-ink-3">{unit}</span> : null}
         </p>
       ) : null}
-      {sub ? <p className="relative mt-0.5 text-sm font-semibold leading-5 text-blue-100/90">{sub}</p> : null}
-      {children ? <div className="relative mt-2">{children}</div> : null}
+      {sub ? <p className="relative mt-1 text-sm font-semibold leading-5 text-ink-2">{sub}</p> : null}
+      {children ? <div className="relative mt-3">{children}</div> : null}
     </div>
   );
 }

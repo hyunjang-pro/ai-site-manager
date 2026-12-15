@@ -151,7 +151,7 @@ ok('사용자 문구 보수적/멘트/보호됨/방어선 없음', !/보수적|�
 ok('실제 window.confirm/prompt 없음', !/window\.(confirm|prompt)\s*\(/.test(srcText));
 ok('기계 교체 파손 패턴 없음', !/시보낼|번부르는|상부르는|암부르는|사업자번호부르는|비밀번호부르는/.test(srcText));
 const tailwind = fs.readFileSync(path.join(root, 'tailwind.config.js'), 'utf8');
-ok('타입 스케일 최소 14px (라운드9: 13px 폐지)', tailwind.includes("'2xs': ['0.875rem'") && tailwind.includes("xs: ['0.875rem'") && tailwind.includes("sm: ['0.9375rem'"));
+ok('타입 스케일 최소 14px·설명 15px (라운드27 밀도 예산)', tailwind.includes("'2xs': ['0.875rem'") && tailwind.includes("xs: ['0.9375rem'") && tailwind.includes("sm: ['0.9375rem'"));
 const contrast = (hex) => {
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));

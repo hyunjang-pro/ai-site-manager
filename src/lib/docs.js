@@ -14,6 +14,8 @@ import { getSupplier } from './supplier.js';
 import { resolveSurvey } from './site.js';
 import { josa } from './josa.js';
 import { clientDocForbidden, copyGateForText, sanitizeVendorText } from './copyGuard.js';
+import { stripNegatedScope, wholeScopeDeclaration } from './engine/text.js';
+import { identifyGate } from './place.js';
 
 export { clientDocForbidden, copyGateForText, sanitizeVendorText };
 
@@ -480,6 +482,7 @@ export function buildQuote(c, calc, design, waste) {
       return `${head}${stages.map(([label, ratio, amount]) => `${label} ${ratio}%(${won(amount)})`).join(' · ')}${tail}`;
     })(),
     wasteSummary: '',
+    subsidyLines: subsidyDisplayLines(c, calc),
   };
 }
 
@@ -520,6 +523,7 @@ export function quoteText(doc, calc) {
   if (doc.vat) lines.push(` 부가세(10%): ${wonFull(doc.vat)}`);
   lines.push(` 합계: ${wonFull(doc.total)}`);
   if (doc.vatNote) lines.push(` ${doc.vatNote}`);
+  (doc.subsidyLines || []).forEach((l) => lines.push(` ${l}`));
   lines.push(` 지급 조건: ${doc.paymentText}`);
   lines.push('');
   lines.push(`■ 제외 사항`);
@@ -553,6 +557,95 @@ export function quoteText(doc, calc) {
     supplierLines.forEach((l) => lines.push(` ${l}`));
   }
   return lines.join('\n');
+}
+
+// 발송 직전 제목·가격-입력 규모 정합 게이트 (라운드28, crossreview-r27 구조 가드 2)
+// 분류가 어떤 어휘에서 틀리든, 입력에 평수+전체 공종 선언이 있는데 제목이
+// 품목 철거이거나 가격이 전체 기준에 한참 못 미치면(과소), 반대로 규모 대비
+// 가격이 비정상적으로 크면(과대) 발송 전에 확인을 받는다. 확인은
+// coherenceAck 서명(제목·가격·규모·공종)으로 남겨, 값을 고치면 다시 묻는다.
+// 원복 기준선 미확인 서명 (라운드31) — 기준선 답 없이 보내려면 지금 가격·규모에 대한
+// 확인 서명이 있어야 하고, 가격·규모가 바뀌면 서명은 무효다.
+export function restoreAckSignature(c, calc) {
+  return `restore|${Math.round(Number(calc?.clientPrice) || 0)}|${c?.sizeValue || ''}${c?.sizeUnit || ''}`;
+}
+export function coherenceSignature(c, calc) {
+  return `${c?.title || ''}|${Math.round(Number(calc?.clientPrice) || 0)}|${c?.sizeValue || ''}${c?.sizeUnit || ''}|${calc?.trade || c?.trade || ''}`;
+}
+export function coherenceIssues(c, calc) {
+  const issues = [];
+  const price = Number(calc?.clientPrice) || 0;
+  if (!(price > 0)) return issues;
+  const trade = calc?.trade || c?.trade || '';
+  const input = String(c?.rawInput || c?.notes || ''); // 같은 글 중복 결합이 선언을 만들지 않게
+  const declaredPyung = wholeScopeDeclaration(input);
+  const title = String(c?.title || '');
+  // ㎡ 제목·규모도 평으로 환산해 게이트에 넣는다 (라운드30 — 132㎡ 우회 차단)
+  const titlePyung = (() => {
+    const pm = title.match(/(\d+(?:\.\d+)?)\s*평/);
+    if (pm) return parseFloat(pm[1]) || 0;
+    const sm = title.match(/(\d+(?:\.\d+)?)\s*(?:㎡|m2|제곱미터)/);
+    return sm ? Math.round(((parseFloat(sm[1]) || 0) / 3.3) * 10) / 10 : 0;
+  })();
+  const sizePyungOf = () => {
+    const v = parseFloat(c?.sizeValue) || 0;
+    if (!(v > 0)) return 0;
+    if (c?.sizeUnit === '평') return v;
+    if (c?.sizeUnit === '㎡') return Math.round((v / 3.3) * 10) / 10;
+    return 0;
+  };
+  const band = calc?.marketBand || calc?.sanity?.band || {};
+  const bandMin = Number(band.min) || 0;
+  const bandMax = Number(band.max) || 0;
+  const partialMode = c?.demolition?.mode === 'partial' || calc?.demolitionKind === 'partial';
+  // 부정된 '만 철거'(파티션만 철거하는 게 아니에요)는 부분 제한이 아니라 전체 선언이다 (라운드29)
+  const negatedOnly = /만\s*(?:철거|해체|제거|뜯|떼)[^.!?\n]{0,12}(?:아니|아닙|말고)/.test(input)
+    || /(?:부분|일부)\s*(?:만|철거)[^.!?\n]{0,12}(?:아니|아닙)/.test(input);
+  // 면제 축소 (라운드30, crossreview-r29 P1): 품목 명사·수량이 입력에 있다는 것만으로는
+  // 정당한 부분철거로 보지 않는다 — "파티션 철거" 한 줄을 수동 24평 케이스에 붙이면
+  // 구조 신호가 꺼지던 구멍이다. 면제는 명시적 '만' 제한, 부분/일부 선언, 그리고
+  // 규모 바로 뒤에 품목이 붙은 문장("24평 간판 철거")만 받는다. 그 외 수동 부분
+  // 케이스는 확인 1회(서명)로 해소된다 — 과차단 비용이 과소 발송 비용보다 싸다.
+  const sizeAdjacentItem = !declaredPyung
+    && /(\d+(?:\.\d+)?)\s*(?:평(?:형|대|타입)?|㎡|m2|제곱미터)\s*(?:아파트|상가|사무실|주택|빌라|오피스텔|가게|매장|학원|식당|카페)?\s*(?:등기구|분합창|조적기둥|몰딩|걸레받이|샷시|샤시|창호|싱크대|붙박이장|붙박이|가벽|칸막이|파티션|에어컨|간판|신발장|수납장|장판|타일|욕조|변기|세면대|보일러|후드|거울|선반|중문|현관문|문짝|조명|덕트|환풍기|아트월|텍스|칠판|데코타일|에폭시|바닥재|벽재|천장재|마감재|내장재|단열재|조명기구)/.test(input);
+  const explicitOnly = !negatedOnly && (/[가-힣]{1,8}\s*만\s*(?:철거|해체|제거|뜯|떼)/.test(input)
+    || /부분\s*철거|일부\s*(?:만|철거)/.test(input) || sizeAdjacentItem);
+  // 전체 선언인데 품목 제목·부분 가격으로 내려간 경우 (과소 하이재크의 마지막 확인)
+  if (declaredPyung >= 6 && trade === 'demolition' && partialMode && !explicitOnly) {
+    issues.push(`입력은 ${declaredPyung}평 전체 철거로 보이는데 제목이 '${title}'이고 금액이 ${Math.round(price)}만원입니다. 전체 철거가 맞는지, 품목만 철거하는 게 맞는지 확인해 주세요. 확인 전에는 보낼 수 없습니다.`);
+  }
+  // 구조 신호 (라운드29, crossreview-r28 P1): 선언 정규식 하나에 게이트가 매달리지 않게
+  // 규모+부분모드+가격비율로도 확인을 요구한다. rawInput을 지워도, 평형 표기여도 잡힌다.
+  // 전체 마감철거+폐기물 별도여도 평당 6만 안팎이라 평당 4만 아래 부분가격은 규모와 안 맞는다.
+  // 정당한 품목만 철거(명시적 '만')는 면제, 그 외 수동 부분 케이스는 확인 1회(서명)로 해소된다.
+  const scalePyung = Math.max(sizePyungOf(), titlePyung, declaredPyung);
+  if (trade === 'demolition' && partialMode && !explicitOnly && scalePyung >= 10
+    && price < scalePyung * 4.5 && !issues.length) {
+    issues.push(`${scalePyung}평 규모인데 제목이 '${title}'이고 금액이 ${Math.round(price)}만원(평당 ${(price / scalePyung).toFixed(1)}만원)입니다. 전체 철거가 맞는지, 품목만 철거하는 게 맞는지 확인해 주세요. 확인 전에는 보낼 수 없습니다.`);
+  }
+  // 제목 평수와 입력 전체 선언 평수가 어긋난 경우
+  if (declaredPyung >= 6 && titlePyung > 0 && Math.abs(titlePyung - declaredPyung) / declaredPyung > 0.2) {
+    issues.push(`입력 평수(${declaredPyung}평)와 제목 평수(${titlePyung}평)가 다릅니다. 어느 쪽이 맞는지 확인해 주세요. 확인 전에는 보낼 수 없습니다.`);
+  }
+  // 규모 대비 비정상 과소 — 전체 규모 제목인데 시세 하한의 절반 아래
+  // 식별 답(폐기물 별도·지원금 차감·집기만 확인)이 있으면 낮은 가격이 설명되므로 면제한다.
+  const sizePyung = sizePyungOf();
+  const lowPriceExplained = c?.survey?.wasteExcluded === true || c?.survey?.subsidyBasis === 'net'
+    || calc?.demolitionKind === 'fixture'
+    || (c?.demolition?.scopeKind === 'fixture' && c?.demolition?.scopeConfirmed === true);
+  if (!partialMode && sizePyung >= 10 && trade === 'demolition' && price < sizePyung * 4.5 && !lowPriceExplained) {
+    // 구조 신호: 전체 제목인데 평당 4.5만 아래 — 폐기물 별도·지원금 차감·집기만 중 하나인지 확인
+    // (라운드29 평당 4만 경계에서 96만이 열리던 것을 라운드30에 4.5만으로 올렸다)
+    issues.push(`금액이 ${Math.round(price)}만원으로 ${sizePyung}평 전체 철거 기준(평당 4.5만원, 시세 하한의 절반)에도 못 미칩니다. 폐기물 별도·지원금을 뺀 금액·집기만 철거 중 무엇인지 확인해 주세요. 확인 전에는 보낼 수 없습니다.`);
+  } else if (!partialMode && sizePyung >= 10 && ['demolition', 'wallpaper', 'combined'].includes(trade)
+    && bandMin > 0 && price < bandMin * 0.55) {
+    issues.push(`금액이 ${Math.round(price)}만원으로, ${sizePyung}평 규모 시세 하한(${Math.round(bandMin)}만원)의 절반에도 못 미칩니다. 범위가 빠졌거나 금액 오타가 아닌지 확인해 주세요. 확인 전에는 보낼 수 없습니다.`);
+  }
+  // 규모 대비 비정상 과대 — 기존 상한 게이트(4배)보다 앞에서 확인한다
+  if (bandMax > 0 && price > Math.max(bandMax * 3, bandMax + 5000)) {
+    issues.push(`금액이 ${Math.round(price).toLocaleString('ko-KR')}만원으로, 이 공종·규모 시세 상한(${Math.round(bandMax).toLocaleString('ko-KR')}만원)의 3배를 넘습니다. 추가 작업·금액 오타가 아닌지 확인해 주세요. 확인 전에는 보낼 수 없습니다.`);
+  }
+  return issues;
 }
 
 // 문서·문자 복사 게이트 — 상태에 맞지 않거나 필수 칸이 비면 복사·인쇄를 막는다.
@@ -606,6 +699,11 @@ export function docGate(c, calc, kind, text = '') {
   if (['quote', 'estimate', 'order'].includes(kind) && c?.scopeCheck?.question) {
     missing.push(c.scopeCheck.question);
   }
+  // 제목·가격-입력 규모 정합 (라운드28) — 확인 서명이 지금 값과 같을 때만 통과
+  if (['quote', 'estimate', 'order'].includes(kind) && !calc?.isBid
+    && c?.coherenceAck !== coherenceSignature(c, calc)) {
+    missing.push(...coherenceIssues(c, calc));
+  }
   // 공종 미정 — 규모만 있어도 확정 견적으로 보내지 않는다 (내부 라벨 노출 방지)
   if (['quote', 'estimate', 'order'].includes(kind) && (calc?.trade || c?.trade) === 'unclassified') {
     missing.push('공종이 아직 정해지지 않았습니다. 1단계에서 어떤 공사인지 먼저 골라 주세요.');
@@ -614,12 +712,25 @@ export function docGate(c, calc, kind, text = '') {
   if (['quote', 'estimate'].includes(kind) && calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05) {
     missing.push(`계약금·중도금·잔금 비율 합계가 ${calc.planSum}%입니다. 4단계에서 합쳐서 100%로 맞춰 주세요.`);
   }
-  // 저가 라벨 구간(20평+·하루/이틀) 폐기물·지원금 확인 전 발송 차단 (accuracy-r13 질문 게이트)
-  if (['quote', 'estimate'].includes(kind) && (calc?.trade || c?.trade) === 'demolition'
-    && ['oneDay', 'twoDay'].includes(c?.demolition?.durationKind)
-    && Number(c?.sizeValue) >= 20 && c?.sizeUnit === '평'
-    && c?.survey?.wasteExcluded !== true && c?.survey?.wasteIncluded !== true) {
-    missing.push('폐기물 반출까지 맡는지, 지원금을 빼고 말한 금액인지 아직 확인되지 않았습니다. 2단계 확인할 것에서 답해 주세요.');
+  // 식별 질문 게이트 재설계 (라운드29 분리 → 라운드30 트리거):
+  //  - 기간 답을 건너뛰면 게이트가 꺼지던 우회를 막는다: 상가 30평+는 기간 무응답이어도
+  //    폐기물·지원금 두 축을 처음부터 묻는다(답할수록 질문이 늘어나는 연쇄 해소).
+  //  - 주거 현장에는 점포철거비 지원금 질문을 걸지 않는다(오발 제거). 폐기물 축은
+  //    저가 프로필(하루/이틀)이 실제로 적용될 때만 주거에도 건다.
+  //  - ㎡ 규모도 평으로 환산해 같은 구간에 넣는다. 범위를 확인한 현장(집기만·마감만·
+  //    뜯기만·복구까지)은 범위 자체가 식별이라 이 게이트에서 면제한다.
+  // 장소·식별 게이트 단일 판정 (라운드32): docs·EstimateTab·pricing·subsidy가
+  // place.js 한 곳을 본다. 모르는 업종·오피스텔은 장소 질문으로 보내고, 추론값은
+  // 부모님 답처럼 굳지 않는다.
+  const idGate = identifyGate(c, calc?.trade || c?.trade, calc);
+  if (['quote', 'estimate', 'order'].includes(kind) && idGate.placeGate) {
+    missing.push('상가인지 집인지 아직 확인되지 않았습니다. 2단계 확인할 것에서 장소 질문에 답해 주세요. 확인 전에는 이 금액으로 보낼 수 없습니다.');
+  }
+  if (['quote', 'estimate', 'order'].includes(kind) && idGate.wasteGate) {
+    missing.push('폐기물 반출까지 맡는지 아직 확인되지 않았습니다. 2단계 확인할 것에서 폐기물 질문에 답해 주세요.');
+  }
+  if (['quote', 'estimate', 'order'].includes(kind) && idGate.subsidyGate) {
+    missing.push('이 금액이 지원금을 빼기 전 총액인지, 지원금을 빼고 말한 금액인지 아직 확인되지 않았습니다. 2단계 확인할 것에서 지원금 질문에 답해 주세요.');
   }
   // 원복 부분 힌트(가벽·텍스·샷시) 범위 재확인 전 발송 차단
   if (['quote', 'estimate'].includes(kind) && (calc?.trade || c?.trade) === 'demolition'
@@ -627,6 +738,19 @@ export function docGate(c, calc, kind, text = '') {
     && /가벽|텍스|샷시/.test(`${c?.notes || ''} ${c?.rawInput || ''}`)
     && c?.demolition?.scopeConfirmed !== true && c?.demolition?.restoreScopeChecked !== true) {
     missing.push('일부만 복구하는 현장으로 보입니다. 전부 복구하는 게 맞는지 2단계 확인할 것에서 답해 주세요.');
+  }
+  // 원복 미확인 게이트 (라운드31, crossreview-r30 P1): 원복 문장인데 기준선 답이
+  // 없으면 발송을 막는다. 범위 미확인 가격(29평 282만)과 범위 확인 가격(443만)의
+  // 간극이 그대로 나가지 않게 한다. 기준선 답 또는 확인 서명으로 해소된다.
+  // 범위를 복구 아닌 쪽(집기만·마감만·뜯기만)으로 확인한 현장은 기준선이 필요 없다.
+  const restoreScopeOther = c?.demolition?.scopeConfirmed === true
+    && ['fixture', 'finish', 'strip', 'partial'].includes(c?.demolition?.scopeKind);
+  if (['quote', 'estimate', 'order'].includes(kind) && (calc?.trade || c?.trade) === 'demolition'
+    && /원상복구|원복/.test(`${c?.notes || ''} ${c?.rawInput || ''}`)
+    && !restoreScopeOther
+    && !['fixture', 'finish'].includes(c?.demolition?.restoreBaseline)
+    && c?.demolition?.restoreBaselineAck !== restoreAckSignature(c, calc)) {
+    missing.push('원복 기준이 아직 정해지지 않았습니다. 설비까지 원래대로인지, 마감 복구까지인지 2단계 확인할 것에서 답해 주세요. 답하기 전에는 이 금액으로 보낼 수 없습니다.');
   }
   // 유효기간 지난 견적 — 견적서뿐 아니라 같은 금액의 안내 문자도 막는다 (라운드10)
   if (kind === 'quote' || kind === 'estimate') {
@@ -951,7 +1075,8 @@ export function isSoomgoCase(c) {
 export function clientHonorific(c, calc) {
   // 앱이 붙인 공종 이름('상가·주택 철거')까지 보고 '사장님'을 고르면 아파트 철거에도 사장님이 된다.
   // 손님이 실제로 적어 준 말(요청문·메모·제목)만 본다.
-  const text = [c?.title, c?.location, c?.rawInput, c?.notes, c?.tradeName].filter(Boolean).join(' ');
+  // 가구 전언의 카페 사장님·학원이 현장 업장으로 읽혀 호칭이 바뀌지 않게 격리 (라운드26)
+  const text = stripNegatedScope([c?.title, c?.location, c?.rawInput, c?.notes, c?.tradeName].filter(Boolean).join(' ')).text;
   const home = /아파트|오피스텔|빌라|원룸|투룸|기숙사|주택|단독|전원|농가|한옥|주거/i;
   const shopHouse = /상가주택|상가\s*건물|1층\s*상가|근린상가/i;
   if (home.test(text) && !shopHouse.test(text)) return '고객님';
@@ -1056,6 +1181,36 @@ export function clientScopeText(c, calc) {
 // 금액은 내가 부른 금액 기준, 내부 원가·순익은 절대 넣지 않는다.
 // 받는 사람이 읽는 글이다 — 인사 → 대략 금액 → 포함 내역 → 다음 안내 순서로, 보고서 같은 목록 대신
 // 현장 경험 많은 사장님이 카톡으로 쓰는 말투로 짧게 쓴다.
+// 지원금 총액/차감 분리 표시 (라운드30, crossreview-r29 P1) — 지원금 답이 게이트 열쇠로만
+// 쓰이고 가격·문서에 닿지 않던 것을 고친다. 차감액을 지어내지 않는다: 총액 기준이면
+// 총액과 예상 한도를, 차감 후 금액이면 그 사실과 한도를 나눠 적는다.
+export function subsidyDisplayLines(c, calc) {
+  const basis = c?.survey?.subsidyBasis;
+  if (!['gross', 'net', 'none'].includes(basis)) return [];
+  if ((calc?.trade || c?.trade) !== 'demolition') return [];
+  const price = Math.round(Number(calc?.clientPrice) || 0);
+  if (!(price > 0)) return [];
+  // 주거 현장에는 지원금 분리 표시를 붙이지 않는다 (라운드31 P1): 답이 채워져 있어도
+  // 점포철거비 대상 판정(applicable)이 아니면 손님 문서에 약속을 싣지 않는다.
+  const info = subsidyInfo(c);
+  if (!info.applicable) return [];
+  const limit = info.limit;
+  if (basis === 'gross') {
+    return [
+      `지원금 빼기 전 총액: ${wonFull(price)} (위 합계와 같은 금액)`,
+      `점포철거비 지원은 심사 후 별도로 지급됩니다. 예상 한도는 최대 ${limit}만원이며 공급가액 범위 안에서 정해집니다. 지원금을 받으면 실제 부담은 그만큼 줄어듭니다.`,
+    ];
+  }
+  if (basis === 'net') {
+    return [
+      `지원금을 빼고 말씀드린 금액: ${wonFull(price)}`,
+      `지원금은 심사 후 별도 지급이라 총공사비와 지원금을 나눠 계약서에 적습니다. 예상 한도는 최대 ${limit}만원이며, 총액은 차감한 지원금만큼 더해 확정합니다.`,
+    ];
+  }
+  return [`지원금 없이 총액 ${wonFull(price)}입니다.`];
+}
+
+
 export function clientQuoteMessage(c, calc) {
   if (!(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
   const sup = getSupplier();
@@ -1102,6 +1257,7 @@ export function clientQuoteMessage(c, calc) {
     '',
     `${where}${sizeLabel}${label} — ${soomgo ? '요청서에 적어 주신' : '문의해 주신'} 내용으로는 ${won(price)} 정도로 보고 있습니다. (${vat})`,
     `${scope}이고, ${includeLine}`,
+    ...subsidyDisplayLines(c, calc),
   ];
   if (trade === 'labor') {
     lines.push('인건비와 4대보험까지 넣은 금액이라, 인원이나 날짜가 바뀌면 그만큼 조정됩니다.');
@@ -1174,6 +1330,7 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
     ...(calc?.sizeUnknown ? ['아직 규모를 몰라서, 아래 금액은 규모를 가정한 추정입니다. 몇 평·몇 칸인지 알려주시면 다시 말씀드리겠습니다.'] : []),
     `${placeLine} 건을 ${won(price)}으로 보고 있습니다. (${vat})`,
     `${scope}이고, ${goods.length ? `${goods.join('·')}까지 포함했습니다.` : '부가세를 뺀 금액입니다.'} 현장 한번 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 무료입니다.`,
+    ...subsidyDisplayLines(c, calc),
   ];
   if (useStrength) lines.push('', ...strengthLines(c, calc, completedCases));
   lines.push('', '궁금하신 점은 편하게 연락 주세요.');

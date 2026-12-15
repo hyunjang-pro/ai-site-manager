@@ -117,7 +117,7 @@ function SurveyGuideCard({ c, update, calc }) {
         {guide.rows.map((r, i) => (
           <div key={i} className="rounded-2xl bg-slate-50 p-3">
             <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-black text-white">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white">
                 {i + 1}
               </span>
               {r.check}
@@ -127,17 +127,17 @@ function SurveyGuideCard({ c, update, calc }) {
           </div>
         ))}
         {guide.comment ? (
-          <p className="rounded-xl bg-brand-soft px-3 py-2 text-2xs font-bold leading-4 text-brand-strong">🤖 {guide.comment}</p>
+          <p className="rounded-xl bg-brand-soft px-3 py-2 text-2xs font-semibold leading-4 text-brand-strong">🤖 {guide.comment}</p>
         ) : null}
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-2xs font-bold leading-4 text-amber-900">
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-2xs font-semibold leading-4 text-amber-900">
           확인한 내용은 위 <b>1. 답사 메모</b>에 한 줄로 적으면 최종 견적에 바로 반영됩니다. (예: “폐기물 두 차는 나올듯”, “벽에 물기 많아 방수 필요”)
         </p>
         {aiOn ? (
-          <button type="button" onClick={retry} className="text-2xs font-bold text-brand-strong underline underline-offset-2">
+          <button type="button" onClick={retry} className="text-2xs font-semibold text-brand-strong underline underline-offset-2">
             {guide.source === 'ai' ? 'AI로 이 현장 다시 뽑기' : 'AI로 이 현장에 맞춰 뽑기'}
           </button>
         ) : (
-          <p className="text-2xs font-bold text-ink-3">설정에서 Gemini API 키를 연결하면 이 현장에 맞춰 AI가 다시 골라 줍니다.</p>
+          <p className="text-2xs font-medium text-ink-3">설정에서 Gemini API 키를 연결하면 이 현장에 맞춰 AI가 다시 골라 줍니다.</p>
         )}
       </div>
     </Fold>
@@ -156,7 +156,7 @@ function GroundworkBlock({ c, update }) {
   return (
     <div className="rounded-xl bg-slate-50 p-3">
       <p className="text-sm font-bold text-ink">기초·정지 현장 확인</p>
-      <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">금액은 안 바뀌지만, 여기서 놓치면 나중에 배상으로 나갑니다.</p>
+      <p className="mt-0.5 text-xs font-medium leading-4 text-ink-3">금액은 안 바뀌지만, 여기서 놓치면 나중에 배상으로 나갑니다.</p>
       <div className="mt-2 space-y-2">
         {GROUND_CHECKS.map((it) => (
           <CheckRow
@@ -246,7 +246,7 @@ function LiftingBlock({ c, update, calc }) {
           </div>
           {calc.lifting.chosen?.id === 'carry' ? (
             <div className="mt-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-              <p className="text-2xs font-bold text-ink-2">인력 반출 직접 계산 (인부 × 일당 + 트럭)</p>
+              <p className="text-2xs font-semibold text-ink-2">인력 반출 직접 계산 (인부 × 일당 + 트럭)</p>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 <Field label="인부 수">
                   <div className="flex items-center gap-1">
@@ -285,13 +285,13 @@ function LiftingBlock({ c, update, calc }) {
                   />
                 </Field>
               </div>
-              <p className="mt-1 text-2xs font-semibold text-ink-3">지금 계산: {calc.lifting.chosen.cost}만원 (일당 {ratesOf(c)?.labor?.helper || 19}만 기준)</p>
+              <p className="mt-1 text-xs font-medium text-ink-3">지금 계산: {calc.lifting.chosen.cost}만원 (일당 {ratesOf(c)?.labor?.helper || 19}만 기준)</p>
             </div>
           ) : null}
 
           {['ladder_half', 'ladder_day', 'ladder_small'].includes(calc.lifting.chosen?.id) ? (
             <div className="mt-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-              <p className="text-2xs font-bold text-ink-2">
+              <p className="text-2xs font-semibold text-ink-2">
                 사다리차 참고 범위 · 저층 단발 15~25만 / 반나절 25~40만 / 하루 45~65만
               </p>
               <div className="mt-1.5">
@@ -551,7 +551,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
         />
 
         <div className="flex gap-2">
-          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50">
+          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2 active:bg-slate-50">
             <Camera className="h-4 w-4" /> 현장 사진 붙이기 ({c.photos?.length || 0})
             <input
               type="file"
@@ -598,7 +598,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
             <p className="mt-1 text-2xs">금액을 몰라도 됩니다. 아래 버튼 하나만 누르면 최종 견적과 손님 문서가 함께 바뀝니다.</p>
           </AlertCard>
         ) : memo.trim() ? (
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-semibold leading-4 text-ink-3">
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-medium leading-4 text-ink-3">
             이 문장은 아직 금액으로 바뀌지 않습니다. 버튼을 누르면 메모로 저장되고, “폐기물 1톤·두 차”, “누수”, “타일 남김”처럼 쓰면 자동 반영됩니다.
           </p>
         ) : null}
@@ -628,7 +628,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
               </Field>
             </div>
             {manualReady ? (
-              <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">
+              <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
                 {before.toLocaleString('ko-KR')}만 →{' '}
                 <span className={sign > 0 ? 'text-rose-700' : 'text-emerald-700'}>
                   {Math.max(0, before + sign * amountNum).toLocaleString('ko-KR')}만
@@ -644,7 +644,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
           {reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Wand2 className="h-5 w-5" />}
           {adj?.cancel ? '빼기 적용' : reading ? '사진 읽는 중…' : '답사 내용으로 최종 견적 다시 내기'}
         </BigButton>
-        <p className="text-center text-2xs font-semibold text-ink-3">
+        <p className="text-center text-2xs font-medium text-ink-3">
           {canApply ? '누르면 최종 견적과 손님 문서가 함께 바뀝니다' : '답사 내용을 한 줄 적거나 사진을 붙이면 켜집니다'}
         </p>
       </div>
@@ -657,7 +657,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
             return (
               <div key={l.id} className="rounded-xl bg-slate-50 px-3 py-2">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 flex-1 text-xs font-bold leading-5 text-ink">
+                  <p className="min-w-0 flex-1 text-xs font-semibold leading-5 text-ink">
                     <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
                     {l.item || l.reason || '현장 변동'}
                   </p>
@@ -674,7 +674,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
+                <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
                   이유: {l.reason || l.item}
                   {l.days ? ` · 일정 +${l.days}일` : ''}
                 </p>
@@ -686,7 +686,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
             {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만 ({calc.adjustmentTotal > 0 ? '+' : ''}
             {calc.adjustmentTotal}만)
             {calc.adjustTotal ? (
-              <span className="mt-0.5 block text-2xs font-bold text-brand-strong">
+              <span className="mt-0.5 block text-xs font-semibold text-brand-strong">
                 원가도 {Math.round(calc.totalDirectCost - calc.adjustTotal).toLocaleString('ko-KR')}만 →{' '}
                 {Math.round(calc.totalDirectCost).toLocaleString('ko-KR')}만으로 같이 바뀝니다
               </span>
@@ -801,7 +801,7 @@ function MissingLines({ c, update, calc }) {
                     <span className={cx('block text-sm font-bold leading-5', on ? 'text-brand-strong' : 'text-ink-2')}>
                       {r.label}
                       {isAuto(r) ? (
-                        <span className="ml-1 rounded bg-white px-1 py-0.5 text-xs font-bold text-ink-3 ring-1 ring-slate-200">자동</span>
+                        <span className="ml-1 rounded bg-white px-1 py-0.5 text-xs font-medium text-ink-3 ring-1 ring-slate-200">자동</span>
                       ) : null}
                     </span>
                     <span className="mt-0.5 block text-xs leading-4 text-ink-3">{r.detail}</span>
@@ -816,10 +816,10 @@ function MissingLines({ c, update, calc }) {
                       aria-label={`${r.label} 금액(만원)`}
                       onChange={(e) => setAmount(r, e.target.value)}
                     />
-                    <span className="text-sm font-bold text-ink-3">만</span>
+                    <span className="text-sm font-medium text-ink-3">만</span>
                   </span>
                 ) : (
-                  <span className="shrink-0 text-sm font-bold tabular-nums text-ink-3">+{r.amount}만</span>
+                  <span className="shrink-0 text-sm font-medium tabular-nums text-ink-3">+{r.amount}만</span>
                 )}
               </div>
             </div>
@@ -827,16 +827,16 @@ function MissingLines({ c, update, calc }) {
         })}
       </div>
       {hasElevator ? (
-        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-2xs font-bold leading-4 text-ink-3">
+        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-ink-3">
           엘리베이터가 있어 ‘자재 올리기·사다리차’는 목록에서 뺐습니다. 필요한 현장만 직접 추가하세요.
         </p>
       ) : null}
       {checkedRows.length ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900">
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
           지금 {checkedRows.length}개({total.toLocaleString('ko-KR')}만원)가 원가에 반영되어 있습니다. 금액을 고치면 바로 바뀝니다.
         </p>
       ) : (
-        <p className="mt-2 text-2xs font-semibold leading-4 text-ink-3">아직 체크한 항목이 없습니다. 현장에서 확인한 것만 눌러주세요.</p>
+        <p className="mt-2 text-xs font-medium leading-5 text-ink-3">아직 체크한 항목이 없습니다. 현장에서 확인한 것만 눌러주세요.</p>
       )}
     </Fold>
   );
@@ -1040,17 +1040,17 @@ function CustomChecklist({ c, update, showToast }) {
       <div className="space-y-2">
         {aiChecks.length ? (
           <div className="rounded-xl bg-brand-soft/60 p-2.5">
-            <p className="text-2xs font-bold text-brand-strong">🤖 AI가 이 현장에 맞춰 뽑은 확인 항목</p>
+            <p className="text-2xs font-semibold text-brand-strong">🤖 AI가 이 현장에 맞춰 뽑은 확인 항목</p>
             <div className="mt-1 space-y-1.5">
               {aiChecks.map((x, i) => (
                 <div key={i} className="flex items-start justify-between gap-2 rounded-lg bg-white px-2 py-1.5">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold leading-5 text-ink">{x.label}</p>
+                    <p className="text-xs font-semibold leading-5 text-ink">{x.label}</p>
                     {x.why ? <p className="text-2xs leading-4 text-ink-3">{x.why}</p> : null}
-                    {x.amount ? <p className="text-2xs font-bold text-rose-700">예상 +{x.amount}만</p> : null}
+                    {x.amount ? <p className="text-2xs font-semibold text-rose-700">예상 +{x.amount}만</p> : null}
                   </div>
                   {added(x.label) ? (
-                    <span className="shrink-0 text-2xs font-bold text-emerald-700">추가됨</span>
+                    <span className="shrink-0 text-2xs font-semibold text-emerald-700">추가됨</span>
                   ) : (
                     <SmallButton variant="white" className="shrink-0" onClick={() => addItem({ label: x.label, memo: x.why || '', amount: x.amount || 0 })}>
                       + 추가
@@ -1087,10 +1087,10 @@ function CustomChecklist({ c, update, showToast }) {
                       aria-label={`${it.label} 금액(만원)`}
                       onChange={(e) => update({ surveyAmounts: { ...(c.surveyAmounts || {}), [key]: e.target.value.replace(/[^\d.]/g, '') } })}
                     />
-                    <span className="text-sm font-bold text-ink-3">만</span>
+                    <span className="text-sm font-medium text-ink-3">만</span>
                   </span>
                 ) : (
-                  <span className="shrink-0 text-sm font-bold text-ink-3">{it.amount ? `+${it.amount}만` : '0만'}</span>
+                  <span className="shrink-0 text-sm font-medium text-ink-3">{it.amount ? `+${it.amount}만` : '0만'}</span>
                 )}
               </div>
             </div>

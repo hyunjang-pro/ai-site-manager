@@ -93,13 +93,13 @@ export default function LineEditor({ c, update, calc, showToast }) {
     <SectionCard fold title="추가 작업 넣기 · 견적 줄 고치기" subtitle="현장에서 발견한 일을 맨 위에서 바로 넣으세요. 고치면 총액·남는 돈이 같이 바뀝니다.">
       <div className="space-y-2">
         {calc.hasCalledPrice ? (
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900">
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
             손님과 합의한 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원은 그대로입니다. 줄을 고치면 남는 돈만 다시 계산됩니다.
           </p>
         ) : null}
         <div className="rounded-xl bg-slate-50 px-3 py-3">
           <p className="text-base font-bold text-ink">현장에서 발견한 추가 작업 넣기</p>
-          <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-3">합의 체크를 하면 손님 견적서에 별도 줄로 나갑니다. 체크 안 하면 합의 전으로만 표시됩니다.</p>
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">합의 체크를 하면 손님 견적서에 별도 줄로 나갑니다. 체크 안 하면 합의 전으로만 표시됩니다.</p>
           <div className="mt-2 grid grid-cols-[1fr_110px] gap-2">
             <TextInput aria-label="추가 작업 이름" value={extra.name} onChange={(e) => setExtra({ ...extra, name: e.target.value })} placeholder="예: 배관 교체" />
             <TextInput inputMode="numeric" aria-label="추가 금액(만원)" value={extra.amount} onChange={(e) => setExtra({ ...extra, amount: e.target.value })} placeholder="금액(만)" />
@@ -107,10 +107,10 @@ export default function LineEditor({ c, update, calc, showToast }) {
           <div className="mt-2 grid grid-cols-4 gap-1.5">
             {[['labor', '인건비'], ['material', '자재'], ['waste', '폐기물'], ['equip', '장비']].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setExtra({ ...extra, axis: k })}
-                className={cx('min-h-12 rounded-xl border text-xs font-bold', (extra.axis || 'labor') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>{label}</button>
+                className={cx('min-h-12 rounded-xl border text-xs font-semibold', (extra.axis || 'labor') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>{label}</button>
             ))}
           </div>
-          <label className="mt-2 flex min-h-12 items-center gap-2 text-xs font-bold text-ink-2">
+          <label className="mt-2 flex min-h-12 items-center gap-2 text-xs font-semibold text-ink-2">
             <input type="checkbox" checked={extra.agreed} onChange={(e) => setExtra({ ...extra, agreed: e.target.checked })} />
             손님과 금액까지 합의했습니다
           </label>
@@ -134,27 +134,27 @@ export default function LineEditor({ c, update, calc, showToast }) {
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-6 text-ink">
                   {i.name}
-                  {i.edited ? <span className="ml-1 rounded bg-blue-50 px-1 py-0.5 text-xs font-bold text-blue-800">직접 수정</span> : null}
-                  {i.isExtraLine && !i.agreed ? <span className="ml-1 rounded bg-amber-50 px-1 py-0.5 text-xs font-bold text-amber-800">합의 전</span> : null}
+                  {i.edited ? <span className="ml-1 rounded bg-blue-50 px-1 py-0.5 text-xs font-semibold text-blue-800">직접 수정</span> : null}
+                  {i.isExtraLine && !i.agreed ? <span className="ml-1 rounded bg-amber-50 px-1 py-0.5 text-xs font-semibold text-amber-800">합의 전</span> : null}
                 </p>
                 {i.detail ? <p className="text-xs leading-5 text-ink-3">{i.detail}</p> : null}
-                {i.editStale ? <p className="text-xs font-bold leading-4 text-rose-700">앱 계산값이 바뀌었습니다 (앱 {Math.round(i.engineAmount)}만) — 고친 값을 다시 확인하세요.</p> : null}
+                {i.editStale ? <p className="text-xs font-semibold leading-4 text-rose-700">앱 계산값이 바뀌었습니다 (앱 {Math.round(i.engineAmount)}만) — 고친 값을 다시 확인하세요.</p> : null}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="num text-xs font-bold text-ink-2">{Math.round(i.amount).toLocaleString('ko-KR')}만</span>
+                <span className="num text-xs font-semibold text-ink-2">{Math.round(i.amount).toLocaleString('ko-KR')}만</span>
                 {i.isExtraLine ? (
                   <>
-                    <button type="button" className="min-h-12 rounded-full border border-slate-300 bg-white px-3 text-xs font-bold"
+                    <button type="button" className="min-h-12 rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold"
                       onClick={() => update({ extraLines: (c.extraLines || []).map((x) => (`extra_${x.id}` === i.key ? { ...x, agreed: !x.agreed } : x)) })}>
                       {i.agreed ? '합의 취소' : '합의됨으로'}
                     </button>
-                    <button type="button" className="min-h-12 rounded-full border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700"
+                    <button type="button" className="min-h-12 rounded-full border border-rose-300 bg-white px-3 text-xs font-semibold text-rose-700"
                       onClick={() => setDeleteExtra(i)}>
                       지우기
                     </button>
                   </>
                 ) : (
-                  <button type="button" className="min-h-12 rounded-full border border-slate-300 bg-white px-3 text-xs font-bold"
+                  <button type="button" className="min-h-12 rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold"
                     onClick={() => { setOpenKey(openKey === i.key ? '' : i.key); setDraft({ kind: 'amount', amount: String(Math.round(i.amount)) }); }}>
                     고치기
                   </button>
@@ -166,7 +166,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
                 <div className="grid grid-cols-3 gap-1.5">
                   {[['amount', '금액 직접'], ['qty', '수량 × 단가'], ['labor', '명 × 일 × 일당']].map(([k, label]) => (
                     <button key={k} type="button" onClick={() => setDraft({ ...draft, kind: k })}
-                      className={cx('min-h-12 rounded-xl border text-xs font-bold', (draft.kind || 'amount') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>
+                      className={cx('min-h-12 rounded-xl border text-xs font-semibold', (draft.kind || 'amount') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>
                       {label}
                     </button>
                   ))}
@@ -205,7 +205,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
           <div className="mt-2 grid grid-cols-3 gap-1.5">
             {[['people', '사람이 더 들어갑니다'], ['wait', '기다리는 날만 늘었습니다'], ['faster', '인원 넣어 빨리 끝냅니다']].map(([k, label]) => (
               <button key={k} type="button" aria-pressed={dayMode === k} onClick={() => setDayMode(k)}
-                className={cx('min-h-12 rounded-xl border px-1 text-xs font-bold leading-4', dayMode === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-ink-2')}>
+                className={cx('min-h-12 rounded-xl border px-1 text-xs font-semibold leading-4', dayMode === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-ink-2')}>
                 {label}
               </button>
             ))}
@@ -216,7 +216,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
             <TextInput inputMode="decimal" aria-label="작업일수(일)" value={dayDraft} onChange={(e) => setDayDraft(e.target.value)} placeholder="며칠" className="text-center" />
             <button type="button" aria-label="일수 늘리기" className="h-12 w-12 shrink-0 rounded-xl bg-white text-xl font-black ring-1 ring-slate-300"
               onClick={() => setDayDraft(String((num(dayDraft) || 0) + 1))}>+</button>
-            <span className="shrink-0 text-sm font-bold text-ink-2">일</span>
+            <span className="shrink-0 text-sm font-semibold text-ink-2">일</span>
           </div>
           {dayPreview ? (
             <p className="mt-2 rounded-xl bg-white px-3 py-2.5 text-sm font-semibold leading-6 text-ink-2" aria-live="polite">
@@ -239,11 +239,11 @@ export default function LineEditor({ c, update, calc, showToast }) {
         {journal.length ? (
           <div className="rounded-xl bg-white px-3 py-3 ring-1 ring-slate-200">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-bold text-ink">바꾼 내역</p>
-              <button type="button" className="min-h-12 rounded-full border border-slate-300 px-3 text-xs font-bold" onClick={undoLast}>마지막 변경 되돌리기</button>
+              <p className="text-xs font-semibold text-ink">바꾼 내역</p>
+              <button type="button" className="min-h-12 rounded-full border border-slate-300 px-3 text-xs font-semibold" onClick={undoLast}>마지막 변경 되돌리기</button>
             </div>
             {journal.slice(0, 5).map((j, idx) => (
-              <p key={idx} className="mt-1 text-xs font-semibold leading-5 text-ink-3">{String(j.at || '').slice(0, 10)} · {j.label}</p>
+              <p key={idx} className="mt-1 text-xs font-medium leading-5 text-ink-3">{String(j.at || '').slice(0, 10)} · {j.label}</p>
             ))}
           </div>
         ) : null}

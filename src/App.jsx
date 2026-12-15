@@ -201,7 +201,7 @@ export default function App() {
               {screen === 'case' ? activeCase?.title || '현장' : screen === 'bids' ? '관공서 일감' : 'AI 현장 매니저'}
             </div>
             {screen === 'case' ? null : (
-            <div className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-ink-3">
+            <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-3">
               {screen === 'bids' ? (
                 <span className="truncate">안동·경북 실제 공고 · 수집일 기준</span>
               ) : (
@@ -245,7 +245,7 @@ export default function App() {
       </header>
 
       {screen === 'bids' ? (
-        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">불러오는 중…</p>}>
+        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-medium text-ink-3">불러오는 중…</p>}>
           <BidsScreen onImport={handleImportBid} />
         </Suspense>
       ) : screen === 'home' || !activeCase ? (
@@ -261,7 +261,7 @@ export default function App() {
           onOpenBids={() => setScreen('bids')}
         />
       ) : (
-        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">현장 화면을 불러오는 중…</p>}>
+        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-medium text-ink-3">현장 화면을 불러오는 중…</p>}>
         <Workspace
           key={activeCase.id}
           activeCase={activeCase}
@@ -282,12 +282,12 @@ export default function App() {
       )}
 
       {newCaseOpen ? (
-        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">새 현장 화면을 불러오는 중…</p>}>
+        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-medium text-ink-3">새 현장 화면을 불러오는 중…</p>}>
           <NewCaseModal open={newCaseOpen} onClose={() => setNewCaseOpen(false)} onCreate={handleCreate} settings={state.settings} />
         </Suspense>
       ) : null}
       {settingsOpen ? (
-      <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">설정 화면을 불러오는 중…</p>}>
+      <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-medium text-ink-3">설정 화면을 불러오는 중…</p>}>
       <SettingsModal
         open={settingsOpen}
         bigText={bigText}

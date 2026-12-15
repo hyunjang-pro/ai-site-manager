@@ -1,8 +1,9 @@
-// 유사사례 풀 생성 (라운드23) — 수집 케이스 497건에서 앱에 임베딩할 실사례만 정제한다.
+// 유사사례 풀 생성 (라운드32) — 수집 케이스 509건에서 앱에 임베딩할 실사례만 정제한다.
 //
 // 입력: ~/workspace/ai-site-manager/{interior-quote-db-2026,quote-cases-extra,
 //        quote-cases-r14,quote-cases-extra2,quote-cases-r18,quote-cases-r19,
-//        quote-cases-r20,quote-cases-r21,quote-cases-r22,quote-cases-r23}.json (총 497건)
+//        quote-cases-r20,quote-cases-r21,quote-cases-r22,quote-cases-r23,quote-cases-r24,
+//        quote-cases-r25,quote-cases-r26,quote-cases-r27,quote-cases-r28}.json (총 509건)
 // 출력: src/lib/referencePool.js (튜플 배열 — 번들 크기를 위해 필요 필드만)
 //
 // 정제 기준:
@@ -79,7 +80,7 @@ const drop = (reason) => { excluded[reason] = (excluded[reason] || 0) + 1; };
 let collected = 0;
 
 // ── 범위확인 실사례 (extra·r14·extra2·r18·r19·r20·r21) ──
-for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json']) {
+for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json']) {
   for (const c of read(file).cases) {
     collected += 1;
     if (!['A', 'B'].includes(c.grade)) { drop('C/D등급'); continue; }

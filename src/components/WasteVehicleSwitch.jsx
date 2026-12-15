@@ -9,7 +9,7 @@ export default function WasteVehicleSwitch({ c, update, showToast, className = '
     <div className={cx('rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200', className)}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-bold text-amber-900">폐기물 차량 (1탭으로 바꾸기)</p>
-        <span className="rounded-lg bg-white px-2 py-0.5 text-2xs font-bold text-amber-800">
+        <span className="rounded-lg bg-white px-2 py-0.5 text-2xs font-semibold text-amber-800">
           {current.tons}톤
         </span>
       </div>
@@ -26,20 +26,20 @@ export default function WasteVehicleSwitch({ c, update, showToast, className = '
                 if (showToast) showToast(`${v.label} 기준으로 다시 계산했습니다`);
               }}
               className={cx(
-                'flex min-h-12 flex-col items-center justify-center rounded-xl px-1 text-xs font-bold leading-4 transition',
+                'flex min-h-12 flex-col items-center justify-center rounded-xl px-1 text-xs font-semibold leading-4 transition',
                 on ? 'bg-amber-500 text-white shadow-sm' : 'bg-white text-amber-900 ring-1 ring-amber-200'
               )}
             >
               <span>{v.label}</span>
-              <span className={cx('num text-xs font-bold', on ? 'text-amber-50' : 'text-amber-700')}>
+              <span className={cx('num text-xs font-semibold', on ? 'text-amber-50' : 'text-amber-700')}>
                 약 {Math.round(Number(v.rate) || 0)}만
               </span>
             </button>
           );
         })}
       </div>
-      <p className="mt-1.5 text-2xs font-semibold leading-4 text-amber-800">{current.note}</p>
-      <p className="mt-1 text-2xs font-semibold leading-4 text-amber-700">
+      <p className="mt-1.5 text-xs font-semibold leading-5 text-amber-800">{current.note}</p>
+      <p className="mt-1 text-xs font-semibold leading-5 text-amber-700">
         차량 값에 상차·운반·처리 인건비가 다 들어 있습니다. 인부비를 따로 또 붙이지 않습니다.
       </p>
     </div>

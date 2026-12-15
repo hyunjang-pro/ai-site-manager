@@ -9,6 +9,7 @@
 //  5) 케이스 풀 497건(r23 4건 B등급, 임베딩 304건·범위확인 106). 지방 B 0건 정직 기록.
 // 가격정책 계수(원복 축소·저가 할인·지역계수)는 적용하지 않았다.
 import { classifyRequest, autoCaseTitle } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate } from '../src/lib/docs.js';
@@ -22,6 +23,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -132,7 +136,7 @@ const normal = [
   ['24평 철거 돈이 비싸면 안 돼요', 243],
   ['인력 2명 하루 부탁해요', 52],
   ['창호 8짝 교체해주세요', 670],
-  ['15평 상가 원상복구', 184],
+  ['15평 상가 원상복구 설비까지 원래대로', 263],
   ['32평 아파트 전체 철거', 364],
 ];
 let normalOpen = 0;
@@ -177,15 +181,15 @@ const simOf = (text) => {
 
 // ── F: 케이스 풀 497건 ──
 {
-  ok('풀 497건 재생성', POOL_META.collected === 497 && POOL_META.embedded === 304
-    && POOL_META.detail === 106 && POOL_META.nodetail === 198 && POOL_ROWS.length === 304,
+  ok('풀 508건 재생성(라운드26 갱신)(라운드25 갱신)(라운드24 갱신)', POOL_META.collected === 509 && POOL_META.embedded === 316
+    && POOL_META.detail === 118 && POOL_META.nodetail === 198 && POOL_ROWS.length === 316,
   JSON.stringify(POOL_META));
   ok('r23 신규 케이스 임베딩 3건 (평수·총액 있는 B등급)',
     ['R23-001', 'R23-002', 'R23-003'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
   ok('r23 폐기물처리 제외 (톤수 없음)', !POOL_ROWS.some((r) => r[0] === 'R23-004'));
   ok('풀 개인정보·URL 없음', POOL_ROWS.every((r) => !/https?:|01[016789][-\s]?\d{3,4}/.test(JSON.stringify(r))));
   const full = simOf('24평 철거 해주세요');
-  ok('근거 문구 497·304', full.basis.includes('수집 497건') && full.basis.includes('304건')
+  ok('근거 문구 508·315', full.basis.includes('수집 509건') && full.basis.includes('316건')
     && full.basis.includes('시세 참고 44건'), full.basis);
 }
 

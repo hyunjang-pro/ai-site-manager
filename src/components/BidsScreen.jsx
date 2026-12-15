@@ -57,20 +57,20 @@ export default function BidsScreen({ onImport }) {
         value={String(stats.open)}
         unit="건 접수 중"
         sub={`안동시 ${stats.andong}건 · 5일 안에 마감 ${stats.soon}건`}
-        badge={<span className="rounded-lg bg-white/10 px-2 py-1 text-2xs font-bold text-blue-100">나라장터 실제 공고</span>}
+        badge={<span className="rounded-lg bg-brand-soft px-2 py-1 text-2xs font-semibold text-brand-strong">나라장터 실제 공고</span>}
       >
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-white/10 p-1.5 text-center">
+        <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-50 p-1.5 text-center ring-1 ring-slate-200/70">
           <div>
-            <p className="text-xs font-bold text-blue-100">안동시</p>
-            <p className="num text-lg font-black text-white">{stats.andong}</p>
+            <p className="text-xs font-medium text-ink-3">안동시</p>
+            <p className="num text-lg font-black text-ink">{stats.andong}</p>
           </div>
           <div>
-            <p className="text-xs font-bold text-blue-100">경북·인근</p>
-            <p className="num text-lg font-black text-white">{stats.open - stats.andong}</p>
+            <p className="text-xs font-medium text-ink-3">경북·인근</p>
+            <p className="num text-lg font-black text-ink">{stats.open - stats.andong}</p>
           </div>
           <div>
-            <p className="text-xs font-bold text-blue-100">전체 수집</p>
-            <p className="num text-lg font-black text-white">{stats.total}</p>
+            <p className="text-xs font-medium text-ink-3">전체 수집</p>
+            <p className="num text-lg font-black text-ink">{stats.total}</p>
           </div>
         </div>
       </Hero>
@@ -148,7 +148,7 @@ export default function BidsScreen({ onImport }) {
       </div>
 
       <div className="mt-3 flex items-center justify-between px-0.5">
-        <p className="text-xs font-bold text-ink-3">
+        <p className="text-xs font-medium text-ink-3">
           {list.length}건{activeFilters ? ` · 필터 ${activeFilters}` : ''}
         </p>
         <div className="flex items-center gap-2">
@@ -216,13 +216,13 @@ function BidRow({ bid, onOpen }) {
               <Pill tone={statusTone(bid)} icon={false} dot>
                 {closed ? '마감' : dLabel(bid.deadline)}
               </Pill>
-              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-ink-2">{bid.trade}</span>
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-ink-2">{bid.trade}</span>
               {bid.regionKey === 'andong' ? (
-                <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-bold text-blue-700">안동</span>
+                <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-700">안동</span>
               ) : null}
             </div>
             <h3 className="mt-1.5 line-clamp-2 text-[0.9375rem] font-bold leading-5 tracking-tight text-ink">{bid.title}</h3>
-            <p className="mt-0.5 truncate text-xs font-semibold text-ink-3">
+            <p className="mt-0.5 truncate text-xs font-medium text-ink-3">
               {bid.org}
               {bid.restrictionNote ? ` · ${bid.restrictionNote}` : ''}
             </p>
@@ -232,20 +232,20 @@ function BidRow({ bid, onOpen }) {
 
         <div className="mt-2.5 flex items-end justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
           <div>
-            <p className="text-xs font-bold text-ink-3">공고에 적힌 가격</p>
+            <p className="text-xs font-medium text-ink-3">공고에 적힌 가격</p>
             <p className="num text-lg font-black leading-6 text-ink">{wonText(p.est)}원</p>
           </div>
           <div className="text-right">
-            <p className="text-xs font-bold text-ink-3">이 가격으로 입찰하면</p>
+            <p className="text-xs font-medium text-ink-3">이 가격으로 입찰하면</p>
             <p className="num text-sm font-bold text-brand-strong">{wonText(p.bidPrice)}원</p>
           </div>
           <div className="text-right">
-            <p className="text-xs font-bold text-ink-3">예상 남는 돈</p>
+            <p className="text-xs font-medium text-ink-3">예상 남는 돈</p>
             <p className={cx('num text-sm font-bold', p.profit > 0 ? 'text-emerald-700' : 'text-rose-600')}>+{wonText(p.profit)}원</p>
           </div>
         </div>
 
-        <p className="mt-1.5 truncate text-2xs font-semibold text-ink-3">
+        <p className="mt-1.5 truncate text-xs font-medium text-ink-3">
           면허: {bid.licenseRequired ? (bid.licenses || []).join(' · ') || '공고문 확인' : '제한 없음'}
         </p>
       </Card>
@@ -278,7 +278,7 @@ function BidDetail({ bid, onClose, onImport }) {
       <div className="rounded-2xl bg-slate-50 p-3.5">
         <h3 className="text-base font-bold leading-6 text-ink">{bid.title}</h3>
         <p className="mt-1 text-sm leading-6 text-ink-2">{bid.summary}</p>
-        <p className="mt-1.5 text-2xs font-bold text-amber-700">{bid.note}</p>
+        <p className="mt-1.5 text-xs font-semibold text-amber-700">{bid.note}</p>
       </div>
 
       <div>
@@ -286,7 +286,7 @@ function BidDetail({ bid, onClose, onImport }) {
         <div className="overflow-hidden rounded-2xl ring-1 ring-slate-200">
           {rows.map((r, i) => (
             <div key={r.label} className={cx('flex items-center justify-between gap-2 px-3.5 py-2.5', i % 2 ? 'bg-slate-50' : 'bg-white')}>
-              <span className="text-xs font-bold text-ink-3">{r.label}</span>
+              <span className="text-xs font-medium text-ink-3">{r.label}</span>
               <span
                 className={cx(
                   'num text-sm font-bold',
@@ -298,7 +298,7 @@ function BidDetail({ bid, onClose, onImport }) {
             </div>
           ))}
         </div>
-        <p className="mt-1.5 text-2xs leading-4 text-ink-3">
+        <p className="mt-1.5 text-xs leading-5 text-ink-3">
           탈락선 가격으로 쓰면 남는 돈이 {wonText(p.floor - p.cost)}원까지 줄어듭니다. 인건비·폐기물이 오르면 남는 돈은 더 줄어듭니다.
           공고에 적힌 가격은 부가세 제외 금액이라, 실제 입찰은 원문의 <b>기초금액(부가세 포함)</b>으로 다시 계산하세요.
         </p>
@@ -333,7 +333,7 @@ function BidDetail({ bid, onClose, onImport }) {
           href={bid.url}
           target="_blank"
           rel="noreferrer"
-          className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2"
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2"
         >
           <ExternalLink className="h-4 w-4" /> 공고 상세
         </a>

@@ -14,7 +14,7 @@ export default function SignalBanner({ signal, caption }) {
   const Icon = s.Icon;
   return (
     <div className={cx('rounded-2xl px-4 py-3 ring-1', s.box)} role="status" aria-label={`판단: ${signal.title}`}>
-      <p className={cx('flex items-start gap-2 text-base font-black leading-6', s.title)}>
+      <p className={cx('flex items-start gap-2 text-base font-bold leading-6', s.title)}>
         <Icon aria-hidden className="mt-0.5 h-6 w-6 shrink-0" strokeWidth={2.4} />
         <span>{signal.title}</span>
       </p>

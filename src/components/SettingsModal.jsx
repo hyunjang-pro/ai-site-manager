@@ -197,7 +197,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         />
       </Field>
       {Number(agencyFeeRate) > 10 ? (
-        <p className="text-xs font-bold text-rose-600">10%를 넘기면 직업안정법 위반 소지가 있습니다.</p>
+        <p className="text-xs font-semibold text-rose-600">10%를 넘기면 직업안정법 위반 소지가 있습니다.</p>
       ) : null}
 
       </Fold>
@@ -221,12 +221,12 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
             return (
               <Details key={group.group} label={group.group} defaultOpen={!!rateSearch.trim()}>
                 {group.hint ? (
-                  <p className="mb-2 text-xs font-semibold leading-5 text-ink-3">{group.hint}</p>
+                  <p className="mb-2 text-xs font-medium leading-5 text-ink-3">{group.hint}</p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-1.5">
                   {fields.map((f) => (
                     <label key={f.path.join('.')} className="block rounded-xl bg-white px-2.5 py-2 ring-1 ring-slate-200/70">
-                      <span className="mb-1 flex items-center gap-1 text-xs font-bold leading-5 text-ink-2">
+                      <span className="mb-1 flex items-center gap-1 text-xs font-semibold leading-5 text-ink-2">
                         {snapshotRef.current && String(rateRaw(rates, f.path)) !== String(rateRaw(snapshotRef.current.rates, f.path)) ? (
                           <span aria-label="바꾼 칸" className="h-2 w-2 shrink-0 rounded-full bg-brand" />
                         ) : null}
@@ -251,7 +251,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                         className="num w-full border-0 bg-transparent p-0 text-base font-bold text-ink outline-none focus:ring-0"
                       />
                       {String(f.unit).includes('㎡') ? (
-                        <span className="mt-0.5 block text-xs font-bold leading-3 text-brand-strong/80">
+                        <span className="mt-0.5 block text-xs font-semibold leading-3 text-brand-strong/80">
                           (평당 약 {perPyeong(getRate(rates, f.path))}만)
                         </span>
                       ) : null}
@@ -285,11 +285,11 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-base font-bold text-ink">AI 분석 연결 (Gemini 키)</p>
-            <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">
+            <p className="mt-0.5 text-xs font-medium leading-4 text-ink-3">
               사진과 글을 함께 읽어 공사 종류·자재·인력을 뽑습니다. 비워두셔도 앱은 됩니다 — 이 칸은 아들이 설정합니다.
             </p>
           </div>
-          <span className={cx('shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold', apiKey.trim() ? 'bg-brand text-white' : 'bg-white text-ink-3')}>
+          <span className={cx('shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-medium', apiKey.trim() ? 'bg-brand text-white' : 'bg-white text-ink-3')}>
             {apiKey.trim() ? '켜짐' : '꺼짐'}
           </span>
         </div>
@@ -317,29 +317,29 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
             href={GEMINI_KEY_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-12 items-center gap-1 rounded-xl bg-white px-3 text-xs font-bold text-brand-strong ring-1 ring-brand/30"
+            className="inline-flex min-h-12 items-center gap-1 rounded-xl bg-white px-3 text-xs font-semibold text-brand-strong ring-1 ring-brand/30"
           >
             키 받는 곳 <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
         {aiTest && aiTest !== 'busy' ? (
           <div className="mt-1.5">
-            <p className={cx('text-2xs font-bold', aiTest.ok ? 'text-emerald-700' : 'text-rose-700')}>
+            <p className={cx('text-2xs font-semibold', aiTest.ok ? 'text-emerald-700' : 'text-rose-700')}>
               {aiTest.ok ? '' : ''}
               {aiTest.msg}
             </p>
             {!aiTest.ok && aiTest.hint ? <p className="mt-0.5 text-2xs font-semibold leading-4 text-rose-700/80">{aiTest.hint}</p> : null}
-            {aiTest.detail ? <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">{aiTest.detail}</p> : null}
+            {aiTest.detail ? <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">{aiTest.detail}</p> : null}
           </div>
         ) : null}
-        <p className="mt-1.5 text-2xs font-semibold leading-4 text-ink-3">
+        <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">
           키는 이 폰에만 저장됩니다.
         </p>
 
         {/* 부모님 폰에 설정 통째로 보내기 — 키를 부모님이 직접 칠 필요 없게 */}
         <div className="mt-2 rounded-xl bg-white/85 p-2.5 ring-1 ring-brand/25">
-          <p className="text-2xs font-bold text-ink-2">부모님·가족 폰에 그대로 켜기</p>
-          <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
+          <p className="text-2xs font-semibold text-ink-2">부모님·가족 폰에 그대로 켜기</p>
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
             업체 정보·단가표만 링크 하나에 담습니다. AI 키·계좌는 링크에 넣지 않으니, 그 폰 설정에서 직접 넣어 주세요. 링크를 열고 가족 비밀번호를 누르면 자동으로 적용됩니다. 링크는 가족에게만 보내세요.
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">

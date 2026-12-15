@@ -10,7 +10,7 @@
 //      계산되는데 범위가 좁혀진 신호도 같은 방식으로 막는다.
 // 정상 문장(일정·부가세 별도·엘베 없이·수량만 등)은 신호로 세지 않아 과차단을 줄인다.
 import { josa } from './josa.js';
-import { MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, WASTE_SELF_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC } from './engine/text.js';
+import { MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, WASTE_SELF_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC, prohibitDecisions, prohibitTargets, maskMartialHall } from './engine/text.js';
 // 확인 질문 조사 — '은(는)' 표기를 그대로 노출하지 않고 받침에 맞게 붙인다 (라운드18 P2)
 const jp = (word, pair) => josa(word, pair).slice(String(word).length);
 //
@@ -35,7 +35,7 @@ const CONCEPTS = [
   ['demolition', '철거', 'scope', /철거/],
   ['overlay', '덧방', 'method', /덧방/],
   ['fulldemo', '올철거', 'method', /올철거/],
-  ['waste', '폐기물', 'waste', /폐기물|반출|잔재|쓰레기/],
+  ['waste', '폐기물', 'waste', /폐기물|폐자재|반출|잔재|쓰레기/],
   ['tile', '타일', 'scope', /타일/],
   ['grout', '줄눈', 'sub', /줄눈/],
   ['waterproof', '방수', 'scope', /방수/],
@@ -57,7 +57,8 @@ const CONCEPTS = [
   ['room', '방', 'space', /(?<![가-힣])방(?=\s*(?:하나|한|두|세|\d|만|은|는|이|가|도))/],
   ['entrance', '현관', 'space', /현관/],
   ['balcony', '베란다', 'space', /베란다|발코니/],
-  ['furniture', '가구', 'sub', /가구|침대|소파|장롱/],
+  ['furniture', '가구', 'sub', /가구|침대|소파|장롱|(?<!아일랜드\s?)식탁|책상|서랍장|책장|피아노|화장대|옷장|테이블|의자/],
+  ['fixtureonly', '집기', 'sub', /집기|비품/],
   ['aircon', '에어컨', 'sub', /에어컨|에어콘/],
   ['sign', '간판', 'sub', /간판/],
   ['builtin', '붙박이장', 'sub', /붙박이장|붙박이|수납장/],
@@ -99,11 +100,12 @@ const CONCEPTS = [
   ['curtain', '커튼', 'accessory', /커튼|블라인드/],
   ['appliance', '가전', 'accessory', /냉장고|세탁기|건조기/],
   ['expansion', '확장', 'nonscope', /확장/],
-  ['material', '자재', 'material', /자재/],
+  ['material', '자재', 'material', /(?<!폐)자재/], // 폐자재 속 자재는 자재비가 아니다 (라운드27)
 ];
 const conceptOf = (id) => CONCEPTS.find(([c]) => c === id);
 function conceptsIn(text) {
-  const t = String(text || '');
+  // 무도장 업종 속 '도장'은 페인트 개념이 아니다 (라운드33) — 표적 표기는 원문 유지
+  const t = maskMartialHall(String(text || ''));
   return CONCEPTS.filter(([, , , re]) => re.test(t)).map(([id]) => id);
 }
 
@@ -162,7 +164,7 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
 // 'X만'으로 좁혀도 가격이 그 범위대로 나오는 조합 (모델링된 제한)
 const MODELED_ONLY = {
   wallpaper: ['wallpaper', 'floor', 'wood'],
-  demolition: ['demolition', 'waste', 'furniture', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
+  demolition: ['demolition', 'waste', 'furniture', 'fixtureonly', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
   bathroom: ['tile', 'overlay', 'bathroom'],
   kitchen: ['sink', 'counter', 'kitchen'],
   window: ['window'],
@@ -250,8 +252,8 @@ const BENIGN_ONLY_WORDS = /^(주말|평일|토요일|일요일|현금|카드|계
 const MARKERS = [
   ['negate', /말고|빼고|빼주세요|빼\s*주세요|제외|안\s*(?:해요|합니다|해|함|하고|할래요|할게요|하겠습니다|하려고)|(?<![가-힣])하지\s*(?:않|마세요|말)|싫고|싫어요|싫습니다|필요\s*없|생략|건너뛰|포함하지|포함\s*안|안\s*해도|하지\s*않아도|안\s*(?:치워도|버려도|처리해도|반출해도|가져가도|실어가도)\s*(?:돼|되|괜찮)|부담(?:돼서|되서|스러워서|이라)|비싸서|패스(?:할게요|해주세요|하고)|(?<![가-힣])(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\s)[가-힣]{1,7}지\s*(?:마세요|말고|말아)/],
   ['defer', /다음에|나중에|추후|보류|미룰|미루|미뤄|다음\s*기회|다음번에|나중으로|연기(?:할게요|해주세요|하고)|(?:명절|설|추석)\s*(?:지나고|지나서|후|뒤)(?:에)?\s*(?:할게요|할래요|하려고|하겠습니다|할\s*거예요)|(?:한|두|세|몇)\s*(?:달|주)\s*(?:있다가|지나서|지나고)\s*(?:할게요|할래요|하려고|하겠습니다|할\s*거예요)|나중에\s*따로\s*(?:할게요|하겠습니다|할래요)|따로\s*(?:할게요|하겠습니다|할래요)|(?:다음\s*(?:주|달|해)|내년|(?:봄|여름|가을|겨울)(?:에|쯤)?|(?:이사|입주|계약)\s*(?:후|뒤|하고\s*나서|끝나고|끝나면)|몇\s*(?:주|달)\s*(?:뒤|후)|(?:한|두|세)\s*(?:주|달)\s*(?:뒤|후)|연말|연초|돈\s*(?:모아서|모으고|모이면|생기면)|(?:애들|아이들|애)?\s*방학(?:\s*때|에|하면|하고)?|월급\s*(?:받으면|나오면|들어오면)|보너스\s*받으면|여유\s*(?:생기면|되면)|형편\s*(?:되면|나아지면|풀리면)|시간\s*(?:되면|나면))(?:에|쯤)?\s*(?:할게요|할래요|하려고|하겠습니다|미룰게요|할\s*거예요)/],
-  ['self', /(?:저희가|우리가|제가|본인이|직접|알아서|저희\s*쪽에서|우리\s*쪽에서)\s*(?:알아서\s*)?(?:치우|버리|처리|할게|하겠|준비|구매|사둘|사올|구해|정리|반출|실어|가져가|운반|떼어\s*(?:갈게요|가겠습니다|놓을게요)|빼\s*(?:놓을게요|둘게요)|빼놓을게요|치워\s*(?:놓을게요|둘게요)|옮겨\s*(?:놓을게요|둘게요|갈게요))|(?:저희\s*|우리\s*|아는\s*|지인\s*)?(?:트럭|용달|차)(?:으로|로)\s*(?:뺄게요|빼겠습니다|실어|가져갈게요|옮길게요|처리할게요|나를게요|치울게요)|실어\s*(?:갈게요|나를게요|나르겠습니다)|(?:업체|수거\s*업체|처리\s*업체)\s*(?:부르지|호출하지)\s*(?:마세요|말고)|(?:업체|수거\s*업체|처리\s*업체)?\s*(?:따로|별도로)\s*(?:업체\s*)?(?:부를게요|부르겠습니다|호출할게요|맡길게요|시킬게요)|떼어\s*(?:갈게요|가겠습니다|놓을게요|둘게요)|빼놓을게요|봉투에\s*(?:담아|담아서|넣어)|처리했어요|처리했습니다|불렀어요|불렀습니다|쌓아둘게요|쌓아뒀어요|갖다\s*놓을게요|가져가신대요|맡겼어요|계약했어요/],
-  ['keep', new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})다|${PROHIBIT_SRC}|` + /그대로\s*(?:두고|사용|쓰고|유지|해\s*주세요|해주세요|예요|입니다|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?)|그대로(?=[\s,.]|$)|유지(?:하고|해\s*주세요|해주세요)|살려\s*(?:두고|주세요)|남겨\s*(?:두고|주세요)|남기고|남겨놓고|살리고|살려놓고|(?:계속|다시|그대로|기존대로)\s*(?:쓸|사용)|쓸\s*(?:거예요|거에요|겁니다|게요)|사용할\s*(?:거예요|겁니다)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|둬\s*주세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고|말아)|망가뜨리지|망가트리지|훼손(?:하지|시키지)|상하게\s*하지|흠집\s*(?:내지|나지)|보존|지켜\s*(?:주세요|줘)|보호해\s*주세요|못\s*(?:건드|뜯|손대)|기존[^,.]{0,8}(?:사용|써\s*주세요|쓸게요|쓸래요)|재사용|재활용(?:할|해서|하려고)?|다시\s*활용|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,8}\s*(?:거예요|거에요|겁니다)|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,7}(?:게요|겠습니다|어요|아요|습니다|니다)/.source)],
+  ['self', /(?:저희가|우리가|제가|본인이|직접|알아서|저희\s*쪽에서|우리\s*쪽에서)\s*(?:알아서\s*)?(?:치우|버리|처리|할게|하겠|준비|구매|사둘|사올|구해|정리|반출|실어|가져가|운반|떼어\s*(?:갈게요|가겠습니다|놓을게요)|빼\s*(?:놓을게요|둘게요)|빼놓을게요|치워\s*(?:놓을게요|둘게요)|옮겨\s*(?:놓을게요|둘게요|갈게요))|(?:저희\s*|우리\s*|아는\s*|지인\s*)?(?:트럭|용달|차)(?:으로|로)\s*(?:뺄게요|빼겠습니다|실어|가져갈게요|옮길게요|처리할게요|나를게요|치울게요)|실어\s*(?:갈게요|나를게요|나르겠습니다)|(?:업체|수거\s*업체|처리\s*업체)\s*(?:부르지|호출하지)\s*(?:마세요|말고)|(?:업체|수거\s*업체|처리\s*업체)?\s*(?:따로|별도로)\s*(?:업체\s*)?(?:부를게요|부르겠습니다|호출할게요|맡길게요|시킬게요)|떼어\s*(?:갈게요|가겠습니다|놓을게요|둘게요)|빼놓을게요|봉투에\s*(?:담아|담아서|넣어)|처리했어요|처리했습니다|불렀어요|불렀습니다|쌓아둘게요|쌓아뒀어요|갖다\s*놓을게요|가져가신대요|맡겼어요|계약했어요|책임(?:질게요|지겠습니다|지기로\s*했어요|져줄게요|져준대요)|알아봐(?:놨어요|놓았어요|뒀어요)|(?:구해|정해|예약해|섭외해)(?:놨어요|놓았어요|뒀어요)|(?:관리실|관리사무소|관리소)(?:에서|이|가)?\s*(?:처리해준대요|치워준대요|가져가기로\s*했어요|처리하기로\s*했어요|치워주기로\s*했어요|맡기로\s*했어요)/],
+  ['keep', new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|${PROHIBIT_SRC}|` + /그대로\s*(?:두고|사용|쓰고|유지|해\s*주세요|해주세요|예요|입니다|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?)|그대로(?=[\s,.]|$)|유지(?:하고|해\s*주세요|해주세요)|살려\s*(?:두고|주세요)|남겨\s*(?:두고|주세요)|남기고|남겨놓고|살리고|살려놓고|(?:계속|다시|그대로|기존대로)\s*(?:쓸|사용)|쓸\s*(?:거예요|거에요|겁니다|게요)|사용할\s*(?:거예요|겁니다)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|둬\s*주세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고|말아)|망가뜨리지|망가트리지|훼손(?:하지|시키지)|상하게\s*하지|흠집\s*(?:내지|나지)|보존|지켜\s*(?:주세요|줘)|보호해\s*주세요|못\s*(?:건드|뜯|손대)|기존[^,.]{0,8}(?:사용|써\s*주세요|쓸게요|쓸래요)|재사용|재활용(?:할|해서|하려고)?|다시\s*활용|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,8}\s*(?:거예요|거에요|겁니다)|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,7}(?:게요|겠습니다|어요|아요|습니다|니다)/.source)],
   ['separate', /별도|없이|따로\s*(?:계산|청구|해\s*주세요|해주세요|해요|할게요|하겠습니다|할래요)/],
 ];
 const MARKER_LABEL = {
@@ -285,7 +287,11 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const negatedConcepts = new Set();
   (negated || []).forEach((w) => conceptsIn(w).forEach((c) => negatedConcepts.add(c)));
 
-  const label = (id) => conceptOf(id)?.[1] || id;
+  // 표적 표기는 손님이 쓴 낱말대로 (라운드24 P2: 벽지만 말했는데 '도배'로 표시 금지)
+  const label = (id) => {
+    if (id === 'wallpaper' && /벽지/.test(String(text || '')) && !/도배/.test(String(text || ''))) return '벽지';
+    return conceptOf(id)?.[1] || id;
+  };
   const conflictQuestion = (kind, id) =>
     `'${label(id)}'${jp(label(id), '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 견적에는 '${label(id)}'${jp(label(id), '이/가')} 들어가 있습니다. 빼고 계산할지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
 
@@ -318,6 +324,56 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const universeQuestion = (kind, id) =>
     `'${label(id)}'${jp(label(id), '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 금액·문자는 전체 범위 기준이라 '${label(id)}'${jp(label(id), '을/를')} 남기는 내용이 반영되지 않았습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
 
+  // ── 0) 금지·유지 결정 구문 백스톱 (라운드26) ──
+  // "안 하기로/하지 않기로/그대로 두기로" 구문은 주어 명사가 사전에 없어도
+  // (후드·등·새시) 확인 게이트로 닫고, 표적은 손님이 쓴 주어 그대로 말한다
+  // (중문을 '문', 새시를 '철거'로 어긋나게 말하던 P2 해소). 정확히 반영된
+  // 제외(도배 현장 장판·폐기물 제외)와 그 공종 일이 아닌 부속품 유지
+  // (주방 후드·도배 에어컨)는 통과시킨다.
+  const handledDecisionSubjects = new Set();
+  const handledDecisionConcepts = new Set();
+  for (const d of prohibitDecisions(t)) {
+    if (d.benign || d.person) continue;
+    const ids = conceptsIn(d.subject);
+    const id = ids[0] || '';
+    if (id && negatedConcepts.has(id) && !mentionedWork.has(id) && exclusionModeled(id)) continue;
+    if (id && modeledConsistent(id)) continue;
+    if (id && (conceptOf(id)[2] === 'accessory' || ACCESSORY_IDS.includes(id))
+      && !['demolition', 'combined'].includes(trade)) continue;
+    handledDecisionSubjects.add(d.subject);
+    if (id) handledDecisionConcepts.add(id);
+    signals.push({ kind: 'keep', concept: id || `unknown:${d.subject}`, clause: d.clause });
+    push('keep', id || `unknown:${d.subject}`,
+      `'${d.subject}'${jp(d.subject, '은/는')} 그대로 두기로 한 범위로 말씀하셨는데, 지금 금액·문자는 전체 범위 기준이라 '${d.subject}'${jp(d.subject, '을/를')} 남기는 내용이 반영되지 않았습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`);
+  }
+
+  // ── 0-2) 금지 표적 보존 (라운드30, crossreview-r29 P1) ──
+  // "에어컨은 건드리지 마세요"·"식기세척기는 빼면 안 돼요"·"비데는 떼면 안 돼요"는
+  // 주어가 사전 밖이어도 표적을 그대로 짚어 확인 게이트로 닫는다. 설치형 설비
+  // (에어컨)는 철거 범위에 들어갈 수 있어 부속품 면제를 받지 않는다. 냉장고·건조기
+  // 같은 이동 가전과 그 공종 일이 아닌 부속품 유지는 기존대로 통과한다.
+  for (const subject of prohibitTargets(t)) {
+    if (handledDecisionSubjects.has(subject)) continue;
+    const ids = conceptsIn(subject);
+    const id = ids[0] || '';
+    if (id && modeledConsistent(id)) continue;
+    if (id && negatedConcepts.has(id) && !mentionedWork.has(id) && exclusionModeled(id)) continue;
+    const installedFixture = /에어컨|에어콘|식기세척기|비데/.test(subject);
+    // 무거운 이동 가구 (라운드31 P2 → 라운드32 확장): 피아노·김치냉장고·안마의자·장롱에
+    // 냉장고·소파·세탁기·침대까지, '건드리지/손대지 마세요' 금지 형태는 부속품 면제로
+    // 무반영 열리지 않는다 — 파손·반출 동선 위험을 표적 짚어 확인한다.
+    // '냉장고는 그대로 두고 철거해주세요' 같은 유지+진행 문장은 금지 표적이 아니라 기존대로 열린다.
+    const heavyMovable = /피아노|김치냉장고|안마의자|장롱|금고|냉장고|소파|세탁기|침대/.test(subject);
+    if (id && (conceptOf(id)[2] === 'accessory' || ACCESSORY_IDS.includes(id))
+      && !((installedFixture || heavyMovable) && ['demolition', 'combined'].includes(trade))) continue;
+    if (partialOn && trade === 'demolition' && !installedFixture && !heavyMovable) continue;
+    handledDecisionSubjects.add(subject);
+    if (id) handledDecisionConcepts.add(id);
+    signals.push({ kind: 'keep', concept: id || `unknown:${subject}`, clause: subject });
+    push('keep', id || `unknown:${subject}`,
+      `'${subject}'${jp(subject, '은/는')} 건드리지 말라고 하셨는데, 지금 금액·문자는 전체 범위 기준이라 '${subject}'${jp(subject, '을/를')} 남기는 내용이 반영되지 않았습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`);
+  }
+
   // ── 1) 부정·연기·직접처리·유지·별도 신호 × 포함 범위 ──
   // 표적은 신호 낱말에 가장 가까운 개념 하나다. 절 전체의 개념을 다 표적으로 삼으면
   // "폐기물 포함하지 마세요"에서 철거까지, "마루 그대로 두고 도배만"에서 도배까지
@@ -332,9 +388,16 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     return spans.sort((a, b) => a.start - b.start);
   };
   for (const clause of splitSignalClauses(text)) {
+    // 조건문 과차단 방지 (라운드31 P2): '돈이 더 들면 안 돼요'류 돈·일정 조건은
+    // 범위 부정이 아니다 — 철거를 표적으로 잡아 막지 않는다.
+    if (/(?:돈|비용|가격|금액|예산)[^,.]{0,16}(?:들면|들어가면|비싸면|넘으면|초과하면|많이\s*들)/.test(clause)) continue;
+    if (/(?:일정|날짜|공사\s*기간|기간)[^,.]{0,16}(?:밀리면|늦어지면|어긋나면|틀어지면|변경되면)/.test(clause)) continue;
     for (const [kind, re] of MARKERS) {
       const mm = re.exec(clause);
       if (!mm) continue;
+      // 결정 구문으로 이미 표적을 정확히 잡은 절은 다시 읽지 않는다 (라운드26)
+      if (['keep', 'negate'].includes(kind)
+        && [...handledDecisionSubjects].some((s) => clause.includes(s))) continue;
       // '다음 주에 해주세요'는 일정이라 연기 마커(할게요형)에 안 걸린다.
       // '장판은 다음 주에 할게요'는 범위 연기라 strip이 지우거나 여기서 막는다 (라운드18).
       const spans = conceptSpans(clause).filter((sp) => {
@@ -456,7 +519,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   if (!['repair', 'labor'].includes(trade)) {
     const UNKNOWN_SIGNAL = [
       ['keep', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:그대로|남겨\s*(?:두고|주세요)|남기고|남겨놓고|살리고|살려\s*(?:두고|주세요)|(?:계속|다시|그대로)\s*(?:쓸\s*(?:거예요|게요)|사용)|쓸\s*(?:거예요|게요)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고)|망가뜨리지\s*(?:마세요|말고)|훼손(?:하지|시키지)\s*(?:마세요|말고)|보존(?:해\s*주세요|해주세요|하고)?|지켜\s*(?:주세요|줘)|보호해\s*주세요|재사용|재활용(?:할|해서|하려고)?|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,8}\s*(?:거예요|거에요|겁니다)|기존[^,.]{0,6}?(?:써\s*주세요|사용|쓸게요)|유지(?:하고|해\s*주세요|해주세요)|(?:챙겨갈|챙겨가|들고\s*나갈|들고\s*나가|남겨둘|남겨두|쌓아둘|갖다\s*놓을|옮겨둘|옮겨두)[가-힣\s]{0,6}?(?:게요|거예요|거에요|요)|두셔도\s*(?:돼요|됩니다)|안\s*[가-힣]{1,4}셔도\s*(?:돼요|됩니다)|(?:교체|철거|해체|제거)\s*대상이\s*아니(?:에요|예요|다|입니다)|(?:철거|교체|해체|제거)하면\s*안\s*(?:돼요|됩니다))/g],
-      ['negate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:안\s*(?:해요|합니다|하고|할래요|할게요|하겠습니다|치워도\s*(?:돼요|됩니다)|버려도\s*(?:돼요|됩니다)|처리해도\s*(?:돼요|됩니다))|하지\s*(?:않[가-힣]*|마세요)|빼고|빼주세요|제외(?:입니다|예요|하고)?|싫고|싫어요|필요\s*없[가-힣]*|생략|건너뛰[가-힣]*|부담(?:돼서|되서|스러워서)|비싸서|패스(?:할게요|해주세요)|(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\s)[가-힣]{1,7}지\s*(?:마세요|말고|말아))/g],
+      ['negate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:안\s*(?:해요|합니다|하고|할래요|할게요|하겠습니다|치워도\s*(?:돼요|됩니다)|버려도\s*(?:돼요|됩니다)|처리해도\s*(?:돼요|됩니다))|하지\s*(?:않[가-힣]*|마세요)|빼고|빼주세요|제외(?:입니다|예요|하고)?|싫고|싫어요|필요\s*없[가-힣]*|생략|건너뛰[가-힣]*|부담(?:돼서|되서|스러워서)|비싸서|패스(?:할게요|해주세요)|(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\s)[가-힣]{1,7}지\s*(?:마세요|말고|말아)|(?:[가-힣]{1,8}\s*)?(?:안\s*[가-힣]{1,7}기로|[가-힣]{1,8}지\s*않기로)\s*(?:했어요|했습니다|정했어요|결정했어요))/g],
       ['defer', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:(?:다음에|나중에|추후에|다음번에|나중으로|다음\s*(?:주|달|해)에|내년에|(?:봄|여름|가을|겨울)에|(?:명절|설|추석)\s*(?:지나고|지나서|후|뒤)|(?:한|두|세|몇)\s*(?:달|주)\s*(?:있다가|지나서|지나고)|나중에\s*따로|따로|(?:이사|입주|계약)\s*(?:후|뒤|끝나고|끝나면)에?|돈\s*(?:모아서|모으고|모이면|생기면)|(?:애들|아이들|애)?\s*방학(?:\s*때|에|하면)?|월급\s*(?:받으면|나오면)|여유\s*(?:생기면|되면)|형편\s*(?:되면|나아지면))\s*(?:할게요|할래요|하려고|미룰게요|미루려고)|(?:보류|연기)(?:할게요|해주세요|하고))/g],
       ['self', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:저희가|우리가|제가|직접|알아서|저희\s*쪽에서|우리\s*쪽에서|저희\s*트럭으로|트럭으로)\s*(?:알아서\s*)?(?:처리|치우|버리|준비|구매|사둘|사올|구해|정리|반출|실어|가져가|운반|떼어\s*(?:갈게요|놓을게요)|빼놓을게요|빼\s*(?:놓을게요|둘게요))/g],
       ['separate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:별도(?:입니다|예요|로)?|없이|따로\s*(?:계산|청구|해\s*주세요|해주세요|해요|할게요|하겠습니다|할래요))/g],
@@ -470,6 +533,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
           // 앞말이 붙어 캡처되면 마지막 낱말만 표적으로 본다 ("24평 도배 장판 천장은"→천장)
           noun = noun.split(/\s+/).pop().replace(/(?:으로|로|에|에서|은|는|을|를|도|이|가)$/, '');
           if (!noun || noun.length < 2) continue;
+          if (handledDecisionSubjects.has(noun)) continue;
           if (BENIGN_SIGNAL_NOUNS.test(noun)) continue;
           // 폐기물 직접처리 절의 장소·주체(창고에 쌓아둘게요)는 유지 미지신호가 아니다 (라운드22)
           if (kind === 'keep' && /폐기물|쓰레기|잔재/.test(clause)) continue;
@@ -515,6 +579,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       }
     }
     for (const { id, clause } of subjectClauses) {
+      if (handledDecisionConcepts.has(id)) continue;
       const conceptKind = conceptOf(id)[2];
       if (conceptKind === 'nonscope' || conceptKind === 'accessory' || ACCESSORY_IDS.includes(id)) continue;
       const stripped = negatedConcepts.has(id) && !mentionedWork.has(id);
@@ -539,7 +604,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       }
       // 7-2) 폐기물 직접처리: 폐기물 주어 + 처리·이동 동사(요청형·포함 제외)
       if (id === 'waste' && !wasteExcluded && included.has('waste')
-        && new RegExp(`(?:${WASTE_SELF_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})다|신고|계약|하기로|한대요|준대요|간대요|긴대요|운대요|린대요`).test(clause)
+        && new RegExp(`(?:${WASTE_SELF_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|신고|계약|하기로|약속|선정|정해졌|결제|납부|내놓|싣고|실어\s*가|한대요|준대요|간대요|긴대요|운대요|린대요`).test(clause)
         && !/(?:해\s*주세요|해주세요|포함|주세요|부탁드)/.test(clause)) {
         signals.push({ kind: 'self', concept: id, clause });
         push('self', id, conflictQuestion('self', id));
@@ -547,11 +612,43 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       }
       // 7-3) 부분품목 유지: 품목 주어 + 이동·제외·존치·남겨야 동사
       if (!settled && (included.has(id) || universe.has(id))
-        && new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})다|${PROHIBIT_SRC}|제외|존치|남겨야|유지해\s*주세요|유지해주세요|보존해\s*주세요`).test(clause)
+        && new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|${PROHIBIT_SRC}|제외|존치|남겨야|유지해\s*주세요|유지해주세요|보존해\s*주세요`).test(clause)
         && !/(?:철거하고|해체하고|제거하고)/.test(clause)) {
         signals.push({ kind: 'keep', concept: id, clause });
         push('keep', id, included.has(id) && !modeledConsistent(id) ? conflictQuestion('keep', id) : universeQuestion('keep', id));
       }
+    }
+  }
+
+  // ── 8) 폐기물 완료·책임 절 백스톱 (라운드26) ──
+  // strip이 정확히 반영한 경우(wasteExcluded)는 통과. 반영 못 한 변형
+  // (포함+완료처럼 뜻이 갈리는 경우 포함)은 주어 명사구·행위자와 무관하게
+  // 절 단위로 잡아 확인 게이트를 닫는다. 요청형(예약해주세요)은 우리 일이다.
+  if (!wasteExcluded && included.has('waste')) {
+    for (const clause of splitSignalClauses(text)) {
+      if (!/(?:폐기물|폐자재|쓰레기|잔재)/.test(clause)) continue;
+      // 요청·질문·안심 표현은 우리 일이다 ("처리해주세요·얼마예요·걱정 마세요")
+      if (/주세요|부탁|가능할까요|얼마|어떻게|인가요|까요|걱정|신경\s*쓰지/.test(clause)) continue;
+      const completion = /[가-힣]{1,12}(?:해\s*)?(?:놨|놓았|뒀|두었)(?:어요|습니다|어|다|대요)?/.test(clause)
+        || /(?:예약|신청|계약|섭외|선정|접수|결제|납부|송금|입금)(?:했어요|했습니다|했대요|하셨어요|됐어요|됐습니다)/.test(clause)
+        || /(?:끝났어요|끝났습니다|마쳤어요|완료됐어요|완료했습니다|정해졌어요|확정됐어요|결정됐어요)/.test(clause);
+      // 서술부 백스톱 일반화 (라운드27): 책임 동사가 무엇이든 결정 구문
+      // (기로/걸로·방향으로)이면, strip이 정확 반영 못 한 경우(포함+결정 등)
+      // 확인 게이트로 닫는다. 동사·어미 나열이 아니라 구문 형태를 읽는다.
+      const decision = /[가-힣]{1,10}기로/.test(clause)
+        || /[가-힣]{1,10}(?:는|은)\s*(?:걸로|것으로|방향으로|쪽으로|식으로)/.test(clause);
+      const responsibility = /[가-힣]{1,10}(?:준대요|실\s*거예요|실\s*겁니다|겠습니다|게요)/.test(clause);
+      // 행위자·수단 + 선언 술어 ("동생이 해줘요·업체에서 해요·외주로 돌려요") —
+      // 기로가 없어도 비요청 책임 서술이라 게이트로 닫는다. 추상 주어
+      // (비용이 많이 들어요·시간이 걸려요)는 책임 서술이 아니다.
+      const actorM = /([가-힣]{2,8})(?:이|가|에서|쪽에서|으로|로)\s+[^,.]{0,24}?(?:요|습니다|대요|거예요|겁니다)\s*$/.exec(clause.trim());
+      const actorDeclarative = !!actorM
+        && !/^(비용|시간|돈|양|가격|처리|반출|수거|견적|포함|걱정|문제)$/.test(actorM[1])
+        && /(?:처리|반출|수거|비용|업체|값)/.test(clause.slice(0, clause.indexOf(actorM[0]) + actorM[1].length + 8));
+      if (!completion && !decision && !responsibility && !actorDeclarative) continue;
+      signals.push({ kind: 'self', concept: 'waste', clause });
+      push('self', 'waste', conflictQuestion('self', 'waste'));
+      break;
     }
   }
 

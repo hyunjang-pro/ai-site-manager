@@ -4,6 +4,7 @@
 // 사용자가 한 번이라도 직접 끄면(survey[id] === false) 그 선택이 자동 포함보다 우선한다.
 import { getRate, ratesOf } from './rates.js';
 import { computeLifting } from './engine/lifting.js';
+import { stripNegatedScope } from './engine/text.js';
 
 // 평 환산 (pricing.js와 같은 기준 — 순환 import를 피하려고 여기서 계산한다)
 function pyungOf(sizeValue, sizeUnit, fallback = 15) {
@@ -32,7 +33,9 @@ export const SITE_ITEMS = [
 
 // 이 현장이 어떤 성격인지 (실내/외부, 공용부가 있는 건물인지, 층·엘베)
 export function siteContext(c) {
-  const text = [c?.rawInput, c?.notes, c?.title, c?.location, c?.tradeName].filter(Boolean).join(' ');
+  // 제거된 절(가구 전언의 카페·학원, 폐기물 책임의 건물주·관리실)은 현장
+  // 맥락이 아니다 — 남은 본문으로만 공용부·상업 맥락을 판단한다 (라운드26)
+  const text = stripNegatedScope([c?.rawInput, c?.notes, c?.title, c?.location, c?.tradeName].filter(Boolean).join(' ')).text;
   const trade = c?.trade || 'unclassified';
   const partial = !!(c?.demolition?.mode === 'partial');
   const floor = parseInt(c?.lifting?.floor, 10) || 0;

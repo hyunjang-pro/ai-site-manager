@@ -10,6 +10,8 @@ import {
   TRADE_LIST,
 } from '../lib/constants.js';
 import { computeEstimate, sizeText } from '../lib/pricing.js';
+import { IDENTIFY_AXES, actualsExportText, identifyAccuracy, needsActuals } from '../lib/actuals.js';
+import { copyText } from '../lib/clipboard.js';
 import { ensureStagePayment, parseManwonInput, setPaidTotal } from '../lib/payments.js';
 import { kstToday } from '../lib/date.js';
 import {
@@ -48,7 +50,7 @@ function monthKey(dateStr) {
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
 }
 
-export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, savedAt, bids = { open: 0, soon: 0 }, onOpenBids }) {
+export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, savedAt, showToast, bids = { open: 0, soon: 0 }, onOpenBids }) {
   const [view, setView] = useState('active');
   const [stageFilter, setStageFilter] = useState(null);
   const [region, setRegion] = useState('전체');
@@ -77,6 +79,9 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
     [withCalc]
   );
 
+  // 실측 집계 (라운드32): 쌓인 완료 현장 기록을 홈에서 보고 복사해 꺼낼 수 있게 연결
+  const actualsAcc = useMemo(() => identifyAccuracy(cases), [cases]);
+  const needsActualsCase = useMemo(() => cases.find((c) => needsActuals(c)), [cases]);
   const receivable = useMemo(() => withCalc.filter((c) => ['balance', 'working'].includes(c.stage)).reduce((sum, c) => sum + Math.max(0, c._calc?.remaining || 0), 0), [withCalc]);
   const overlaps = useMemo(() => {
     const dated = withCalc.filter((c) => c.startDate && c.stage !== 'closed').map((c) => {
@@ -136,7 +141,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
         sub={`진행 중 ${counts.prelim + counts.survey + counts.working + counts.balance}곳 · 정산 완료 ${counts.closed}곳`}
         className="mb-2"
       >
-        <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-white/10 p-1.5">
+        <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-slate-50 p-1.5 ring-1 ring-slate-200/70">
           {STAGES.slice(0, 4).map((s) => (
             <button
               key={s.id}
@@ -148,13 +153,13 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
               }}
               className={cx(
                 'rounded-xl px-1 py-1.5 text-center transition',
-                stageFilter === s.id ? 'bg-white/25 ring-1 ring-white/40' : 'active:bg-white/15'
+                stageFilter === s.id ? 'bg-brand-soft ring-1 ring-brand/30' : 'active:bg-slate-100'
               )}
             >
-              <span className="block text-xs font-bold text-blue-100">{s.label}</span>
-              <span className="num mt-0.5 block text-sm font-bold leading-5 text-white">
+              <span className={cx('block text-xs font-medium', stageFilter === s.id ? 'text-brand-strong' : 'text-ink-3')}>{s.label}</span>
+              <span className="num mt-0.5 block text-base font-bold leading-5 text-ink">
                 {counts[s.id] || 0}
-                <span className="ml-0.5 text-xs font-bold text-blue-300">건</span>
+                <span className="ml-0.5 text-xs font-medium text-ink-3">건</span>
               </span>
             </button>
           ))}
@@ -172,6 +177,41 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
         </p>
       ) : null}
 
+      {counts.closed > 0 || actualsAcc.usableCases > 0 ? (
+        <div className="mb-2 rounded-2xl bg-white px-4 py-3 shadow-card ring-1 ring-slate-200/70">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-ink">끝난 현장 실측</p>
+            <button
+              type="button"
+              onClick={() => copyText(actualsExportText(cases), showToast, '실측 기록을 복사했습니다')}
+              className="min-h-11 shrink-0 rounded-xl bg-slate-100 px-3 text-xs font-bold text-ink-2 active:bg-slate-200"
+            >
+              실측 기록 복사
+            </button>
+          </div>
+          <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
+            기록된 현장 {actualsAcc.usableCases}건
+            {actualsAcc.settledDiffMeanPct !== null ? ` · 정산가는 보낸 금액보다 평균 ${actualsAcc.settledDiffMeanPct > 0 ? '+' : ''}${actualsAcc.settledDiffMeanPct}%` : ''}
+            {actualsAcc.needsInput > 0 ? ` · 아직 안 적은 완료 현장 ${actualsAcc.needsInput}건` : ''}
+          </p>
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
+            {IDENTIFY_AXES.map((a) => {
+              const x = actualsAcc.axes[a.id];
+              return `${a.label} ${x.n ? `${x.rate}% (${x.correct}/${x.n})` : '표본 없음'}`;
+            }).join(' · ')}
+          </p>
+          {needsActualsCase ? (
+            <button
+              type="button"
+              onClick={() => onOpen?.(needsActualsCase.id)}
+              className="mt-2 min-h-11 w-full rounded-xl bg-amber-50 px-3 text-sm font-bold text-amber-900 ring-1 ring-amber-200 active:bg-amber-100"
+            >
+              '{needsActualsCase.title}' 실측 적기
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* 관공서 일감 입구 */}
       {onOpenBids ? (
         <button
@@ -179,17 +219,17 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
           onClick={onOpenBids}
           className="mb-2 flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 border-blue-900/10 bg-white px-4 py-1.5 text-left shadow-card active:bg-slate-50"
         >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-900 to-blue-900 text-white">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-strong">
             <Building2 className="h-5 w-5" strokeWidth={2.4} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-[0.9375rem] font-bold text-ink">
               관공서 일감
-              <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-bold text-rose-600">
+              <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-semibold text-rose-600">
                 {bids.soon > 0 ? `5일 안에 마감 ${bids.soon}건` : bids.open > 0 ? `접수 중 ${bids.open}건` : '지금 접수 중인 공고 없음'}
               </span>
             </span>
-            <span className="mt-0.5 block truncate text-xs font-semibold text-ink-3">
+            <span className="mt-0.5 block truncate text-xs font-medium text-ink-3">
               안동·경북 접수 중 {bids.open}건
             </span>
           </span>
@@ -278,7 +318,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
           </summary>
           <div className="absolute right-0 z-30 mt-2 w-72 space-y-3 rounded-2xl bg-white p-4 shadow-float ring-1 ring-slate-200/70">
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">지역</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">지역</span>
               <select className="field-input min-h-12 text-sm" value={region} onChange={(e) => setRegion(e.target.value)}>
                 <option value="전체">전체 지역</option>
                 {REGIONS.map((r) => (
@@ -289,7 +329,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
               </select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">공사 종류</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">공사 종류</span>
               <select className="field-input min-h-12 text-sm" value={tradeF} onChange={(e) => setTradeF(e.target.value)}>
                 <option value="전체">전체 공사 종류</option>
                 {TRADE_LIST.map((t) => (
@@ -300,7 +340,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
               </select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs font-bold text-ink-2">수금 상태</span>
+              <span className="mb-1 block text-xs font-semibold text-ink-2">수금 상태</span>
               <select className="field-input min-h-12 text-sm" value={collection} onChange={(e) => setCollection(e.target.value)}>
                 <option value="전체">전체</option>
                 {COLLECTION_STAGES.map((s) => (
@@ -351,8 +391,8 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
                   onClick={() => setClosedMonths((p) => ({ ...p, [month]: !p[month] }))}
                   className="mb-2 flex w-full items-center justify-between px-1 py-1 text-left"
                 >
-                  <span className="text-xs font-bold text-ink-3">
-                    {month} <span className="text-slate-500">· {list.length}건</span>
+                  <span className="text-sm font-semibold text-ink-2">
+                    {month} <span className="text-ink-3">· {list.length}건</span>
                   </span>
                   <ChevronDown className={cx('h-4 w-4 text-slate-500 transition', collapsed ? '' : 'rotate-180')} />
                 </button>
@@ -411,27 +451,27 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
           <TradeIcon trade={c.trade} />
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-bold leading-5 tracking-tight text-ink">
+              <h3 className="line-clamp-2 min-w-0 flex-1 text-[1.0625rem] font-bold leading-6 tracking-tight text-ink">
                 {c.title}
               </h3>
               <Pill tone={STAGE_TONE[c.stage] || 'plain'} icon={false} dot>
                 {STAGE_LABEL[c.stage]}
               </Pill>
             </div>
-            <p className="mt-1 truncate text-xs font-medium text-ink-3">
+            <p className="mt-1 truncate text-sm font-medium text-ink-2">
               {c.region} · {info.short} · {sizeText(c)}
             </p>
           </div>
         </div>
 
         <div className="mt-3 flex items-end justify-between gap-2">
-          <p className="num text-[1.438rem] font-bold leading-7 tracking-tight text-ink">
+          <p className="num text-[1.625rem] font-black leading-8 tracking-tight text-ink">
             {price.toLocaleString('ko-KR')}
-            <span className="ml-0.5 text-sm font-bold text-ink-3">만원</span>
+            <span className="ml-0.5 text-sm font-medium text-ink-3">만원</span>
           </p>
-          <p className="num pb-0.5 text-2xs font-medium text-ink-4">{c.createdAt}</p>
+          <p className="num pb-0.5 text-xs font-medium text-ink-3">{c.createdAt}</p>
         </div>
-        <p className="num mt-1 text-2xs font-semibold text-ink-4">
+        <p className="num mt-1 text-xs font-medium text-ink-3">
           보통 범위 {min.toLocaleString('ko-KR')}~{max.toLocaleString('ko-KR')}만 · 신뢰도 {calc.interval?.confidence?.label || '보통'}
         </p>
       </button>
@@ -440,14 +480,14 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
         <button
           type="button"
           onClick={onTogglePick}
-          className="inline-flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-xs font-bold text-ink-2 active:bg-slate-200"
+          className="inline-flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-ink-2 active:bg-slate-200"
           aria-expanded={openPick}
         >
           <Wallet className="h-3.5 w-3.5 text-slate-500" />
           {COLLECTION_LABEL[c.collection] || '계약금 대기'}
           <ChevronDown className={cx('h-3.5 w-3.5 text-slate-500 transition', openPick ? 'rotate-180' : '')} />
         </button>
-        <span className="truncate text-right text-xs font-bold leading-4">
+        <span className="truncate text-right text-xs font-semibold leading-4">
           {lowBalance ? (
             <span className="text-amber-700">잔금 {calc.remainingRatio}% · 20% 이상 권장</span>
           ) : calc.isBelowBreakEven ? (
@@ -462,7 +502,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
 
       {openPick ? (
         <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 py-3">
-          <p className="mb-2 text-xs font-bold text-ink-2">수금 상태·받은 돈</p>
+          <p className="mb-2 text-xs font-semibold text-ink-2">수금 상태·받은 돈</p>
           <div className="grid grid-cols-2 gap-1.5">
             {COLLECTION_STAGES.map((s) => {
               const amountOf = (id) =>
@@ -501,7 +541,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
                   )}
                 >
                   {s.label}
-                  <span className={cx('block text-xs font-bold', c.collection === s.id ? 'text-white/80' : 'text-ink-3')}>
+                  <span className={cx('block text-xs font-medium', c.collection === s.id ? 'text-white/80' : 'text-ink-3')}>
                     {Math.round(amountOf(s.id)).toLocaleString('ko-KR')}만원
                   </span>
                 </button>
@@ -510,7 +550,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
           </div>
           <div className="mt-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
             <label className="block">
-              <span className="text-2xs font-bold text-ink-3">실제로 받은 돈 (만원) — 일부만 받았으면 여기에 적고 버튼을 누르세요</span>
+              <span className="text-2xs font-medium text-ink-3">실제로 받은 돈 (만원) — 일부만 받았으면 여기에 적고 버튼을 누르세요</span>
               <input
                 inputMode="decimal"
                 value={paidText}
@@ -538,8 +578,8 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
             >
               이 금액으로 맞추기
             </button>
-            {paidMsg ? <p className="mt-1.5 text-2xs font-bold leading-4 text-amber-800">{paidMsg}</p> : null}
-            <p className="mt-1 text-2xs font-bold text-ink-3">
+            {paidMsg ? <p className="mt-1.5 text-xs font-semibold leading-5 text-amber-800">{paidMsg}</p> : null}
+            <p className="mt-1 text-xs font-medium text-ink-3">
               총 {Math.round(calc.finalPrice).toLocaleString('ko-KR')}만 중 받은 돈 {Math.round(calc.paid).toLocaleString('ko-KR')}만 · 남은 돈{' '}
               <b className="text-rose-600">{Math.round(calc.remaining).toLocaleString('ko-KR')}만</b>
             </p>

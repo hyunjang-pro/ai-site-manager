@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase, sanitizeStoredCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate, estimateSms, buildQuote, quoteText, changeMessage } from '../src/lib/docs.js';
@@ -20,6 +21,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -170,7 +174,7 @@ ok('수익 차단', !copyGateForText('수익률 20%').ok);
   const calc1 = computeEstimate(dirty1);
   ok('단일 오염 게이트 차단', !docGate(dirty1, calc1, 'quote').ok, `${calc1.clientPrice}만`);
   // 정상 추가작업은 열려 있다
-  const legit = mk('demolition', { sizeValue: '24', sizeUnit: '평',
+  const legit = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential', // 라운드32 장소 답 전제
     extraLines: [{ id: 'x', name: '가벽 추가 철거', amount: 30, clientDelta: 40, agreed: true }] });
   ok('정상 추가작업 열림', docGate(legit, computeEstimate(legit), 'quote').ok);
 }

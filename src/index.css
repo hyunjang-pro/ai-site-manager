@@ -98,11 +98,12 @@
   .card {
     @apply rounded-2xl border border-slate-200/70 bg-white shadow-card;
   }
-  /* 진한 네이비 히어로 — 시선이 바로 꽂히는 핵심 카드 */
+  /* 히어로 — 라운드26: 네이비 반복을 걷고 흰 surface + 옅은 테두리로.
+     작은 라벨 대비(ink-3 on white ≈ 5.9:1)를 확보하고 숫자가 먼저 읽힌다. */
   .hero-card {
-    background-image: linear-gradient(135deg, #0a1120 0%, #0f1d36 48%, #0b2f66 100%);
-    background-color: #0f1d36;
-    box-shadow: 0 20px 44px -20px rgba(3, 18, 48, 0.7);
+    background-color: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 12px 32px -18px rgba(15, 23, 42, 0.28);
   }
   .hero-card .num {
     letter-spacing: -0.03em;

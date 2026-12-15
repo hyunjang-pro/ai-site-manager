@@ -1,9 +1,11 @@
-// 유사사례 — 수집 풀 497건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
-// 304건: 범위확인 106 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
+// 유사사례 — 수집 풀 509건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
+// 316건: 범위확인 118 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
 // 44건은 기존 시세 참고(C/D 포함)라 실사례가 부족할 때만 분리 표시로 붙인다.
 // 금액 단위: 만원, 지원금 차감 전 총액 기준. grade: A=공개 견적서, B=실제 공사비,
 // C=업체 가격표, D=시세 추정. 풀 생성: node scripts/build-reference-pool.mjs
 import { POOL_META, POOL_ROWS } from './referencePool.js';
+import { stripNegatedScope } from './engine/text.js';
+import { resolvePlace } from './place.js';
 export { POOL_META };
 export const REFERENCE_CASES = [
   // 철거 (평)
@@ -117,6 +119,13 @@ function wallpaperDetailOf(note = '', title = '') {
   if (/도배\s*\+\s*장판|도배\+장판|도배·장판|합지\s*\+|실크\s*\+|합지\+장판/.test(t)) return 'both';
   if (/장판은[^.]*유지|바닥[^.]*유지|도배 공정 소계|도배만|실크 도배만|합지 도배만/.test(t)) return 'wallpaperOnly';
   if (/장판만/.test(t)) return 'floorOnly';
+  // 라운드28: 범위 서술에 도배·벽지만 있고 바닥 교체 언급이 없으면 도배만이다.
+  // (R27-001 부산 기장 25평이 범위 미기록으로 분류돼 25평 도배 표시에 닿지 않았다)
+  const hasWall = /도배|벽지/.test(t);
+  const hasFloor = /장판|마루|바닥재|데코타일/.test(t);
+  if (hasWall && hasFloor) return 'both';
+  if (hasWall) return 'wallpaperOnly';
+  if (hasFloor) return 'floorOnly';
   return '';
 }
 // 주방 사례의 싱크대 길이 — 카드 규모가 아파트 평수로만 보이던 것 (라운드20 P2)
@@ -185,12 +194,11 @@ function sizeOf(c, calc) {
 }
 
 function caseFacts(c, calc) {
-  const text = `${c?.notes || ''} ${c?.rawInput || ''} ${c?.location || ''} ${c?.spaceType || ''}`;
-  const place = c?.place === 'commercial' || /상가|매장|식당|카페|사무실|학원|병원|공장|창고|점포/.test(text)
-    ? 'commercial'
-    : c?.place === 'residential' || /아파트|빌라|주택|집|오피스텔/.test(text)
-      ? 'residential'
-      : '';
+  // 가구 전언 구간의 카페·학원이 현장 상업 맥락으로 읽히지 않게 격리 (라운드26)
+  const text = stripNegatedScope(`${c?.notes || ''} ${c?.rawInput || ''} ${c?.location || ''} ${c?.spaceType || ''}`).text;
+  // 장소 판정 단일화 (라운드32) — 분식집의 '집', 오피스텔 부분일치로 장소를 단정하지 않는다
+  const placeKind = resolvePlace(c, text).kind;
+  const place = placeKind === 'unknown' ? '' : placeKind;
   const partialItems = (c?.demolition?.mode === 'partial' ? c.demolition.items || [] : []).map((i) => i.id);
   const trade = calc?.trade || c?.trade;
   // 도배 현장의 실제 범위 — 도배만/장판만/둘 다를 사례 범위와 맞춘다 (라운드20)
@@ -278,6 +286,11 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
   if (price > 0 && item.tier === 'curated'
     && ['wallpaper', 'kitchen', 'window', 'bathroom', 'labor'].includes(trade)
     && item.low > price * 1.8) return Infinity;
+  // 금액 배율 하한 (라운드24 P2) — 붙박이장 45만 옆 10·15만(0.2~0.3배)처럼
+  // 우리 견적보다 훨씬 싼 카드는 범위·품목 수가 다른 일이다. 상한과 같은 부류만.
+  if (price > 0 && (['wallpaper', 'kitchen', 'window', 'bathroom', 'labor'].includes(trade)
+      || (facts.scope === 'partial' && facts.partialItems.length))
+    && item.high > 0 && item.high < price * 0.35) return Infinity;
   // 인력 인원수 불일치 (라운드23 P2) — 2명 하루 옆 3명 금액 카드를 붙이지 않는다
   if (trade === 'labor' && value > 0 && item.size > 0 && item.size !== value) return Infinity;
   // 인력 기간 불일치 — 하루 현장에 3일치 금액 카드를 붙이지 않는다 (라운드22)
@@ -329,7 +342,7 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
 const TRADE_LABEL = { demolition: '철거', bathroom: '욕실', kitchen: '주방', wallpaper: '도배·장판', tilewaterproof: '타일·방수', plaster: '미장', window: '창호', waste: '폐기물', labor: '인력', repair: '부분 수선', combined: '복합', carpentry: '목공', electric: '전기', plumbing: '설비', film: '필름' };
 const TIER_LABEL = { detail: '실사례·범위확인', nodetail: '실사례·범위미기록', curated: '시세 참고', own: '우리 현장' };
 const WALLPAPER_LABEL = { both: '도배·장판', wallpaperOnly: '도배만', floorOnly: '장판만' };
-const decorate = (r) => {
+const decorate = (r, price = 0, ourSize = {}) => {
   // 범위미기록 평수는 10/20/30평 구간값으로 몰려 있어 평당을 소수점까지 말하면
   // 정밀한 값처럼 읽힌다 — 정수 + '약'으로만 표시한다 (라운드20 P1-3)
   const perPyungRaw = r.unit === '평' && r.size > 0 && ['demolition', 'wallpaper', 'combined'].includes(r.trade) && r.meta?.scope !== 'partial'
@@ -373,6 +386,52 @@ const decorate = (r) => {
       : r.meta.subsidy === true ? '지원금 차감 전 총액'
         : r.meta.subsidy === false ? '지원금 없음' : '지원금 미기록',
     gradeLabel: GRADE_LABEL[r.grade] || r.grade || '',
+    // 배율·비교기준 라벨 (라운드24·25 P2) — 배율이 벌어진 카드뿐 아니라,
+    // 비교 기준 자체가 다른 카드(주방 길이 미기록·가구공사 합산, 창호 짝수 견적
+    // 대 아파트 전체 총액)도 배율이 가까워도 카드 자체에 표시를 붙인다.
+    ratioLabel: (() => {
+      if (!(price > 0)) return '';
+      const ratio = ((r.low + r.high) / 2) / price;
+      if (ratio < 0.6 || ratio > 1.6) {
+        return `우리 견적의 약 ${Math.round(ratio * 10) / 10}배 — 범위·규모가 달라 직접 비교 금지`;
+      }
+      if (r.trade === 'kitchen' && /합산|가구공사|단독 아님/.test(r.note || '')) {
+        return '가구공사 합산 사례 — 싱크대만 금액과 직접 비교 금지';
+      }
+      if (r.trade === 'kitchen' && !r.meta?.kitchenLength) {
+        return '싱크대 길이 미기록 — 길이 기준 비교 금지';
+      }
+      if (r.trade === 'kitchen' && ourSize.unit === 'm' && ourSize.value > 0) {
+        const len = parseFloat(r.meta.kitchenLength) || 0;
+        if (len && Math.abs(len - ourSize.value) / ourSize.value > 0.3) {
+          return `싱크대 길이 ${r.meta.kitchenLength} — 우리 길이와 달라 직접 비교 금지`;
+        }
+      }
+      if (r.trade === 'window' && ourSize.unit === '짝' && r.unit === '평') {
+        return '아파트 전체 창호 총액 — 짝수 견적과 직접 비교 금지';
+      }
+      // 철거 카드 무라벨 잔존 (라운드26 P2) — 배율이 가까워도 평수 차이·
+      // 폐기물/장소 미기록이면 비교 기준을 카드에 적는다.
+      if (r.trade === 'demolition' && ourSize.unit === '평' && ourSize.value > 0 && r.size > 0
+        && Math.abs(r.size - ourSize.value) / ourSize.value >= 0.1) {
+        return `${r.size}평 사례 — 우리 ${ourSize.value}평과 평수가 달라 평당 금액으로 함께 보세요`;
+      }
+      if (r.trade === 'demolition' && (r.meta?.waste === null || r.meta?.waste === undefined)) {
+        return '폐기물 포함 여부 미기록 — 우리 견적과 직접 비교 금지';
+      }
+      if (r.trade === 'demolition' && !r.meta?.place) {
+        return '장소 성격(상가·주거) 미기록 — 우리 견적과 직접 비교 금지';
+      }
+      return '';
+    })(),
+    // 도배 note 총액 (라운드25 P2) — 카드 금액은 도배만이고 note의 총액은
+    // 별도 항목 포함이라, 그대로 두면 카드 금액과 총액이 어긋나 보인다.
+    note: (() => {
+      const note = r.note || '';
+      const m = note.match(/별도라\s*총\s*(\d+(?:\.\d+)?)\s*만원/);
+      if (!m || Math.round(r.low) === Math.round(parseFloat(m[1]))) return note;
+      return note.replace(m[0], `별도 — 카드 금액 ${Math.round(r.low)}만은 이 공종만, 별도 항목 포함 총액은 ${m[1]}만원`);
+    })(),
   };
 };
 
@@ -433,7 +492,7 @@ export function similarCases(c, calc, completedCases = []) {
     : [];
 
   const realItems = [...own, ...pool];
-  const items = [...realItems, ...curated].map(decorate);
+  const items = [...realItems, ...curated].map((r) => decorate(r, price, { value, unit }));
   const insufficient = realItems.length < 3;
   const poolTotal = POOL_CASES.length;
   const poolTrade = POOL_CASES.filter((r) => r.trade === trade).length;
@@ -457,7 +516,7 @@ export function similarCases(c, calc, completedCases = []) {
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 품목 수량·범위 기록이 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·수량을 함께 보세요.`
     : trade === 'window' && unit === '짝' && realItems.every((r) => r.unit === '평')
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례는 아파트 전체 창호 총액이라, 짝수 견적과 금액 범위를 한데 모으지 않았습니다. 사례별 아파트 평수를 함께 보세요.`
-    : low > 0 && high / low > 4
+    : low > 0 && high / low > 2.5
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 범위가 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·평수를 함께 보세요.`
       : `비슷한 실사례 ${realItems.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;
 

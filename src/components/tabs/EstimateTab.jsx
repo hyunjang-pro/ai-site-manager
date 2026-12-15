@@ -11,8 +11,9 @@ import { expertAudit } from '../../lib/expertAudit.js';
 import { useExpertAudit } from '../../lib/useExpertAudit.js';
 import { verifyEstimate } from '../../lib/verify.js';
 import { subsidyInfo, SUBSIDY_CHECKS, SUBSIDY_DOCS, SUBSIDY_AGENCY, subsidyLimitText } from '../../lib/subsidy.js';
-import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate } from '../../lib/docs.js';
+import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate, coherenceIssues, coherenceSignature, restoreAckSignature } from '../../lib/docs.js';
 import { computeEstimate } from '../../lib/pricing.js';
+import { identifyGate } from '../../lib/place.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyGuardedText, copyVendorText } from '../../lib/clipboard.js';
@@ -39,7 +40,7 @@ import LineEditor from '../LineEditor.jsx';
 
 // 히어로 3열 카드용 숫자 — 카드 폭(1/3)이 좁아 -7383% 같은 긴 값이 오른쪽으로 잘리던 문제.
 // 글자 수에 따라 크기를 줄이고, 넘치는 경우에도 카드 안에서 잘리도록(truncate) 둔다.
-function StatNumber({ text, unit, tone = 'text-white' }) {
+function StatNumber({ text, unit, tone = 'text-ink' }) {
   const len = String(text).length;
   const size = len >= 9 ? 'text-xs' : len >= 7 ? 'text-xs' : len >= 6 ? 'text-xs' : 'text-[0.9375rem]';
   return (
@@ -47,7 +48,7 @@ function StatNumber({ text, unit, tone = 'text-white' }) {
       <span className={`truncate ${size}`} title={`${text}${unit || ''}`}>
         {text}
       </span>
-      {unit ? <span className="ml-0.5 shrink-0 text-xs font-bold text-blue-100">{unit}</span> : null}
+      {unit ? <span className="ml-0.5 shrink-0 text-xs font-medium text-ink-3">{unit}</span> : null}
     </p>
   );
 }
@@ -122,10 +123,10 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       {/* ① 가견적 (답사 전) — 진한 히어로 + 넉넉히 잡은 원가 */}
       <div className="flex items-center justify-between gap-2 px-1">
         <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-2xs font-black text-white">①</span>
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-2xs font-bold text-white">①</span>
           가견적 (답사 전 예상)
         </p>
-        <span className="text-2xs font-bold text-ink-3">
+        <span className="text-2xs font-medium text-ink-3">
           {calc.hasCalledPrice ? '내가 부를 금액 기준' : hasSurvey ? '답사 변동 반영 금액' : '지금 계산된 견적 · 변동 가능'}
         </span>
       </div>
@@ -142,31 +143,31 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         }
         badge={
           calc.priceOverBand || calc.isBelowBreakEven || calc.isUncertain ? (
-            <span className="rounded-lg bg-rose-500/25 px-2 py-1 text-xs font-bold text-rose-100">
+            <span className="rounded-lg bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
               {calc.priceOverBand ? '시세 상한 초과 · 표시 상한 적용, 금액 확인 필요' : calc.isBelowBreakEven ? '원가 이하' : '정보 부족'}
             </span>
           ) : null
         }
       >
         <div className="grid grid-cols-3 gap-1.5">
-          <div className="min-w-0 overflow-hidden rounded-xl bg-white/10 px-1.5 py-2 text-center">
-            <p className="text-xs font-bold text-blue-100">넉넉히 잡은 원가</p>
+          <div className="min-w-0 overflow-hidden rounded-xl bg-slate-50 px-1.5 py-2 text-center ring-1 ring-slate-200/70">
+            <p className="text-xs font-medium text-ink-3">넉넉히 잡은 원가</p>
             <StatNumber text={Math.round(calc.costWithBuffer).toLocaleString('ko-KR')} unit="만" />
           </div>
-          <div className="min-w-0 overflow-hidden rounded-xl bg-white/10 px-1.5 py-2 text-center">
-            <p className="text-xs font-bold text-blue-100">넉넉히 잡아도 남는 돈</p>
+          <div className="min-w-0 overflow-hidden rounded-xl bg-slate-50 px-1.5 py-2 text-center ring-1 ring-slate-200/70">
+            <p className="text-xs font-medium text-ink-3">넉넉히 잡아도 남는 돈</p>
             <StatNumber
               text={`${calc.netProfitBuffered > 0 ? '+' : ''}${Math.round(calc.netProfitBuffered).toLocaleString('ko-KR')}`}
               unit="만"
-              tone={calc.netProfitBuffered > 0 ? 'text-emerald-300' : 'text-rose-300'}
+              tone={calc.netProfitBuffered > 0 ? 'text-emerald-700' : 'text-rose-600'}
             />
           </div>
-          <div className="min-w-0 overflow-hidden rounded-xl bg-white/10 px-1.5 py-2 text-center" data-testid="hero-margin">
-            <p className="text-xs font-bold text-blue-100">남는 비율</p>
+          <div className="min-w-0 overflow-hidden rounded-xl bg-slate-50 px-1.5 py-2 text-center ring-1 ring-slate-200/70" data-testid="hero-margin">
+            <p className="text-xs font-medium text-ink-3">남는 비율</p>
             <StatNumber text={`${calc.marginBuffered}%`} />
           </div>
         </div>
-        <p className="mt-1.5 text-xs font-semibold leading-4 text-blue-100">
+        <p className="mt-1.5 text-xs font-semibold leading-4 text-ink-2">
           {calc.bufferRate > 0
             ? `기본 원가 ${Math.round(calc.totalDirectCost).toLocaleString('ko-KR')}만 + 예비비 ${Math.round(calc.costBuffer).toLocaleString('ko-KR')}만(${calc.bufferRate}%)을 미리 넣었습니다`
             : `원가 ${Math.round(calc.totalDirectCost).toLocaleString('ko-KR')}만에 진행비 ${calc.marginPercent}%만 넣었습니다 — 차량 실비는 예비비를 잡지 않습니다`}
@@ -178,7 +179,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       <Card className="p-3.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-base font-bold text-ink">내가 부를 금액 정하기</p>
-          <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-2xs font-bold text-brand-strong">{isSoomgo ? '숨고·카톡에 보낼 금액' : '카톡·문자로 보낼 금액'}</span>
+          <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-2xs font-semibold text-brand-strong">{isSoomgo ? '숨고·카톡에 보낼 금액' : '카톡·문자로 보낼 금액'}</span>
         </div>
         <div className="mt-1.5 flex items-end gap-2">
           <input
@@ -190,7 +191,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
             className="num w-full min-w-0 border-b-2 border-slate-200 bg-transparent pb-1 text-right text-[1.875rem] font-black leading-none tracking-tight text-ink outline-none placeholder:text-slate-500 focus:border-brand"
             placeholder={String(called.appPrice)}
           />
-          <span className="shrink-0 pb-1.5 text-sm font-bold text-ink-3">만원</span>
+          <span className="shrink-0 pb-1.5 text-sm font-medium text-ink-3">만원</span>
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1.5">
           {[-10, -5, 5, 10].map((d) => (
@@ -217,7 +218,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
             앱 계산가로 되돌리기
           </SmallButton>
         </div>
-        <p className="mt-2 text-2xs font-semibold leading-4 text-ink-3">
+        <p className="mt-2 text-xs font-medium leading-5 text-ink-3">
           앱 계산가 <b className="num text-ink-2">{n(called.appPrice)}만원</b>
           {calc.adjustmentTotal ? ` (답사 변동 ${calc.adjustmentTotal > 0 ? '+' : ''}${calc.adjustmentTotal}만 반영)` : ''} · 바꾸면 남는 돈과 <b className="text-ink-2">4단계 금액 판단</b>, 견적서 금액이 같이 바뀝니다. 금액은 여기서만 바꿉니다.
         </p>
@@ -228,7 +229,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-base font-bold text-ink">{msgTitle}</p>
-            <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-3">{msgHint}</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">{msgHint}</p>
           </div>
           <Copy className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
         </div>
@@ -239,12 +240,12 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
           {sugoMsg}
         </pre>
         {!msgGate.ok ? (
-          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
             아직 보낼 수 없습니다 — {msgGate.missing.join(' ')}
           </p>
         ) : null}
         {calc.sizeUnknown ? (
-          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200">
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
             규모 미정 — 지금 금액은 규모를 가정한 추정입니다. 몇 평인지 먼저 확인하세요.
           </p>
         ) : null}
@@ -255,7 +256,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         >
           <Copy className="h-5 w-5" /> {isSoomgo ? '숨고 글 복사' : '견적 글 복사'}
         </BigButton>
-        <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-3">손님에게 보이는 글입니다 — 원가·남는 돈·소개비는 넣지 않습니다. 복사한 뒤 카톡·문자에 붙여넣으세요. 다른 손님 글은 6단계 문서에 모아 두었습니다.</p>
+        <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">손님에게 보이는 글입니다 — 원가·남는 돈·소개비는 넣지 않습니다. 복사한 뒤 카톡·문자에 붙여넣으세요. 다른 손님 글은 6단계 문서에 모아 두었습니다.</p>
       </Card>
 
       {/* 부대비용 포함 여부 + 추가 작업 — 보내기 전에 여기서 정한다 */}
@@ -263,7 +264,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       <LineEditor c={c} update={update} calc={calc} showToast={showToast} />
 
       {calc.isBid ? (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200">
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
           공고 수주금액 {calc.bidPriceMan.toLocaleString('ko-KR')}만 → 실행원가 하한 {calc.bidCostFloor.toLocaleString('ko-KR')}만(80%).
           <span className="mt-0.5 block font-semibold text-amber-800">
             관공서 공고는 설계내역서·물량 확인 전까지 실행원가를 수주금액의 ~80%로 넉넉히 잡습니다.
@@ -286,7 +287,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         </div>
 
         {calc.adjustmentTotal !== 0 ? (
-          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-800">
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
             현장 변동 {calc.adjustmentTotal > 0 ? '+' : ''}
             {calc.adjustmentTotal}만원 반영됨 · 처음 {Math.round(calc.baseClientPrice).toLocaleString('ko-KR')}만 → 지금{' '}
             {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만
@@ -320,14 +321,14 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
         <Details label={ref.headingLabel || `비슷한 실제 사례 보기 (${ref.items.length}건)`} className="mt-2">
           <div className="space-y-2">
-            <p className="text-sm font-bold leading-5 text-ink-2">{ref.summary}</p>
-            {ref.basis ? <p className="text-xs font-semibold leading-5 text-ink-3">{ref.basis}</p> : null}
+            <p className="text-sm font-semibold leading-5 text-ink-2">{ref.summary}</p>
+            {ref.basis ? <p className="text-xs font-medium leading-5 text-ink-3">{ref.basis}</p> : null}
             {ref.verdict ? <Pill tone={ref.verdict.tone}>{ref.verdict.text}</Pill> : null}
             {ref.items.map((r) => (
               <div key={r.id} data-similar-case className={cx('rounded-xl bg-white p-3 ring-1', r.own ? 'ring-brand/30' : 'ring-slate-100')}>
                 <div className="flex items-start justify-between gap-2">
                   <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-ink">
-                    {r.own ? <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-xs font-bold text-brand-strong">우리 현장</span> : null}
+                    {r.own ? <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-xs font-semibold text-brand-strong">우리 현장</span> : null}
                     <span className="min-w-0">{r.title}</span>
                   </p>
                   <p className="num shrink-0 text-sm font-bold text-ink">
@@ -335,7 +336,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                   </p>
                 </div>
                 <p className="text-xs text-ink-3">
-                  {[r.tierLabel, r.tradeLabel, r.sizeLabel || (r.size ? `${r.size}${r.unit}` : ''), r.perPyungLabel || '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.subsidyLabel, r.gradeLabel].filter(Boolean).join(' · ')}
+                  {[r.tierLabel, r.tradeLabel, r.sizeLabel || (r.size ? `${r.size}${r.unit}` : ''), r.perPyungLabel || '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.subsidyLabel, r.gradeLabel, r.ratioLabel].filter(Boolean).join(' · ')}
                 </p>
                 <p className="text-xs text-ink-3">{r.note}</p>
                 <p className="text-2xs text-ink-4">{r.source}</p>
@@ -361,7 +362,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
           {showMood ? (
           <>
           <div>
-            <p className="text-sm font-bold text-ink-2">어떤 분위기로 할까요?</p>
+            <p className="text-sm font-semibold text-ink-2">어떤 분위기로 할까요?</p>
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
               {DESIGN_PRESETS.map((p, idx) => {
                 const on = design.presetId === p.id;
@@ -389,7 +390,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                     <span className={cx('mt-1.5 block text-sm font-bold', on ? 'text-brand-strong' : 'text-ink')}>
                       {p.label}
                     </span>
-                    <span className="mt-0.5 block text-2xs leading-4 text-ink-3">{p.desc}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-ink-3">{p.desc}</span>
                   </button>
                 );
               })}
@@ -426,7 +427,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
           {/* 추천 자재 세트 — 탭 한 번으로 견적·손님 견적서·발주 리스트가 함께 바뀐다 */}
           <div>
             <p className="text-sm font-bold text-ink">추천 자재 세트</p>
-            <p className="mt-0.5 text-xs font-semibold text-ink-3">
+            <p className="mt-0.5 text-xs font-medium text-ink-3">
               {showMood
                 ? '손님이 “실속으로” “호텔처럼”이라고만 해도 여기서 고르면 됩니다. 가격·견적서 사양·업체별 발주가 같이 바뀝니다.'
                 : '등급을 고르면 자재비·견적서 사양·업체별 발주가 같이 바뀝니다.'}
@@ -460,17 +461,17 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                       <span className="flex items-center justify-between gap-2">
                         <span className={cx('text-sm font-bold', on ? 'text-brand-strong' : 'text-ink')}>
                           {set.label}
-                          <span className="ml-1.5 rounded bg-white px-1 py-0.5 text-xs font-bold text-ink-3 ring-1 ring-slate-200">{set.tier}</span>
+                          <span className="ml-1.5 rounded bg-white px-1 py-0.5 text-xs font-medium text-ink-3 ring-1 ring-slate-200">{set.tier}</span>
                         </span>
-                        {on ? <Check className="h-4 w-4 shrink-0 text-brand-strong" strokeWidth={3} /> : <span className="text-2xs font-bold text-ink-3">탭해서 선택</span>}
+                        {on ? <Check className="h-4 w-4 shrink-0 text-brand-strong" strokeWidth={3} /> : <span className="text-2xs font-medium text-ink-3">탭해서 선택</span>}
                       </span>
-                      <span className="mt-0.5 block text-2xs font-bold text-ink-3">{set.brand} · {set.pick}</span>
+                      <span className="mt-0.5 block text-xs font-medium text-ink-3">{set.brand} · {set.pick}</span>
                       <span className="mt-1 block space-y-0.5">
                         {specLinesFor(set).map((sp, i) => (
                           <span key={i} className="block text-xs font-semibold leading-4 text-ink-2">· {sp}</span>
                         ))}
                       </span>
-                      <span className="mt-1.5 flex gap-1 rounded-lg bg-amber-50 px-2 py-1.5 text-2xs font-semibold leading-4 text-amber-900">
+                      <span className="mt-1.5 flex gap-1 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-semibold leading-5 text-amber-900">
                         <Info className="mt-0.5 h-3 w-3 shrink-0" /> {set.tip}
                       </span>
                     </button>
@@ -478,7 +479,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                 })}
               </div>
             ) : (
-              <p className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-semibold text-ink-3">
+              <p className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-medium text-ink-3">
                 이 공종은 자재 등급 선택이 없습니다(인력·처리 중심). 공종을 바꾸면 추천 세트가 나옵니다.
               </p>
             )}
@@ -486,7 +487,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
           {showBrand ? (
             <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
-              <p className="text-2xs font-bold text-ink-2">브랜드별 기준 가격 (참고 · 부가세 별도)</p>
+              <p className="text-2xs font-semibold text-ink-2">브랜드별 기준 가격 (참고 · 부가세 별도)</p>
               <div className="mt-1 space-y-0.5">
                 {brandRows().map((b) => (
                   <div key={b.label} className="flex items-baseline justify-between gap-2 py-0.5 text-xs leading-4">
@@ -520,7 +521,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                 </li>
               ))}
             </ul>
-            {design.gradeRate > 0 ? <p className="mt-2 text-2xs leading-4 text-ink-3">{design.gradeNote}</p> : null}
+            {design.gradeRate > 0 ? <p className="mt-2 text-xs leading-5 text-ink-3">{design.gradeNote}</p> : null}
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <SmallButton
                 onClick={() =>
@@ -598,7 +599,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                       })
                     }
                     className={cx(
-                      'rounded-lg px-2 py-1 text-2xs font-bold transition',
+                      'rounded-lg px-2 py-1 text-2xs font-semibold transition',
                       on ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300' : 'bg-slate-100 text-ink-2 active:bg-slate-200'
                     )}
                   >
@@ -608,7 +609,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
               })}
             </div>
 
-            <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-ink-2 active:bg-slate-50">
+            <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-ink-2 active:bg-slate-50">
               <Camera className="h-4 w-4" /> 참고 사진 올리기 ({(c.design?.refPhotos || []).length}/3)
               <input
                 type="file"
@@ -650,19 +651,19 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                   const amount = Math.max(1, Math.round((base * d.rate) / 100));
                   return (
                     <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5">
-                      <span className="min-w-0 text-xs font-bold text-amber-900">{d.label}</span>
-                      <span className="shrink-0 text-2xs font-bold text-amber-800">
+                      <span className="min-w-0 text-xs font-semibold text-amber-900">{d.label}</span>
+                      <span className="shrink-0 text-2xs font-semibold text-amber-800">
                         +{d.rate}% · 약 {amount}만 · +{d.days}일
                       </span>
                     </div>
                   );
                 })}
-                <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-2xs font-bold text-ink-2">
+                <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-2xs font-semibold text-ink-2">
                   합계 +{design.rate}% · 공사 기간 +{design.days}일 → 견적에 반영됩니다
                 </p>
               </div>
             ) : (
-              <p className="mt-2 text-2xs font-semibold leading-4 text-ink-3">아직 추가한 디테일이 없습니다. 위 칩을 누르거나 글로 적어보세요.</p>
+              <p className="mt-2 text-xs font-medium leading-5 text-ink-3">아직 추가한 디테일이 없습니다. 위 칩을 누르거나 글로 적어보세요.</p>
             )}
           </div>
 
@@ -710,7 +711,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
             <ShieldCheck className="h-5 w-5 text-slate-900" strokeWidth={2.4} />
             전문가 눈으로 다시 보기 리포트
           </p>
-          <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">
+          <p className="mt-0.5 text-xs font-medium leading-4 text-ink-3">
             20년 차 현장 감리·제3자 검증 — <b className="text-ink-2">다른 업체 가격·숨은 함정·계약 방어</b>를 따로 봅니다
           </p>
         </div>
@@ -727,7 +728,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
           <p className="text-base font-bold leading-6 text-ink">{audit.headline}</p>
           <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">{audit.summary}</p>
           {audit.market.comment ? (
-            <p className="mt-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-2xs font-semibold leading-4 text-ink-2">🤖 {audit.market.comment}</p>
+            <p className="mt-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs font-semibold leading-5 text-ink-2">🤖 {audit.market.comment}</p>
           ) : null}
         </div>
 
@@ -735,7 +736,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
         <div className="mt-3 rounded-2xl bg-slate-50 p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-ink">① 다른 업체가 부르는 가격과 비교</p>
-            <span className="rounded-md bg-white px-1.5 py-0.5 text-2xs font-bold text-ink-3">실제 견적 419건 기준</span>
+            <span className="rounded-md bg-white px-1.5 py-0.5 text-2xs font-medium text-ink-3">실제 견적 419건 기준</span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
             {[
@@ -744,10 +745,10 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
               { label: '시장 고급', value: market.high },
             ].map((x) => (
               <div key={x.label} className="rounded-xl bg-white px-1 py-1.5 ring-1 ring-slate-200">
-                <p className="text-2xs font-bold text-ink-3">{x.label}</p>
+                <p className="text-2xs font-medium text-ink-3">{x.label}</p>
                 <p className="num mt-0.5 text-[0.9375rem] font-bold text-ink">
                   {n(x.value)}
-                  <span className="ml-0.5 text-2xs font-bold text-ink-3">만</span>
+                  <span className="ml-0.5 text-2xs font-medium text-ink-3">만</span>
                 </p>
               </div>
             ))}
@@ -760,17 +761,17 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
               title={`우리 견적 ${n(market.ours)}만`}
             />
           </div>
-          <div className="mt-1 flex justify-between text-xs font-bold text-ink-3">
+          <div className="mt-1 flex justify-between text-xs font-medium text-ink-3">
             <span>최저 {n(market.low)}</span>
             <span>평균 {n(market.avg)}</span>
             <span>고급 {n(market.high)}</span>
           </div>
 
-          <p className="mt-2 text-xs font-bold text-ink">
+          <p className="mt-2 text-xs font-semibold text-ink">
             우리 견적 {n(market.ours)}만원 · 시장 평균 대비 {diff === 0 ? '같음' : `${diff > 0 ? '+' : ''}${n(diff)}만`}
           </p>
           <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">{market.verdict.text}</p>
-          <p className="mt-1 text-2xs font-semibold leading-4 text-ink-3">
+          <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
             사례 {market.sample}건{market.ownCount ? ` (우리 완료 ${market.ownCount}건 포함)` : ''} · 419건 실견적 DB와 2026 지역 시세에서 이 공종·규모로 추린 범위
           </p>
         </div>
@@ -778,22 +779,22 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
         {/* ② 숨은 함정 걱정거리 감사 */}
         <div className="mt-3">
           <p className="text-sm font-bold text-ink">② 숨은 함정 걱정거리 감사</p>
-          <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
             이 현장 조건(연식·층수·엘베·공종)에서 가견적에 안 잡혔을 확률이 높은 추가 비용입니다. 하나라도 터지면 남는 돈이 그대로 날아갑니다.
           </p>
           <div className="mt-1.5 space-y-1.5">
             {audit.risks.map((r) => (
               <div key={r.id} data-testid="risk-item" className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200">
-                <p className="flex items-start gap-1.5 text-xs font-bold leading-5 text-ink">
+                <p className="flex items-start gap-1.5 text-xs font-semibold leading-5 text-ink">
                   <AlertTriangle
                     className={cx('mt-0.5 h-4 w-4 shrink-0', r.severity === 'high' ? 'text-rose-600' : r.severity === 'mid' ? 'text-amber-700' : 'text-slate-500')}
                     strokeWidth={2.6}
                   />
                   <span className="min-w-0">{r.title}</span>
                 </p>
-                {r.cost ? <p className="mt-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-2xs font-bold leading-4 text-rose-700">예상 추가 {r.cost}</p> : null}
+                {r.cost ? <p className="mt-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-2xs font-semibold leading-4 text-rose-700">예상 추가 {r.cost}</p> : null}
                 <p className="mt-1 text-xs font-semibold leading-5 text-ink-2">{r.why}</p>
-                {r.action ? <p className="mt-1 text-2xs font-bold leading-4 text-brand-strong">→ {r.action}</p> : null}
+                {r.action ? <p className="mt-1 text-xs font-semibold leading-5 text-brand-strong">→ {r.action}</p> : null}
               </div>
             ))}
           </div>
@@ -813,7 +814,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2">
-          <p className="text-2xs font-semibold text-ink-3">
+          <p className="text-2xs font-medium text-ink-3">
             {audit.source === 'ai' ? (
               <span className="text-brand-strong">🤖 AI로 다시 보기 반영{busy ? ' 중' : ''}</span>
             ) : aiOn ? (
@@ -823,7 +824,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
             )}
           </p>
           {aiOn ? (
-            <button type="button" onClick={retry} className="text-2xs font-bold text-brand-strong underline underline-offset-2">
+            <button type="button" onClick={retry} className="text-2xs font-semibold text-brand-strong underline underline-offset-2">
               AI로 다시 검증
             </button>
           ) : null}
@@ -851,44 +852,66 @@ function CheckCard({ c, calc, update, onGoInfo }) {
     update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
   const answerWaste = (included) =>
     update && update({ survey: { ...(c.survey || {}), wasteIncluded: included, wasteExcluded: !included } });
-  const wasteGate =
-    demo && ['oneDay', 'twoDay'].includes(c.demolition?.durationKind) && Number(c.sizeValue) >= 20 && c.sizeUnit === '평'
-    && c.survey?.wasteExcluded !== true && c.survey?.wasteIncluded !== true;
+  const answerSubsidy = (subsidyBasis) => update && update({ survey: { ...(c.survey || {}), subsidyBasis } });
+  const answerBaseline = (restoreBaseline) =>
+    update && update({ demolition: { ...(c.demolition || {}), restoreBaseline, restoreScopeChecked: true, scopeKind: 'restore', scopeConfirmed: true, scope: 'restore' } });
+  // 식별 게이트 표시는 docGate와 같은 단일 판정(place.js)을 본다 (라운드32).
+  // 옛 저장값 c.place가 답인 경우(c.place !== 'residential' 등)도 resolvePlace가 읽는다.
+  const idGate = identifyGate(c, calc.trade, calc);
+  const placeGate = idGate.placeGate;
+  const wasteGate = idGate.wasteGate;
+  const subsidyGate = idGate.subsidyGate;
+  const answerPlace = (place) => update && update({ place, placeAnswer: place });
   const restoreGate =
     demo && /원상복구|원복/.test(`${c.notes || ''} ${c.rawInput || ''}`) && /가벽|텍스|샷시/.test(`${c.notes || ''} ${c.rawInput || ''}`)
     && c.demolition?.scopeConfirmed !== true && c.demolition?.restoreScopeChecked !== true;
-  const questions = (iv?.questions || []).filter((q) => !(wasteGate && q.id === 'waste'));
-  const count = questions.length + (c.scopeCheck?.question ? 1 : 0) + (c.scaleWarning ? 1 : 0) + (wasteGate ? 1 : 0) + (restoreGate ? 1 : 0) + (calc.sizeUnknown && !questions.some((q) => q.id === 'size') ? 1 : 0);
+  const baselineGate = demo && /원상복구|원복/.test(`${c.notes || ''} ${c.rawInput || ''}`)
+    && !(c.demolition?.scopeConfirmed === true && ['fixture', 'finish', 'strip', 'partial'].includes(c.demolition?.scopeKind))
+    && !['fixture', 'finish'].includes(c.demolition?.restoreBaseline)
+    && c.demolition?.restoreBaselineAck !== restoreAckSignature(c, calc);
+  const questions = (iv?.questions || []).filter((q) => !(placeGate && q.id === 'place') && !(wasteGate && q.id === 'waste') && !(subsidyGate && q.id === 'subsidy') && !(baselineGate && q.id === 'restoreBaseline'));
+  const coherence = c.coherenceAck === coherenceSignature(c, calc) ? [] : coherenceIssues(c, calc);
+  // 질문 개수 산정 (라운드31 P2): 꼭 답해야 보낼 수 있는 것만 '남음'으로 세고,
+  // 구간을 좁히는 참고 질문은 따로 센다.
+  const mustCount = (c.scopeCheck?.question ? 1 : 0) + (c.scaleWarning ? 1 : 0) + (placeGate ? 1 : 0) + (wasteGate ? 1 : 0) + (subsidyGate ? 1 : 0) + (restoreGate ? 1 : 0) + (baselineGate ? 1 : 0) + coherence.length + (calc.sizeUnknown ? 1 : 0);
+  const refCount = questions.filter((q) => q.id !== 'size').length;
+  const count = mustCount + refCount;
   if (!count && !demo && !c.scaleWarning) return null;
   return (
     <Card className="p-4 ring-1 ring-amber-200" >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-bold text-ink">보내기 전 확인할 것</p>
-        <Pill tone={count ? 'warn' : 'ok'}>{count ? `${count}개 남음` : '확인 끝'}</Pill>
+        <Pill tone={mustCount ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `보낼 수 있어요 · 참고 ${refCount}개` : '확인 끝'}</Pill>
       </div>
-      <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">답하면 금액이 바로 다시 계산됩니다. 확인 전에는 견적 글을 보낼 수 없습니다.</p>
+      <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">꼭 답해야 보낼 수 있는 질문과, 답하면 금액 범위가 좁아지는 질문이 섞여 있습니다. 금액이 바뀌는 답도 있고, 견적서 표시만 달라지는 답도 있습니다.</p>
       <div className="mt-2 space-y-2">
         {c.scaleWarning ? (
           <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-bold leading-5 text-amber-900">{c.scaleWarning}</p>
+            <p className="text-xs font-semibold leading-5 text-amber-900">{c.scaleWarning}</p>
             <SmallButton className="mt-1.5" onClick={() => update && update({ scaleWarning: null })}>규모 맞아요</SmallButton>
           </div>
         ) : null}
         {c.scopeCheck?.question ? (
           <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-bold leading-5 text-amber-900">{c.scopeCheck.question}</p>
+            <p className="text-xs font-semibold leading-5 text-amber-900">{c.scopeCheck.question}</p>
             <SmallButton className="mt-1.5" onClick={() => update && update({ scopeCheck: null })}>확인했어요</SmallButton>
           </div>
         ) : null}
+        {coherence.map((q) => (
+          <div key={q} className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-medium leading-5 text-amber-900">{q}</p>
+            <SmallButton className="mt-1.5" onClick={() => update && update({ coherenceAck: coherenceSignature(c, calc) })}>제목·금액 맞아요</SmallButton>
+          </div>
+        ))}
         {calc.sizeUnknown && !questions.some((q) => q.id === 'size') ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-bold text-ink-2">규모가 아직 정해지지 않았습니다</span>
+            <span className="text-xs font-semibold text-ink-2">규모가 아직 정해지지 않았습니다</span>
             <SmallButton onClick={() => onGoInfo?.()}>1단계에서 규모 넣기</SmallButton>
           </div>
         ) : null}
         {questions.map((q) => (
           <div key={q.id} className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-bold text-ink-2">{q.label}</span>
+            <span className="text-xs font-semibold text-ink-2">{q.label}</span>
             {q.id === 'duration' ? (
               <>
                 <SmallButton onClick={() => answerDuration('oneDay')}>하루</SmallButton>
@@ -898,6 +921,7 @@ function CheckCard({ c, calc, update, onGoInfo }) {
             ) : null}
             {q.id === 'scope' ? (
               <>
+                <SmallButton onClick={() => answerScope('fixture')}>집기만</SmallButton>
                 <SmallButton onClick={() => answerScope('finish')}>마감만</SmallButton>
                 <SmallButton onClick={() => answerScope('strip')}>뜯기만</SmallButton>
                 <SmallButton onClick={() => answerScope('restore')}>복구까지</SmallButton>
@@ -909,27 +933,75 @@ function CheckCard({ c, calc, update, onGoInfo }) {
                 <SmallButton onClick={() => answerWaste(false)}>손님이 따로 처리해요</SmallButton>
               </>
             ) : null}
+            {q.id === 'subsidy' ? (
+              <>
+                <SmallButton onClick={() => answerSubsidy('gross')}>지원금 빼기 전 총액</SmallButton>
+                <SmallButton onClick={() => answerSubsidy('net')}>지원금 빼고 말한 금액</SmallButton>
+                <SmallButton onClick={() => answerSubsidy('none')}>지원금 없어요</SmallButton>
+              </>
+            ) : null}
+            {q.id === 'restoreBaseline' ? (
+              <>
+                <SmallButton onClick={() => answerBaseline('fixture')}>설비까지 원래대로</SmallButton>
+                <SmallButton onClick={() => answerBaseline('finish')}>마감 복구까지</SmallButton>
+              </>
+            ) : null}
             {q.id === 'breaking' ? (
               <>
                 <SmallButton onClick={() => answerBreaking('yes')}>깨는 작업 있어요</SmallButton>
                 <SmallButton onClick={() => answerBreaking('no')}>없어요</SmallButton>
               </>
             ) : null}
+            {q.id === 'place' ? (
+              <>
+                <SmallButton onClick={() => answerPlace('commercial')}>상가예요</SmallButton>
+                <SmallButton onClick={() => answerPlace('residential')}>집이에요</SmallButton>
+              </>
+            ) : null}
             {q.id === 'floor' || q.id === 'size' ? <SmallButton onClick={() => onGoInfo?.()}>1단계에서 넣기</SmallButton> : null}
           </div>
         ))}
+        {baselineGate ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-semibold leading-5 text-amber-900">원복 기준을 정해야 보낼 수 있습니다. 설비까지 원래대로인가요, 마감 복구까지인가요?</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <SmallButton onClick={() => answerBaseline('fixture')}>설비까지 원래대로</SmallButton>
+              <SmallButton onClick={() => answerBaseline('finish')}>마감 복구까지</SmallButton>
+              <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreBaselineAck: restoreAckSignature(c, calc) } })}>기준선 확인했어요, 이 금액으로 보내기</SmallButton>
+            </div>
+          </div>
+        ) : null}
+        {placeGate ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-semibold leading-5 text-amber-900">상가인가요, 집인가요? 장소에 따라 지원금 안내가 달라져서 확인이 필요합니다.</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <SmallButton onClick={() => answerPlace('commercial')}>상가예요</SmallButton>
+              <SmallButton onClick={() => answerPlace('residential')}>집이에요</SmallButton>
+            </div>
+          </div>
+        ) : null}
         {wasteGate ? (
           <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-bold leading-5 text-amber-900">이 금액에 폐기물 반출까지 들어 있나요? 지원금을 빼고 말한 금액은 아닌가요?</p>
+            <p className="text-xs font-semibold leading-5 text-amber-900">이 금액에 폐기물 반출까지 들어 있나요?</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <SmallButton onClick={() => answerWaste(true)}>폐기물까지 맡아요</SmallButton>
-              <SmallButton onClick={() => answerWaste(false)}>폐기물·지원금 별도예요</SmallButton>
+              <SmallButton onClick={() => answerWaste(false)}>손님이 따로 처리해요</SmallButton>
+            </div>
+          </div>
+        ) : null}
+        {subsidyGate ? (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <p className="text-xs font-medium leading-5 text-amber-900">지원금을 빼고 말한 금액인가요, 빼기 전 총액인가요?</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <SmallButton onClick={() => answerSubsidy('gross')}>지원금 빼기 전 총액</SmallButton>
+              <SmallButton onClick={() => answerSubsidy('net')}>지원금 빼고 말한 금액</SmallButton>
+              <SmallButton onClick={() => answerSubsidy('none')}>지원금 없어요</SmallButton>
             </div>
           </div>
         ) : null}
         {restoreGate ? (
           <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-bold leading-5 text-amber-900">가벽·텍스·샷시 얘기가 있어 일부만 복구하는 현장으로 보입니다. 전부 복구하는 게 맞나요?</p>
+            <p className="text-xs font-semibold leading-5 text-amber-900">가벽·텍스·샷시 얘기가 있어 일부만 복구하는 현장으로 보입니다. 전부 복구하는 게 맞나요?</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'restore', scope: 'restore' } })}>전부 복구 맞아요</SmallButton>
               <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'finish', scope: 'partial' } })}>일부만 복구예요</SmallButton>
@@ -938,7 +1010,7 @@ function CheckCard({ c, calc, update, onGoInfo }) {
         ) : null}
         {demo ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-bold text-ink-2">예상 일수</span>
+            <span className="text-xs font-semibold text-ink-2">예상 일수</span>
             <input
               type="number" inputMode="numeric" min="0" max="30"
               className="min-h-11 w-20 rounded-xl px-2 text-sm font-bold ring-1 ring-slate-200"
@@ -947,7 +1019,7 @@ function CheckCard({ c, calc, update, onGoInfo }) {
               aria-label="예상 일수"
               onChange={(e) => update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: e.target.value === '' ? '' : Number(e.target.value) } })}
             />
-            <span className="text-2xs font-semibold text-ink-3">일 — 4일 이상이면 금액에 반영됩니다 (3일 이하는 그대로)</span>
+            <span className="text-2xs font-medium text-ink-3">일 — 4일 이상이면 금액에 반영됩니다 (3일 이하는 그대로)</span>
           </div>
         ) : null}
       </div>
@@ -964,9 +1036,6 @@ function IntervalCard({ c, calc, update }) {
   const span = Math.max(1, hi - lo);
   const pos = (v) => Math.max(0, Math.min(100, ((v - lo) / span) * 100));
   const confTone = iv.confidence.level === 'high' ? 'ok' : iv.confidence.level === 'low' ? 'warn' : 'plain';
-  const answerScope = (scopeKind) =>
-    update && update({ demolition: { ...(c.demolition || {}), scopeKind, scopeConfirmed: true, scope: scopeKind === 'restore' ? 'restore' : 'partial' } });
-  const answerBreaking = (breaking) => update && update({ demolition: { ...(c.demolition || {}), breaking } });
   const answerDuration = (durationKind) =>
     update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
   // 기간 답별 금액 미리보기 (라운드11) — 답 하나로 금액이 크게 바뀌는 부담을 줄인다.
@@ -986,17 +1055,15 @@ function IntervalCard({ c, calc, update }) {
       return null;
     }
   }, [c, iv]);
-  const answerWaste = (included) =>
-    update && update({ survey: { ...(c.survey || {}), wasteIncluded: included, wasteExcluded: !included } });
   return (
     <div className="rounded-xl bg-slate-50 px-3 py-3" data-testid="interval-card">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-bold text-ink-3">우리 견적</p>
+        <p className="text-xs font-medium text-ink-3">우리 견적</p>
         <Pill tone={confTone}>신뢰도 {iv.confidence.label}</Pill>
       </div>
       <p className="num mt-0.5 text-[1.625rem] font-black leading-8 tracking-tight text-ink">
         {price.toLocaleString('ko-KR')}
-        <span className="ml-1 text-sm font-bold text-ink-3">만원</span>
+        <span className="ml-1 text-sm font-medium text-ink-3">만원</span>
       </p>
       <p className="num mt-1 text-[0.9375rem] font-semibold leading-6 text-ink-2">
         비슷한 현장 보통 {iv.typicalLow.toLocaleString('ko-KR')}~{iv.typicalHigh.toLocaleString('ko-KR')}만원
@@ -1016,10 +1083,10 @@ function IntervalCard({ c, calc, update }) {
       <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-2">{iv.confidence.reason}</p>
       {iv.questions.length ? (
         <div className="mt-2 space-y-1.5">
-          <p className="text-2xs font-bold text-ink-3">이것만 확인하면 범위가 좁아져요</p>
-          {iv.questions.map((q) => (
+          <p className="text-2xs font-medium text-ink-3">확인할 것은 위 '보내기 전 확인할 것' 카드에서 한 번만 답해 주세요. 여기서는 기간만 금액 미리보기와 함께 고를 수 있습니다.</p>
+          {iv.questions.filter((q) => q.id === 'duration').map((q) => (
             <div key={q.id} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-ink-2">
+              <span className="text-xs font-semibold text-ink-2">
                 {q.label} <span className="text-ink-4">(범위 약 {q.shrinkPct}% 좁아짐)</span>
               </span>
               {q.id === 'duration' && update ? (
@@ -1035,45 +1102,16 @@ function IntervalCard({ c, calc, update }) {
                       onClick={() => answerDuration(value)}
                       className="min-h-14 rounded-xl bg-white px-2 py-2 text-center ring-1 ring-slate-200 active:bg-brand-soft"
                     >
-                      <span className="block text-base font-black leading-5 text-ink">{label}</span>
-                      <span className="block text-xs font-semibold leading-4 text-ink-3">{sub}</span>
+                      <span className="block text-base font-bold leading-5 text-ink">{label}</span>
+                      <span className="block text-xs font-medium leading-4 text-ink-3">{sub}</span>
                       {durationPreview?.[value] > 0 ? (
-                        <span className="num mt-0.5 block text-sm font-bold leading-5 text-ink-2">약 {durationPreview[value].toLocaleString('ko-KR')}만원</span>
+                        <span className="num mt-0.5 block text-sm font-semibold leading-5 text-ink-2">약 {durationPreview[value].toLocaleString('ko-KR')}만원</span>
                       ) : null}
                     </button>
                   ))}
-                  <span className="col-span-3 text-xs font-semibold leading-4 text-ink-3">
+                  <span className="col-span-3 text-xs font-medium leading-4 text-ink-3">
                     뜯는 범위와는 별개로, 걸리는 날수만 골라 주세요. 금액은 답에 따라 이렇게 달라져요. 모르면 안 눌러도 됩니다 — 범위를 넓게 봐요.
                   </span>
-                </span>
-              ) : null}
-              {q.id === 'scope' && update ? (
-                <>
-                  <SmallButton onClick={() => answerScope('finish')}>마감만이에요</SmallButton>
-                  <SmallButton onClick={() => answerScope('strip')}>뜯기만이에요</SmallButton>
-                  <SmallButton onClick={() => answerScope('restore')}>복구까지예요</SmallButton>
-                </>
-              ) : null}
-              {q.id === 'waste' && update ? (
-                <>
-                  <SmallButton onClick={() => answerWaste(true)}>폐기물까지 맡아요</SmallButton>
-                  <SmallButton onClick={() => answerWaste(false)}>손님이 따로 처리해요</SmallButton>
-                </>
-              ) : null}
-              {q.id === 'breaking' && update ? (
-                <>
-                  <SmallButton onClick={() => answerBreaking('yes')}>깨는 작업 있어요</SmallButton>
-                  <SmallButton onClick={() => answerBreaking('no')}>없어요</SmallButton>
-                </>
-              ) : null}
-              {q.id === 'floor' ? (
-                <span className="w-full text-xs font-semibold leading-4 text-ink-3">
-                  1단계에서 층수·엘리베이터를 넣어 주세요. 모르는 동안은 양중비가 빠졌을 수 있어 확정 금액이 아닙니다.
-                </span>
-              ) : null}
-              {q.id === 'size' ? (
-                <span className="w-full text-xs font-semibold leading-4 text-ink-3">
-                  1단계에서 몇 평인지 넣어 주세요. 모르는 동안 금액은 규모를 가정한 추정입니다.
                 </span>
               ) : null}
             </div>
@@ -1115,7 +1153,7 @@ function SiteCostCard({ verify, c, update, showToast }) {
           {included.length}/{rows.length} 포함
         </Pill>
       </div>
-      <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
+      <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
         가리기(보양)·관리소 신고·자재 올리기(양중)는 현장 조건에 맞으면 처음부터 견적에 들어가 있습니다. 마무리 청소는 기본으로 빼 두었으니 필요할 때만 눌러 넣으세요.
       </p>
       <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -1132,17 +1170,17 @@ function SiteCostCard({ verify, c, update, showToast }) {
               row.on ? 'bg-emerald-50 ring-1 ring-emerald-200' : 'bg-slate-50 ring-1 ring-slate-200'
             )}
           >
-            <span className={cx('flex items-center gap-1 text-xs font-bold leading-4', row.on ? 'text-emerald-800' : 'text-ink-3')}>
+            <span className={cx('flex items-center gap-1 text-xs font-medium leading-4', row.on ? 'text-emerald-800' : 'text-ink-3')}>
               {row.on ? <Check className="h-3 w-3 shrink-0" strokeWidth={3} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={3} />}
               <span className="min-w-0">{row.label}</span>
             </span>
-            <span className={cx('mt-0.5 block text-xs font-semibold', row.on ? 'text-emerald-700' : 'text-ink-4')}>
+            <span className={cx('mt-0.5 block text-xs font-medium', row.on ? 'text-emerald-700' : 'text-ink-4')}>
               {row.on ? `+${n(row.amount)}만 · 들어가 있습니다` : `뺌 · 눌러서 넣기 (+${n(row.amount)}만)`}
             </span>
           </button>
         ))}
       </div>
-      <p className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2 text-2xs font-bold leading-4 text-ink-2">
+      <p className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
         {verify.includedTotal > 0
           ? `부대비용 ${n(verify.includedTotal)}만이 견적에 들어가 있습니다 · 금액은 3단계 답사에서 직접 고칠 수 있습니다`
           : '이 현장은 부대비용 없이 계산했습니다 · 필요한 항목을 누르면 견적에 더해집니다'}
@@ -1176,12 +1214,12 @@ function SubsidyCard({ c, update, showToast, onOpenDoc }) {
 
       <div className="p-4 pt-3">
         <div className="rounded-xl bg-brand-soft px-3 py-3">
-          <p className="text-2xs font-bold text-brand-strong">이 현장 예상 한도</p>
+          <p className="text-2xs font-semibold text-brand-strong">이 현장 예상 한도</p>
           <p className="num mt-0.5 text-[1.625rem] font-bold leading-8 tracking-tight text-brand-strong">
             {Math.round(info.limit).toLocaleString('ko-KR')}
             <span className="ml-0.5 text-sm font-bold">만원</span>
           </p>
-          <p className="mt-0.5 text-2xs leading-4 text-brand-strong">{subsidyLimitText(info)} · 부가세 제외</p>
+          <p className="mt-0.5 text-xs leading-5 text-brand-strong">{subsidyLimitText(info)} · 부가세 제외</p>
         </div>
 
         {/* 1) 대상 판별 체크리스트 */}
@@ -1203,24 +1241,24 @@ function SubsidyCard({ c, update, showToast, onOpenDoc }) {
               />
             ))}
           </div>
-          <p className="mt-1.5 text-2xs font-semibold leading-4 text-ink-3">
+          <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">
             전부 체크되면 손님께 “받을 수 있다”고 말해도 됩니다. 하나라도 비면 공단에 먼저 확인하세요.
           </p>
         </div>
 
         {/* 2) 필요 서류 6종 */}
         <div className="mt-3 rounded-xl bg-slate-50 p-3">
-          <p className="text-xs font-bold text-ink-2">필요 서류 6종 (누가 준비하는지)</p>
+          <p className="text-xs font-semibold text-ink-2">필요 서류 6종 (누가 준비하는지)</p>
           <div className="mt-1.5 space-y-1">
             {SUBSIDY_DOCS.map((d, i) => (
               <div key={d.id} className="flex items-start justify-between gap-2 rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200/70">
                 <div className="min-w-0">
-                  <p className="text-2xs font-bold leading-4 text-ink">
+                  <p className="text-2xs font-semibold leading-4 text-ink">
                     {i + 1}. {d.label}
                   </p>
-                  <p className="mt-0.5 text-2xs leading-4 text-ink-3">{d.hint}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-ink-3">{d.hint}</p>
                 </div>
-                <span className={cx('shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold', d.owner === '우리' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-2')}>
+                <span className={cx('shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold', d.owner === '우리' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-2')}>
                   {d.owner}
                 </span>
               </div>
@@ -1230,8 +1268,8 @@ function SubsidyCard({ c, update, showToast, onOpenDoc }) {
 
         {/* 3) 대행 수수료 안내 */}
         <div className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3">
-          <p className="text-xs font-bold text-amber-900">서류 대행, 비용은?</p>
-          <ul className="mt-1 space-y-1 text-2xs font-semibold leading-4 text-amber-900">
+          <p className="text-xs font-semibold text-amber-900">서류 대행, 비용은?</p>
+          <ul className="mt-1 space-y-1 text-xs font-semibold leading-5 text-amber-900">
             <li>· {SUBSIDY_AGENCY.freeNote}</li>
             <li>· {SUBSIDY_AGENCY.paidNote}</li>
             <li>· {SUBSIDY_AGENCY.caution}</li>
@@ -1251,7 +1289,7 @@ function SubsidyCard({ c, update, showToast, onOpenDoc }) {
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 text-2xs text-ink-3">
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-3">
           <span>신청 {info.applyUrl}</span>
           <span className="num font-bold text-ink-2">{info.phone}</span>
         </div>

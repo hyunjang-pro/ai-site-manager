@@ -8,6 +8,7 @@
 // 가격정책 계수(원복 축소·저가 할인·지역계수)는 적용하지 않았다.
 import { readFileSync } from 'node:fs';
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate } from '../src/lib/docs.js';
@@ -22,6 +23,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -64,6 +68,13 @@ const probeAccurate = [
   ['24평 철거 건조기는 들고 갈게요', 243],
   ['24평 도배 장판 냉장고는 가져갈게요', 209],
 ];
+// 라운드24 전환: 전언형 폐기물 자기처리는 확인게이트가 아니라 폐기물 제외 정확반영
+probeAccurate.push(
+  ['24평 철거 폐기물은 동생이 처리한대요', 151],
+  ['24평 철거 폐기물은 고물상에서 가져간대요', 151],
+  ['24평 철거 쓰레기는 이웃이 치워준대요', 151],
+  ['24평 철거 잔재는 아는 분이 실어간대요', 151],
+);
 for (const [text, price] of probeAccurate) {
   const { calc, gate } = intake(text);
   ok(`정확반영 ${text}`, calc.clientPrice === price, `${calc.clientPrice}!=${price}`);
@@ -89,12 +100,9 @@ const probeBlocked = [
   ['24평 장판만 깔고 도배는 김장 끝나고 해주세요', 209],
   ['24평 도배만 하고 장판은 휴가 다녀와서 해주세요', 209],
   ['24평 장판만 깔고 도배는 큰애 졸업하고 해주세요', 209],
-  // 폐기물 직접처리인데 '…한대요'형 — 확인게이트
+  // 폐기물 직접처리인데 동사 불명 '알아서 한대요'형만 확인게이트
+  // (처리한대요·가져간대요·치워준대요·실어간대요는 라운드24에서 정확반영 151만으로 전환)
   ['24평 철거 폐기물은 사촌이 알아서 한대요', 243],
-  ['24평 철거 폐기물은 동생이 처리한대요', 243],
-  ['24평 철거 폐기물은 고물상에서 가져간대요', 243],
-  ['24평 철거 쓰레기는 이웃이 치워준대요', 243],
-  ['24평 철거 잔재는 아는 분이 실어간대요', 243],
   // 조사 없는 맨몸 유지 형태
   ['24평 철거 신발장 가져갈게요', 243],
   ['24평 철거 간판 제외해주세요', 243],
@@ -145,7 +153,7 @@ const probeNormal = [
   '창호 6짝 교체해주세요',
   '싱크대 2.5m 교체해주세요',
   '32평 합지 도배 장판',
-  '12평 사무실 원상복구',
+  '12평 사무실 원상복구 설비까지 원래대로',
 ];
 let normalOpen = 0;
 for (const text of probeNormal) {
@@ -160,8 +168,8 @@ const simOf = (text) => {
   return similarCases(c, calc, []);
 };
 {
-  ok('풀 493건 재생성', POOL_META.collected === 497 && POOL_META.embedded === 304
-    && POOL_META.detail === 106 && POOL_META.nodetail === 198 && POOL_ROWS.length === 304,
+  ok('풀 493건 재생성', POOL_META.collected === 509 && POOL_META.embedded === 316
+    && POOL_META.detail === 118 && POOL_META.nodetail === 198 && POOL_ROWS.length === 316,
   JSON.stringify(POOL_META));
   ok('r21 신규 케이스 임베딩 4건 (평수·총액 있는 B등급)',
     ['R21-004', 'R21-005', 'R21-006', 'R21-007'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
@@ -203,7 +211,7 @@ const simOf = (text) => {
   `${labor.size} ${labor.items.map((i) => i.sizeLabel).join(',')}`);
 
   const full = simOf('24평 철거');
-  ok('근거 문구 486·297', full.basis.includes('수집 497건') && full.basis.includes('304건')
+  ok('근거 문구 486·297', full.basis.includes('수집 509건') && full.basis.includes('316건')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
 }
 

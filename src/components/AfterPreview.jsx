@@ -28,7 +28,7 @@ const CHATGPT_URL = 'https://chatgpt.com';
 // ①·②·③ 동그라미 — 어머님·아버지가 순서를 한눈에 따라가게
 function StepNo({ n }) {
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-black text-white">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
       {n}
     </span>
   );
@@ -142,7 +142,7 @@ export default function AfterPreview({
           <p className="flex items-center gap-1.5 text-base font-bold text-ink">
             <Sparkles className="h-4 w-4 text-brand-strong" /> {title}
           </p>
-          <p className="mt-0.5 text-xs font-semibold leading-4 text-ink-3">
+          <p className="mt-0.5 text-xs font-medium leading-4 text-ink-3">
             {mode === 'doc'
               ? '손님께 그대로 보여줄 수 있습니다. 사진을 누르면 크게 보입니다.'
               : '공사 전 사진과 공사 후 사진을 나란히 보여줍니다. 아래 1·2·3 순서로 돈 안 들이고 만들 수 있습니다.'}
@@ -154,19 +154,19 @@ export default function AfterPreview({
       {/* BEFORE / AFTER */}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <div>
-          <p className="mb-1 text-2xs font-bold text-ink-3">BEFORE</p>
+          <p className="mb-1 text-2xs font-medium text-ink-3">BEFORE</p>
           <div className="overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200">
             {before ? (
               <img src={before} alt="공사 전" className="h-32 w-full object-cover" />
             ) : (
-              <div className="flex h-32 items-center justify-center px-2 text-center text-2xs font-semibold text-ink-3">
+              <div className="flex h-32 items-center justify-center px-2 text-center text-2xs font-medium text-ink-3">
                 1단계 정보에서 현장 사진을 올려주세요
               </div>
             )}
           </div>
         </div>
         <div>
-          <p className="mb-1 text-2xs font-bold text-brand-strong">AFTER (예상)</p>
+          <p className="mb-1 text-2xs font-semibold text-brand-strong">AFTER (예상)</p>
           {after ? (
             <button
               type="button"
@@ -175,12 +175,12 @@ export default function AfterPreview({
               aria-label="공사 후 사진 크게 보기"
             >
               <img src={after} alt="공사 후 예상" className="h-32 w-full object-cover" />
-              <span className="absolute bottom-1 right-1 flex items-center gap-1 rounded-lg bg-ink/75 px-1.5 py-0.5 text-xs font-bold text-white">
+              <span className="absolute bottom-1 right-1 flex items-center gap-1 rounded-lg bg-ink/75 px-1.5 py-0.5 text-xs font-semibold text-white">
                 <Maximize2 className="h-3 w-3" /> 크게
               </span>
             </button>
           ) : (
-            <div className="flex h-32 items-center justify-center rounded-xl bg-slate-50 px-2 text-center text-2xs font-semibold text-ink-3 ring-1 ring-slate-200">
+            <div className="flex h-32 items-center justify-center rounded-xl bg-slate-50 px-2 text-center text-2xs font-medium text-ink-3 ring-1 ring-slate-200">
               아래 ③번으로 만든 사진을 올리면 여기에 보입니다
             </div>
           )}
@@ -199,7 +199,7 @@ export default function AfterPreview({
           <a
             href={after}
             download={`${(c.title || 'site').replace(/[^\w가-힣-]+/g, '-')}-after.png`}
-            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-ink-2"
+            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink-2"
           >
             사진 저장
           </a>
@@ -219,13 +219,13 @@ export default function AfterPreview({
               <p className="text-sm font-bold text-brand-strong">돈 안 드는 방법</p>
               <Pill tone="ok">무료</Pill>
             </div>
-            <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-2">
+            <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">
               {nudge ? '무료 한도를 다 썼습니다. 아래 ①~③ 순서로 하면 됩니다.' : 'Gemini·ChatGPT로 3단계면 됩니다.'}
             </p>
 
             <div className="mt-2.5 flex items-center gap-2">
               <StepNo n="1" />
-              <p className="text-xs font-bold text-ink">설명 복사하기</p>
+              <p className="text-xs font-semibold text-ink">설명 복사하기</p>
             </div>
             <SmallButton variant="brand" className="mt-1.5 w-full" onClick={copyPrompt}>
               <Copy className="h-4 w-4" /> 설명 복사하기
@@ -233,7 +233,7 @@ export default function AfterPreview({
             <button
               type="button"
               onClick={() => setShowFull((v) => !v)}
-              className="mt-1 w-full text-left text-2xs font-bold text-brand-strong underline decoration-dotted underline-offset-2"
+              className="mt-1 w-full text-left text-xs font-semibold text-brand-strong underline decoration-dotted underline-offset-2"
               aria-expanded={showFull}
             >
               복사될 설명 {showFull ? '접기' : '미리 보기'}
@@ -249,14 +249,14 @@ export default function AfterPreview({
 
             <div className="mt-2.5 flex items-center gap-2">
               <StepNo n="2" />
-              <p className="text-xs font-bold text-ink">Gemini·ChatGPT에 사진과 함께 넣기</p>
+              <p className="text-xs font-semibold text-ink">Gemini·ChatGPT에 사진과 함께 넣기</p>
             </div>
             <div className="mt-1.5 grid grid-cols-2 gap-2">
               <a
                 href={GEMINI_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-ink-2 ring-1 ring-slate-200"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-semibold text-ink-2 ring-1 ring-slate-200"
               >
                 <ExternalLink className="h-4 w-4" /> Gemini 열기
               </a>
@@ -264,7 +264,7 @@ export default function AfterPreview({
                 href={CHATGPT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-ink-2 ring-1 ring-slate-200"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-semibold text-ink-2 ring-1 ring-slate-200"
               >
                 <ExternalLink className="h-4 w-4" /> ChatGPT 열기
               </a>
@@ -272,7 +272,7 @@ export default function AfterPreview({
 
             <div className="mt-2.5 flex items-center gap-2">
               <StepNo n="3" />
-              <p className="text-xs font-bold text-ink">만든 사진 여기에 올리기</p>
+              <p className="text-xs font-semibold text-ink">만든 사진 여기에 올리기</p>
             </div>
             <label className="mt-1.5 flex min-h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-brand/40 bg-white px-3 text-sm font-bold text-brand-strong active:bg-brand-soft">
               {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
@@ -288,19 +288,19 @@ export default function AfterPreview({
                 }}
               />
             </label>
-            <p className="mt-1 text-xs font-semibold leading-4 text-ink-3">
+            <p className="mt-1 text-xs font-medium leading-4 text-ink-3">
               휴대폰 사진첩에서 고르면 됩니다. 올린 사진은 6단계 견적서에도 함께 나옵니다.
             </p>
           </div>
 
           {/* 유료 키가 있는 사람만 — 기본은 접어 둔다 */}
           <details className="group mt-2 rounded-xl bg-slate-50/80 no-print">
-            <summary className="flex min-h-12 cursor-pointer items-center justify-between px-3 text-xs font-bold text-ink-3">
+            <summary className="flex min-h-12 cursor-pointer items-center justify-between px-3 text-xs font-medium text-ink-3">
               <span>유료 키가 있으면 앱에서 바로 만들기</span>
               <span className="text-2xs text-slate-500 group-open:hidden">열기</span>
             </summary>
             <div className="px-3 pb-3">
-              <p className="text-2xs font-semibold leading-4 text-ink-3">
+              <p className="text-2xs font-medium leading-4 text-ink-3">
                 {keyOn
                   ? '설정에 넣은 Gemini 키로 바로 만듭니다. 무료 키는 그림 한도가 0이라 실패할 수 있습니다.'
                   : '설정 › Gemini에 유료 키를 넣으면 ①~③ 없이 앱에서 바로 만듭니다.'}
@@ -318,17 +318,17 @@ export default function AfterPreview({
           </details>
 
           {manual ? (
-            <p className="mt-1.5 text-2xs font-semibold text-ink-3 no-print">
+            <p className="mt-1.5 text-xs font-medium text-ink-3 no-print">
               ※ 직접 올린 사진입니다. 실제 시공 결과와 다를 수 있으니 손님께 “예상 사진”이라고 먼저 말하세요.
             </p>
           ) : after ? (
-            <p className="mt-1.5 text-2xs font-semibold text-ink-3 no-print">
+            <p className="mt-1.5 text-xs font-medium text-ink-3 no-print">
               ※ 실제 시공 결과와 다를 수 있습니다. 손님께 “예상 사진”이라고 먼저 말하세요.
             </p>
           ) : null}
         </>
       ) : !after ? (
-        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-2xs font-semibold leading-4 text-ink-3 no-print">
+        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-ink-3 no-print">
           4단계 최종·수익에서 무료로 만든 사진을 올리면 여기에 나옵니다.
         </p>
       ) : null}
@@ -336,22 +336,22 @@ export default function AfterPreview({
       <Modal open={compare} onClose={() => setCompare(false)} title="공사 전 → 공사 후" subtitle={c.title || ''}>
         <div className="space-y-3">
           <figure>
-            <figcaption className="mb-1 text-2xs font-bold text-ink-3">BEFORE · 공사 전</figcaption>
+            <figcaption className="mb-1 text-2xs font-medium text-ink-3">BEFORE · 공사 전</figcaption>
             <div className="overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200">
               {before ? (
                 <img src={before} alt="공사 전" className="max-h-[38vh] w-full object-contain" />
               ) : (
-                <div className="flex h-32 items-center justify-center text-2xs font-semibold text-ink-3">사진 없음</div>
+                <div className="flex h-32 items-center justify-center text-2xs font-medium text-ink-3">사진 없음</div>
               )}
             </div>
           </figure>
           <figure>
-            <figcaption className="mb-1 text-2xs font-bold text-brand-strong">AFTER · 공사 후 (예상)</figcaption>
+            <figcaption className="mb-1 text-2xs font-semibold text-brand-strong">AFTER · 공사 후 (예상)</figcaption>
             <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-brand/40">
               <img src={after} alt="공사 후 예상" className="max-h-[38vh] w-full object-contain" />
             </div>
           </figure>
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-900">
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
             ※ 실제 시공 결과와 다를 수 있습니다. 손님께는 “예상 사진”이라고 먼저 말하세요.
           </p>
         </div>

@@ -75,7 +75,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
           placeholder="예) 철거 중 문틀 부식 확인해서 화장실 문틀 교체"
           aria-label="추가 공사 내용"
         />
-        <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-ink-2 active:bg-slate-50">
+        <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2 active:bg-slate-50">
           <Camera className="h-4 w-4" /> 현장 사진 붙이기 ({c.photos?.length || 0})
           <input
             type="file"
@@ -96,7 +96,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
         {ready ? (
           <div className="rounded-xl bg-slate-50 px-3 py-2.5">
             <p className="text-sm font-bold text-ink">{parsed.item}</p>
-            <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">사유: {parsed.reason}</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">사유: {parsed.reason}</p>
             <p className="mt-1 text-sm font-bold text-rose-700">
               +{parsed.amount}만원{parsed.days ? ` · 일정 +${parsed.days}일` : ''}
             </p>

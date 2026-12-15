@@ -13,9 +13,9 @@ const total = (x) => (x.m || 0) + (x.l || 0) + (x.e || 0) + (x.w || 0);
 export const RATE_BOOK = {
   // ── 철거 ──
   demolition: {
-    perManDayPyung: { restore: 5, finish: 8, strip: 6, structural: 1.5 }, // 보정 v2: DB crew 기준 5평/인·일
+    perManDayPyung: { restore: 5, finish: 8, strip: 6, structural: 1.5, fixture: 10 }, // 보정 v2: DB crew 기준 5평/인·일
     perManDayPyungV1: { restore: 3.5, finish: 8, strip: 4.5, structural: 1.5 },
-    tonsPerPyung: { restore: 0.17, finish: 0.09, strip: 0.14, structural: 0.8 }, // 보정 v2
+    tonsPerPyung: { restore: 0.17, finish: 0.09, strip: 0.14, structural: 0.8, fixture: 0.05 }, // 보정 v2
     tonsPerPyungV1: { restore: 0.2, finish: 0.1, strip: 0.26, structural: 0.8 },
     crew: { helperMinPyung: 12 },
     // 원복 인건비 하한 — 실공사 14건 백테스트로 기본 8만/평(편향 +32.7→+7.9%).

@@ -48,7 +48,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
         <p className="flex items-center gap-1.5 text-base font-bold text-ink">
           <CloudSun className="h-4 w-4 text-brand-strong" /> 시공일 날씨
         </p>
-        <p className="mt-2 text-xs font-semibold text-ink-3">예보를 불러오는 중…</p>
+        <p className="mt-2 text-xs font-medium text-ink-3">예보를 불러오는 중…</p>
       </Card>
     );
   }
@@ -59,7 +59,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
         <p className="flex items-center gap-1.5 text-base font-bold text-ink">
           <CloudSun className="h-4 w-4 text-brand-strong" /> 시공일 날씨
         </p>
-        <p className="mt-2 text-xs font-semibold text-ink-3">
+        <p className="mt-2 text-xs font-medium text-ink-3">
           {fmt(startDate)}~{fmt(endDate)} · 예보를 불러오지 못했습니다. 현장 기온을 직접 확인하세요.
         </p>
       </Card>
@@ -79,7 +79,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
           </p>
           <Pill tone="info">{season.label}</Pill>
         </div>
-        <p className="mt-1 text-xs font-semibold text-ink-3">
+        <p className="mt-1 text-xs font-medium text-ink-3">
           예보는 16일 앞까지만 나옵니다. 그 이후 일정이라 계절·기온 기준으로 안내합니다.
         </p>
         <ul className="mt-2 space-y-1">
@@ -120,11 +120,11 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
       <div className={`mt-3 grid gap-1.5 ${shown.length >= 4 ? 'grid-cols-4' : shown.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {shown.map((d) => (
           <div key={d.date} className="rounded-xl bg-slate-50 px-1 py-2 text-center">
-            <p className="text-sm font-bold text-slate-500">{d.label}</p>
+            <p className="text-sm font-semibold text-slate-500">{d.label}</p>
             <p className="text-2xl leading-8" aria-hidden>
               {d.emoji}
             </p>
-            <p className="text-sm font-bold tabular-nums text-slate-800">
+            <p className="text-sm font-semibold tabular-nums text-slate-800">
               {d.tMax}°<span className="text-slate-500">/{d.tMin}°</span>
             </p>
             <p className={`text-xs font-bold ${d.pop >= 50 ? 'text-sky-700' : 'text-slate-500'}`}>비 {d.pop}%</p>
@@ -135,15 +135,15 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
       {alert ? (
         <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900">{alert.text}</p>
       ) : (
-        <p className="mt-2 text-xs font-semibold leading-5 text-ink-3">
+        <p className="mt-2 text-xs font-medium leading-5 text-ink-3">
           비·한파 특이사항이 없습니다. 그래도 방수·타일 굳히기(양생)은 기온을 한 번 더 확인하세요.
         </p>
       )}
       {past.length ? (
-        <p className="mt-1.5 text-2xs font-semibold text-ink-3">지난 날짜 {past.length}일은 제외했습니다.</p>
+        <p className="mt-1.5 text-xs font-medium text-ink-3">지난 날짜 {past.length}일은 제외했습니다.</p>
       ) : null}
       {outside > 0 ? (
-        <p className="mt-1.5 text-2xs font-semibold text-ink-3">공사기간 중 {outside}일은 예보 범위(16일) 밖이라 표시되지 않습니다.</p>
+        <p className="mt-1.5 text-xs font-medium text-ink-3">공사기간 중 {outside}일은 예보 범위(16일) 밖이라 표시되지 않습니다.</p>
       ) : null}
     </Card>
   );

@@ -12,7 +12,7 @@ import { buildJobSpec } from './engine/jobspec.js';
 import { itemById } from './engine/lexicon.js';
 import { wasteQuoteMan, WASTE_VEHICLES } from './waste.js';
 import { josa } from './josa.js';
-import { stripNegatedScope } from './engine/text.js';
+import { stripNegatedScope, prohibitDecisions, maskMartialHall, expandRestoreAbbrev } from './engine/text.js';
 import { analyzeScopeSignals, scaleSanityQuestion, scaleBoundaryWarning } from './scopeGuard.js';
 import { PARTIAL_LABEL, partialTitle, wallpaperLabel, combinedTitle, TRADE_TITLE } from './title.js';
 export { autoCaseTitle, wallpaperLabel, combinedTitle, partialTitle } from './title.js';
@@ -57,6 +57,9 @@ export function classifyRequest(rawText = '', opts = {}) {
   const neg = stripNegatedScope(text);
   let workText = neg.text;
   const KOR_NUM = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6 };
+  // 분류 가드 (라운드33): 무도장 업종의 '도장'을 페인트 품목으로 읽지 않고,
+  // '원복' 약어를 원상복구로 읽는다. 부정 절단 뒤라 '원복은 안 해요'는 되살아나지 않는다.
+  workText = expandRestoreAbbrev(maskMartialHall(workText));
   workText = workText
     .replace(/(\d+)\s*(칸|개|평|짝)\s*중\s*(?:에\s*)?(\d+)\s*\2\s*만/g, '$3$2만')
     .replace(/(한|두|세|네|다섯|여섯)\s*(칸|개)\s*중\s*(?:에\s*)?(한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b]}${u}만`)
@@ -83,6 +86,16 @@ export function classifyRequest(rawText = '', opts = {}) {
     // 철거 맥락이면 철거 공종으로 되돌리고, 폐기물 따로 계산은 확인 질문으로 막는다
     trade = /철거|해체|원상복구|원복/.test(text) ? 'demolition' : 'unclassified';
   }
+
+  // 집기만/가구만 반출 (라운드30 P2): 폐기물 수거가 아니라 철거의 집기만 범위다.
+  // "집기만 빼고 철거"·"가구만 남겨주세요"·"가구만 반출하고 나머지는 철거"는 전체 맥락이라 제외.
+  // '치워주세요'는 규모가 있을 때만 집기만 범위다 — 규모 없는 '집기만 치워주세요'는
+  // 폐기물 양 확인 경로를 유지한다 (라운드16 회귀).
+  const fixtureOnlyText = (/(?:집기|가구|비품)\s*만\s*(?:빼|치우|반출|수거|정리|내보내|옮기)/.test(text)
+    || (/(?:집기|가구|비품)\s*만\s*치워/.test(text) && !!(facts.pyung || facts.sqm)))
+    && !/(?:집기|가구|비품)\s*만\s*(?:빼고|남기|남겨|두고)/.test(text)
+    && !/(?:나머지|그\s*외|이외)[^,.]{0,12}(?:철거|해체)/.test(text);
+  if (fixtureOnlyText) trade = 'demolition';
 
   const hints = [];
   const extraWorks = [];
@@ -116,7 +129,7 @@ export function classifyRequest(rawText = '', opts = {}) {
     if (det.on && det.items.length >= 3) { trade = 'demolition'; forcedPartial = det; }
   }
   const detectedPartial = forcedPartial || (trade === 'demolition' && !spec.partial.length ? detectPartial(workText) : null);
-  let partialItemsFound = forcedPartial?.on ? forcedPartial.items : spec.partial.length ? spec.partial : detectedPartial?.on ? detectedPartial.items : [];
+  let partialItemsFound = fixtureOnlyText ? [] : forcedPartial?.on ? forcedPartial.items : spec.partial.length ? spec.partial : detectedPartial?.on ? detectedPartial.items : [];
   // 부분품목 부정 동시검사 (라운드18) — 분류된 품목에 부정 신호가 붙었으면 그 품목은
   // 철거 대상이 아니다. strip이 지우지 못한 활용형(떼어내지 등)이 여기서 걸린다.
   // 전부 부정되면 부분철거가 아니고(전체 철거+유지), 긍정·부정이 겹치면 확인 게이트로 닫는다.
@@ -143,7 +156,11 @@ export function classifyRequest(rawText = '', opts = {}) {
     sizeValue = facts.pyung;
     sizeUnit = '평';
   }
-  let sizeDefaulted = !!spec.size.defaulted && !((wasteSeparateBilling || wasteSubordinate) && trade === 'demolition' && facts.pyung);
+  if (fixtureOnlyText && (facts.pyung || facts.sqm)) {
+    sizeValue = facts.pyung || facts.sqm;
+    sizeUnit = facts.pyung ? '평' : '㎡';
+  }
+  let sizeDefaulted = !!spec.size.defaulted && !fixtureOnlyText && !((wasteSeparateBilling || wasteSubordinate) && trade === 'demolition' && facts.pyung);
   // 창호는 '몇 짝'으로 센다 — "창문 3짝 교체"를 규모 미정으로 막지 않는다 (라운드14 과차단)
   if (trade === 'window' && sizeDefaulted) {
     const pairM = text.match(/(\d+)\s*(?:짝|틀)(?:만)?(?![가-힣])/); // '창문 2짝만'도 짝수 확정 (라운드15)
@@ -279,13 +296,42 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (/보양|먼지막이|가림/.test(t)) survey.protectLevel = true;
   if (/폐기물|마대|반출/.test(t)) survey.wasteIncluded = true;
   if (/혼합\s*폐기물|섞어|섞어서/.test(t)) survey.wasteMixed = true;
-  if (facts.weekend) survey.noWeekend = true;
+  // 주말 문의형 (라운드28 P2) — "주말에도 가능한가요"는 가능 여부 문의라
+  // 할증을 붙이지 않는다. 주말 작업 확정·요청·주말만 가능은 그대로 할증이다.
+  if (facts.weekend) {
+    const weekendClauses = text.split(/[,.;\n]/).filter((cl) => /주말|토요일|일요일|공휴일/.test(cl));
+    const weekendConfirmed = weekendClauses.some((cl) =>
+      /주말에만|주말만|토요일에만|일요일에만/.test(cl)
+      || /(?:주말|토요일|일요일|공휴일)[^,.]{0,14}?(?:작업|공사|철거|시공|진행|시작)(?:해\s*주세요|해주세요|부탁|확정|합니다|해요)?/.test(cl)
+        && !/가능한가요|가능한지|가능할까요|되나요|되시는지|될까요|할\s*수\s*있나요|궁금/.test(cl)
+      || /(?:주말|토요일|일요일|공휴일)(?:에|에도)?\s*(?:해\s*주세요|해주세요|부탁|와\s*주세요|오세요)/.test(cl));
+    const weekendInquiry = weekendClauses.some((cl) =>
+      /가능한가요|가능한지|가능할까요|되나요|되시는지|될까요|할\s*수\s*있나요|할\s*수\s*있는지|궁금|가능하세요|되세요|\?/.test(cl));
+    const weekendBenign = weekendClauses.length > 0 && weekendClauses.every((cl) =>
+      /이사|입주|계약|잔금|방문|상담|견적|사진|연락/.test(cl) && !/작업|공사|철거|시공|해\s*주세요|해주세요/.test(cl));
+    if (!weekendBenign && (weekendConfirmed || !weekendInquiry)) survey.noWeekend = true;
+    else hints.push('주말 작업 가능 여부를 묻는 문의로 읽어 주말 할증은 넣지 않았습니다. 주말로 확정되면 1단계에서 주말 작업을 켜 주세요.');
+  }
   if (facts.night) survey.workTimeLimit = true;
   const noSiteCare = partial.on || ['waste', 'labor', 'groundwork'].includes(trade);
   if (!noSiteCare && /아파트|오피스텔|상가|사무실/.test(contentT)) {
     survey.protectLevel = true;
   }
   if (!noSiteCare && /아파트|오피스텔|관리사무소/.test(contentT)) survey.adminDeposit = true;
+  // 관리실 폐기물 백스톱 (라운드25) — 관리실/관리사무소가 폐기물 처리 주체로만
+  // 언급된 문장은 공용부 현장이라는 뜻이 아니다. 그 언급만으로 보양·신고비가
+  // 붙으면 폐기물 제외 가격(151만)이 161~172만으로 어긋난다. 아파트·상가 같은
+  // 독립 맥락이나 명시적 신고 요청이 있으면 부대비용을 그대로 둔다.
+  const wasteNegated = neg.negated.some((w) => /폐기물|폐자재|반출|잔재|쓰레기/.test(w));
+  const mgmtWasteHandler = /(?:관리실|관리사무소|관리소)(?:에서|이|가)?\s*(?:처리|치워|가져|수거|반출|맡아|맡)/.test(text)
+    || /(?:폐기물|쓰레기|잔재)[^,.]{0,20}?(?:관리실|관리사무소|관리소)/.test(text);
+  // 독립 맥락은 제거된 절(가구 전언의 카페·학원 등)이 아니라 남은 본문으로 본다 (라운드26)
+  const independentSiteContext = /아파트|오피스텔|상가|사무실|빌라|매장|식당|카페|학원|병원|빌딩/.test(workText);
+  const explicitAdminRequest = /(?:관리사무소|관리실)\s*신고|신고(?:도|를)?\s*(?:해\s*주세요|해주세요|부탁)|공사\s*승인/.test(text);
+  if (wasteNegated && mgmtWasteHandler && !independentSiteContext && !explicitAdminRequest) {
+    survey.adminDeposit = false;
+    if (!/보양|먼지막이|가림/.test(t)) survey.protectLevel = false;
+  }
   if (vacantNow) survey.residential = false;
   if (elevator === 'yes') survey.materialLift = false;
 
@@ -436,6 +482,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   );
   let suggestTitle = trade === 'unclassified' ? '새 현장' : titleParts.join(' ');
   if (partial.on) suggestTitle = partialTitle(partial.items, { region, pyung: sizeUnit === '평' ? parseFloat(sizeValue) || 0 : 0 });
+  if (fixtureOnlyText) suggestTitle = sizeValue ? `${sizeValue}${sizeUnit} 집기만 철거` : '집기만 철거';
 
   // ── patch ─────────────────────────────────────────────
   const patch = {
@@ -454,7 +501,8 @@ export function classifyRequest(rawText = '', opts = {}) {
     ...(partitionInfo ? { partition: partitionInfo } : {}),
     ...(signals.space ? { spaceType: signals.space } : {}),
     // 현장 성격·서비스 대상 — 가격(상가 원상복구 하한)은 살리고 공법 판단에서는 지운다
-    ...(spec.place ? { place: spec.place } : {}),
+    // 자동 추론은 placeInferred에만 — 부모님 답(placeAnswer/c.place)과 분리 (라운드32)
+    ...(spec.place ? { placeInferred: spec.place } : {}),
     ...(attrs.placeText ? { placeText: attrs.placeText } : {}),
     ...(attrs.accessText ? { accessText: attrs.accessText } : {}),
     ...(sheet.source ? { source: sheet.source } : {}),
@@ -477,6 +525,37 @@ export function classifyRequest(rawText = '', opts = {}) {
     patch.demolition = { mode: 'partial', items: partial.items, access: partial.access, exterior: partial.exterior };
     patch.sizeUnit = sizeUnit;
   }
+  if (fixtureOnlyText) {
+    patch.demolition = { scopeKind: 'fixture', scopeConfirmed: true };
+    if (facts.pyung || facts.sqm) { delete patch.sizeUnknown; patch.sizeValue = String(sizeValue); patch.sizeUnit = sizeUnit; }
+    else { patch.sizeValue = ''; patch.sizeUnit = '평'; patch.sizeUnknown = true; patch.needsCheck = true; }
+    hints.push('집기만 빼는 현장으로 읽었습니다 — 전체 철거가 아니라 집기 반출 범위로 계산합니다.');
+  }
+
+  // ── 식별 답 문장 채우기 (라운드30) ──
+  // 기간·지원금 기준·원복 기준선을 손님 문장에서 읽어 답으로 채운다. 질문이 답을
+  // 기다리는데 문장에 이미 답이 있으면 같은 질문을 다시 묻지 않는다.
+  if (trade === 'demolition' && !partial.on) {
+    const durationKind = /(?:하루|1\s*일|일\s*일)(?:이면|면|에|걸|만에|안으로|정도|내로)/.test(text) || /하루\s*(?:끝|걸|면|요)?\s*$/.test(text)
+      ? 'oneDay'
+      : /(?:이틀|2\s*일|이\s*일)(?:이면|면|에|걸|만에|안으로|정도|내로)/.test(text) || /이틀\s*(?:끝|걸|면|요)?\s*$/.test(text)
+      ? 'twoDay'
+      : /며칠|사흘|나흘|[3-9]\s*일\s*(?:걸|이면|면|정도|소요)/.test(text) ? 'multiDay' : '';
+    if (durationKind) patch.demolition = { ...(patch.demolition || {}), durationKind };
+    if (/원상복구|원복/.test(text)) {
+      const restoreBaseline = /설비[^,.]{0,16}(?:원래대로|원위치|복구|되돌)|원래대로[^,.]{0,10}설비|설비까지/.test(text)
+        ? 'fixture'
+        : /마감[^,.]{0,10}(?:복구|원래대로)|마감만\s*복구/.test(text) ? 'finish' : '';
+      if (restoreBaseline) {
+        patch.demolition = { ...(patch.demolition || {}), scopeKind: 'restore', scopeConfirmed: true, restoreBaseline };
+      }
+    }
+  }
+  // 지원금 문장 채움 경계 (라운드31): 조사(은/는)가 끼어도, 지원금 낱말 없이
+  // '총공사비로 적어주세요'라고 해도 답으로 채운다.
+  if (/지원금(?:은|는|이|가)?\s*(?:빼고|차감하고|제외하고|뺀)|차감\s*(?:후|하고)\s*(?:금액|견적)/.test(text)) survey.subsidyBasis = 'net';
+  else if (/지원금(?:은|는|이|가)?\s*(?:빼기\s*전|신청)|총액으로|총공사비로/.test(text)) survey.subsidyBasis = 'gross';
+  else if (/지원금(?:은|는|이|가)?\s*(?:없|못\s*받|해당\s*없|신청\s*안|안\s*받)/.test(text)) survey.subsidyBasis = 'none';
   if (facts.fullInterior) patch.fullInterior = true;
   if (spec.flags.tileRemain) patch.tileRemain = true;
   if (trade === 'tilewaterproof') patch.tileWork = { mode: tileMode };
@@ -515,11 +594,18 @@ export function classifyRequest(rawText = '', opts = {}) {
 
   // ── 부정·부분 범위·규모 상식 확인 (라운드13 QA) ──────────
   // 정확히 반영한 부정은 알리고, 반영이 애매하면 확인 질문+게이트로 막는다.
-  const KNOWN_NEG = /도어락|방충망|건조기|일요일|토요일|주말|평일|잔금|계약금|중도금|부가세|엘베|주차|냉장고|세탁기|커튼|후드|수도계량기|계량기|현관문|중문|등기구|분합창|조적기둥|아일랜드|장판|도배|벽지|실크|합지|강마루|마루|폐기물|반출|잔재|쓰레기|집기|보일러|유리문|유리|대리석|실외기|덕트|스프링클러|방화문|난간|환풍기|쿡탑|인덕션|아트월|전광판|걸레받이|침실|작은방|큰방|드레스룸|팬트리|다용도실|세탁실|확장|상부장|하부장|샤워부스|욕조|신발장|수납장|거울|선반|아일랜드|철거|타일|줄눈|욕실|화장실|주방|싱크대|상판|창호|샷시|창문|문|몰딩|필름|페인트|방수|덧방|올철거|천장|바닥|벽|가구|에어컨|간판|붙박이|조명|전기|배관|수전|변기|세면대|도기|자재|거실|안방|현관|베란다|가벽|단열/;
-  if (neg.negated.length) {
-    hints.push(`'${neg.negated.join('·')}'${josa(neg.negated.join('·'), '은/는').slice(neg.negated.join('·').length)} 안 하기로 읽어 빼고 계산했습니다. 다르면 1단계에서 고쳐 주세요.`);
-    if (neg.negated.some((w) => /폐기물|반출|잔재|쓰레기/.test(w))) survey.wasteExcluded = true;
-    if (neg.negated.some((w) => !KNOWN_NEG.test(w)) && /철거|도배|장판|타일|욕실|주방|교체|설치|시공/.test(text)) {
+  const KNOWN_NEG = /지원금|총액|소파|식탁|침대|책상|서랍장|장롱|책장|피아노|화장대|옷장|테이블|의자|바닥재|벽재|천장재|마감재|내장재|단열재|조명기구|도어락|방충망|건조기|일요일|토요일|주말|평일|잔금|계약금|중도금|부가세|엘베|주차|냉장고|세탁기|커튼|후드|수도계량기|계량기|현관문|중문|등기구|분합창|조적기둥|아일랜드|장판|도배|벽지|실크|합지|강마루|마루|폐기물|반출|잔재|쓰레기|집기|보일러|유리문|유리|대리석|실외기|덕트|스프링클러|방화문|난간|환풍기|쿡탑|인덕션|아트월|전광판|걸레받이|침실|작은방|큰방|드레스룸|팬트리|다용도실|세탁실|확장|상부장|하부장|샤워부스|욕조|신발장|수납장|거울|선반|아일랜드|철거|타일|줄눈|욕실|화장실|주방|싱크대|상판|창호|샷시|창문|문|몰딩|필름|페인트|방수|덧방|올철거|천장|바닥|벽|가구|에어컨|간판|붙박이|조명|전기|배관|수전|변기|세면대|도기|자재|거실|안방|현관|베란다|가벽|단열/;
+  // 지원금 기준 문장("지원금 빼고 말한 금액")은 범위 부정이 아니다 (라운드30)
+  const negWords = survey.subsidyBasis ? neg.negated.filter((w) => !/지원금/.test(w)) : neg.negated;
+  if (negWords.length) {
+    hints.push(`'${negWords.join('·')}'${josa(negWords.join('·'), '은/는').slice(negWords.join('·').length)} 안 하기로 읽어 빼고 계산했습니다. 다르면 1단계에서 고쳐 주세요.`);
+    if (neg.negated.some((w) => /폐기물|폐자재|반출|잔재|쓰레기/.test(w))) survey.wasteExcluded = true;
+    // 결정 구문 주어(등·새시 등 사전 밖 명사)는 scopeGuard 구문 백스톱이 표적을
+    // 정확히 짚어 게이트를 닫으므로 여기서 뭉뚱그린 질문으로 덮지 않는다 (라운드26)
+    const decisionSubjects = new Set(prohibitDecisions(text).map((d) => d.subject));
+    // 전언·도장재 제거로 격리한 주어(제습기·탄성코트)는 범위 부정이 아니다 (라운드27)
+    (neg.transferred || []).forEach((w) => decisionSubjects.add(w));
+    if (negWords.some((w) => !KNOWN_NEG.test(w) && !decisionSubjects.has(w)) && /철거|도배|장판|타일|욕실|주방|교체|설치|시공/.test(text)) {
       patch.scopeCheck = { question: '안 하기로 한 범위가 어디까지인지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.' };
     }
     // 표적 없는 유지 신호로 철거 자체가 지워진 경우 — 무엇을 남길지 특정해 묻는다 (라운드16)
@@ -536,9 +622,13 @@ export function classifyRequest(rawText = '', opts = {}) {
       subScopes: patch.subScopes, wasteExcluded: survey.wasteExcluded === true,
       partialOn: partial.on, partialItems: partial.on ? partial.items.map((i) => i.id) : [],
     });
-    if (guard.unresolved.length) {
-      patch.scopeCheck = { question: guard.unresolved[0].question, signals: guard.unresolved.map((u) => `${u.kind}:${u.concept}`) };
-      hints.push(`범위 확인 필요 — ${guard.unresolved.map((u) => u.question).join(' ')}`);
+    // 지원금 기준 문장의 "빼고"는 철거 범위 부정이 아니다 (라운드30)
+    const unresolved = survey.subsidyBasis
+      ? guard.unresolved.filter((u) => !((u.concept === 'demolition' || u.concept === 'unknown:지원금') && /지원금/.test(text)))
+      : guard.unresolved;
+    if (unresolved.length) {
+      patch.scopeCheck = { question: unresolved[0].question, signals: unresolved.map((u) => `${u.kind}:${u.concept}`) };
+      hints.push(`범위 확인 필요 — ${unresolved.map((u) => u.question).join(' ')}`);
     }
   }
   // 규모 상식 범위 — 공종별 단위·규모 게이트 (창호 24평·주방 32m·욕실 10칸·240평 등)

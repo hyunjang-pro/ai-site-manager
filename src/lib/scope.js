@@ -7,7 +7,7 @@
 
 const NEW_BUILD =
   /철거하고[^.\n]{0,20}(?:도장|도배|장판|마루|바닥|데코타일|조명|타일|페인트|벽지)|철거\s*후[^.\n]{0,20}(?:도장|도배|장판|마루|바닥|데코타일|조명|타일|페인트|벽지)|올수리|올\s*수리|리모델링|인테리어|덧방|교체|설치|새로|신규|시공|깔아|깔기|깔아주|붙이|붙여|바르|도배|벽지\s*(교체|시공|새로)|장판\s*(깔|시공|교체)|타일\s*(시공|교체|붙|부착)|방수\s*(공사|시공)|도기\s*교체|철거\s*후|철거하고\s*(새|다시|타일|도기|마감|포세린|아메리칸)|포세린|600각|아메리칸스탠다드|후\s*(?:새\s*)?(?:페인트|도장|도색|도배|장판|마루|벽지|데코타일|타일|조명|바닥|시트)|(?:페인트|도장|조명|데코타일|장판|벽지|도배)\s*(?:까지|도|하고|랑)|마감까지/;
-import { stripNegatedScope } from './engine/text.js';
+import { stripNegatedScope, wholeScopeFinishAdditive } from './engine/text.js';
 
 const REMOVE_WORDS = /철거|해체|제거|부수|부숴|뜯|떼|까\s*내|깨|반출|폐기|비우|치우|버리|빼|없애/;
 
@@ -22,6 +22,9 @@ export function isDemoOnlyText(text = '') {
   // '올철거 말고 덧방' — 안 하기로 한 철거 낱말을 먼저 지운다 (라운드13)
   const t = stripNegatedScope(String(text || '').toLowerCase()).text;
   if (!REMOVE_WORDS.test(t)) return false;
+  // 마감재·조명 얹힘 (라운드24): "24평 철거 조명도 같이 떼어주세요"의 '조명도'는
+  // 시공이 아니라 전체 철거에 얹힌 제거다 — NEW_BUILD의 '명사+도' 오독을 막는다.
+  if (wholeScopeFinishAdditive(t)) return true;
   return !NEW_BUILD.test(t);
 }
 

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { classifyRequest } from '../src/lib/classify.js';
+import { resolvePlace } from '../src/lib/place.js';
 import { composeCase, sanitizeStoredCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate, estimateSms } from '../src/lib/docs.js';
@@ -20,6 +21,9 @@ const intake = (text) => {
   const r = classifyRequest(text);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3;
+  // 라운드32 기본값 전환: 장소를 모르면 장소 질문이 먼저다 — 이 회귀는 부모님이
+  // 장소 질문에 답한(집) 상태를 전제로 다른 게이트·가격을 본다.
+  if (resolvePlace(c).needsQuestion) { c.placeAnswer = 'residential'; c.place = 'residential'; }
   const calc = computeEstimate(c);
   return { r, c, calc, gate: docGate(c, calc, 'quote') };
 };
@@ -142,7 +146,7 @@ ok('정상 문구 통과', copyGateForText('폐기물 내보내기까지 포함�
 
 // ── P2-2 오염 가격 표시 상한 (계산값·게이트는 그대로) ──
 {
-  const dirty = sanitizeStoredCase({ ...mk('demolition', { sizeValue: '24', sizeUnit: '평' }),
+  const dirty = sanitizeStoredCase({ ...mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential' }),
     extraLines: Array.from({ length: 50 }, (_, i) => ({ id: `x${i}`, name: '추가', amount: 1e308, clientDelta: 1e308, agreed: true })),
     surveyAmounts: { a: 1000000, b: 1000000, c: 1000000 } });
   const calc = computeEstimate(dirty);
@@ -150,7 +154,7 @@ ok('정상 문구 통과', copyGateForText('폐기물 내보내기까지 포함�
   ok('오염 표시 상한', calc.priceOverBand && calc.displayClientPrice === calc.priceDisplayCap && calc.displayClientPrice < calc.clientPrice,
     `${calc.displayClientPrice}/${calc.priceDisplayCap}`);
   ok('오염 게이트 차단 유지', !docGate(dirty, calc, 'quote').ok);
-  const legit = mk('demolition', { sizeValue: '24', sizeUnit: '평' });
+  const legit = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential' });
   const legitCalc = computeEstimate(legit);
   ok('정상 표시 상한 미적용', !legitCalc.priceOverBand && legitCalc.displayClientPrice === legitCalc.clientPrice);
   ok('화면 표시 상한 사용', read('src/components/tabs/EstimateTab.jsx').includes('displayClientPrice'));
@@ -171,7 +175,7 @@ ok('정상 문구 통과', copyGateForText('폐기물 내보내기까지 포함�
 
 // ── P2-4 줄 편집 극단 게이트 (검토 결론: 극단만 차단, 큰 폭은 경고) ──
 {
-  const edit = (amt) => { const c = mk('demolition', { sizeValue: '24', sizeUnit: '평', lineEdits: { labor: { amount: amt } } }); return { c, calc: computeEstimate(c) }; };
+  const edit = (amt) => { const c = mk('demolition', { sizeValue: '24', sizeUnit: '평', placeAnswer: 'residential', lineEdits: { labor: { amount: amt } } }); return { c, calc: computeEstimate(c) }; };
   const tiny = edit(1);
   ok('극소 편집 경고', tiny.calc.lineEditSevereWarnings.length >= 1, tiny.calc.lineEditWarnings.join(' '));
   ok('극소 편집 게이트 차단', !docGate(tiny.c, tiny.calc, 'quote').ok);
