@@ -8,6 +8,6 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 900,
+    // 청크 크기 경고 한도를 올려 경고를 숨기지 않는다 (라운드21) — 기본값 500kB 유지
   },
 });

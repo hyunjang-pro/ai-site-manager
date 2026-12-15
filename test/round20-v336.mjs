@@ -209,7 +209,7 @@ const simOf = (text) => {
   }
   ok('지역 슬래시 라벨 없음', POOL_ROWS.every((r) => !String(r[7]).includes('/')));
   ok('근거 문구 간결·정직',
-    full.basis.includes('수집 470건') && full.basis.includes('293건')
+    full.basis.includes('수집 486건') && full.basis.includes('297건')
     && full.basis.includes('비교하면 안 됩니다') && full.basis.length < 180,
     `${full.basis.length}자 ${full.basis}`);
 }

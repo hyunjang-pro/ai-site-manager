@@ -318,7 +318,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
           </ol>
         </Details>
 
-        <Details label={`비슷한 실제 사례 보기 (${ref.items.length}건 · 우리 완료 ${ref.ownCount || 0}건 포함)`} className="mt-2">
+        <Details label={ref.headingLabel || `비슷한 실제 사례 보기 (${ref.items.length}건)`} className="mt-2">
           <div className="space-y-2">
             <p className="text-sm font-bold leading-5 text-ink-2">{ref.summary}</p>
             {ref.basis ? <p className="text-xs font-semibold leading-5 text-ink-3">{ref.basis}</p> : null}

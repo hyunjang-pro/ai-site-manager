@@ -242,7 +242,7 @@ const EXCLUSION_MODELED = {
 // 이동·부속품 유지/제외는 전체 가격·문자와 충돌하지 않는다.
 const ACCESSORY_IDS = ['furniture', 'aircon', 'hood', 'curtain'];
 // 신호가 있어도 범위와 무관한 정상 낱말 (일정·돈·접근 조건·부속품)
-const BENIGN_SIGNAL_NOUNS = /^(잔금|계약금|중도금|돈|금액|가격|비용|열어|닫아|부가세|세금|일정|날짜|주말|평일|토요일|일요일|공휴일|엘베|엘리베이터|짐|주차|사다리차|가구|에어컨|에어콘|조명|후드|커튼|블라인드|냉장고|세탁기|확장|이사|입주|계약|상담|견적|사진|연락|전화|방문|확인|포함|걱정|문제|상관|필요|시간|오전|오후|저녁|아침|밤|야간|오늘|내일|모레|현금|카드|계좌|이체|송금|입금|결제|할인|서비스|무료|추가|변경|취소|연기|미리|먼저|업체|수거업체|처리업체|지인|아는|나중|다음|추후|명절|처리|반출|수거|트럭)$/;
+const BENIGN_SIGNAL_NOUNS = /^(잔금|계약금|중도금|돈|금액|가격|비용|열어|닫아|부가세|세금|일정|날짜|주말|평일|토요일|일요일|공휴일|엘베|엘리베이터|짐|주차|사다리차|가구|에어컨|에어콘|조명|후드|커튼|블라인드|냉장고|세탁기|확장|이사|입주|계약|상담|견적|사진|연락|전화|방문|확인|포함|걱정|문제|상관|필요|시간|오전|오후|저녁|아침|밤|야간|오늘|내일|모레|현금|카드|계좌|이체|송금|입금|결제|할인|서비스|무료|추가|변경|취소|연기|미리|먼저|업체|수거업체|처리업체|지인|아는|나중|다음|추후|명절|처리|반출|수거|트럭|대상|범위)$/;
 // 'X만'이어도 범위 제한이 아닌 낱말 (일정·결제·일반 동사)
 const BENIGN_ONLY_WORDS = /^(주말|평일|토요일|일요일|현금|카드|계좌|이체|오늘|내일|모레|오전|오후|저녁|아침|지금|여기|저기|이것|그것|저것|하나|전부|모두|뜯기|해체|시공|교체|설치|공사|작업|수리|보수|청소|정리|확인|상담|견적|사진|전화|연락|방문|이사|입주|계약|결제|입금|송금|할인|무료|서비스|추가|변경|하루|이틀|사흘|나흘|일주일|한달|두달|반나절|오전중|오후중|실내|내부)$/;
 
@@ -455,6 +455,8 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
           if (!noun || noun.length < 2) continue;
           if (BENIGN_SIGNAL_NOUNS.test(noun)) continue;
           if (conceptsIn(noun).length) continue; // 아는 개념은 섹션1이 판단했다
+          if (kind === 'defer' && modeledIds.length
+            && [...negatedConcepts].some((cid) => exclusionModeled(cid))) continue;
           if (noun === '나머지' && hasQuantityRestriction) continue; // 2짝만·1칸만 + 나머지는 그대로
           if (kind === 'separate' && /(?:비|값|비용|요금|료)$/.test(noun)) continue; // 운반비 별도 등 돈 구조
           if (partialOn && trade === 'demolition') continue; // 품목 철거는 품목 밖 유지가 정상
@@ -468,6 +470,68 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     for (const clause of splitSignalClauses(text)) {
       if (/^(?:손대지|건드리지|건들지|손\s*안\s*대고|놔두세요|깨지\s*마세요)/.test(clause) && !conceptsIn(clause).length) {
         push('keep', 'unknown:target', '무엇을 손대지 말라는 것인지 특정되지 않았습니다. 남길 범위를 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.');
+      }
+    }
+  }
+
+  // ── 7) 구조 규칙 백스톱 (라운드21, crossreview-r20 P1) ──
+  // stripNegatedScope가 구조로 정확히 지운 경우는 통과시키고, 지우지 못한 변형
+  // (연기인데 '해 주세요'형, 폐기물인데 '…한대요'형, 유지인데 거리가 먼 제외형)은
+  // 명사 목록이 아니라 주어+동사 구조로 잡아 확인 게이트를 닫는다.
+  if (!['repair', 'labor'].includes(trade)) {
+    const subjectClauses = [];
+    for (const [id, , , re] of CONCEPTS) {
+      const rx = new RegExp(`(?:${re.source})(?:은|는|을|를|도)\\s+`, 'g');
+      let mm;
+      while ((mm = rx.exec(t))) {
+        const rest = t.slice(mm.index + mm[0].length, mm.index + mm[0].length + 44);
+        const clause = rest.split(/[,.\n]/)[0];
+        subjectClauses.push({ id, clause });
+      }
+      // 조사 없는 맨몸 형태 ("신발장 가져갈게요"·"간판 제외해주세요")도 주어로 읽는다
+      const rx2 = new RegExp(`(?:${re.source})\\s+(?=(?:가져갈게요|가져갈\\s*거예요|옮겨갈|옮길게요|빼갈게요|들고\\s*갈|실어\\s*갈게요|제외|존치|남겨야|남겨둘게요|유지해\\s*주세요|유지해주세요))`, 'g');
+      while ((mm = rx2.exec(t))) {
+        const rest = t.slice(mm.index + mm[0].length, mm.index + mm[0].length + 44);
+        subjectClauses.push({ id, clause: rest.split(/[,.\n]/)[0] });
+      }
+    }
+    for (const { id, clause } of subjectClauses) {
+      const conceptKind = conceptOf(id)[2];
+      if (conceptKind === 'nonscope' || conceptKind === 'accessory' || ACCESSORY_IDS.includes(id)) continue;
+      const stripped = negatedConcepts.has(id) && !mentionedWork.has(id);
+      const settled = (stripped && exclusionModeled(id)) || modeledConsistent(id);
+      // 7-1) 연기: 'X만' 한정 뒤 다른 공종 주어 + 미래형/생활사건 절
+      const deferSettled = stripped && exclusionModeled(id);
+      if (modeledIds.length && !modeledIds.includes(id) && !deferSettled
+        && (included.has(id) || universe.has(id))
+        && /(?:할게요|할래요|하려고|하겠습니다|할\s*거예요|미룰게요|깔게요|붙일게요)/.test(clause)
+        && !/(?:포함|같이|함께)/.test(clause)) {
+        signals.push({ kind: 'defer', concept: id, clause });
+        push('defer', id, conflictQuestion('defer', id));
+        continue;
+      }
+      if (modeledIds.length && !modeledIds.includes(id) && !deferSettled
+        && included.has(id)
+        && /(?:고|면|서|후|뒤|때)\s*(?:해\s*주세요|해주세요|해요|합니다)/.test(clause)
+        && !/(?:포함|같이|함께)/.test(clause)) {
+        signals.push({ kind: 'defer', concept: id, clause });
+        push('defer', id, `'${label(id)}'${jp(label(id), '은/는')} 나중 일정으로 말씀하셨는데, 지금 견적에는 '${label(id)}'${jp(label(id), '이/가')} 들어가 있습니다. 이번에 함께 하는지, 나중에 따로 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`);
+        continue;
+      }
+      // 7-2) 폐기물 직접처리: 폐기물 주어 + 처리·이동 동사(요청형·포함 제외)
+      if (id === 'waste' && !wasteExcluded && included.has('waste')
+        && /(?:치울|버릴|처리할|옮길|가져갈|실어\s*갈|나를|뺄|운반할|반출할|수거할|정리할|보관할|넘길|맡길|신고|계약|맡겼|하기로|한대요|준대요|간대요|긴대요|운대요|린대요)/.test(clause)
+        && !/(?:해\s*주세요|해주세요|포함|주세요|부탁드)/.test(clause)) {
+        signals.push({ kind: 'self', concept: id, clause });
+        push('self', id, conflictQuestion('self', id));
+        continue;
+      }
+      // 7-3) 부분품목 유지: 품목 주어 + 이동·제외·존치·남겨야 동사
+      if (!settled && (included.has(id) || universe.has(id))
+        && /(?:가져갈게요|가져갈\s*거예요|옮겨갈|옮길게요|빼갈게요|들고\s*갈|실어\s*갈게요|운반할게요|이전할게요|제외|존치|남겨야|남겨둘게요|유지해\s*주세요|유지해주세요|보존해\s*주세요)/.test(clause)
+        && !/(?:철거하고|해체하고|제거하고)/.test(clause)) {
+        signals.push({ kind: 'keep', concept: id, clause });
+        push('keep', id, included.has(id) && !modeledConsistent(id) ? conflictQuestion('keep', id) : universeQuestion('keep', id));
       }
     }
   }

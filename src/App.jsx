@@ -3,9 +3,11 @@ import { ArrowLeft, HardHat, Settings } from 'lucide-react';
 import HomeScreen from './components/HomeScreen.jsx';
 // 현장 화면(탭·유사사례 풀·문서)은 홈에서 현장을 열 때만 불러온다 — 초기 청크 축소 (라운드20)
 const Workspace = lazy(() => import('./components/Workspace.jsx'));
-import SettingsModal from './components/SettingsModal.jsx';
 import LockScreen from './components/LockScreen.jsx';
-import NewCaseModal from './components/NewCaseModal.jsx';
+// 설정·새 현장 모달은 열 때만 불러온다 — 분류 엔진·OCR·AI 키 화면이 초기 청크에
+// 들어가지 않게 한다 (라운드21)
+const SettingsModal = lazy(() => import('./components/SettingsModal.jsx'));
+const NewCaseModal = lazy(() => import('./components/NewCaseModal.jsx'));
 const BidsScreen = lazy(() => import('./components/BidsScreen.jsx'));
 import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
@@ -279,7 +281,13 @@ export default function App() {
         </Suspense>
       )}
 
-      <NewCaseModal open={newCaseOpen} onClose={() => setNewCaseOpen(false)} onCreate={handleCreate} settings={state.settings} />
+      {newCaseOpen ? (
+        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">새 현장 화면을 불러오는 중…</p>}>
+          <NewCaseModal open={newCaseOpen} onClose={() => setNewCaseOpen(false)} onCreate={handleCreate} settings={state.settings} />
+        </Suspense>
+      ) : null}
+      {settingsOpen ? (
+      <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">설정 화면을 불러오는 중…</p>}>
       <SettingsModal
         open={settingsOpen}
         bigText={bigText}
@@ -290,6 +298,8 @@ export default function App() {
         setState={setState}
         showToast={showToast}
       />
+      </Suspense>
+      ) : null}
       <Toast message={toastMsg} />
     </div>
   );

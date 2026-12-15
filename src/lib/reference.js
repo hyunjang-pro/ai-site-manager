@@ -1,5 +1,5 @@
-// 유사사례 — 수집 풀 470건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
-// 293건: 범위확인 95 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
+// 유사사례 — 수집 풀 486건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
+// 297건: 범위확인 99 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
 // 43건은 기존 시세 참고(C/D 포함)라 실사례가 부족할 때만 분리 표시로 붙인다.
 // 금액 단위: 만원, 지원금 차감 전 총액 기준. grade: A=공개 견적서, B=실제 공사비,
 // C=업체 가격표, D=시세 추정. 풀 생성: node scripts/build-reference-pool.mjs
@@ -60,8 +60,8 @@ export const REFERENCE_CASES = [
   { id: 'G-02', trade: 'waste', size: 5, unit: '톤', title: '상가 철거 폐기물 5톤', low: 170, high: 240, note: '2.5톤차 2대 · 혼합 반출 시 +40%', grade: 'C', source: '2026 처리단가 기준' },
 
   // 인력
-  { id: 'L-01', trade: 'labor', size: 2, unit: '평', title: '일용 3명 1일 파견', low: 72, high: 84, note: '기공1+보조2, 식대 포함', grade: 'C', source: '경북 인력사무소 시세 2026' },
-  { id: 'L-02', trade: 'labor', size: 5, unit: '평', title: '철거 인력 2명 3일', low: 130, high: 165, note: '4대보험·안전관리 포함', grade: 'C', source: '경북 인력사무소 시세 2026' },
+  { id: 'L-01', trade: 'labor', size: 3, unit: '명', title: '일용 3명 1일 파견', low: 72, high: 84, note: '기공1+보조2, 식대 포함', grade: 'C', source: '경북 인력사무소 시세 2026' },
+  { id: 'L-02', trade: 'labor', size: 2, unit: '명', title: '철거 인력 2명 3일', low: 130, high: 165, note: '4대보험·안전관리 포함', grade: 'C', source: '경북 인력사무소 시세 2026' },
 
   // 부분 수선
   { id: 'S-01', trade: 'repair', size: 1, unit: '개소', title: '문틀 교체 1개소', low: 15, high: 25, note: '문틀+몰딩 마감', grade: 'C', source: '지역 시세 집계 2026' },
@@ -177,6 +177,7 @@ function sizeOf(c, calc) {
   if (unit === 'm') return { value: +(v * 1.5).toFixed(1), unit: '평' };
   if (unit === '칸') return { value: +(v * 1.8).toFixed(1), unit: '평' };
   if (unit === '톤') return { value: v, unit: '톤' };
+  if (unit === '명') return { value: v, unit: '명' }; // 인력은 평이 아니라 명으로 센다 (라운드21)
   if (unit === '개소' || unit === '개') return { value: v, unit: '개소' };
   return { value: v, unit: '평' };
 }
@@ -227,6 +228,8 @@ const WIDTH_WORDS = [
   [/시트지|썬팅|필름/, ['film']], [/진열/, ['shelf']], [/좌석|카운터|닷지/, ['furniture']],
   [/테라스|데크/, ['deck']], [/바닥/, ['floor', 'woodFloor', 'decoTile']],
   [/벽체|벽면/, ['partition', 'masonry']], [/집기|가구/, ['furniture']],
+  [/파티션|가벽/, ['partition']], [/수납장|신발장/, ['shoecabinet', 'builtin']],
+  [/책상|아크릴/, ['furniture']],
   [/대형|일체|전면|올수리|내부철거|전체/, []],
 ];
 function scopeWidth(item, partialItems) {
@@ -242,7 +245,7 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
   const meta = item.meta || {};
   if (trade === 'demolition' && !scopeCompatible(meta.scope, facts)) return Infinity;
   // 도배 범위 불일치 — 도배만 사례를 도배·장판 현장에, 그 반대를 붙이지 않는다 (라운드20)
-  if (trade === 'wallpaper' && facts.wallpaperDetail && meta.wallpaperDetail
+  if (trade === 'wallpaper' && facts.wallpaperDetail && item.tier !== 'own'
     && meta.wallpaperDetail !== facts.wallpaperDetail) return Infinity;
   // 부분품목은 품목 태그가 겹치는 부분사례만 — 등기구 철거에 강마루·간판 사례를 붙이지 않는다
   if (facts.scope === 'partial' && facts.partialItems.length) {
@@ -253,8 +256,10 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
     // 올수리 철거 240·325만이 붙던 경로를 범위 넓이·금액 배율·현장 규모로 끊는다.
     // 사례가 모자라면 부족하다고 말하는 쪽이 틀린 금액 카드를 붙이는 것보다 정직하다.
     const width = scopeWidth(item, facts.partialItems);
-    if (width > facts.partialItems.length + 1) return Infinity;
-    if (price > 0 && item.low > price * 6) return Infinity;
+    // 단일 품목은 다른 일이 하나라도 섞이면 다른 현장이다 (라운드21: 등기구 옆
+    // 바닥·조명 120만, 간판 옆 파티션+간판 140만이 5~6배로 붙던 경로를 끊는다)
+    if (width > Math.max(0, facts.partialItems.length - 1)) return Infinity;
+    if (price > 0 && item.low > price * 4) return Infinity;
     if (facts.partialItems.length === 1 && item.size >= 80) return Infinity;
   }
   let score = 0;
@@ -326,7 +331,7 @@ const decorate = (r) => {
     perPyung,
     perPyungLabel: perPyung === null ? '' : r.tier === 'nodetail' ? `평당 약 ${perPyung}만` : `평당 ${perPyung}만`,
     scopeLabel: r.trade === 'wallpaper'
-      ? WALLPAPER_LABEL[r.meta?.wallpaperDetail] || '도배·장판'
+      ? WALLPAPER_LABEL[r.meta?.wallpaperDetail] || '도배 범위 미기록'
       : SCOPE_LABEL[r.meta?.scope] || '',
     placeLabel: r.meta?.place === 'commercial' ? '상가' : r.meta?.place === 'residential' ? '주거' : '',
     // 미기록은 등급층과 상관없이 표시한다 — 표시가 없으면 포함으로 오독된다 (라운드20 P2)
@@ -407,8 +412,12 @@ export function similarCases(c, calc, completedCases = []) {
   const median = mids.length ? Math.round(mids[Math.floor(mids.length / 2)]) : 0;
   const low = realItems.length ? Math.round(Math.min(...realItems.map((r) => r.low))) : 0;
   const high = realItems.length ? Math.round(Math.max(...realItems.map((r) => r.high))) : 0;
-  const summary = insufficient
-    ? `비슷한 실사례가 아직 적어요(실사례 ${realItems.length}건). 보통 시세 범위로 대신 보여드려요.${curated.length ? ` 시세 참고 ${curated.length}건은 아래에 따로 표시했습니다.` : ''}`
+  const summary = realItems.length === 0 && curated.length === 0
+    ? '비슷한 실사례도 시세 참고도 아직 없어요. 사례 금액 없이 우리 견적 기준으로만 보세요.'
+    : realItems.length === 0
+      ? `비슷한 실사례는 아직 없어요(실사례 0건). 아래 시세 참고 ${curated.length}건만 따로 보여드려요 — 실제 사례 금액이 아닙니다.`
+      : insufficient
+        ? `비슷한 실사례가 아직 적어요(실사례 ${realItems.length}건).${curated.length ? ` 시세 참고 ${curated.length}건은 아래에 따로 표시했습니다.` : ' 사례가 적어 금액 범위를 한데 모으지 않았습니다.'}`
     : low > 0 && high / low > 4
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 범위가 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·평수를 함께 보세요.`
       : `비슷한 실사례 ${realItems.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;
@@ -419,8 +428,18 @@ export function similarCases(c, calc, completedCases = []) {
   if (band && price > band.high) verdict = { tone: 'warn', text: `보통 시세 ${band.low}~${band.high}만보다 높습니다 — 왜 비싼지 적어 보내거나 금액을 낮추세요` };
   else if (band && price > 0 && price < band.low * 0.92) verdict = { tone: 'bad', text: `보통 시세 ${band.low}~${band.high}만보다 낮습니다 — 범위 확인 필요` };
 
+  // 머리 라벨은 실제 구성과 같아야 한다 — 시세 참고만 있는데 '실제 사례'라고 말하지 않는다 (라운드21)
+  const headingLabel = realItems.length > 0 && curated.length > 0
+    ? `비슷한 실제 사례·시세 참고 보기 (실사례 ${realItems.length}건 · 시세 참고 ${curated.length}건${own.length ? ` · 우리 완료 ${own.length}건 포함` : ''})`
+    : realItems.length > 0
+      ? `비슷한 실제 사례 보기 (${realItems.length}건${own.length ? ` · 우리 완료 ${own.length}건 포함` : ''})`
+      : curated.length > 0
+        ? `시세 참고 보기 (${curated.length}건 · 실사례 없음)`
+        : '비슷한 사례 없음 (실사례 0건)';
+
   return {
     items, verdict, size: `${value}${unit}`, price, low, high, median, summary, insufficient,
+    headingLabel, realCount: realItems.length,
     ownCount: own.length, poolTotal, poolTrade, poolCollected: POOL_META.collected,
     poolDetail: POOL_META.detail, poolNodetail: POOL_META.nodetail,
     curatedCount: curated.length, basis,

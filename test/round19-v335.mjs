@@ -138,9 +138,9 @@ for (const text of probeNormal) {
 
 // ── 케이스 풀 임베딩 ──
 {
-  ok('수집 풀 규모', POOL_META.collected === 470, `${POOL_META.collected}`);
-  ok('임베딩 규모', POOL_META.embedded === 293 && POOL_ROWS.length === 293, `${POOL_META.embedded}/${POOL_ROWS.length}`);
-  ok('범위확인/미기록 분리', POOL_META.detail === 95 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
+  ok('수집 풀 규모', POOL_META.collected === 486, `${POOL_META.collected}`);
+  ok('임베딩 규모', POOL_META.embedded === 297 && POOL_ROWS.length === 297, `${POOL_META.embedded}/${POOL_ROWS.length}`);
+  ok('범위확인/미기록 분리', POOL_META.detail === 99 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
   ok('시세 참고 분리 유지', REFERENCE_CASES.length === 43, `${REFERENCE_CASES.length}`);
   ok('임베딩 등급 A/B만', POOL_ROWS.every((r) => ['A', 'B'].includes(r[6])));
   ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => r[3] > 0 && r[4] > 0 && r[5] >= r[4]));
@@ -158,7 +158,7 @@ const simOf = (text) => {
 {
   // 부분품목 오염 해소 — 등기구 8개에 전체/원복 사례가 붙지 않는다
   const sim = simOf('등기구 8개 철거');
-  ok('등기구 부분사례만', sim.items.length >= 3 && sim.items.every((i) => i.scopeLabel === '품목 철거'),
+  ok('등기구 부분사례만', sim.items.length >= 1 && sim.items.every((i) => i.scopeLabel === '품목 철거'), // 라운드21: 넓은사례 제외로 1건+부족 선언
     sim.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
   ok('등기구 품목 태그 매칭', sim.items.every((i) => (i.meta.tags || []).includes('lighting')));
   ok('등기구 1순위 등기구 사례', sim.items[0].id === 'X2-L03', sim.items[0]?.id);
@@ -178,8 +178,8 @@ const simOf = (text) => {
   const full = simOf('24평 철거');
   ok('전체철거 사례만', full.items.length >= 3 && full.items.every((i) => i.scopeLabel === '전체 철거'),
     full.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('풀 근거 문구 정확', full.basis.includes('수집 470건') && full.basis.includes('293건')
-    && full.basis.includes('범위확인 95') && full.basis.includes('시세 참고 43건(C/D 포함)')
+  ok('풀 근거 문구 정확', full.basis.includes('수집 486건') && full.basis.includes('297건')
+    && full.basis.includes('범위확인 99') && full.basis.includes('시세 참고 43건(C/D 포함)')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
   ok('지원금 총액 기준 표시', full.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액'),
     full.items.map((i) => i.subsidyLabel).join(','));

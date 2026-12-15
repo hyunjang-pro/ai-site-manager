@@ -159,9 +159,9 @@ for (const text of probeNormal) {
   const c = composeCase({ trade: 'demolition', patch: { sizeValue: '24', sizeUnit: '평', notes: '24평 철거', rawInput: '24평 철거' } });
   c.calibrationVersion = 3;
   const sim = similarCases(c, computeEstimate(c), []);
-  ok('풀 전체 규모', sim.poolTotal === 293 && sim.poolCollected === 470, `${sim.poolTotal}/${sim.poolCollected}`);
+  ok('풀 전체 규모', sim.poolTotal === 297 && sim.poolCollected === 486, `${sim.poolTotal}/${sim.poolCollected}`);
   ok('풀 공종 규모', sim.poolTrade > 200, `${sim.poolTrade}`);
-  ok('풀 근거 문구', sim.basis.includes('470건') && sim.basis.includes('293건') && sim.basis.includes('시세 참고 43건') && sim.basis.includes('비교하면 안 됩니다'), sim.basis);
+  ok('풀 근거 문구', sim.basis.includes('486건') && sim.basis.includes('297건') && sim.basis.includes('시세 참고 43건') && sim.basis.includes('비교하면 안 됩니다'), sim.basis);
   ok('사례 공종·지역·범위 표시', sim.items.length > 0 && sim.items.every((i) => i.tradeLabel) && sim.items.some((i) => i.regionLabel) && sim.items.some((i) => i.scopeLabel),
     JSON.stringify(sim.items.map((i) => [i.tradeLabel, i.regionLabel, i.scopeLabel])));
 }
