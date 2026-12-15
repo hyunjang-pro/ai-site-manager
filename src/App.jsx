@@ -12,7 +12,7 @@ import { loadState, saveState, newCase, composeCase } from './lib/storage.js';
 import { BIDS, bidStats, bidToCase } from './lib/bids.js';
 import { setGeminiKey } from './lib/gemini.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
-import { saveSupplier } from './lib/supplier.js';
+import { getSupplier, saveSupplier } from './lib/supplier.js';
 import { clearShareHash, decodeShare, readShareHash, readStashedShare, stashShare } from './lib/share.js';
 
 export default function App() {
@@ -65,7 +65,8 @@ export default function App() {
     [state.cases, activeId]
   );
 
-  // 잠금 해제 순간, 가족이 보낸 설정 링크(키·업체 정보·단가표)를 이 기기에 반영한다
+  // 잠금 해제 순간, 가족이 보낸 설정 링크(업체 정보·단가표)를 이 기기에 반영한다.
+  // 예전 링크에 API 키가 들어 있어도 적용하지 않는다 (링크 유출 시 키가 퍼지는 것을 막기 위해).
   useEffect(() => {
     if (!unlocked || !pendingShare) return;
     const data = decodeShare(pendingShare);
@@ -75,8 +76,6 @@ export default function App() {
       showToast('가족 설정 링크를 읽지 못했습니다 — 링크를 다시 받아 주세요');
       return;
     }
-    const key = String(data.k || '').trim();
-    if (key) setGeminiKey(key);
     const s = data.s || {};
     setState((prev) => ({
       ...prev,
@@ -86,11 +85,14 @@ export default function App() {
         ...(s.businessName ? { businessName: s.businessName } : {}),
         ...(s.agencyFeeRate !== undefined ? { agencyFeeRate: s.agencyFeeRate } : {}),
         ...(s.rates ? { rates: mergeRates(DEFAULT_RATES, s.rates) } : {}),
-        ...(key ? { apiKey: key, useAi: true } : {}),
       },
     }));
-    if (s.supplier && s.supplier.name) saveSupplier(s.supplier);
-    showToast('가족 설정(AI 키 포함)이 적용되었습니다');
+    if (s.supplier && s.supplier.name) {
+      // 링크로 온 업체 정보에는 계좌·사업자번호가 없다 — 이 기기에 저장된 값은 지우지 않는다
+      const { account: _a, bizNo: _b, ...safeSupplier } = s.supplier;
+      saveSupplier({ ...getSupplier(), ...safeSupplier });
+    }
+    showToast('가족 설정이 적용되었습니다 (AI 키는 설정에서 직접 넣어 주세요)');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unlocked, pendingShare]);
 

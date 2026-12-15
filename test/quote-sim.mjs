@@ -36,8 +36,8 @@ const CASES = [
   ['2.5톤 폐기물 처리', ['waste'], [85, 100], [], ALL_SITE],
   ['이사 후 남은 가구(침대·소파·장롱) 수거', ['waste'], [45, 60], [], ALL_SITE],
   ['상가 폐업 집기 정리', ['waste'], [85, 100], [], ALL_SITE],
-  ['카페 15평 원상복구 철거', ['demolition'], [240, 420], ['protectLevel', 'adminDeposit'], ['afterCare']],
-  ['음식점 25평 철거 주방 후드 덕트 포함', ['demolition', 'combined'], [350, 750], [], ['afterCare']],
+  ['카페 15평 원상복구 철거', ['demolition'], [160, 340], ['protectLevel', 'adminDeposit'], ['afterCare']],
+  ['음식점 25평 철거 주방 후드 덕트 포함', ['demolition', 'combined'], [230, 600], [], ['afterCare']],
   // 관리사무소 신고·보양이 원가에 실제로 반영되면서 상단이 800→830으로 올라갔다 (예전엔 화면에만 '포함')
   ['사무실 30평 칸막이 철거', ['demolition'], [300, 700], [], ['afterCare']],
   ['주택 구옥 20평 전체 철거', ['demolition', 'combined'], [450, 900], [], ['adminDeposit']],

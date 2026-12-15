@@ -65,9 +65,11 @@ export function autoIncidentals(c) {
       out.adminDeposit = true;
       reason.adminDeposit = '관리사무소가 있는 건물';
     }
-    if (ctx.floor >= 2 && ctx.elevator !== 'yes') {
+    // 양중 토글은 '양중비 전체'(엘베 사용료·계단 인력·사다리차)를 켜고 끈다.
+    // 엘베가 있어도 사용료가 붙으므로 2층 이상이면 켜진 상태로 시작한다.
+    if (ctx.floor >= 2 || c?.lifting?.basement) {
       out.materialLift = true;
-      reason.materialLift = '엘베 없이 계단 양중';
+      reason.materialLift = ctx.elevator === 'yes' ? '엘리베이터 사용료' : '엘베 없이 계단 양중';
     }
     // 준공 청소는 '마감'이 있는 현장만 — 철거+정지처럼 마감이 없으면 붙이지 않는다.
     // 욕실·주방도 '철거만' 하는 현장이면 청소할 마감이 없다.
@@ -110,10 +112,52 @@ export function siteCostRows(c) {
   const cleanPeople = Math.max(1, Math.ceil(pyung / 20));
   const cleanDays = pyung < 10 ? 0.5 : 1;
   const cleanRate = getRate(rates, ['labor', 'cleaner'], 19);
+  // 양중 금액은 pricing.js computeLifting이 실제로 청구하는 값과 같은 식으로 낸다.
+  // 예전에는 토글에 15만으로 보이는데 원가에는 인력 반출 38만이 따로 붙어
+  // 설명 금액과 토글 금액이 서로 어긋나 보였다.
+  const ctx = siteContext(c);
+  const liftAmount = (() => {
+    const lift = c?.lifting || {};
+    const manual = (v) => {
+      if (v === null || v === undefined || v === '') return null;
+      const num = Number(v);
+      return Number.isFinite(num) && num >= 0 ? num : null;
+    };
+    if (lift.mode === 'none') return 0;
+    if (ctx.elevator === 'yes' && ctx.floor >= 2) return getRate(rates, ['elevator'], 5.5);
+    if (ctx.floor >= 2 || lift.basement) {
+      const tier = ctx.floor >= 15 ? 'high' : ctx.floor >= 8 ? 'mid' : 'low';
+      const ladderDef = {
+        high: { small: 25, half: 55, day: 80 },
+        mid: { small: 15, half: 45, day: 65 },
+        low: { small: 12, half: 35, day: 55 },
+      }[tier];
+      const ladderAmount = (key) => manual(lift[`ladder_${key}`]) ?? ladderDef[key];
+      if (lift.mode === 'ladder_small') return ladderAmount('small');
+      if (lift.mode === 'ladder_half') return ladderAmount('half');
+      if (lift.mode === 'ladder_day') return ladderAmount('day');
+      if (lift.mode === 'special') return 28;
+      const scopes = Array.isArray(c?.subScopes) ? c.subScopes : [];
+      const bulky =
+        ctx.trade === 'window' || ctx.trade === 'demolition' || ctx.trade === 'waste' ||
+        scopes.includes('window') || scopes.includes('demolition');
+      if (!lift.mode && bulky && lift.ladderAllowed !== 'no' && ctx.elevator !== 'yes') {
+        return ctx.floor >= 8 ? ladderAmount('day') : ladderAmount('half');
+      }
+      const carryManual = manual(lift.carryAmount);
+      if (carryManual !== null) return carryManual;
+      const carryPeople = Math.max(
+        1,
+        parseInt(lift.carryPeople, 10) || (lift.basement ? 2 : Math.ceil((ctx.floor || 2) / 2))
+      );
+      return Math.round(carryPeople * getRate(rates, ['labor', 'helper'], 17));
+    }
+    return getRate(rates, ['site', 'materialLift'], 15);
+  })();
   const fallback = {
     protectLevel: getRate(rates, ['site', 'protect'], 8) * spots,
     adminDeposit: getRate(rates, ['site', 'adminReport'], 8),
-    materialLift: getRate(rates, ['site', 'materialLift'], 15),
+    materialLift: liftAmount,
     afterCare: Math.round(cleanPeople * cleanDays * cleanRate),
   };
   return SITE_ITEMS.map((item) => ({

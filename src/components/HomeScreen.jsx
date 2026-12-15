@@ -73,6 +73,20 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
     [withCalc]
   );
 
+  const receivable = useMemo(() => withCalc.filter((c) => ['balance', 'working'].includes(c.stage)).reduce((sum, c) => sum + Math.max(0, c._calc?.remaining || 0), 0), [withCalc]);
+  const overlaps = useMemo(() => {
+    const dated = withCalc.filter((c) => c.startDate && c.stage !== 'closed').map((c) => {
+      const start = new Date(c.startDate).getTime();
+      const days = Math.max(1, Number(c.workDays) || c._calc?.workDays || 1);
+      return { title: c.title, trade: c.trade, start, end: start + days * 864e5 };
+    });
+    const out = [];
+    for (let i = 0; i < dated.length; i++) for (let j = i + 1; j < dated.length; j++) {
+      if (dated[i].start < dated[j].end && dated[j].start < dated[i].end) out.push([dated[i], dated[j]]);
+    }
+    return out;
+  }, [withCalc]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return withCalc
@@ -143,6 +157,17 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
           ))}
         </div>
       </Hero>
+
+      {receivable > 0 ? (
+        <p className="mb-3 rounded-2xl bg-rose-50 px-4 py-3 text-[14px] font-extrabold text-rose-800">
+          아직 받을 돈 {Math.round(receivable).toLocaleString('ko-KR')}만원 — 잔금·시공 중 현장 합계입니다.
+        </p>
+      ) : null}
+      {overlaps.length ? (
+        <p className="mb-3 rounded-2xl bg-amber-50 px-4 py-3 text-[14px] font-extrabold leading-6 text-amber-900">
+          일정이 겹치는 현장이 있습니다: {overlaps.slice(0, 2).map(([a, b]) => `'${a.title}'와 '${b.title}'`).join(' · ')} — 같은 기공이 두 곳에 못 갑니다.
+        </p>
+      ) : null}
 
       {/* 관공서 일감 입구 */}
       {onOpenBids ? (

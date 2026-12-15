@@ -24,6 +24,7 @@ import { materialSetFor, BRAND_PRICES } from '../../lib/materials.js';
 import { hasInteriorStyle, hasScope } from '../../lib/constants.js';
 import { estimateWorkDays } from '../../lib/schedule.js';
 import { buildDayPlans } from '../../lib/dayPlan.js';
+import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
 import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, cx } from '../ui.jsx';
 import { copyText } from '../../lib/clipboard.js';
@@ -273,6 +274,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
     if (dayIdx > dayPlans.length - 1) setDayIdx(0);
   }, [dayPlans.length, dayIdx]);
   const dayPlan = dayPlans[Math.min(dayIdx, dayPlans.length - 1)];
+  const proc = processPlan(c, calc);
 
   return (
     <div className="space-y-4">
@@ -315,6 +317,46 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             </p>
           ) : null}
         </div>
+      </SectionCard>
+
+      <SectionCard fold title="공정 순서 · 기공" subtitle={`작업 ${proc.workDays}일 · 달력으로는 ${proc.calendarDays}일 (양생·담수 대기 ${proc.cureDays}일 포함)`}>
+        <div className="space-y-1.5">
+          {proc.warnings.map((w, i) => (
+            <p key={i} className="rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-bold leading-5 text-rose-800">{w}</p>
+          ))}
+          {proc.steps.map((st, i) => (
+            <div key={st.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+              <p className="text-[13px] font-bold text-ink">{i + 1}. {st.label} <span className="font-semibold text-ink-3">· {st.role} · {st.space}</span></p>
+              {st.cureDays ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-800">대기 {st.cureDays}일</span> : null}
+            </div>
+          ))}
+          {proc.steps.filter((st) => st.cureLabel).map((st) => (
+            <p key={st.id} className="text-[12px] font-bold leading-5 text-amber-800">{st.label}: {st.cureLabel}</p>
+          ))}
+          {proc.steps.flatMap((a, i) => proc.steps.slice(i + 1).map((b) => ({ a, b, r: checkParallel(a.id, b.id) })))
+            .filter((x) => x.r.level !== 'ok').slice(0, 3).map((x, i) => (
+              <p key={i} className="text-[12px] font-bold leading-5 text-amber-800">
+                {x.a.label} + {x.b.label}: {x.r.message}
+              </p>
+            ))}
+        </div>
+      </SectionCard>
+
+      <SectionCard fold title="실제로 든 것 기록" subtitle="끝난 뒤 적어두면 다음 견적이 정확해집니다. 손님 문서에는 안 나갑니다.">
+        <div className="grid grid-cols-2 gap-2">
+          {[['days', '실제 작업일수'], ['waitDays', '기다린 날'], ['crewDays', '연인원(명·일)'], ['costMan', '실제 원가(만원)'], ['contractMan', '계약 금액(만원)']].map(([k, label]) => (
+            <Field key={k} label={label}>
+              <TextInput inputMode="decimal" aria-label={label} value={c.actuals?.[k] ?? ''}
+                onChange={(e) => update({ actuals: { ...(c.actuals || {}), [k]: e.target.value.replace(/[^\d.]/g, '') } })} />
+            </Field>
+          ))}
+        </div>
+        {Number(c.actuals?.costMan) > 0 && Number(c.actuals?.contractMan) > 0 ? (
+          <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[13px] font-extrabold text-ink">
+            실제 남는 돈 {Math.round(Number(c.actuals.contractMan) - Number(c.actuals.costMan)).toLocaleString('ko-KR')}만원
+            (견적 원가 {Math.round(calc.totalDirectCost).toLocaleString('ko-KR')}만원과 비교)
+          </p>
+        ) : null}
       </SectionCard>
 
       {/* 날짜를 넣기 전에는 날씨 카드도 띄우지 않는다 — '날짜 미정'만 두 번 보이면 헷갈린다 */}

@@ -3,7 +3,7 @@ import { AlertTriangle, Camera, Check, Copy, Loader2, Trash2, Wand2 } from 'luci
 import { SURVEY_GROUPS, TRADES, hasScope, scopeList } from '../../lib/constants.js';
 import { toPyung } from '../../lib/pricing.js';
 import { ratesOf } from '../../lib/rates.js';
-import { resolveSurvey, autoIncidentals } from '../../lib/site.js';
+import { resolveSurvey, autoIncidentals, siteCostRows } from '../../lib/site.js';
 import { computeWaste, WASTE_SCOPES, vehicleRealCost } from '../../lib/waste.js';
 import { assessAsbestos, ASBESTOS_CLAUSE } from '../../lib/asbestos.js';
 import { parseAdjustment, parseAdjustments, PROCESS_KEYWORDS, PROCESS_TO_SURVEY, surveyDrafts } from '../../lib/parse.js';
@@ -707,10 +707,13 @@ function MissingLines({ c, update, calc }) {
   const hasElevator = lift.elevator === 'yes';
   const ladderOff = lift.ladderAllowed === 'no';
 
+  // 금액은 2단계 부대비용 토글과 같은 출처(siteCostRows)에서 가져온다.
+  // 화면마다 따로 계산하면 양중·청소 금액이 서로 어긋나 보인다.
+  const siteAmounts = Object.fromEntries(siteCostRows(c).map((r) => [r.id, r.amount]));
   const rows = [];
-  rows.push({ id: 'protectLevel', label: '보양(엘베·복도·현관)', detail: '공용부 파손은 우리 배상', amount: 8 });
-  if (!noSiteCare) rows.push({ id: 'adminDeposit', label: '관리사무소 신고·동의서', detail: '신고 없이 착공하면 중단될 수 있음', amount: 8 });
-  if (!noSiteCare && !hasElevator) rows.push({ id: 'materialLift', label: '자재를 층까지 올리는 인력', detail: '엘베 없음 · 계단 양중', amount: 15 });
+  rows.push({ id: 'protectLevel', label: '보양(엘베·복도·현관)', detail: '공용부 파손은 우리 배상', amount: siteAmounts.protectLevel ?? 8 });
+  if (!noSiteCare) rows.push({ id: 'adminDeposit', label: '관리사무소 신고·동의서', detail: '신고 없이 착공하면 중단될 수 있음', amount: siteAmounts.adminDeposit ?? 8 });
+  if (!noSiteCare) rows.push({ id: 'materialLift', label: '자재·폐기물 양중', detail: hasElevator ? '엘리베이터 사용료' : '엘베 없음 · 계단 양중', amount: siteAmounts.materialLift ?? 15 });
   if (!noSiteCare && !hasElevator && !ladderOff) rows.push({ id: 'ladderHalf', label: '사다리차 반나절', detail: '자재·폐기물 반출', amount: 35 });
   if (trade === 'demolition' || trade === 'waste' || hasScope({ trade, subScopes: c?.subScopes }, 'demolition')) {
     rows.push({
@@ -725,7 +728,7 @@ function MissingLines({ c, update, calc }) {
       id: 'afterCare',
       label: `준공 청소 (${pyung}평 기준)`,
       detail: '검수에서 가장 많이 지적되는 항목',
-      amount: Math.max(20, Math.round(pyung * 1.3)),
+      amount: siteAmounts.afterCare ?? Math.max(20, Math.round(pyung * 1.3)),
     });
   }
   if (!/공실|빈집/.test(`${c.notes || ''} ${c.rawInput || ''}`)) {
@@ -881,9 +884,11 @@ function WasteBlock({ c, update, waste, showToast }) {
               <span className="font-bold tabular-nums">{waste.mixedWon.toLocaleString('ko-KR')}원</span>
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-1 font-extrabold text-amber-800">
-              <span>차액</span>
+              <span>섞으면 더 내는 돈</span>
               <span className="tabular-nums">
-                +{waste.diffWon.toLocaleString('ko-KR')}원 ({waste.multiplier}배)
+                {waste.diffWon > 0
+                  ? `+${waste.diffWon.toLocaleString('ko-KR')}원 (${waste.multiplier}배)`
+                  : '차이 없음 (한 종류뿐이라 섞어도 같은 단가)'}
               </span>
             </div>
           </div>

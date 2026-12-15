@@ -1,3 +1,4 @@
+// 보정 v2 기대범위 (2026-12-15)
 // v3.18 대규모 시세·분류 검증 — 기존 141건(quote-sim 30 · quote-sim-v313 59 · audit-v314 30 · sim-extra-v317 22)과
 // 겹치지 않는 실전 현장 63건 + 관공서 공고 3건.
 // 실행: node test/sim-stress-v318.mjs   (결과: screenshots/sim-stress-v318.json)
@@ -29,15 +30,15 @@ const OUT = path.resolve(__dirname, '..', 'screenshots', 'sim-stress-v318.json')
 const CASES = [
   // ── A. 상가·특수 원상복구 ─────────────────────────────────────────
   ['카페 18평 원상복구 천장 텍스까지', ['demolition'], [280, 520], {}],
-  ['미용실 20평 원상복구 바닥 데코타일 철거 포함', ['demolition'], [280, 520], {}],
-  ['학원 30평 원상복구 칸막이 벽 철거', ['demolition'], [400, 750], {}],
+  ['미용실 20평 원상복구 바닥 데코타일 철거 포함', ['demolition'], [210, 420], {}],
+  ['학원 30평 원상복구 칸막이 벽 철거', ['demolition'], [270, 600], {}],
   ['사무실 18평 원상복구 천장 석고 철거', ['demolition'], [280, 520], {}],
-  ['식당 25평 원상복구 후드 덕트 철거', ['demolition'], [400, 800], {}],
+  ['식당 25평 원상복구 후드 덕트 철거', ['demolition'], [230, 600], {}],
   ['카페 12평 바닥 에폭시 제거', ['demolition'], [80, 180], { finishOnly: '에폭시' }],
   ['상가 20평 천장 텍스 철거만', ['demolition'], [100, 220], { finishOnly: '텍스' }],
   ['사무실 15평 데코타일 제거 후 새 데코타일 시공', ['wallpaper', 'combined'], [180, 320], { noWall: true, floorName: '데코타일' }],
   ['식당 외부 어닝 간판 철거', ['demolition'], [30, 120], { small: true }],
-  ['매장 10평 원상복구 가벽 3개 철거', ['demolition', 'combined'], [220, 450], {}],
+  ['매장 10평 원상복구 가벽 3개 철거', ['demolition', 'combined'], [100, 340], {}],
 
   // ── B. 바닥·벽지 세부 ────────────────────────────────────────────
   ['24평 아파트 합지 도배', ['wallpaper'], [150, 300], { noFloor: true }],
@@ -51,7 +52,7 @@ const CASES = [
 
   // ── C. 욕실·타일 정밀화 ──────────────────────────────────────────
   ['욕실 1칸 타일만 교체', ['bathroom'], [250, 400], { noFixture: true }],
-  ['욕실 1칸 덧방 타일', ['bathroom'], [250, 420], { noFixture: true }],
+  ['욕실 1칸 덧방 타일', ['bathroom'], [180, 380], { noFixture: true }],
   ['욕실 1칸 전체 철거 방수 타일 도기 올수리', ['bathroom'], [420, 620], { hasFixture: true }],
   ['욕실 2칸 올수리', ['bathroom'], [750, 1150], { kans: 2 }],
   ['주방 벽 타일 15㎡', ['tilewaterproof'], [100, 280], { noSink: true }],
@@ -76,13 +77,13 @@ const CASES = [
   ['용접공 2명 1일', ['labor'], [50, 110], { people: 2, laborDays: 1 }],
   ['미장공 3명 2일', ['labor'], [150, 240], { people: 3, laborDays: 2 }],
   ['4층 상가 간판 철거 사다리차 필요', ['demolition'], [60, 180], { lift: true }],
-  ['11층 사무실 철거 스카이차', ['demolition'], [300, 650], { lift: true, sizeUnknown: true }],
+  ['11층 사무실 철거 스카이차', ['demolition'], [230, 520], { lift: true, sizeUnknown: true }],
   ['마당 정지 미니 포크레인 1일', ['groundwork'], [80, 200], { equip: true }],
-  ['5층 엘리베이터 없는 아파트 24평 철거', ['demolition'], [450, 750], { lift: true }],
-  ['지하 1층 식당 20평 철거', ['demolition'], [330, 620], { lift: true }],
-  ['주말 작업 20평 사무실 철거', ['demolition'], [300, 550], {}],
-  ['예천 15평 상가 철거 출장', ['demolition'], [280, 550], { region: '예천' }],
-  ['야간 작업 15평 사무실 철거', ['demolition'], [320, 620], {}],
+  ['5층 엘리베이터 없는 아파트 24평 철거', ['demolition'], [270, 600], { lift: true }],
+  ['지하 1층 식당 20평 철거', ['demolition'], [260, 520], { lift: true }],
+  ['주말 작업 20평 사무실 철거', ['demolition'], [240, 460], {}],
+  ['예천 15평 상가 철거 출장', ['demolition'], [180, 440], { region: '예천' }],
+  ['야간 작업 15평 사무실 철거', ['demolition'], [180, 500], {}],
 
   // ── F. 생활 수선·설비 ───────────────────────────────────────────
   ['중문 3연동 설치', ['repair'], [60, 140], {}],
@@ -101,7 +102,7 @@ const CASES = [
   ['창고 판넬 뜯고 고철 치우기', ['demolition'], [70, 250], {}],
   ['화장실이 두갠데 하나는 타일만 갈고 하나는 올수리', ['bathroom'], [700, 1100], { kans: 2 }],
   ['30평인데 벽지랑 장판만 새로', ['wallpaper'], [280, 480], {}],
-  ['가게 접어서 다 뜯어내야 됨', ['demolition'], [250, 550], { sizeUnknown: true }],
+  ['가게 접어서 다 뜯어내야 됨', ['demolition'], [145, 420], { sizeUnknown: true }],
   ['가게 15평인데 철거는 안 하고 도배 장판만', ['wallpaper'], [180, 320], { noDemo: true }],
 ];
 

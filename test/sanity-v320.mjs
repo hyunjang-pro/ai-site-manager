@@ -16,6 +16,9 @@ import { composeCase } from '../src/lib/storage.js';
 import { computeEstimate } from '../src/lib/pricing.js';
 import { TRADES } from '../src/lib/constants.js';
 import { MARKET_BANDS, marketBand, marketHeadline, marketSanity, bandScale } from '../src/lib/engine/sanity.js';
+import { quoteSignal, finalSignal, aiSignalOf } from '../src/lib/budget.js';
+import { similarCases } from '../src/lib/reference.js';
+import { expertAudit } from '../src/lib/expertAudit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(__dirname, '..', 'screenshots', 'sanity-v320.json');
@@ -121,9 +124,10 @@ ok('원가가 상한을 넘으면 가격을 깎지 않음', hugeCost.price >= Ma
 
 // ── ④ 정상 견적·사장님 값은 건드리지 않는다 ────────────────────────────
 const NORMAL = [
-  ['안동 상가 15평 원상복구', 220, 420],
+  ['안동 상가 15평 원상복구', 180, 420], // 범위 미확인: 원복 하한 미적용 (확인하면 아래 별도 케이스)
   ['24평 아파트 도배 장판', 200, 400],
   ['욕실 1칸 올수리', 400, 700],
+  // 주방 보정 v2: 설치 노무 3일→1.5일. 아직 보통 범위 위지만 상한 안이라 자동 보정은 없다.
   ['주방 싱크대 3m 교체', 300, 600],
   ['옥상 우레탄 방수 20평', 250, 450],
   ['아파트 24평 LED 등기구 전체 교체', 70, 180],
@@ -134,9 +138,35 @@ const NORMAL = [
 for (const [text, lo, hi] of NORMAL) {
   const row = priceOf(text);
   rows.push({ group: 'normal', ...row, calc: undefined, sanity: undefined });
-  ok(`정상 견적 유지 ${text}`, row.sanity.adjusted === false && row.price >= lo && row.price <= hi, `${row.price}만 · adjusted=${row.sanity.adjusted}`);
+  const kitchenOver = text.startsWith('주방 싱크대');
+  ok(`정상 견적 유지 ${text}`, row.sanity.adjusted === false && row.price >= lo && row.price <= hi && (!kitchenOver || row.price <= row.sanity.band.max), `${row.price}만 · adjusted=${row.sanity.adjusted}`);
 }
 
+// P0-3 회귀: 구미 욕실 560만은 보통 시세 300~420만을 넘어 신호등·전문가 검증이 같은 밴드로 노랑이어야 한다.
+const gumi = priceOf('구미 욕실 1칸 올수리', (c) => { c.calledPrice = 560; });
+const gumiSignal = quoteSignal(gumi.calc, { rawInput: '', notes: '' });
+const gumiExpert = expertAudit({ trade: 'bathroom', sizeValue: '1', sizeUnit: '칸' }, gumi.calc).market;
+ok('P0-3 욕실 밴드 축소', gumi.sanity.band.low === 300 && gumi.sanity.band.high === 420 && gumi.sanity.band.max === 556, JSON.stringify(gumi.sanity.band));
+ok('P0-3 욕실 560만 신호등 노랑', gumiSignal.level === 'yellow' && /시세보다 비쌈/.test(gumiSignal.title), gumiSignal.title);
+ok('P0-3 전문가 검증 같은 밴드', gumiExpert.low === gumi.sanity.band.low && gumiExpert.high === gumi.sanity.band.high && gumiExpert.max === gumi.sanity.band.max, `${gumiExpert.low}~${gumiExpert.high}/${gumiExpert.max}`);
+ok('P0-3 전문가 검증도 비쌈 판정', /비쌈|고가 이탈/.test(gumiExpert.verdict.label), gumiExpert.verdict.label);
+const aptDemo = priceOf('24평 아파트 전체 철거');
+const shopRestore = priceOf('안동 상가 15평 원상복구');
+const shopRestoreConfirmed = priceOf('안동 상가 15평 원상복구', (c) => { c.demolition = { ...(c.demolition || {}), scopeKind: 'restore', scopeConfirmed: true }; });
+ok('원복 범위 확인 시 하한 적용', shopRestoreConfirmed.price > shopRestore.price, `${shopRestore.price}→${shopRestoreConfirmed.price}만`);
+ok('철거 밴드 scope 분리', aptDemo.sanity.band.kind === 'full' && shopRestore.sanity.band.kind === 'restore' && aptDemo.sanity.band.high < shopRestore.sanity.band.high * 1.2, `${aptDemo.sanity.band.kind}/${shopRestore.sanity.band.kind}`);
+
+// 교차검수 거부권 회귀: AI 신호·제안가·참고사례 판정도 같은 밴드를 우회하지 못한다
+const aiGreen = aiSignalOf({ signal: { level: 'green', title: '적극 추천', reason: 'AI 판단' } }, gumi.calc);
+ok('AI 신호도 시세 초과 시 노랑 강등', aiGreen.level === 'yellow', aiGreen.title);
+const proposalHigh = priceOf('욕실 1칸 올수리', (c) => { c.negotiation = { proposal: 560 }; });
+ok('최종 신호는 제안가를 밴드와 비교', finalSignal(proposalHigh.calc, { negotiation: { proposal: 560 } }).level === 'yellow', finalSignal(proposalHigh.calc, { negotiation: { proposal: 560 } }).title);
+const sim = similarCases({ trade: 'bathroom', sizeValue: '1', sizeUnit: '칸' }, gumi.calc, []);
+ok('참고사례 판정도 같은 밴드', sim.verdict.tone === 'warn' && /보통 시세/.test(sim.verdict.text), sim.verdict.text);
+const hard = priceOf('32평 강마루 도배');
+ok('강마루 scope 밴드 분리', hard.sanity.band.kind === 'hardWood' && hard.price <= hard.sanity.band.high, `${hard.price}만 band ${hard.sanity.band.low}~${hard.sanity.band.high}`);
+const overlay = priceOf('욕실 1칸 덧방');
+ok('표준 덧방 밴드 분리', overlay.sanity.band.kind === 'overlay' && overlay.sanity.band.low === 200, JSON.stringify(overlay.sanity.band));
 const called = priceOf('2.5톤 폐기물 처리', (c) => {
   c.calledPrice = 200;
 });

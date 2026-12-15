@@ -163,7 +163,7 @@ const CASES = [
     text: sheet(['상업공간 철거', '공간 유형', '음식점', '서비스 분야', '철거', '공급면적', '15평', '예산', '400만 원 이하']),
     trade: ['demolition'],
     must: ['음식점', '철거', '15평'],
-    price: [250, 600],
+    price: [150, 400],
     noDemoTalk: false,
   },
   {
@@ -171,7 +171,7 @@ const CASES = [
     text: sheet(['주거 철거', '공간 유형', '아파트', '서비스 분야', '철거', '공급면적', '24평', '문의/희망사항', '원상복구까지 부탁드려요']),
     trade: ['demolition'],
     must: ['아파트', '24평', '원상복구까지'],
-    price: [300, 700],
+    price: [230, 550],
     noDemoTalk: false,
   },
   {
@@ -274,7 +274,7 @@ const CASES = [
     text: '15평 상가 철거 원상복구, 폐기물 포함',
     trade: ['demolition'],
     must: ['15평 상가 철거'],
-    price: [250, 700],
+    price: [150, 400],
     noDemoTalk: false,
   },
 ];

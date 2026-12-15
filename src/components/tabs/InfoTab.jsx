@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Trash2, Wand2 } from 'lucide-react';
-import { BATHROOM_METHODS, DEMOLITION_SCOPES, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
+import { BATHROOM_METHODS, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
 import { classifyRequest, summarizeRequest, autoCaseTitle } from '../../lib/classify.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT } from '../../lib/image.js';
@@ -23,6 +23,15 @@ import {
 import WasteVehicleSwitch from '../WasteVehicleSwitch.jsx';
 import { analyzeCaseWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { ratesOf, LABOR_ROLES } from '../../lib/rates.js';
+import { computeEstimate } from '../../lib/pricing.js';
+
+// 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
+const CLASSIFY_SNAPSHOT_KEYS = [
+  'trade', 'tradeName', 'title', 'titleAuto', 'sizeValue', 'sizeUnit', 'subScopes', 'excludedScopes',
+  'rawInput', 'notes', 'ocrRaw', 'ocrSceneNote', 'aiAnalysis', 'partition', 'clientBudget',
+  'customChecklist', 'lifting', 'parseHints', 'demolition', 'bathroom', 'tileWork', 'plaster',
+  'survey', 'surveyAmounts', 'waste', 'marginRate', 'region', 'location', 'needsCheck', 'source',
+];
 
 // 여러 공종을 함께 켰을 때 복합으로 계산해 주는 공종 (pricing.js combined 와 같은 목록)
 const MULTI_SCOPES = [
@@ -38,6 +47,7 @@ const MULTI_SCOPES = [
 // 1단계 — 정보: 현장 이름 · 받은 내용(정리본/원문) · 사진 OCR · 공종·규모 · 고객 정보만.
 export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
   const [analyzing, setAnalyzing] = useState(false);
+  const [pendingApply, setPendingApply] = useState(null);
   const [ocrHint, setOcrHint] = useState('');
   const [newScope, setNewScope] = useState('');
   const shotRef = useRef(null);
@@ -66,10 +76,82 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
     });
   };
 
-  // 🤖 Gemini가 읽은 결과를 현장에 반영
+
+  // ── 자동 분류·AI 결과 반영 게이트 ─────────────────────────────
+  // 이미 공종이 잡힌 현장의 공종·규모를 바꾸는 결과는 확인 창을 거치기 전에는 저장하지 않는다.
+  // 반영할 때는 이전 값을 보관해 '되돌리기'로 원래대로 돌릴 수 있게 한다.
+  const snapshotOf = () => {
+    const snap = {};
+    CLASSIFY_SNAPSHOT_KEYS.forEach((k) => {
+      snap[k] = c[k] === undefined ? null : JSON.parse(JSON.stringify(c[k]));
+    });
+    return snap;
+  };
+  const tradeName = (id) => TRADES[id]?.short || id || '미분류';
+  const sizeName = (v, u) => (v ? `${v}${u || ''}` : '규모 없음');
+  const applyWithConfirm = (patch, doneMessage) => {
+    const merged = { ...c, ...patch };
+    const tradeChanged = patch.trade && patch.trade !== c.trade;
+    const sizeChanged =
+      (patch.sizeValue !== undefined && String(patch.sizeValue) !== String(c.sizeValue ?? '')) ||
+      (patch.sizeUnit !== undefined && patch.sizeUnit !== c.sizeUnit);
+    const scopesChanged =
+      patch.subScopes !== undefined && JSON.stringify(patch.subScopes) !== JSON.stringify(c.subScopes || []);
+    const alreadyClassified = c.trade && c.trade !== 'unclassified';
+    const inProgress = ['working', 'balance', 'closed'].includes(c.stage);
+    const doApply = () => {
+      update({ ...patch, classifyUndo: { label: doneMessage, at: new Date().toISOString(), snapshot: snapshotOf() } });
+      showToast(doneMessage);
+    };
+    if (!alreadyClassified || (!tradeChanged && !sizeChanged && !scopesChanged && !inProgress)) {
+      doApply();
+      return;
+    }
+    let before = null;
+    let after = null;
+    try {
+      before = computeEstimate(c);
+      after = computeEstimate(merged);
+    } catch {
+      before = null;
+      after = null;
+    }
+    const rows = [];
+    if (tradeChanged) rows.push({ label: '공종', before: tradeName(c.trade), after: tradeName(patch.trade) });
+    if (sizeChanged) rows.push({ label: '규모', before: sizeName(c.sizeValue, c.sizeUnit), after: sizeName(merged.sizeValue, merged.sizeUnit) });
+    if (scopesChanged) {
+      const names = (list) => (list || []).map((x) => tradeName(x)).join(' · ') || '없음';
+      rows.push({ label: '함께 하는 공종', before: names(c.subScopes), after: names(patch.subScopes) });
+    }
+    if (before && after && Math.round(before.clientPrice) !== Math.round(after.clientPrice)) {
+      rows.push({
+        label: '견적 금액',
+        before: `${Math.round(before.clientPrice).toLocaleString('ko-KR')}만원`,
+        after: `${Math.round(after.clientPrice).toLocaleString('ko-KR')}만원`,
+      });
+      rows.push({
+        label: '남는 돈',
+        before: `${Math.round(before.netProfitBuffered).toLocaleString('ko-KR')}만원`,
+        after: `${Math.round(after.netProfitBuffered).toLocaleString('ko-KR')}만원`,
+      });
+    }
+    setPendingApply({ patch, doneMessage, rows, doApply });
+  };
+  const undoClassify = () => {
+    const undo = c.classifyUndo;
+    if (!undo?.snapshot) return;
+    const patch = { classifyUndo: null };
+    CLASSIFY_SNAPSHOT_KEYS.forEach((k) => {
+      patch[k] = undo.snapshot[k] === null ? undefined : undo.snapshot[k];
+    });
+    update(patch);
+    showToast('자동 분류 전 상태로 되돌렸습니다');
+  };
+
+  // 🤖 Gemini가 읽은 결과를 현장에 반영 (확인 게이트를 거친다)
   const applyAi = (a) => {
     const usingName = String(a.tradeName || '').trim();
-    update({
+    applyWithConfirm({
       trade: usingName ? 'custom' : a.trade,
       tradeName: usingName,
       aiAnalysis: a,
@@ -94,17 +176,15 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
         ...(a.floor ? { floor: a.floor } : {}),
         ...(a.elevator && a.elevator !== 'unknown' ? { elevator: a.elevator } : {}),
       },
-    });
-    showToast('🤖 AI 정밀 분석으로 공종·규모·자재를 채웠습니다');
+    }, '🤖 AI 정밀 분석으로 공종·규모·자재를 채웠습니다');
   };
 
   const applyClassified = (res, extra = {}) => {
     const patch = { ...res.patch, ...extra, notes: res.patch.notes || c.notes };
     if (res.trade && res.trade !== 'unclassified') patch.trade = res.trade;
     if (res.title) patch.title = res.title;
-    update(patch);
     const t = TRADES[patch.trade || c.trade];
-    showToast(`${t?.short || '공종'}으로 자동 선택했습니다 — 아래에서 고쳐도 됩니다`);
+    applyWithConfirm(patch, `${t?.short || '공종'}으로 자동 선택했습니다 — 아래에서 고쳐도 됩니다`);
   };
 
   // 글자 없는 현장 사진(부엌·벽 등)은 외계어를 넣지 않고 한 줄 안내만 남긴다.
@@ -323,6 +403,17 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             {analyzing ? '읽는 중…' : aiOn ? 'AI 정밀 분석' : '자동으로 분류'}
           </BigButton>
 
+
+          {c.classifyUndo ? (
+            <button
+              type="button"
+              onClick={undoClassify}
+              className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 text-[15px] font-extrabold text-amber-900 active:bg-amber-100"
+            >
+              ↩ 자동 분류 전으로 되돌리기
+            </button>
+          ) : null}
+
           {shots.length ? (
             <button
               type="button"
@@ -488,16 +579,40 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           </Field>
 
           {c.trade === 'demolition' ? (
-            <Field
-              label="철거 범위"
-              hint={DEMOLITION_SCOPES.find((x) => x.value === (c.demolition?.scope || 'restore'))?.hint}
-            >
-              <Segmented
-                options={DEMOLITION_SCOPES.map((x) => ({ value: x.value, label: x.label }))}
-                value={c.demolition?.scope || 'restore'}
-                onChange={(v) => update({ demolition: { ...(c.demolition || {}), scope: v } })}
-              />
-            </Field>
+            <>
+              <Field label="뜯기만 하면 되나요, 원래대로 복구까지 해야 하나요?" hint={c.demolition?.scopeConfirmed ? '확인한 범위로 계산 중입니다.' : '아직 범위 확인 전 금액이에요. 고르면 금액이 다시 계산됩니다.'}>
+                <Segmented
+                  options={[
+                    { value: 'strip', label: '뜯기만' },
+                    { value: 'finish', label: '마감재만' },
+                    { value: 'restore', label: '복구까지' },
+                    { value: 'structural', label: '건물 전체' },
+                  ]}
+                  value={c.demolition?.scopeKind || ''}
+                  onChange={(v) => update({ demolition: { ...(c.demolition || {}), scopeKind: v, scopeConfirmed: true, scope: v === 'restore' ? 'restore' : 'partial' } })}
+                />
+              </Field>
+              <Field label="벽이나 바닥을 깨는 작업이 있나요?" hint="깨는 작업이 있을 때만 집게차를 넣습니다.">
+                <Segmented
+                  options={[{ value: 'yes', label: '있어요' }, { value: 'no', label: '없어요' }]}
+                  value={c.demolition?.breaking || ''}
+                  onChange={(v) => update({ demolition: { ...(c.demolition || {}), breaking: v } })}
+                />
+              </Field>
+              <Field label="욕실도 같이 뜯나요?" hint="욕실이 포함되면 폐기물이 늘어납니다.">
+                <Segmented
+                  options={[{ value: 'yes', label: '같이 뜯어요' }, { value: 'no', label: '아니요' }]}
+                  value={c.demolition?.bathIncluded ? 'yes' : c.demolition?.bathIncluded === false && c.demolition?.scopeConfirmed ? 'no' : ''}
+                  onChange={(v) => update({ demolition: { ...(c.demolition || {}), bathIncluded: v === 'yes' } })}
+                />
+              </Field>
+              {(c.calibrationVersion || 1) < 2 ? (
+                <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-2xs font-bold leading-4 text-amber-900">
+                  이 현장은 옛 계산 방식으로 계산 중입니다. 금액이 몰래 바뀌지 않게 그대로 둡니다.
+                  <button type="button" className="ml-2 underline" onClick={() => { if (window.confirm('새 계산 방식(실견적 419건 기준)으로 다시 계산할까요? 금액이 달라질 수 있습니다.')) update({ calibrationVersion: 2 }); }}>새 방식으로 다시 계산</button>
+                </p>
+              ) : null}
+            </>
           ) : null}
 
           {c.trade === 'bathroom' ? (
@@ -849,6 +964,14 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               aria-label="현장 주소"
             />
           </Field>
+          <div className="grid grid-cols-2 gap-2">
+            {c.clientPhone ? (
+              <a href={`tel:${String(c.clientPhone).replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center rounded-xl bg-slate-900 text-sm font-extrabold text-white">고객에게 전화 걸기</a>
+            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-ink-3">연락처를 넣으면 전화 버튼이 생깁니다</span>}
+            {c.location ? (
+              <a href={`https://map.kakao.com/?q=${encodeURIComponent(c.location)}`} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-extrabold">지도에서 현장 보기</a>
+            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-ink-3">주소를 넣으면 지도 버튼이 생깁니다</span>}
+          </div>
           <Field
             label="현장까지 거리 (km)"
             hint={`사무실에서 현장까지 편도. 기준 ${ratesOf(c)?.travel?.baseKm ?? 15}km를 넘으면 교통비가 연인원만큼 자동으로 붙습니다.`}
@@ -870,6 +993,54 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           여기까지 넣으면 <b className="text-ink">2단계 가견적</b>에서 금액이 바로 나옵니다. 답사 뒤에 고칠 수 있으니 대충 넣어도 됩니다.
         </p>
       </Card>
+
+      {pendingApply ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3" role="alertdialog" aria-label="자동 분류 확인">
+          <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-xl">
+            <p className="text-lg font-black leading-7 text-ink">자동 분류가 이 현장을 이렇게 바꿉니다</p>
+            <p className="mt-1 text-sm font-semibold leading-6 text-ink-2">
+              지금 저장된 값이 아래 값으로 바뀝니다. 맞는지 보고 눌러 주세요.
+            </p>
+            <div className="mt-3 space-y-2">
+              {pendingApply.rows.length ? (
+                pendingApply.rows.map((r, i) => (
+                  <div key={i} className="rounded-2xl bg-slate-50 px-3 py-2.5">
+                    <p className="text-xs font-extrabold text-ink-3">{r.label}</p>
+                    <p className="mt-0.5 text-[15px] font-bold leading-6 text-ink">
+                      {r.before} <span className="text-rose-600">→</span> {r.after}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-[15px] font-bold text-ink">공종·규모는 그대로이고 세부 내용만 채워집니다.</p>
+              )}
+            </div>
+            <p className="mt-3 text-[13px] font-semibold leading-5 text-ink-3">
+              바꾼 뒤에도 ‘자동 분류 전으로 되돌리기’ 버튼으로 원래대로 돌릴 수 있습니다.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingApply(null)}
+                className="min-h-14 rounded-2xl border border-slate-300 bg-white text-base font-extrabold text-ink active:bg-slate-50"
+              >
+                바꾸지 않기
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const apply = pendingApply.doApply;
+                  setPendingApply(null);
+                  apply();
+                }}
+                className="min-h-14 rounded-2xl bg-brand text-base font-extrabold text-white active:bg-brand-strong"
+              >
+                이대로 바꾸기
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Copy, Landmark, Printer, Send } from 'lucide-react';
 import { TRADES, hasScope, workTypeLabel } from '../../lib/constants.js';
 import { tradeShortOf } from '../../lib/docs.js';
-import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, dispatchMessage, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice } from '../../lib/docs.js';
+import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice } from '../../lib/docs.js';
 import { subsidyInfo, SUBSIDY_DOCS } from '../../lib/subsidy.js';
 import { BigButton, Card, Details, Field, Pill, SectionCard, SmallButton, TextInput, Toggle, cx } from '../ui.jsx';
 import { copyText } from '../../lib/clipboard.js';
@@ -49,9 +49,46 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
   const letterText = activeLetter
     ? activeLetter.build(c, calc, design, completedCases, useStrength)
     : '';
+  // 상태·필수 칸이 안 맞으면 복사·인쇄를 막고 무엇이 비었는지 크게 보여 준다
+  const bodyGate = docGate(c, calc, activeView === 'notice' ? 'notice' : activeView === 'subsidy' ? 'subsidy' : 'quote');
+  const letterGate = activeLetter ? docGate(c, calc, activeLetter.id) : { ok: true, missing: [] };
+
+  const versions = Array.isArray(c.quoteVersions) ? c.quoteVersions : [];
+  const issueVersion = (sent) => {
+    const gate = docGate(c, calc, 'quote');
+    if (!gate.ok) { showToast?.(`먼저 채워주세요: ${gate.missing.join(', ')}`); return; }
+    if (sent && !window.confirm('손님에게 보낸 견적으로 기록할까요? 보낸 판은 고칠 수 없고, 바꾸면 새 판을 발행해야 합니다.')) return;
+    const no = versions.length + 1;
+    const label = c.stage === 'prelim' ? '가견적' : no === 1 ? '가견적' : '수정본';
+    // 스냅샷은 손님 문서 그대로만 저장한다 — 내부 원가 줄 저장 금지
+    const snap = {
+      no, label, issuedAt: new Date().toISOString(), sent: !!sent,
+      quoteNo: doc.quoteNo, validUntil: doc.validUntil, periodText: doc.periodText,
+      clientPrice: Math.round(calc.clientPrice), finalPrice: Math.round(calc.finalPrice),
+      vatNote: doc.vatNote, paymentText: doc.paymentText,
+      lines: (doc.lines || []).map((l) => ({ name: l.name, desc: l.desc, amount: Math.round(l.amount) })),
+      clauses: doc.clauses || [], excluded: doc.excluded || [],
+    };
+    update({ quoteVersions: [...versions, snap] });
+    showToast?.(sent ? `견적 ${no}번째 판을 보낸 것으로 기록했습니다` : `견적 ${no}번째 판을 저장했습니다`);
+  };
 
   return (
     <div className="space-y-4">
+      <SectionCard fold title="견적 버전" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새 판으로 발행하세요.">
+        <div className="space-y-2">
+          {versions.length ? versions.slice().reverse().map((v) => (
+            <div key={v.no} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+              <p className="text-[13px] font-bold text-ink">{v.no}번째 판 · {v.label} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
+              <p className="num text-[13px] font-extrabold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
+            </div>
+          )) : <p className="text-[13px] font-semibold text-ink-3">아직 발행한 견적이 없습니다.</p>}
+          <div className="flex gap-2">
+            <SmallButton onClick={() => issueVersion(false)}>지금 견적 저장하기</SmallButton>
+            <SmallButton onClick={() => issueVersion(true)}>손님에게 보낸 것으로 기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
       <Card className="p-4 no-print">
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/60 p-1">
           {views.map((v) => (
@@ -75,11 +112,21 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         <p className="mt-2 text-sm text-slate-500">
           각 공정 금액은 고객 청구 단가로만 나뉘어 있고 합계는 최종 견적가와 같습니다. 원가·남는 돈·일당은 문서에 나오지 않습니다.
         </p>
+        {!bodyGate.ok ? (
+          <div className="mt-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300" role="alert">
+            <p className="text-[15px] font-extrabold text-amber-900">아직 보낼 수 없습니다</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold leading-6 text-amber-900">
+              {bodyGate.missing.map((m, i) => (
+                <li key={i}>{m}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <BigButton variant="primary" className="whitespace-nowrap text-base" onClick={() => copyText(bodyText, showToast, activeView === 'notice' ? '공사 안내문을 복사했습니다' : '문서를 복사했습니다')}>
+          <BigButton variant="primary" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => copyText(bodyText, showToast, activeView === 'notice' ? '공사 안내문을 복사했습니다' : '문서를 복사했습니다')}>
             <Copy className="h-5 w-5" /> 복사
           </BigButton>
-          <BigButton variant="ghost" className="whitespace-nowrap text-base" onClick={() => window.print()}>
+          <BigButton variant="ghost" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => window.print()}>
             <Printer className="h-5 w-5" /> 인쇄·PDF
           </BigButton>
         </div>
@@ -87,7 +134,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
       {/* 견적서 미리보기 */}
       {activeView === 'notice' ? (
-        <NoticeSheet notice={notice} showToast={showToast} text={noticeTextOut} />
+        <NoticeSheet notice={notice} showToast={showToast} text={noticeTextOut} gate={bodyGate} />
       ) : activeView === 'quote' ? (
       <Card className="print-area p-5">
         <div className="border-b-2 border-slate-900 pb-3">
@@ -170,13 +217,14 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           <div className="mt-2 flex items-end justify-between border-t border-slate-200 pt-2">
             <span className="text-base font-extrabold">
               합계
-              <span className="ml-1.5 align-middle text-[11px] font-bold text-slate-500">{c.includeVat ? '부가세 포함' : '부가세 별도'}</span>
+              <span className="ml-1.5 align-middle text-[11px] font-bold text-slate-500">{doc.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
             </span>
             <span className="text-3xl font-extrabold tabular-nums text-slate-900" data-testid="quote-total" data-amount={Math.round(doc.total)}>
               {Math.round(doc.total).toLocaleString('ko-KR')}
               <span className="ml-1 text-lg">만원</span>
             </span>
           </div>
+          {doc.vatNote ? <p className="mt-1 text-[12px] font-semibold leading-5 text-slate-600">{doc.vatNote}</p> : null}
           <div className="mt-2 space-y-1 rounded-xl bg-white px-3 py-2">
             {doc.paymentPlan.deposit > 0 ? (
               <div className="flex justify-between text-sm font-bold text-slate-700">
@@ -265,17 +313,13 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           </div>
         ) : null}
 
-        {doc.asbestos.suspected ? (
-          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
-            <p className="font-extrabold">석면 안내</p>
-            <p>{doc.asbestos.summary}</p>
-          </div>
-        ) : null}
+        {/* 석면 의심 같은 내부 경고는 손님 견적서에 넣지 않는다.
+            계약 특약(발견 시 별도 계약)만 위 특약 목록에 남는다. */}
       </Card>
       ) : (
         <div className="space-y-3">
           <SubsidyInfoForm c={c} update={update} showToast={showToast} onSaved={() => setSupplierTick((t) => t + 1)} />
-          <SubsidySheet sheet={sheet} showToast={showToast} />
+          <SubsidySheet sheet={sheet} showToast={showToast} gate={bodyGate} />
         </div>
       )}
 
@@ -318,10 +362,31 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         </div>
         {activeLetter ? (
           <div className="mt-3 rounded-2xl bg-slate-50 p-3">
+            {activeLetter.id === 'cert' ? (
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                <Field label="계약한 날짜">
+                  <TextInput type="date" value={c.contractDate || ''} onChange={(e) => update({ contractDate: e.target.value })} aria-label="계약한 날짜" />
+                </Field>
+                <Field label="공사 끝난 날짜">
+                  <TextInput type="date" value={c.completedDate || ''} onChange={(e) => update({ completedDate: e.target.value })} aria-label="공사 끝난 날짜" />
+                </Field>
+              </div>
+            ) : null}
+            {!letterGate.ok ? (
+              <div className="mb-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300" role="alert">
+                <p className="text-[15px] font-extrabold text-amber-900">아직 보낼 수 없습니다</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm font-semibold leading-6 text-amber-900">
+                  {letterGate.missing.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-6 text-slate-800">{letterText}</pre>
             <BigButton
               variant="amber"
               className="mt-3 w-full"
+              disabled={!letterGate.ok}
               onClick={() => copyText(letterText, showToast, `${activeLetter.label}를 복사했습니다`)}
             >
               <Copy className="h-5 w-5" /> 복사하기
@@ -357,7 +422,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
   );
 }
 
-function NoticeSheet({ notice, showToast, text }) {
+function NoticeSheet({ notice, showToast, text, gate }) {
   return (
     <div className="space-y-2">
       <Card className="print-area p-6">
@@ -405,10 +470,10 @@ function NoticeSheet({ notice, showToast, text }) {
       </Card>
 
       <div className="grid grid-cols-2 gap-2 no-print">
-        <SmallButton onClick={() => copyText(text, showToast, '공사 안내문을 복사했습니다')}>
+        <SmallButton disabled={gate && !gate.ok} onClick={() => copyText(text, showToast, '공사 안내문을 복사했습니다')}>
           <Copy className="h-4 w-4" /> 안내문 글 복사
         </SmallButton>
-        <SmallButton variant="dark" onClick={() => window.print()}>
+        <SmallButton variant="dark" disabled={gate && !gate.ok} onClick={() => window.print()}>
           <Printer className="h-4 w-4" /> 인쇄·PDF
         </SmallButton>
       </div>
@@ -454,7 +519,7 @@ function SubsidyBlock({ c, showToast }) {
 }
 
 
-function SubsidySheet({ sheet, showToast }) {
+function SubsidySheet({ sheet, showToast, gate }) {
   return (
     <div className="space-y-2">
       <Card className="print-area p-5">
@@ -549,10 +614,10 @@ function SubsidySheet({ sheet, showToast }) {
       </Card>
 
       <div className="grid grid-cols-2 gap-2 no-print">
-        <SmallButton onClick={() => copyText(subsidySheetText(sheet), showToast, '공사내역서를 복사했습니다')}>
+        <SmallButton disabled={gate && !gate.ok} onClick={() => copyText(subsidySheetText(sheet), showToast, '공사내역서를 복사했습니다')}>
           <Copy className="h-4 w-4" /> 공사내역서 복사
         </SmallButton>
-        <SmallButton variant="dark" onClick={() => window.print()}>
+        <SmallButton variant="dark" disabled={gate && !gate.ok} onClick={() => window.print()}>
           <Printer className="h-4 w-4" /> 인쇄·PDF
         </SmallButton>
       </div>

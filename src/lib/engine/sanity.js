@@ -7,8 +7,10 @@
 //   high — 넘으면 조금 비싼 편(수주는 되지만 설명이 필요)
 //   max  — 넘으면 수주가 안 되는 비정상 상한 → 마진·예비비를 낮춰 안으로 넣는다
 //
-// 근거: 2026년 공개 실견적·지역 시세 집계(reference.js 41건), 집지니·숨고·얼마드나 공개 견적,
-//       경북 인력사무소 시세, 폐기물 처리업체 차량 단가표. 상세 근거는 각 공종 주석에 적었다.
+// 근거: 419건 실견적 DB(case_index 265건·공종 단가·패키지 티어)와 추가 수집 52건을
+//       등급·scope로 나눠 본 분포, reference.js 참고사례, 경북 인력사무소 시세, 폐기물 차량 단가표.
+//       low~high는 '보통 시세'이고 max는 고급 옵션까지 허용하는 비정상 상한이다. 신호등·전문가 검증도
+//       이 band 하나만 쓴다(예전처럼 화면마다 다른 밴드를 만들지 않는다).
 //       금액은 모두 만원이며 부가세 별도(견적의 clientPrice와 같은 기준)다.
 
 const R = (v) => Math.round(Number(v) || 0);
@@ -27,35 +29,60 @@ export const MARKET_BANDS = {
   demolition: {
     name: '철거',
     nameOf: (kind) =>
-      kind === 'partial' ? '철거' : kind === 'finish' ? '마감 철거' : kind === 'structural' ? '건물 전체 철거' : '철거·원상복구',
-    basis: '경북 상가 원상복구 평당 18~28만 · 주거 마감 철거 평당 3~12만 · 품목 철거는 개수 기준',
+      kind === 'partial'
+        ? '철거'
+        : kind === 'finish'
+          ? '마감 철거'
+          : kind === 'structural'
+            ? '건물 전체 철거'
+            : kind === 'restore'
+              ? '상가 원상복구'
+              : '전체 철거',
+    basis: '419건 DB 전체철거 평당 중앙값 9.7만(IQR 7~13.3만) · 상가 원복 실사례 평당 14.5~18만, 안동 시세 18~28만(D등급) · 품목 철거는 개수 기준',
     // 품목·수량 단위 철거는 개수로 범위가 커진다 (간판 1개 25~120 · 5품목 110~475)
     range: ({ n, kind, units }) => {
       const p = n;
       const k = Math.max(1, Number(units) || 1);
-      if (kind === 'partial') return { min: atLeast(15, 12, k), low: atLeast(25, 22, k), high: atLeast(120, 95, k), max: atLeast(320, 150, k) };
-      if (kind === 'finish') return { min: atLeast(20, 1.5, p), low: atLeast(40, 3.5, p), high: atLeast(120, 9, p), max: atLeast(220, 18, p) };
-      if (kind === 'structural') return { min: atLeast(150, 10, p), low: atLeast(300, 22, p), high: atLeast(600, 45, p), max: atLeast(900, 70, p) };
-      return { min: atLeast(40, 3, p), low: atLeast(80, 7, p), high: atLeast(300, 26, p), max: atLeast(520, 38, p) };
+      if (kind === 'partial') return { min: atLeast(15, 12, k), low: atLeast(25, 20, k), high: atLeast(90, 70, k), max: atLeast(220, 120, k), avg: atLeast(45, 40, k) };
+      if (kind === 'finish') return { min: atLeast(20, 1.5, p), low: atLeast(40, 3.5, p), high: atLeast(100, 9, p), max: atLeast(180, 15, p), avg: atLeast(60, 6, p) };
+      if (kind === 'structural') return { min: atLeast(300, 25, p), low: atLeast(500, 35, p), high: atLeast(1000, 75, p), max: atLeast(1500, 110, p), avg: atLeast(750, 55, p) }; // DB 단독주택 완파 평당 50~150만
+      if (kind === 'restore') return { min: atLeast(80, 8, p), low: atLeast(140, 14, p), high: atLeast(280, 28, p), max: atLeast(420, 35, p), avg: atLeast(175, 17.5, p), sample: 10 }; // avg=실사례 중앙값 쪽
+      // 주거·일반 전체철거는 상가 원복 등급으로 보지 않는다. DB 102건 평당 분포가 기준이다.
+      return { min: atLeast(60, 4, p), low: atLeast(100, 7, p), high: atLeast(220, 16, p), max: atLeast(360, 24, p), avg: atLeast(160, 11, p), sample: 102 };
     },
   },
   // 도배·장판 — 24평 합지+장판 149만 · 실크+2.2T 245만 · 15평 원룸 120~165만 · 강마루 15만/평(32평 515만)
   wallpaper: {
     name: '도배·장판',
-    basis: '24평 합지+장판 149만 · 실크+2.2T 245만 · 강마루 15만/평 · 15평 원룸 120~165만',
-    range: ({ n }) => ({ min: atLeast(25, 2.2, n), low: atLeast(50, 5.5, n), high: atLeast(150, 17, n), max: atLeast(300, 27, n) }),
+    basis: 'DB 24평 합지+장판 149만 · 실크+2.2T 245만 · 추가 수집 도배 6건은 장판 별도 표기가 많아 하한 참고로만 사용',
+    range: ({ n, kind }) => {
+      if (kind === 'hardWood') return { min: atLeast(200, 11, n), low: atLeast(300, 15, n), high: atLeast(450, 22, n), max: atLeast(600, 28, n), avg: atLeast(380, 18, n) }; // DB 강마루 15만/평 + 도배 포함
+      if (kind === 'deco') return { min: atLeast(80, 5, n), low: atLeast(130, 7.5, n), high: atLeast(240, 13, n), max: atLeast(340, 18, n), avg: atLeast(180, 10, n) };
+      return { min: atLeast(35, 3.5, n), low: atLeast(70, 5.5, n), high: atLeast(180, 11, n), max: atLeast(300, 16, n), avg: atLeast(120, 8.2, n) };
+    },
   },
-  // 욕실 — 올수리 380~700만/칸(지역 538) · 타일만 250~400만(309) · 철거만 100~230만 · 2칸 올수리 700~1350만
+  // 욕실 — DB 티어: 덧방 300~380만 · 올철거+300각 280~420만 · 올철거+600각 420~556만.
+  // 보통 시세는 올철거 300각 티어, max는 600각 고급 티어 상단이다. 560만은 보통 시세 안이 아니다.
   bathroom: {
     name: '욕실 공사',
-    basis: '올수리 380~700만/칸 · 타일만 250~400만 · 철거만 100~230만 · 2칸 올수리 700~1,350만',
-    range: ({ n }) => ({ min: atLeast(40, 70, n), low: atLeast(90, 240, n), high: atLeast(430, 630, n), max: atLeast(650, 820, n) }),
+    basis: '419건 DB 욕실 티어: 덧방 300~380만 · 올철거+300각 280~420만 · 600각 고급 420~556만/칸',
+    range: ({ n, kind }) => {
+      if (kind === 'demo') return { min: atLeast(55, 55, n), low: atLeast(80, 80, n), high: atLeast(150, 150, n), max: atLeast(220, 220, n), avg: atLeast(110, 110, n) };
+      if (kind === 'overlay600') return { min: atLeast(260, 260, n), low: atLeast(300, 300, n), high: atLeast(380, 380, n), max: atLeast(460, 460, n), avg: atLeast(340, 340, n) };
+      if (kind === 'overlay') return { min: atLeast(170, 170, n), low: atLeast(200, 200, n), high: atLeast(300, 300, n), max: atLeast(380, 380, n), avg: atLeast(245, 245, n) }; // 표준 덧방(대구 200~270)
+      if (kind === 'tileOnly') return { min: atLeast(160, 160, n), low: atLeast(220, 220, n), high: atLeast(360, 360, n), max: atLeast(450, 450, n), avg: atLeast(290, 290, n) };
+      return { min: atLeast(180, 240, n), low: atLeast(240, 300, n), high: atLeast(420, 420, n), max: atLeast(556, 556, n), avg: atLeast(330, 360, n), sample: 12 };
+    },
   },
   // 주방 — 싱크대 3m 교체 300~560만(274건 중간값 3.2m 451) · 상판만 100~220만 · 철거만 20~80만
   kitchen: {
     name: '주방·싱크대',
-    basis: '싱크대 3m 교체 300~560만 · 상판만 100~220만 ·철거만 20~80만',
-    range: ({ n }) => ({ min: atLeast(25, 20, n), low: atLeast(60, 75, n), high: atLeast(260, 175, n), max: atLeast(420, 225, n) }),
+    basis: 'DB 싱크대 도급 80만/m(50~90만, 설치 노무 포함)+철거·폐기 45만 · 플랫폼 중간값 451만은 옵션 포함 상단 참고',
+    range: ({ n, kind }) => {
+      if (kind === 'demo') return { min: atLeast(25, 12, n), low: atLeast(40, 18, n), high: atLeast(80, 30, n), max: atLeast(130, 45, n), avg: atLeast(60, 24, n) };
+      if (kind === 'counterOnly') return { min: atLeast(60, 25, n), low: atLeast(90, 35, n), high: atLeast(180, 65, n), max: atLeast(280, 95, n), avg: atLeast(130, 48, n) };
+      return { min: atLeast(120, 45, n), low: atLeast(220, 80, n), high: atLeast(300, 110, n), max: atLeast(480, 180, n), avg: atLeast(260, 95, n) };
+    },
   },
   // 폐기물 — 차량 실비 반차 26~30만 · 1톤 40~55만 · 2.5톤 70~80만 + 올바로 등록,
   // 처리업체가 손님에게 부르는 값은 여기에 진행비 10~15%를 얹은 선(반차 30~35 · 1톤 45~55 · 2.5톤 85~95).
@@ -75,25 +102,25 @@ export const MARKET_BANDS = {
   labor: {
     name: '인력 지원',
     basis: '1명 1일 청구 26만(기능공 32만) · 4대보험·안전관리 포함',
-    range: ({ n }) => ({ min: atLeast(15, 14, n), low: atLeast(24, 22, n), high: atLeast(40, 36, n), max: atLeast(70, 60, n) }),
+    range: ({ n }) => ({ min: atLeast(18, 18, n), low: atLeast(24, 24, n), high: atLeast(32, 32, n), max: atLeast(45, 45, n), avg: atLeast(26, 26, n) }),
   },
   // 타일·방수 — 소규모 방수+타일 45~110만 · 옥상 20평 우레탄 190~340만 · ㎡당 자재+시공 2.7~7.7만
   tilewaterproof: {
     name: '타일·방수',
     basis: '소규모 방수+타일 45~110만 · 옥상 20평 우레탄 190~340만 · ㎡당 2.7~7.7만',
-    range: ({ n }) => ({ min: atLeast(28, 3.5, n), low: atLeast(45, 6.5, n), high: atLeast(100, 16, n), max: atLeast(170, 28, n) }),
+    range: ({ n }) => ({ min: atLeast(35, 2.5, n), low: atLeast(55, 4, n), high: atLeast(110, 8, n), max: atLeast(180, 13, n), avg: atLeast(80, 6, n) }),
   },
   // 바닥 미장 — 20㎡ 50~72만 · 상가 40㎡ 90~130만 · 10평 174만(지역)
   plaster: {
     name: '바닥 미장',
     basis: '20㎡ 50~72만 · 상가 40㎡ 90~130만',
-    range: ({ n }) => ({ min: atLeast(25, 2, n), low: atLeast(40, 3.2, n), high: atLeast(90, 8, n), max: atLeast(180, 16, n) }),
+    range: ({ n }) => ({ min: atLeast(30, 1.8, n), low: atLeast(45, 2.5, n), high: atLeast(90, 4.5, n), max: atLeast(150, 7, n), avg: atLeast(65, 3.5, n) }),
   },
   // 창호 — 발코니 6㎡ 시스템창 150~210만 · 12㎡ 교체 300~390만 (철거·방충망 포함 시 220~420만)
   window: {
     name: '창호',
     basis: '발코니 6㎡ 150~210만 · 12㎡ 300~390만',
-    range: ({ n }) => ({ min: atLeast(30, 14, n), low: atLeast(60, 22, n), high: atLeast(220, 60, n), max: atLeast(400, 90, n) }),
+    range: ({ n }) => ({ min: atLeast(60, 12, n), low: atLeast(110, 20, n), high: atLeast(240, 35, n), max: atLeast(380, 50, n), avg: atLeast(170, 27, n) }),
   },
   // 부분 수선 — 문틀 1개소 15~25만 · 실리콘·타일 보수 3개소 28~45만 · 방충망 짝당 3.5만+시공 ·
   // 중문 3연동 55~150만 · 도장은 ㎡당 0.4~2만(20평 벽·천장 수성 143만, 외벽 발수 246만)
@@ -102,45 +129,51 @@ export const MARKET_BANDS = {
     nameOf: (kind) => (kind === 'area' ? '도장' : '부분 수선'),
     basis: '문틀 15~25만/개소 · 방충망 3.5만/짝+시공 · 중문 55~150만 · 도장 ㎡당 0.4~2만',
     range: ({ n, kind }) => {
-      if (kind === 'area') return { min: atLeast(20, 0.5, n), low: atLeast(30, 0.8, n), high: atLeast(100, 3.2, n), max: atLeast(180, 5, n) };
-      return { min: atLeast(15, 9, n), low: atLeast(25, 18, n), high: atLeast(90, 140, n), max: atLeast(220, 260, n) };
+      if (kind === 'area') return { min: atLeast(20, 0.5, n), low: atLeast(35, 0.8, n), high: atLeast(90, 2.2, n), max: atLeast(160, 4, n), avg: atLeast(60, 1.5, n) };
+      return { min: atLeast(12, 8, n), low: atLeast(20, 15, n), high: atLeast(70, 60, n), max: atLeast(140, 110, n), avg: atLeast(40, 32, n) };
     },
   },
   // 목공 — 문·문틀·몰딩 개당 15~35만 · 가벽 4m 130~400만 · 이보드 12m 70~220만
   carpentry: {
     name: '목공',
     basis: '문·문틀·몰딩 15~35만/개 · 가벽 4m 130~400만 · 이보드 12m 70~220만',
-    range: ({ n }) => ({ min: atLeast(15, 8, n), low: atLeast(30, 16, n), high: atLeast(110, 58, n), max: atLeast(240, 100, n) }),
+    range: ({ n }) => ({ min: atLeast(18, 8, n), low: atLeast(35, 14, n), high: atLeast(100, 38, n), max: atLeast(200, 65, n), avg: atLeast(65, 24, n) }),
   },
   // 전기·조명 — LED 등기구 전체 교체 70~180만 · 콘센트 개소당 12~20만 · 레일조명 15개 90~160만
   electric: {
     name: '전기·조명',
     basis: 'LED 등기구 교체 70~180만 · 콘센트 개소당 12~20만 · 레일조명 15개 90~160만',
-    range: ({ n }) => ({ min: atLeast(20, 5, n), low: atLeast(30, 11, n), high: atLeast(60, 32, n), max: atLeast(110, 55, n) }),
+    range: ({ n }) => ({ min: atLeast(15, 3, n), low: atLeast(30, 6, n), high: atLeast(80, 18, n), max: atLeast(140, 30, n), avg: atLeast(50, 11, n) }),
   },
   // 설비·배관 — 수전 교체 20~80만 · 변기 18~25만 · 세면대 25~50만 · 배관 3개소 60~180만
   plumbing: {
     name: '설비·배관',
     basis: '수전 교체 20~80만 · 변기 18~25만 · 세면대 25~50만',
-    range: ({ n }) => ({ min: atLeast(18, 8, n), low: atLeast(30, 20, n), high: atLeast(60, 50, n), max: atLeast(100, 90, n) }),
+    range: ({ n }) => ({ min: atLeast(15, 8, n), low: atLeast(25, 16, n), high: atLeast(60, 38, n), max: atLeast(110, 65, n), avg: atLeast(40, 25, n) }),
   },
   // 필름 — ㎡당 1.8~2.5만(자재+시공) · 34평 샷시·문짝·싱크대 리폼 200~450만
   film: {
     name: '필름',
     basis: '㎡당 1.8~2.5만 · 34평 샷시·문짝·싱크대 리폼 200~450만',
-    range: ({ n }) => ({ min: atLeast(18, 2.5, n), low: atLeast(30, 4, n), high: atLeast(95, 13, n), max: atLeast(170, 22, n) }),
+    range: ({ n }) => ({ min: atLeast(25, 1.5, n), low: atLeast(40, 2, n), high: atLeast(90, 3.5, n), max: atLeast(170, 6, n), avg: atLeast(60, 2.7, n) }),
   },
   // 기초·정지 — 미니굴삭기 25~40만/일 · 20㎡ 1일 124만 · 40㎡ 2일 246만
   groundwork: {
     name: '기초·정지',
     basis: '미니굴삭기 25~40만/일 · 20㎡ 1일 124만',
-    range: ({ n }) => ({ min: atLeast(25, 1.8, n), low: atLeast(40, 3.2, n), high: atLeast(100, 7.5, n), max: atLeast(220, 15, n) }),
+    range: ({ n }) => ({ min: atLeast(35, 2, n), low: atLeast(60, 3.5, n), high: atLeast(130, 6.5, n), max: atLeast(240, 11, n), avg: atLeast(90, 5, n) }),
   },
   // 복합 인테리어 — 15평 1,450~2,100만 · 24평 2,100~2,900만 · 32평 올수리 3,000~4,500만
   combined: {
     name: '복합 인테리어',
-    basis: '15평 1,450~2,100만 · 24평 2,100~2,900만 · 32평 올수리 3,000~4,500만',
-    range: ({ n }) => ({ min: atLeast(40, 10, n), low: atLeast(100, 20, n), high: atLeast(600, 140, n), max: atLeast(900, 200, n) }),
+    basis: 'DB 번들: 전체 올수리 평당 보통 95~150만(24평 2,280~3,600만 · 32평 3,040~4,800만), 고급 옵션 상한 평당 190만. 부분 복합은 전체 올수리 밴드를 쓰지 않는다',
+    range: ({ n }, ctx = {}) => {
+      const notes = String(ctx.notes || '');
+      const scopes = Array.isArray(ctx.subScopes) ? ctx.subScopes : [];
+      const full = /전체\s*(인테리어|리모델링|공사)|올\s*수리|전체\s*수리/.test(notes) || ctx.fullInterior === true || (scopes.includes('bathroom') && scopes.includes('kitchen') && scopes.includes('wallpaper'));
+      if (!full) return { min: atLeast(250, 18, n), low: atLeast(500, 35, n), high: atLeast(900, 75, n), max: atLeast(1400, 110, n), avg: atLeast(700, 52, n) };
+      return { min: atLeast(700, 70, n), low: atLeast(1400, 95, n), high: atLeast(2200, 150, n), max: atLeast(3000, 190, n), avg: atLeast(1800, 122, n) };
+    },
   },
   // 기타 — 손님이 인부·자재·장비를 직접 넣는 현장. 범위를 넓게 두고 조정은 하지 않는다(사용자가 정한 값).
   custom: {
@@ -262,6 +295,9 @@ export function marketBand(ctx = {}) {
     low: to5(r.low),
     high: to5(r.high),
     max: R(r.max),
+    avg: R(r.avg || (r.low + r.high) / 2),
+    sample: Number(r.sample) || 0,
+    kind: kind || '',
   };
 }
 

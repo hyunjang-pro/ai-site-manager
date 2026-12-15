@@ -91,10 +91,18 @@ export function computeWaste(waste = {}, c = null) {
     separatedWon += (kg / 1000) * (WASTE_UNIT_PRICE[mat]?.price || 0);
   });
 
-  // 섞으면: 석고보드·판넬이 포함된 순간 전체가 폐보드·판넬 혼합 단가
+  // 섞으면: 전체가 '들어 있는 성상 중 가장 비싼' 혼합 단가로 청구된다.
+  // 예전에는 보드가 없으면 무조건 혼합건설폐기물(72,721원/톤) 단가를 써서,
+  // 타일·유리(불연성 188,715원/톤)만 있는 현장은 섞는 게 더 싸게 나오는 역전이 생겼다.
   const hasBoard = (byMaterial.boardMixed || 0) > 0;
-  const mixedUnit = hasBoard ? WASTE_UNIT_PRICE.boardMixed.price : WASTE_UNIT_PRICE.mixed.price;
-  const mixedWon = Math.round(totalTons * mixedUnit);
+  const dearestPresent = Object.keys(byMaterial).reduce(
+    (max, mat) => Math.max(max, WASTE_UNIT_PRICE[mat]?.price || 0),
+    0
+  );
+  const mixedUnit = Math.max(WASTE_UNIT_PRICE.mixed.price, dearestPresent);
+  // totalTons는 소수 둘째 자리로 반올림된 표시용 값이라, 금액 계산에 쓰면
+  // 364kg 같은 케이스에서 섞은 쪽이 나눈 쪽보다 싸게 나오는 역전이 남는다.
+  const mixedWon = Math.round((totalKg / 1000) * mixedUnit);
   separatedWon = Math.round(separatedWon);
   const diffWon = Math.max(0, mixedWon - separatedWon);
   const multiplier = separatedWon > 0 ? +(mixedWon / separatedWon).toFixed(1) : 1;

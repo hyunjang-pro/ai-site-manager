@@ -75,7 +75,13 @@ export function filterBids(list, f = {}) {
     .filter((b) => (max ? Number(b.price) <= max : true))
     .filter((b) => (noLicenseOnly ? !b.licenseRequired || Number(b.price) < 15000000 : true))
     .filter((b) => (hideRestricted ? !b.preference : true))
-    .sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)));
+    // 접수 중 먼저, 그 안에서 마감 임박 순. 마감된 공고는 맨 뒤.
+    .sort((a, b) => {
+      const ao = a.status === 'open' ? 0 : 1;
+      const bo = b.status === 'open' ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      return String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+    });
 }
 
 export function bidStats(list, now = new Date()) {

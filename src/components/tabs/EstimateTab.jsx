@@ -37,6 +37,7 @@ import {
 import WasteVehicleSwitch from '../WasteVehicleSwitch.jsx';
 import CostFlow from '../CostFlow.jsx';
 import MarketBandCard from '../MarketBandCard.jsx';
+import LineEditor from '../LineEditor.jsx';
 import SignalBanner from '../SignalBanner.jsx';
 import { quoteSignal, parseBudget, aiSignalOf } from '../../lib/budget.js';
 
@@ -117,7 +118,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
   return (
     <div className="space-y-4">
       <SignalBanner
-        signal={aiSignalOf(c.aiAnalysis) || quoteSignal(calc, c)}
+        signal={aiSignalOf(c.aiAnalysis, calc) || quoteSignal(calc, c)}
         caption={`견적 ${Math.round(calc.clientPrice).toLocaleString('ko-KR')}만 · 보수적 원가 ${Math.round(calc.costWithBuffer).toLocaleString('ko-KR')}만${parseBudget(`${c.rawInput || ''} ${c.notes || ''}`) ? ` · 고객 예산 ${parseBudget(`${c.rawInput || ''} ${c.notes || ''}`).toLocaleString('ko-KR')}만` : ''}`}
       />
 
@@ -180,6 +181,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
       {/* 원가가 어떻게 나왔는지 — 답사 전에도 바로 읽히게 (2·4단계 같은 모양) */}
       <CostFlow calc={calc} />
+      <LineEditor c={c} update={update} calc={calc} showToast={showToast} />
 
       {/* 내가 부를 가견적 — 숨고·카톡에 보낼 금액. 4단계 '내가 부른 금액'과 같은 값 */}
       <Card className="p-3.5">

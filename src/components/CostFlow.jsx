@@ -9,7 +9,8 @@ export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔
   const labor = Math.round(calc.laborTotal || 0);
   const waste = Math.round((calc.wasteTotal || 0) + (calc.equipTotal || 0));
   const material = Math.round(calc.materialTotal || 0);
-  const site = Math.round(calc.surchargeExtra || 0);
+  // 현장·규제 가산(surchargeExtra)과 답사 변동(adjustTotal)은 이미 위 3축 합계 안에
+  // 들어 있다. 별도 줄로 또 더하면 분류 합계가 기본 원가보다 커지는 이중 계산이 된다.
   const adjust = Math.round(calc.adjustTotal || 0);
   const base = Math.round(calc.totalDirectCost || 0);
   const buffer = Math.round(calc.costBuffer || 0);
@@ -20,8 +21,6 @@ export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔
     { id: 'labor', label: '인건비', value: labor, tone: 'bg-brand' },
     { id: 'waste', label: '폐기물·장비', value: waste, tone: 'bg-amber-500' },
     { id: 'material', label: '자재', value: material, tone: 'bg-cyan-500' },
-    { id: 'site', label: '현장·규제', value: site, tone: 'bg-violet-500' },
-    { id: 'adjust', label: '답사 변동', value: adjust, tone: adjust < 0 ? 'bg-emerald-500' : 'bg-rose-500' },
   ].filter((r) => Math.round(r.value) !== 0);
   const shown = rows.length ? rows : [{ id: 'none', label: '원가', value: base, tone: 'bg-slate-400' }];
   const barTotal = Math.max(1, shown.reduce((s, r) => s + Math.max(0, r.value), 0));
@@ -55,6 +54,13 @@ export default function CostFlow({ calc, title = '이 원가는 이렇게 나왔
           </div>
         ))}
       </div>
+
+      {adjust !== 0 ? (
+        <p className="mt-1 text-[11.5px] font-semibold leading-4 text-ink-3">
+          위 금액에는 답사 변동 {adjust > 0 ? '+' : ''}
+          {pers(adjust)}만원이 이미 들어 있습니다.
+        </p>
+      ) : null}
 
       {/* 기본 원가 → 예비비 → 보수적 원가 */}
       <div className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-[12.5px] font-bold text-ink-2">

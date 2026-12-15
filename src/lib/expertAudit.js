@@ -42,10 +42,14 @@ export function marketBenchmark(c, calc, completedCases = []) {
   const kept = median > 0 ? scaled.filter((x) => x.mid >= median * 0.45 && x.mid <= median * 2.2) : scaled;
   const cases = kept.length >= 2 ? kept : scaled;
 
-  const low = Math.round(Math.min(...cases.map((x) => x.low)));
-  const high = Math.round(Math.max(...cases.map((x) => x.high)));
-  const avg = Math.round(cases.reduce((s, x) => s + x.mid, 0) / Math.max(1, cases.length));
-  const ours = Math.round(Number(calc?.clientPrice) || 0);
+  // 신호등·시세 안내와 같은 밴드(engine/sanity.js)를 쓴다. 사례는 근거로만 보여주고
+  // 사례 min/max로 별도 밴드를 만들면 화면마다 판정이 달라진다(P0-3).
+  const band = calc?.sanity?.band || calc?.marketBand || null;
+  const low = band?.low > 0 ? Math.round(band.low) : Math.round(Math.min(...cases.map((x) => x.low)));
+  const high = band?.high > 0 ? Math.round(band.high) : Math.round(Math.max(...cases.map((x) => x.high)));
+  const avg = band?.avg > 0 ? Math.round(band.avg) : Math.round(cases.reduce((s, x) => s + x.mid, 0) / Math.max(1, cases.length));
+  const max = band?.max > 0 ? Math.round(band.max) : high;
+  const ours = Math.round(Number(calc?.sanity?.price) || Number(calc?.clientPrice) || 0);
   const posPct = high > low ? clamp(Math.round(((ours - low) / (high - low)) * 100), -20, 120) : 50;
 
   let verdict;
@@ -57,17 +61,23 @@ export function marketBenchmark(c, calc, completedCases = []) {
       label: '저가 수주 주의',
       text: `시장 최저 ${n(low)}만보다 ${n(low - ours)}만 낮습니다. 이 가격이면 원가·하자 리스크를 우리가 떠안습니다.`,
     };
-  } else if (ours > high * 1.08) {
+  } else if (ours > max) {
     verdict = {
       tone: 'warn',
       label: '고가 이탈 주의',
-      text: `시장 고급 ${n(high)}만보다 ${n(ours - high)}만 높습니다. 자재 등급·일정 근거를 문서로 보여주지 않으면 수주가 어렵습니다.`,
+      text: `고급 옵션 상한 ${n(max)}만보다 ${n(ours - max)}만 높습니다. 자재 등급·일정 근거를 문서로 보여주지 않으면 수주가 어렵습니다.`,
+    };
+  } else if (ours > high) {
+    verdict = {
+      tone: 'warn',
+      label: '보통 시세보다 비쌈',
+      text: `보통 시세 ${n(low)}~${n(high)}만보다 ${n(ours - high)}만 높습니다. 조건·자재 근거를 문서로 붙이거나 금액을 조율하세요.`,
     };
   } else if (ours > avg * 1.15) {
     verdict = {
       tone: 'info',
       label: '시장 상단',
-      text: `시장 평균 ${n(avg)}만보다 ${n(ours - avg)}만 높은 상단입니다. 조건·자재 근거를 문서로 붙여야 수주됩니다.`,
+      text: `보통 시세 안이지만 기준값 ${n(avg)}만보다 ${n(ours - avg)}만 높은 상단입니다. 조건·자재 근거를 문서로 붙이면 설명이 됩니다.`,
     };
   } else {
     verdict = {
@@ -81,10 +91,13 @@ export function marketBenchmark(c, calc, completedCases = []) {
     low,
     avg,
     high,
+    max,
+    basis: band?.basis || '',
+    bandSample: Number(band?.sample) || 0,
     ours,
     posPct,
     verdict,
-    sample: cases.length,
+    sample: Number(band?.sample) || cases.length,
     ownCount: cases.filter((x) => x.own).length,
     cases: cases
       .slice()

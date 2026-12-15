@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowUpFromLine, Copy, ExternalLink, HardHat, Loader2, MapPin, Truck } from 'lucide-react';
 import { BUFFER_OPTIONS, REGIONS } from '../lib/constants.js';
 import { DEFAULT_RATES, RATE_FIELDS, cloneRates, getRate, mergeRates, normalizeRates, perPyeong, rateRaw, setRate } from '../lib/rates.js';
-import { resetState } from '../lib/storage.js';
+import { resetState, sanitizeStoredCase } from '../lib/storage.js';
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare } from '../lib/share.js';
@@ -35,8 +35,8 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         : { ok: false, msg: `실패 (${res.reason})`, hint: res.hint || '', detail: res.detail || '' }
     );
   };
-  // 부모님 폰에 1탭 전달 — 지금 키·업체 정보·단가표를 링크(#share=)에 담는다.
-  // 공개 저장소 코드에 키를 넣지 않고, 링크는 PIN(3855) 기반으로만 풀린다.
+  // 부모님 폰에 1탭 전달 — 업체 정보·단가표만 링크(#share=)에 담는다. API 키는 담지 않는다.
+  // 링크가 새면 그대로 보이므로 비밀값은 링크에 넣지 않는다.
   const copyShareLink = () => {
     const payload = buildSharePayload(
       {
@@ -46,10 +46,9 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         agencyFeeRate: Number(agencyFeeRate) || 10,
         rates: normalizeRates(rates),
       },
-      supplier,
-      apiKey.trim()
+      supplier
     );
-    copyText(buildShareUrl(encodeShare(payload)), showToast, '가족 폰에 보낼 세팅 링크를 복사했습니다 — 그 폰에서 열고 3855를 누르면 됩니다');
+    copyText(buildShareUrl(encodeShare(payload)), showToast, '가족 폰에 보낼 세팅 링크를 복사했습니다 — 그 폰에서 열고 가족 비밀번호를 누르면 됩니다');
   };
   const [agencyFeeRate, setAgencyFeeRate] = useState(state.settings.agencyFeeRate ?? 10);
   // 상호는 '우리 업체 정보' 한 곳에서만 받는다(예전에 따로 있던 '상호(사업장 이름)' 칸은 통합).
@@ -168,8 +167,48 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         <div className="mt-2 rounded-xl bg-white/85 p-2.5 ring-1 ring-brand/25">
           <p className="text-2xs font-extrabold text-ink-2">부모님·가족 폰에 그대로 켜기</p>
           <p className="mt-0.5 text-2xs font-semibold leading-4 text-ink-3">
-            지금 AI 키·업체 정보·단가표를 링크 하나에 담습니다. 그 링크를 열고 가족 비밀번호 3855를 누르면 자동으로 적용됩니다. 링크는 가족에게만 보내세요.
+            업체 정보·단가표만 링크 하나에 담습니다. AI 키·계좌는 링크에 넣지 않으니, 그 폰 설정에서 직접 넣어 주세요. 링크를 열고 가족 비밀번호를 누르면 자동으로 적용됩니다. 링크는 가족에게만 보내세요.
           </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <SmallButton variant="white" onClick={() => {
+              const safe = JSON.parse(JSON.stringify(state));
+              if (safe.settings) delete safe.settings.apiKey;
+              const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = `현장장부-백업-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+              showToast?.('장부 백업 파일을 내려받았습니다 (AI 키는 빠졌습니다)');
+            }}>장부 백업 내려받기</SmallButton>
+            <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold">
+              백업 파일 불러오기
+              <input type="file" accept="application/json" className="hidden" onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                file.text().then((txt) => {
+                  try {
+                    const parsed = JSON.parse(txt);
+                    if (!parsed || !Array.isArray(parsed.cases)) throw new Error('형식 오류');
+                    const cleanCases = parsed.cases.map((x) => sanitizeStoredCase(x, state.settings.rates)).filter(Boolean);
+                    if (!cleanCases.length) throw new Error('현장 없음');
+                    if (!window.confirm(`백업 파일(${file.name})에서 현장 ${cleanCases.length}건을 불러올까요?\n지금 장부가 바뀌며, 불러오기 전 장부를 먼저 내려받습니다.\n백업 파일에는 고객 이름·전화·주소가 들어 있으니 다른 사람에게 보내지 마세요.`)) return;
+                    const safeNow = JSON.parse(JSON.stringify(state));
+                    if (safeNow.settings) delete safeNow.settings.apiKey;
+                    const blob = new Blob([JSON.stringify(safeNow, null, 2)], { type: 'application/json' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `현장장부-불러오기전-백업-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                    if (parsed.settings) delete parsed.settings.apiKey;
+                    setState((prev) => ({ ...prev, cases: cleanCases, settings: { ...prev.settings, ...(parsed.settings || {}), apiKey: prev.settings.apiKey } }));
+                    showToast?.('백업을 불러왔습니다');
+                  } catch { showToast?.('백업 파일을 읽지 못했습니다 — 파일이 맞는지 확인하세요'); }
+                });
+              }} />
+            </label>
+          </div>
           <SmallButton variant="white" className="mt-1.5 w-full" onClick={copyShareLink} aria-label="가족 폰에 세팅 링크 복사">
             <Copy className="h-4 w-4" /> 가족 폰에 세팅 링크 복사
           </SmallButton>

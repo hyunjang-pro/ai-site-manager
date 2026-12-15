@@ -13,13 +13,15 @@ const total = (x) => (x.m || 0) + (x.l || 0) + (x.e || 0) + (x.w || 0);
 export const RATE_BOOK = {
   // ── 철거 ──
   demolition: {
-    perManDayPyung: { restore: 3.5, finish: 8, strip: 4.5, structural: 1.5 },
-    tonsPerPyung: { restore: 0.2, finish: 0.1, strip: 0.26, structural: 0.8 },
+    perManDayPyung: { restore: 5, finish: 8, strip: 5, structural: 1.5 }, // 보정 v2: DB crew 기준 5평/인·일
+    perManDayPyungV1: { restore: 3.5, finish: 8, strip: 4.5, structural: 1.5 },
+    tonsPerPyung: { restore: 0.17, finish: 0.09, strip: 0.17, structural: 0.8 }, // 보정 v2
+    tonsPerPyungV1: { restore: 0.2, finish: 0.1, strip: 0.26, structural: 0.8 },
     crew: { helperMinPyung: 12 },
     // 상가 원상복구(천장·벽체·바닥 마감까지 뜯고 반출)는 안동·지방 시세 평당 22~25만(고객가)이다.
     // 그 안에서 인건비 몫은 평당 12만 — 아래 층·물량 보정은 이 선을 넘지 않는다.
     restoreLaborPerPyung: 11,
-    restoreScope: /원상복구|전체\s*철거|전부\s*철거|올\s*철거|전체\s*해체|철거\s*현장|철거\s*공사/,
+    restoreScope: /원상복구|원복/, // '전체 철거·철거 공사'는 원복 증거가 아니다 (보정 v2)
     consumables: { min: 5, max: 10, perPyung: 0.53, axis: line(0, 0, 1, 0) },
   },
   // ── 도배·바닥 ──
@@ -43,7 +45,7 @@ export const RATE_BOOK = {
     ubrExtra: line(0, 90),
     demoOnly: line(0, 52),
     demoOnlyWaste: line(0, 0, 0, 24),
-    laborDays: 3,
+    laborDays: 2, // 타일공 2일 (DB crew: 1칸 2일) — 예전 3일은 과대
     tileOnlyLaborDays: 2,
   },
   // ── 주방 ──
@@ -54,7 +56,7 @@ export const RATE_BOOK = {
     counterWaste: line(0, 0, 0, 10),
     demoOnly: line(0, 30),
     demoOnlyWaste: line(0, 0, 0, 28),
-    laborDays: 3,
+    laborDays: 1.5, // 싱크대 도급단가에 설치 포함 — 철거·설비·마감 1.5일만 (이중계산 방지)
   },
   // ── 타일·방수 (면적) ──
   tile: {

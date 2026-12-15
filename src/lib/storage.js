@@ -45,7 +45,8 @@ function baseCase(overrides = {}) {
     wasteVehicle: '',
     asbestos: { builtYear: '', usage: 'unknown', ceiling: 'unknown', roof: 'unknown', insulation: 'no', areaSqm: '' },
     lifting: { floor: '', elevator: 'unknown', ladderAllowed: 'unknown', carryDistance: '', mode: '' },
-    demolition: { mode: '', items: [], access: '', exterior: false }, // 소형·부분 철거(개수 단위)
+    demolition: { mode: '', items: [], access: '', exterior: false, scopeKind: '', scopeConfirmed: false, breaking: '', bathIncluded: false }, // scopeKind: strip/finish/restore/structural, ''=미확인
+    calibrationVersion: 2, // 보정 v2 (2026-12-15) — 기존 저장 현장은 sanitize에서 1로 고정
     fullInterior: false, // 집 전체·올수리 — 기본 포함 공정 보정
     survey: {},
     surveyAmounts: {},
@@ -73,6 +74,7 @@ function baseCase(overrides = {}) {
     stage: 'prelim',
     collection: 'deposit_wait',
     paidAmount: 0,
+    paymentsLog: [], // 입금 기록 [{date,amount,memo}] — 있으면 합계가 받은 돈
     paymentPlan: { deposit: 30, mid: 40, balance: 30 },
     gates: {
       deposit: false,
@@ -94,6 +96,12 @@ function baseCase(overrides = {}) {
       balancePaid: false,
     },
     changeLogs: [],
+    lineEdits: {}, // 줄 직접 수정 {key:{kind,qty,unit,people,days,wage,amount,engineAmountMan,reason,at}}
+    extraLines: [], // 현장에서 발견한 추가 작업 [{id,name,clientName,axis,amount,clientDelta,agreed,reason,at}]
+    quoteVersions: [], // 발행한 견적 버전 스냅샷 (보낸 버전은 수정·삭제 불가)
+    editJournal: [], // 바꾼 내역·되돌리기 [{at,label,before,after}]
+    actuals: { days: '', waitDays: '', crewDays: '', costMan: '', contractMan: '', note: '' },
+    scheduleEdit: { days: '', mode: '' }, // mode: people|wait|faster
     crew: [],
     dispatch: { date: '', time: '08:00', vehicle: '1톤 포터', safetyEdu: true },
     agencyFeeRate: 10,
@@ -275,7 +283,7 @@ const SEED_CASES = [
 
 // 저장 파일이 오래됐거나 일부가 깨져도 앱이 죽지 않게, 예전 현장은 지금 기본값으로 한 번 덮어 읽는다.
 // (배열·객체 자리에 문자열이 들어간 경우가 실제로 있었다 — 그대로 쓰면 화면이 하얗게 죽는다)
-function sanitizeStoredCase(c, rates) {
+export function sanitizeStoredCase(c, rates) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
   const base = baseCase({ trade: TRADES[c.trade] ? c.trade : 'demolition' });
   const merged = { ...base, ...c };
@@ -285,9 +293,12 @@ function sanitizeStoredCase(c, rates) {
   ['survey', 'surveyAmounts', 'orderChecks', 'subsidyCheck', 'evidence', 'preview'].forEach((k) => {
     if (!merged[k] || typeof merged[k] !== 'object' || Array.isArray(merged[k])) merged[k] = base[k];
   });
-  ['photos', 'subScopes', 'customChecklist', 'excludedScopes', 'changeLogs', 'extraWorks', 'excludedWorks', 'excludedItems', 'crew'].forEach((k) => {
+  ['paymentsLog', 'photos', 'subScopes', 'customChecklist', 'excludedScopes', 'changeLogs', 'extraWorks', 'excludedWorks', 'excludedItems', 'crew', 'extraLines', 'quoteVersions', 'editJournal'].forEach((k) => {
     if (merged[k] !== undefined && !Array.isArray(merged[k])) merged[k] = base[k] || [];
   });
+  // 보정 버전: 저장된 적 없는 현장은 옛 계산(v1) 고정 — 금액이 몰래 바뀌지 않는다
+  merged.calibrationVersion = c.calibrationVersion >= 2 ? 2 : 1;
+  merged.demolition = { ...base.demolition, ...(merged.demolition || {}) };
   if (!merged.id) merged.id = base.id;
   if (!TRADES[merged.trade]) merged.trade = 'unclassified';
   if (typeof merged.sizeValue === 'number') merged.sizeValue = String(merged.sizeValue);

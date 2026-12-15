@@ -29,6 +29,15 @@ export function verifyEstimate(c, calc) {
       headline: `보수적 여유가 ${n(bufferedProfit)}만(${margin}%)뿐입니다`,
       detail: `예비비 ${calc.bufferRate}%를 넣으면 마진이 ${margin}%로 떨어집니다. 자재·인건비가 5%만 올라도 손해입니다. 권장가 ${n(suggested)}만까지 올리거나 범위를 줄이세요.`,
     };
+  } else if (['over', 'highish'].includes(calc.sanity?.position) && calc.sanity?.band?.high > 0) {
+    const bandHigh = calc.sanity.band.high;
+    const compare = Math.round(Number(calc.sanity.price) || price);
+    verdict = {
+      tone: 'warn',
+      label: '주의 · 보통 시세보다 비쌈',
+      headline: `보통 시세 ${n(calc.sanity.band.low)}~${n(bandHigh)}만보다 ${n(compare - bandHigh)}만 높습니다`,
+      detail: `남는 돈은 충분하지만 이 금액이면 다른 업체 견적과 비교당할 수 있습니다. 자재 등급·고난도 마감·일정 같은 근거를 함께 보내거나 금액을 조율하세요.`,
+    };
   } else if (gap > suggested * 0.12) {
     verdict = {
       tone: 'info',

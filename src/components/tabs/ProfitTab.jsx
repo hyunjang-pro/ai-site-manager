@@ -10,6 +10,7 @@ import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import SignalBanner from '../SignalBanner.jsx';
 import CostFlow from '../CostFlow.jsx';
 import MarketBandCard from '../MarketBandCard.jsx';
+import LineEditor from '../LineEditor.jsx';
 import { finalSignal, aiSignalOf } from '../../lib/budget.js';
 import { clientHonorific } from '../../lib/docs.js';
 import { materialSetFor, materialSetsFor } from '../../lib/materials.js';
@@ -68,12 +69,12 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
   const pers = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('ko-KR') : '0');
 
   // ---- 원가 구성 비중 ----
+  // 현장·규제 가산과 답사 변동은 이미 인건비·폐기물·자재 축 안에 들어 있다.
+  // 별도 조각으로 또 더하면 합계가 기본 원가보다 커진다(이중 계산).
   const parts = [
     { id: 'labor', label: '인건비', value: Math.round(calc.laborTotal), tone: 'bg-brand' },
     { id: 'waste', label: '폐기물·운반', value: Math.round(calc.wasteTotal + calc.equipTotal), tone: 'bg-amber-500' },
     { id: 'material', label: '자재', value: Math.round(calc.materialTotal), tone: 'bg-cyan-500' },
-    { id: 'site', label: '현장·규제', value: Math.round(calc.surchargeExtra || 0), tone: 'bg-violet-500' },
-    { id: 'adjust', label: '답사 변동', value: Math.round(calc.adjustTotal || 0), tone: Math.round(calc.adjustTotal || 0) < 0 ? 'bg-emerald-500' : 'bg-rose-500' },
     { id: 'buffer', label: `예비비 ${calc.bufferRate}%`, value: Math.round(calc.costBuffer), tone: 'bg-slate-400' },
   ].filter((p) => p.value > 0);
   const partsTotal = Math.max(1, parts.reduce((s, p) => s + Math.max(0, p.value), 0));
@@ -361,7 +362,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
       {/* 보통 시세 안내 — 최종 금액을 정하기 전에 '이 정도가 보통'을 확인한다 */}
       <MarketBandCard calc={calc} />
 
-      <SignalBanner signal={aiSignalOf(c.aiSurveySignal) || aiSignalOf(c.aiAnalysis) || finalSignal(calc, c)} caption="이 금액으로 진행해도 되는지 앱이 판단했습니다." />
+      <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc) || aiSignalOf(c.aiAnalysis, calc) || finalSignal(calc, c)} caption="이 금액으로 진행해도 되는지 앱이 판단했습니다." />
 
       {/* 가견적 → 최종 비교 — 배지는 화면에 보이는 두 숫자의 차이와 반드시 같게 */}
       <Card className={cx('p-4', calc.adjustmentTotal !== 0 && 'ring-1 ring-brand/25')}>
@@ -617,8 +618,6 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
               ['인건비', calc.laborTotal],
               ['폐기물·운반', calc.wasteTotal + calc.equipTotal],
               ['자재', calc.materialTotal],
-              ['현장·규제', calc.surchargeExtra || 0],
-              ['답사 변동', calc.adjustTotal || 0],
             ]
               .filter(([, v]) => Math.round(v) > 0)
               .map(([label, v]) => `${label} ${pers(v)}`)
@@ -693,6 +692,33 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
         </div>
       </SectionCard>
 
+      <SectionCard fold title="입금 기록 · 받을 돈" subtitle={`받은 돈 ${Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 돈 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원`}>
+        <div className="space-y-2">
+          {(c.paymentsLog || []).map((p, i) => (
+            <div key={i} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+              <p className="text-[13px] font-bold text-ink">{p.date} · {p.memo || '입금'}</p>
+              <p className="num text-[13px] font-extrabold text-ink-2">{Number(p.amount || 0).toLocaleString('ko-KR')}만원</p>
+            </div>
+          ))}
+          {calc.remaining > 0 && ['balance', 'closed'].includes(c.stage) ? (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-[13px] font-extrabold text-rose-800">아직 받을 돈이 {Math.round(calc.remaining).toLocaleString('ko-KR')}만원 남았습니다.</p>
+          ) : null}
+          <div className="flex gap-2">
+            <SmallButton onClick={() => {
+              const amt = window.prompt('받은 금액(만원)을 적어주세요', '');
+              if (amt == null || !(Number(amt) > 0)) return;
+              const memo = window.prompt('무슨 돈인가요? (예: 계약금, 중도금, 잔금)', '입금') || '입금';
+              update({ paymentsLog: [...(c.paymentsLog || []), { date: new Date().toISOString().slice(0, 10), amount: Number(amt), memo }] });
+              showToast?.('입금을 기록했습니다');
+            }}>+ 입금 기록하기</SmallButton>
+            <label className="flex min-h-11 items-center gap-2 text-[13px] font-bold text-ink-2">
+              <input type="checkbox" className="h-5 w-5" checked={!!c.taxInvoice} onChange={(e) => update({ taxInvoice: e.target.checked })} />
+              세금계산서 발행
+            </label>
+          </div>
+        </div>
+      </SectionCard>
+      <LineEditor c={c} update={update} calc={calc} showToast={showToast} />
       {/* 원가·마진·수금 — 숫자를 직접 만질 때만 */}
       <SectionCard fold title="원가·수금 세부 조절" subtitle="남는 비율·단가를 직접 바꿉니다. 안 바꿔도 됩니다.">
         <div className="space-y-3">

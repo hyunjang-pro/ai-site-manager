@@ -8,6 +8,12 @@ export const REFERENCE_CASES = [
   { id: 'D-04', trade: 'demolition', size: 88, unit: '평', title: '마곡 88평 상가 철거 + 원상복구', low: 950, high: 3250, note: '철거 950 + 원복 2,300', grade: 'B', source: '서울디자인 2022' },
   { id: 'R-01', trade: 'demolition', size: 15, unit: '평', title: '안동 상가 원상복구 (평당 18~28만)', low: 270, high: 420, note: '15평 환산 · 지역 시세', grade: 'D', source: '지역 집계' },
   { id: 'R-02', trade: 'demolition', size: 20, unit: '평', title: '예천 상가 1층 철거', low: 380, high: 560, note: '경량벽체·천장, 집게차 1회 포함', grade: 'C', source: '경북 시세 집계 2026' },
+  // 2026-12-15 추가 수집 52건 중 scope가 비교적 명확한 B/C 사례만 보강(안동 실계약은 없음)
+  { id: 'D-05', trade: 'demolition', size: 32, unit: '평', title: '천안 빵집 카페 전체 철거', low: 240, high: 240, note: '가벽·바닥·벽체·붙박이가구·간판·시트지, 폐기물 포함', grade: 'B', source: '청년철거 시공사례 2026' },
+  { id: 'D-06', trade: 'demolition', size: 32, unit: '평', title: '부산 아파트 실내 철거(일부 천장·가벽)', low: 140, high: 140, note: '부분 포함 scope라 전체철거 표준보다 가벼움, 폐기물 포함', grade: 'B', source: '추가 수집 B사례 2026' },
+  { id: 'D-07', trade: 'demolition', size: 27, unit: '평', title: '광주 아파트 전체 철거', low: 426, high: 426, note: '베란다 확장·타일·몰딩·바닥·화장실 포함, 폐기물 포함', grade: 'B', source: '추가 수집 B사례 2026' },
+  { id: 'R-03', trade: 'demolition', size: 40, unit: '평', title: '인천 학원 원상복구', low: 480, high: 480, note: '상가 원상복구 실공사비', grade: 'B', source: '추가 수집 B사례 2026' },
+  { id: 'R-04', trade: 'demolition', size: 20, unit: '평', title: '인천 키즈카페 원상복구', low: 240, high: 240, note: '상가 원상복구 실공사비', grade: 'B', source: '추가 수집 B사례 2026' },
 
   // 욕실 (칸)
   { id: 'B-01', trade: 'bathroom', size: 1, unit: '칸', title: '24평 구축 욕실 올철거 (300×600)', low: 350, high: 350, note: '포세린+젠다이 졸리컷 30만 포함', grade: 'B', source: '블로그 시공후기 2022' },
@@ -15,6 +21,8 @@ export const REFERENCE_CASES = [
   { id: 'B-04', trade: 'bathroom', size: 1, unit: '칸', title: '청주 25평 욕실(도기)+타일', low: 383, high: 383, note: '타일공 3일 · 방수 2회 · 도기 교체', grade: 'A', source: '집지니 2026.08' },
   { id: 'B-05', trade: 'bathroom', size: 1, unit: '칸', title: '김포 34평 안방 욕실', low: 326, high: 326, note: '도기 135 + 타일 166 + 수전·배관 25', grade: 'A', source: '집지니 2026.10' },
   { id: 'B-02', trade: 'bathroom', size: 1, unit: '칸', title: '23평 욕실 덧방 (600각)', low: 330, high: 380, note: '철거·방수 생략, 타일공 98만', grade: 'B', source: '시공후기 2025' },
+  { id: 'B-06', trade: 'bathroom', size: 1, unit: '칸', title: '대구 욕실 올철거·방수', low: 330, high: 450, note: '전체 타일 철거·3차 도막 방수·고급 기구, 옵션 시 450만 이상', grade: 'C', source: '대구 업체 가격표 2026' },
+  { id: 'B-07', trade: 'bathroom', size: 1, unit: '칸', title: '대구 욕실 표준 덧방', low: 200, high: 270, note: '기존 타일 유지·300×600·기본 도기 교체', grade: 'C', source: '대구 업체 가격표 2026' },
 
   // 주방 (m)
   { id: 'K-02', trade: 'kitchen', size: 3.9, unit: 'm', title: '양천 3.9m 전체 교체', low: 350, high: 350, note: '상하부장+상판+후드+철거·폐기', grade: 'B', source: '업체 3안 비교 2026' },
@@ -62,10 +70,10 @@ export const REFERENCE_CASES = [
 
 // 사례가 3건 미만인 공종을 위한 최소 보장 범위 (만원). 단위는 sizeOf 기준.
 const TRADE_FALLBACK = {
-  demolition: { low: 250, high: 420, note: '15평 원상복구 기준 지역 시세', source: '경북 시세 집계' },
+  demolition: { low: 170, high: 385, note: '24평 전체철거 DB 분포 기준(상가 원복 별도)', source: '419건 DB 102건' },
   wallpaper: { low: 120, high: 260, note: '합지~실크+장판 기준', source: '지역 시세 집계' },
-  bathroom: { low: 320, high: 560, note: '1칸 전체 철거 기준', source: '지역 시세 집계' },
-  kitchen: { low: 300, high: 520, note: '3.2m 상·하부장+상판 기준', source: '지역 시세 집계' },
+  bathroom: { low: 300, high: 420, note: '1칸 올철거+300각 보통 티어', source: '419건 DB 티어' },
+  kitchen: { low: 255, high: 350, note: '3.2m 도급+철거 보통 범위', source: '419건 DB 단가' },
   tilewaterproof: { low: 45, high: 110, note: '방수+타일 소규모 기준', source: '지역 시세 집계' },
   plaster: { low: 50, high: 96, note: '바닥 미장 20㎡ 기준', source: '지역 시세 집계' },
   window: { low: 150, high: 320, note: '발코니·거실 창호 기준', source: '지역 시세 집계' },
@@ -144,9 +152,11 @@ export function similarCases(c, calc, completedCases = []) {
 
   const low = Math.min(...items.map((r) => r.low));
   const high = Math.max(...items.map((r) => r.high));
-  let verdict = { tone: 'ok', text: '사례 범위와 비슷합니다' };
-  if (price > 0 && price < low * 0.9) verdict = { tone: 'bad', text: '사례보다 낮습니다 — 적자 위험' };
-  else if (price > high * 1.15) verdict = { tone: 'warn', text: '사례보다 높습니다 — 수주가 어려울 수 있음' };
+  // 판정은 사례 범위가 아니라 신호등·전문가와 같은 시세 밴드로 한다 (사례는 근거 표시용)
+  const band = calc?.sanity?.band || calc?.marketBand;
+  let verdict = { tone: 'ok', text: '보통 시세 범위 안입니다' };
+  if (band && price > band.high) verdict = { tone: 'warn', text: `보통 시세 ${band.low}~${band.high}만보다 높습니다 — 금액 근거·조율 필요` };
+  else if (band && price > 0 && price < band.low * 0.92) verdict = { tone: 'bad', text: `보통 시세 ${band.low}~${band.high}만보다 낮습니다 — 범위 확인 필요` };
 
   return { items, verdict, size: `${value}${unit}`, price, low, high, ownCount: own.length };
 }

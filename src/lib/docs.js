@@ -81,19 +81,21 @@ const EXCLUDED = {
 // 고객용 견적서 내역 — 실제 업체 견적서처럼 재료비·노무비·경비(폐기물·운반·식비·차비)를 나눠 쓴다.
 // 금액은 '내가 부른 금액'(없으면 앱 계산가)을 원가 비중대로 나눈 값이라,
 // 각 줄 금액의 합계는 공급가액과 1만원 단위까지 정확히 일치하고 원가·마진은 역산할 수 없다.
+// 손님 문서에는 식비·교통비·연인원을 따로 적지 않는다 (일당 역산·내부 사정 노출 방지).
+// 식비·교통비는 인건비 줄에 합쳐서만 보인다.
 const CLIENT_COST_GROUPS = [
   { key: 'material', name: '자재비', desc: '마감재·부자재 (아래 사용 자재 참조)', unit: '식' },
-  { key: 'labor', name: '인건비 (노무비)', desc: '기공·보조 인력 품삯', unit: '명·일' },
-  { key: 'meal', name: '식비', desc: '현장 인력 식대', unit: '명·일' },
-  { key: 'travel', name: '원거리 교통비', desc: '현장 거리 기준 추가 운행비', unit: '식' },
+  { key: 'labor', name: '공사 인력비', desc: '기공·보조 인력 투입', unit: '식' },
   { key: 'waste', name: '폐기물 처리·운반비', desc: '철거 폐기물 상차·운반·처리', unit: '대' },
   { key: 'equip', name: '장비·운반비', desc: '사다리차·집게차·자재 운반', unit: '식' },
   { key: 'extra', name: '현장 조건 반영', desc: '보양·신고·거주 중 관리 등', unit: '식' },
 ];
 
 export function allocateClientLines(trade, calc, c) {
-  const price = Math.max(0, Math.round(calc?.clientPrice || 0));
-  const items = (calc?.items || []).filter((i) => !i.excluded && Number(i.amount) !== 0);
+  const agreedExtras = (calc?.items || []).filter((i) => i.isExtraLine && i.agreed && !i.excluded);
+  const extraDelta = agreedExtras.reduce((sum, i) => sum + (Number(i.clientDelta) || 0), 0);
+  const price = Math.max(0, Math.round(calc?.clientPrice || 0) - extraDelta);
+  const items = (calc?.items || []).filter((i) => !i.excluded && !i.conditional && !i.isExtraLine && Number(i.amount) !== 0);
   // 공고는 설계내역서 확인 전 — 항목을 나눠 쓰면 엉뚱한 비중이 생긴다
   if (calc?.isBid) {
     const work = workTypeLabel(c?.bid?.workTypes) || '공고 공사';
@@ -111,16 +113,12 @@ export function allocateClientLines(trade, calc, c) {
   }
 
   const sumBy = (pred) => items.filter(pred).reduce((s, i) => s + (Number(i.amount) || 0), 0);
-  const crew = calc?.crewCosts || {};
-  const crewDays = Math.max(0, Math.round((Number(crew.days) || 0) * 10) / 10);
   const money = (i) => (Number(i.amount) || 0) > 0;
   const catOf = (i) => String(i.category || '');
   const weights = {
     material: sumBy((i) => catOf(i) === '자재' && money(i)),
-    // '교통비 · 식비'는 아래 식비·교통비 줄로 따로 나눈다
-    labor: sumBy((i) => catOf(i) === '노무' && i.id !== 'crew_cost'),
-    meal: Math.max(0, Number(crew.mealCost) || 0),
-    travel: Math.max(0, Number(crew.travelCost) || 0),
+    // 식비·교통비(crew_cost)는 따로 보여 주지 않고 인력비에 합친다
+    labor: sumBy((i) => catOf(i) === '노무'),
     waste: sumBy((i) => (catOf(i) === '폐기물' || catOf(i) === '추가(폐기물)') && money(i)),
     equip: sumBy((i) => (catOf(i) === '장비' || catOf(i) === '추가(운반)') && money(i)),
     extra: sumBy((i) => /^추가\((현장|디테일|규제|구조|공고)\)$/.test(catOf(i)) && money(i)),
@@ -140,15 +138,21 @@ export function allocateClientLines(trade, calc, c) {
 
   // 폐기물 차량 대수는 실제로 계상한 대수를 쓴다 (c.waste.trucks가 비어 있어도 1대처럼 보이지 않게)
   const trucks = Math.max(1, Number(calc?.wasteTrucks) || Math.round(Number(c?.waste?.trucks) || 1));
-  const distanceKm = Math.max(0, Number(crew.distanceKm) || 0);
   const descOf = (key) => {
-    if (key === 'labor') return crewDays ? `기공·보조 인력 품삯 (연인원 ${crewDays}명·일)` : '기공·보조 인력 품삯';
-    if (key === 'meal') return crewDays ? `현장 인력 식대 (연인원 ${crewDays}명·일 기준)` : '현장 인력 식대';
-    if (key === 'travel') return distanceKm ? `현장 거리 ${distanceKm}km 기준 운행비` : '현장 운행비';
+    // 연인원·일당은 적지 않는다 (인건비 ÷ 연인원으로 일당이 역산된다)
+    if (key === 'labor') return '기공·보조 인력 투입';
     if (key === 'waste') return `폐기물 상차·운반·처리 (${trucks}대 기준)`;
     if (key === 'equip') return '사다리차·집게차·자재 운반';
     if (key === 'extra') {
-      const names = [...new Set(items.filter((i) => /^추가\((현장|디테일|규제|구조|공고)\)$/.test(catOf(i)) && money(i)).map((i) => i.name))].slice(0, 3);
+      // 내부 경고·조사 항목 이름(석면 등)은 손님 문서에 그대로 적지 않는다
+      const names = [
+        ...new Set(
+          items
+            .filter((i) => /^추가\((현장|디테일|규제|구조|공고)\)$/.test(catOf(i)) && money(i))
+            .map((i) => i.name)
+            .filter((name) => !/석면|조사|검토|예비|내부/.test(name))
+        ),
+      ].slice(0, 3);
       return names.length ? names.join(' · ') : '답사에서 확인된 현장 조건';
     }
     return null;
@@ -158,7 +162,7 @@ export function allocateClientLines(trade, calc, c) {
   const qtyOf = (key) => (key === 'waste' ? trucks : 1);
   const unitOf = (key) => (key === 'waste' ? '대' : '식');
 
-  return live
+  const allocated = live
     .map((g, i) => ({
       id: g.key,
       name: g.name,
@@ -169,6 +173,13 @@ export function allocateClientLines(trade, calc, c) {
       unitPrice: Math.round((amounts[i] / qtyOf(g.key)) * 10) / 10,
     }))
     .filter((l) => l.amount !== 0);
+  // 합의한 추가 작업은 이름·합의 금액 그대로 별도 줄 (내부 원가 아님)
+  agreedExtras.forEach((i) => {
+    const name = String(i.clientName || i.name || '추가 작업');
+    if (/원가|마진|순익|예비|내부|석면/.test(name)) return;
+    allocated.push({ id: i.id, name: `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount: Math.round(Number(i.clientDelta) || 0), qty: 1, unit: '식', unitPrice: Math.round(Number(i.clientDelta) || 0) });
+  });
+  return allocated;
 }
 
 // 복합 현장 견적서에 '무엇이 포함됐는지' 공정 이름으로 적는다 (금액은 위 내역표에)
@@ -309,6 +320,11 @@ export function buildQuote(c, calc, design, waste) {
     subtotal: calc?.clientPrice || 0,
     vat: calc?.vatAmount || 0,
     total: calc?.finalPrice || 0,
+    // 부가세 토글과 문서 표기를 일치시킨다 — 별도면 '포함 시 총액'까지 적어 모호함을 없앤다
+    vatIncluded: !!c?.includeVat,
+    vatNote: c?.includeVat
+      ? '부가세 포함 금액입니다.'
+      : `부가세 별도 금액입니다. 세금계산서 발행 시 부가세 10%가 더해져 총 ${wonFull(Math.round((calc?.clientPrice || 0) * 1.1))}입니다.`,
     excluded: EXCLUDED[trade] || EXCLUDED.unclassified,
     clauses,
     notes,
@@ -360,6 +376,7 @@ export function quoteText(doc, calc) {
   lines.push(` 공급가: ${wonFull(doc.subtotal)}`);
   if (doc.vat) lines.push(` 부가세(10%): ${wonFull(doc.vat)}`);
   lines.push(` 합계: ${wonFull(doc.total)}`);
+  if (doc.vatNote) lines.push(` ${doc.vatNote}`);
   lines.push(` 지급 조건: ${doc.paymentText}`);
   lines.push('');
   lines.push(`■ 제외 사항`);
@@ -389,6 +406,44 @@ export function quoteText(doc, calc) {
     doc.notes.forEach((n) => lines.push(` · ${n}`));
   }
   return lines.join('\n');
+}
+
+// 문서·문자 복사 게이트 — 상태에 맞지 않거나 필수 칸이 비면 복사·인쇄를 막는다.
+// 기계치가 지어낸 날짜·계약이 들어간 문서를 그대로 보내는 사고를 막기 위한 장치다.
+export function docGate(c, calc, kind) {
+  const missing = [];
+  const start = c?.startDate || c?.dispatch?.date || '';
+  const sup = getSupplier();
+  if (kind === 'cert') {
+    if (!['balance', 'closed'].includes(c?.stage)) {
+      missing.push('아직 공사 완료 단계가 아닙니다. 장부에서 이 현장을 ‘잔금대기’로 바꾼 뒤에 만드세요.');
+    }
+    if (!c?.contractDate) missing.push('계약한 날짜가 비어 있습니다. 아래에서 계약일을 넣어 주세요.');
+    if (!c?.completedDate) missing.push('공사 끝난 날짜가 비어 있습니다. 아래에서 완료일을 넣어 주세요.');
+    const remain = Math.max(0, (calc?.finalPrice || 0) - (calc?.paid || 0));
+    if (!(remain > 0)) missing.push('받을 돈이 0원이라 내용증명을 만들 수 없습니다. 입금 기록을 확인하세요.');
+  }
+  if (kind === 'notice') {
+    if (!start) missing.push('착공 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 붙이세요.');
+    if (!sup.phone) missing.push('우리 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
+  }
+  if (kind === 'neighbor') {
+    if (!start) missing.push('착공 날짜가 비어 있습니다. 날짜를 정한 뒤 보내세요.');
+    if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 넣어 주세요.');
+    if (!sup.phone) missing.push('우리 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
+  }
+  if (kind === 'dispatch') {
+    if (!start) missing.push('작업 날짜가 비어 있습니다. 날짜를 정한 뒤 보내세요.');
+  }
+  if (kind === 'subsidy') {
+    const ap = c?.subsidyApplicant || {};
+    if (!String(ap.shopName || c?.clientName || '').trim()) missing.push('신청인 상호(점포명)가 비어 있습니다.');
+    if (!String(ap.bizNo || '').trim()) missing.push('신청인 사업자등록번호가 비어 있습니다.');
+    if (!String(ap.closeDate || '').trim()) missing.push('폐업일이 비어 있습니다.');
+    if (!String(sup.name || c?.businessName || '').trim()) missing.push('우리 업체 상호가 비어 있습니다.');
+    if (!String(sup.bizNo || '').trim()) missing.push('우리 업체 사업자등록번호가 비어 있습니다.');
+  }
+  return { ok: missing.length === 0, missing };
 }
 
 // ---- 문자 생성 ----
@@ -518,17 +573,18 @@ function noticeScope(c, calc) {
 }
 
 export function constructionNotice(c, calc) {
-  const start = c?.startDate || c?.dispatch?.date || kstToday();
-  const days = Math.max(1, parseInt(c?.workDays, 10) || 1);
-  const end = addDaysISO(start, days - 1);
+  // 착공일을 오늘로 지어내지 않는다. 비어 있으면 '미정'으로 보이고 복사가 막힌다(docGate).
+  const start = c?.startDate || c?.dispatch?.date || '';
+  const days = Math.max(1, Math.round(Number(c?.workDays) || Number(calc?.workDays) || estimateWorkDays(c, calc) || 1));
+  const end = start ? addDaysISO(start, days - 1) : '';
   const place = c?.location || c?.title || '현장';
   const time = c?.dispatch?.time || '08:00';
   const trade = calc?.trade || c?.trade;
   const indoor = trade !== 'groundwork' && (trade !== 'combined' || hasInteriorStyle(c));
   // 공사 내용은 공종·세부 공종에서만 만든다 (견적 요약에는 공고 원가 메모가 섞여 있다)
   const scope = noticeScope(c, calc).replace(/\d[\d,.]*\s*만\s*원?/g, '').trim();
-  const startLabel = korDateLabel(start);
-  const endLabel = korDateLabel(end);
+  const startLabel = start ? korDateLabel(start) : '착공일 미정';
+  const endLabel = end ? korDateLabel(end) : '';
   const loud = trade === 'demolition' || trade === 'waste';
   const noisyDay = !indoor
     ? `${startLabel} 오전은 장비 소음·먼지가 가장 큰 날입니다. 작업은 ${time}부터 시작합니다.`
@@ -539,7 +595,7 @@ export function constructionNotice(c, calc) {
   return {
     title: '공 사 안 내',
     site: place,
-    period: days > 1 ? `${startLabel} ~ ${endLabel} (${days}일)` : `${startLabel} (${days}일)`,
+    period: !start ? `착공일 미정 (${days}일 예정)` : days > 1 ? `${startLabel} ~ ${endLabel} (${days}일)` : `${startLabel} (${days}일)`,
     hours: `${time} ~ 17:00`,
     scope,
     company: (() => {
@@ -719,7 +775,7 @@ export function clientQuoteMessage(c, calc) {
   // '1.5일'은 사장님이 쓰는 말이 아니다 — 반나절·하루·하루 반나절로 바꿔 쓴다.
   const rawDays = Number(c?.workDays) || estimateWorkDays(c, calc);
   const dayText = rawDays <= 0.5 ? '반나절' : rawDays <= 1 ? '하루' : rawDays <= 1.5 ? '하루 반나절' : rawDays % 1 ? `${Math.floor(rawDays)}~${Math.ceil(rawDays)}일` : `${Math.round(rawDays)}일`;
-  const vat = c?.includeVat ? '부가세 포함' : '부가세 별도';
+  const vat = c?.includeVat ? '부가세 포함' : `부가세 별도, 포함하면 ${won(Math.round(price * 1.1))}`;
   const where = place ? `${place} ` : '';
   const ask = soomgo ? '숨고 채팅으로' : '문자나 전화로';
   const lines = [
@@ -762,7 +818,7 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
   const who = clientHonorific(c, calc);
   const sup = getSupplier();
   const biz = sup.name || c?.businessName || '철거·인테리어';
-  const vat = c?.includeVat ? '부가세 포함' : '부가세 별도';
+  const vat = c?.includeVat ? '부가세 포함' : `부가세 별도, 포함하면 ${won(Math.round(price * 1.1))}`;
   const items = (calc?.items || []).filter((i) => !i.excluded && Number(i.amount) !== 0);
   const has = (pred) => items.some(pred);
   const goods = [
@@ -896,10 +952,11 @@ export function changeMessage(c, log) {
 }
 
 export function neighborMessage(c) {
-  const start = c?.dispatch?.date || '착공일';
+  const start = c?.startDate || c?.dispatch?.date || '';
   const sup = getSupplier();
   const who = sup.phone ? `${sup.phone}` : '아래 번호';
-  return `안녕하세요, ${c?.location || '○○호'} 공사 맡은 ${sup.name || '현장 담당'}입니다. ${start}부터 공사 들어갑니다. 소음이 큰 날은 철거하는 날이라 미리 인사드려요. 불편하시면 ${who}로 연락 주세요. 최대한 조정하겠습니다.`;
+  const when = start ? `${korDateLabel(start)}부터` : '착공 날짜가 정해지면 다시 알려드리겠습니다. 그날부터';
+  return `안녕하세요, ${c?.location || '현장'} 공사 맡은 ${sup.name || '현장 담당'}입니다. ${when} 공사 들어갑니다. 소음이 큰 날은 철거하는 날이라 미리 인사드려요. 불편하시면 ${who}로 연락 주세요. 최대한 조정하겠습니다.`;
 }
 
 export function waterproofNotice(c) {
@@ -922,9 +979,12 @@ export function contentCertDraft(c, calc) {
   const today = new Date();
   const due = new Date(today.getTime() + 14 * 864e5);
   const fmt = (d) => `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
+  // 계약일·완료일은 입력한 값만 쓴다. 현장 만든 날짜를 계약일로 지어내지 않는다.
+  const contract = c?.contractDate ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
+  const completed = c?.completedDate ? korDateLabel(c.completedDate) : '(완료일 입력 필요)';
   return [
     `[내용증명 초안]`,
-    `1. ${c?.createdAt || fmt(today)} 체결한 공사계약(총 ${wonFull(total)})에 따라 공사를 완료하였습니다.`,
+    `1. ${contract} 체결한 공사계약(총 ${wonFull(total)})에 따라 ${completed} 공사를 완료하였습니다.`,
     `2. 귀하는 ${wonFull(remain)}을 지급하지 않고 있습니다.`,
     `3. ${fmt(due)}까지 입금하여 주시기 바랍니다.`,
     `4. 미이행 시 지급명령 및 민사소송 등 법적 조치를 진행하겠습니다.`,

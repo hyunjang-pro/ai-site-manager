@@ -12,6 +12,33 @@ export function parseBudget(text = '') {
 
 const pct = (n) => `${Math.round(n)}%`;
 
+// 보통 시세 상단(high)을 넘은 견적은 마진이 커도 초록(적극 추천)을 주지 않는다.
+// max는 고급 옵션까지 허용하는 비정상 상한이라, max만 보면 560만 욕실도 초록이 됐다(P0-3).
+// 마진만 보고 추천하면 다른 업체 견적과 비교당해 수주를 잃는 금액을 앱이 부추긴다.
+function marketOver(calc, compareOverride) {
+  const band = calc?.sanity?.band || calc?.marketBand;
+  const compare = Number(compareOverride) || Number(calc?.sanity?.price) || 0;
+  const ceiling = Number(band?.high) || Number(band?.max) || 0;
+  if (!band || !(ceiling > 0) || !(compare > ceiling)) return null;
+  const overBy = Math.round(compare - ceiling);
+  const overPct = Math.round((overBy / ceiling) * 100);
+  return {
+    band,
+    compare: Math.round(compare),
+    overBy,
+    overPct,
+    reason: `보통 시세 ${band.low.toLocaleString('ko-KR')}~${ceiling.toLocaleString('ko-KR')}만보다 ${overBy.toLocaleString('ko-KR')}만(${overPct}%) 높습니다 — 이 금액이면 다른 업체 견적과 비교당할 수 있으니, 금액 근거를 챙기거나 조율하세요.`,
+  };
+}
+
+function marketUnder(calc, compareOverride) {
+  const band = calc?.sanity?.band || calc?.marketBand;
+  const compare = Number(compareOverride) || Number(calc?.sanity?.price) || 0;
+  const floor = Number(band?.low) || 0;
+  if (!band || !(floor > 0) || !(compare > 0) || compare >= floor * 0.92) return null;
+  return { band, compare: Math.round(compare), reason: `보통 시세 ${floor.toLocaleString('ko-KR')}~${Number(band.high).toLocaleString('ko-KR')}만보다 낮게 부르고 있습니다 — 범위·폐기물·복구 포함 여부를 확인하세요. 싸게 부른 뒤 추가금으로 메우면 분쟁이 됩니다.` };
+}
+
 // 2. 가견적 — 숨고 견적 캐시를 쓸지 판단
 export function quoteSignal(calc, c) {
   const budget = parseBudget(`${c?.rawInput || ''} ${c?.notes || ''}`);
@@ -50,12 +77,22 @@ export function quoteSignal(calc, c) {
   if (budget > 0 && budget > 0 && tone !== 'red' && price <= budget) {
     reasons.push(`고객 예산 ${budget.toLocaleString('ko-KR')}만 안에 들어옵니다.`);
   }
+  const over = marketOver(calc);
+  if (over && tone === 'green') tone = 'yellow';
+  const scopeUnconfirmed = calc.trade === 'demolition' && (calc.calibrationVersion || 1) >= 2 && !calc.demolitionScopeConfirmed;
+  if (scopeUnconfirmed && tone === 'green') tone = 'yellow';
+  if (scopeUnconfirmed) reasons.unshift('철거 범위 확인 전 금액이에요 — 뜯기만인지 복구까지인지 먼저 확인하세요.');
+  const under = marketUnder(calc);
+  if (under && tone === 'green') tone = 'yellow';
+  if (under) reasons.unshift(under.reason);
+  if (over) reasons.unshift(over.reason);
   const map = {
     green: { emoji: '🟢', title: '적극 추천 (바로 견적 내도 좋습니다)', tone: 'ok' },
     yellow: { emoji: '🟡', title: '해볼 만함 (실측·범위 조율 조건으로 제안)', tone: 'warn' },
     red: { emoji: '🔴', title: '비추천 · 패스 권장 (이 금액이면 손해)', tone: 'bad' },
   };
-  return { ...map[tone], level: tone, budget, price, cost, margin, daily, reasons };
+  const head = over && tone === 'yellow' ? { ...map.yellow, title: '시세보다 비쌈 (금액 근거·조율 필요)' } : scopeUnconfirmed && tone === 'yellow' ? { ...map.yellow, title: '범위 확인 필요 (확인 전 금액)' } : map[tone];
+  return { ...head, level: tone, budget, price, cost, margin, daily, reasons, marketOver: over };
 }
 
 // 4. 최종·수익 — 답사 후 수주 판단
@@ -86,9 +123,11 @@ export function finalSignal(calc, c) {
   if (c?.survey?.loadBearingWall) risks.push('내력벽 철거(구조 검토 필요)');
   if (budget > 0 && target > budget) risks.push(`희망가 ${budget.toLocaleString('ko-KR')}만보다 ${(target - budget).toLocaleString('ko-KR')}만 높습니다`);
 
+  const over = marketOver(calc, target);
+  const under = marketUnder(calc, target);
   let level = 'green';
   if (margin <= 0 || (budget > 0 && target > budget * 1.1)) level = 'red';
-  else if (margin < 12 || risks.length >= 2 || (budget > 0 && target > budget)) level = 'yellow';
+  else if (margin < 12 || risks.length >= 2 || (budget > 0 && target > budget) || over || under) level = 'yellow';
 
   const map = {
     green: { emoji: '🟢', title: '진행 추천 (충분히 남습니다)', tone: 'ok' },
@@ -96,22 +135,30 @@ export function finalSignal(calc, c) {
     red: { emoji: '🔴', title: '포기·패스 권장 (적자 또는 하자·분쟁 리스크)', tone: 'bad' },
   };
   const reasons = [];
+  if (over) reasons.push(over.reason);
+  if (under) reasons.push(under.reason);
   if (margin <= 0) reasons.push(`받는 금액 ${target.toLocaleString('ko-KR')}만 < 보수적 원가 ${cost.toLocaleString('ko-KR')}만 — 적자입니다.`);
   else reasons.push(`보수적 마진 ${pct(margin)} · 하루 ${daily}만원`);
   if (budget > 0) reasons.push(`고객 희망 ${budget.toLocaleString('ko-KR')}만 · 현재 ${target.toLocaleString('ko-KR')}만`);
   risks.slice(0, 3).forEach((r) => reasons.push(r));
-  return { ...map[level], level, budget, target, cost, margin, daily, risks, reasons };
+  const head = over && level === 'yellow' ? { ...map.yellow, title: '시세보다 비쌈 (금액 근거·조율 필요)' } : map[level];
+  return { ...head, level, budget, target, cost, margin, daily, risks, reasons, marketOver: over };
 }
 
 
 // AI가 준 신호를 화면 배지 형태로 바꾼다 (없으면 null)
-export function aiSignalOf(ai) {
+export function aiSignalOf(ai, calc) {
   const sig = ai?.signal;
   if (!sig || !['green', 'yellow', 'red'].includes(sig.level)) return null;
+  // AI 신호도 시세 밴드를 우회하지 못한다 — 밴드 high 초과면 초록 금지
+  const over = calc ? marketOver(calc) : null;
+  const under = calc ? marketUnder(calc) : null;
+  const level = sig.level === 'green' && (over || under) ? 'yellow' : sig.level;
   const map = {
     green: { emoji: '🟢', tone: 'ok' },
     yellow: { emoji: '🟡', tone: 'warn' },
     red: { emoji: '🔴', tone: 'bad' },
   };
-  return { ...map[sig.level], level: sig.level, title: sig.title || map[sig.level].title, reasons: sig.reason ? [sig.reason] : [] };
+  const title = level !== sig.level ? (over ? '시세보다 비쌈 (금액 근거·조율 필요)' : '시세보다 낮음 (범위 확인 필요)') : (sig.title || map[level].title);
+  return { ...map[level], level, title, reasons: [...(over ? [over.reason] : []), ...(under ? [under.reason] : []), ...(sig.reason ? [sig.reason] : [])] };
 }

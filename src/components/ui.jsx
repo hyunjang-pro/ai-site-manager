@@ -122,7 +122,7 @@ export function SmallButton({ children, variant = 'soft', className = '', ...res
     <button
       type="button"
       className={cx(
-        'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold transition',
+        'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40',
         variant === 'soft' ? 'bg-slate-100 text-ink-2 active:bg-slate-200' : '',
         variant === 'white' ? 'border border-slate-200 bg-white text-ink-2 active:bg-slate-50' : '',
         variant === 'dark' ? 'bg-ink text-white active:bg-slate-700' : '',

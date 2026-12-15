@@ -3,16 +3,16 @@
 export const DEFAULT_RATES = {
   labor: {
     // ── 철거·기본 인부 ──
-    demolition: 27, // 철거공 공표 26.1만(2026.9.1) + 지역 인력수급 여유
-    helper: 19, // 보통인부 공표 17.3만 + 사무소 수수료 여유
+    demolition: 22, // 419건 DB 실지급 중앙값 20만 + 지방 수급 여유 (보정 v2, 2026-12-15)
+    helper: 17, // 보통인부 공표 17.3만 수준 (보정 v2)
     // ── 도배·타일·주방 ──
     wallpaper: 30, // 도배 기공 일당 (2026 하반기 시세)
-    bathroom: 37, // 타일공 공표 29.4만 + 기능공 프리미엄
+    bathroom: 35, // 타일공 DB 실지급 35만 (보정 v2)
     kitchen: 32, // 주방 철거·설치 기공
     // ── 직종별 기능공 (2026 실견적 DB 14직종 + 장판·코킹·창호·청소) ──
     carpenter: 30, // 목수(목공) — 문·문틀·몰딩·가구·데크
-    electrician: 28, // 전기·조명공 — 콘센트·스위치·매입등
-    plumber: 28, // 설비·배관공 — 수전·배관·보일러
+    electrician: 32, // 전기·조명공 DB 32만 (보정 v2)
+    plumber: 32, // 설비·배관공 DB 32만 (보정 v2)
     plasterer: 27, // 미장·방수공 — 바닥 몰탈·방수
     film: 28, // 인테리어 필름공 — 필름·시트지
     floor: 28, // 장판·마루공
@@ -21,7 +21,7 @@ export const DEFAULT_RATES = {
     caulking: 25, // 코킹·실리콘공
     cleaner: 19, // 준공 청소 인원
     repair: 28, // 부분 수선 기공 (도장·코킹이 아닌 보수)
-    tilewaterproof: 37,
+    tilewaterproof: 35,
     daylabor: 19, // 인력 지원 원가(일당)
   },
   // 원거리 교통비 — 기준 거리 이상이면 (거리 ÷ 기준거리, 내림) × 연인원 × 1인당 추가금
@@ -186,7 +186,6 @@ export const RATE_FIELDS = [
     group: '폐기물·인력 지원',
     icon: '🚛',
     fields: [
-      { path: ['waste', 'perTon'], label: '톤당 운반·처리', unit: '만원/톤' },
       { path: ['waste', 'loading'], label: '상차 인부', unit: '만원/일' },
       { path: ['laborSupply', 'charge'], label: '인력 지원 청구', unit: '만원/일' },
       { path: ['laborSupply', 'cost'], label: '인력 지원 원가', unit: '만원/일' },

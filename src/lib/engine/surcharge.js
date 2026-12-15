@@ -14,12 +14,14 @@ export const SURCHARGE_RULES = [
   // ── 운반·양중 (층수) ─────────────────────────────
   {
     id: 'lift',
-    when: (c, x) => x.lifting && x.lifting.cost > 0,
+    // 부대비용 '양중' 토글을 끄면 양중비 전체가 빠진다 (토글과 실제 청구가 어긋나지 않게)
+    when: (c, x) => x.lifting && x.lifting.cost > 0 && c?.survey?.materialLift !== false,
     line: (c, x) => ({
       category: '추가(운반)',
       name: `자재·폐기물 운반 — ${x.lifting.chosen.label}`,
       detail: x.lifting.chosen.detail,
-      amount: x.lifting.cost,
+      // 부대비용 토글·답사에서 고친 금액이 있으면 그 값을 청구한다 (보이는 금액 = 청구 금액)
+      amount: x.amount('materialLift', x.lifting.cost),
       mode: 'in',
       addToLabor: true,
     }),
@@ -41,7 +43,9 @@ export const SURCHARGE_RULES = [
   },
   {
     id: 'materialLift',
-    when: (c, x) => x.survey('materialLift'),
+    // 양중비가 lift 줄로 이미 붙은 현장은 여기서 또 붙이지 않는다 (이중 청구 방지).
+    // 1층처럼 lift 줄이 없을 때 사용자가 직접 켠 경우에만 이 줄로 청구한다.
+    when: (c, x) => x.survey('materialLift') && !(x.lifting && x.lifting.cost > 0),
     line: (c, x) => ({
       category: '추가(운반)',
       name: '자재 올리기',
@@ -54,7 +58,8 @@ export const SURCHARGE_RULES = [
   // ── 장비 (사다리차·스카이·굴삭기) ──────────────────
   {
     id: 'ladderSmall',
-    when: (c, x) => x.survey('ladderSmall'),
+    // 양중 줄(lift)이 이미 사다리차로 잡힌 현장은 또 붙이지 않는다
+    when: (c, x) => x.survey('ladderSmall') && x.lifting?.chosen?.id !== 'ladder_small',
     line: (c, x) => ({
       category: '추가(운반)',
       name: '사다리차 소형 1회',
@@ -66,7 +71,7 @@ export const SURCHARGE_RULES = [
   },
   {
     id: 'ladderHalf',
-    when: (c, x) => x.survey('ladderHalf'),
+    when: (c, x) => x.survey('ladderHalf') && x.lifting?.chosen?.id !== 'ladder_half',
     line: (c, x) => ({
       category: '추가(운반)',
       name: '사다리차 반나절',

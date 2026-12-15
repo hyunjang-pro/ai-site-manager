@@ -598,12 +598,12 @@ export async function callGemini({
 // AI가 인터넷 평균값 대신 이 기준으로 판단하게 한다.
 export const GEMINI_KNOWLEDGE = `
 [2026 경북·안동 실무 기준 — 이 값에서 크게 벗어나지 않게 판단]
-· 인건비(일당, 만원): 철거 기공 27 / 보조·잡부 19 / 도배 30 / 타일·욕실 37 / 주방 32 / 미장 30
+· 인건비(일당, 만원): 철거 기공 22 / 보조·잡부 17 / 도배 30 / 타일·욕실 35 / 주방 32 / 미장 27 / 전기·설비 32
 · 폐기물: 차량 실비 반차 24~28만 · 1톤차 40~45만(1차 기본) · 2.5톤차 73~80만 (상차·운반·처리 포함) · 손님에게 부르는 금액은 여기에 진행비 10~15% (반차 30~35 · 1톤 45~55 · 2.5톤 85~95만)
 · 폐기물 성상: 섞으면 처리비 3~6배(석고·판넬이 섞이면 그 마대 전체가 혼합 단가). 5톤 이상이면 착공 전 처리계획서 신고.
-· 철거: 15평 원상복구 약 337만 / 순수 철거 약 222만. 33평 원상복구 2일(기공1+잡부2) 기준.
+· 철거: 범위 미확인 15평 약 182만, 복구 확인 시 더 높음. 생산성 1인 1일 5평, 집게차는 파쇄 확인 시만.
 · 도배 24평(합지+1.8T) 원가 약 217만 — 벽지 로스 10~15%, 장판 로스 10% 반영.
-· 욕실 1칸 올철거 원가 약 409만(철거 80 + 방수 20 + 타일 120 + 도기 50 + 타일공 105 + 폐기물 20).
+· 욕실 1칸 올철거 원가 약 330만(철거 80 + 방수 20 + 타일 60 + 도기 50 + 타일공 2일 70 + 폐기물 20, 자재 축 분리 기준).
 · 주방 3.2m 원가 약 384만(싱크대 60만/m + 상판 16만/m + 철거·폐기 45 + 노무 3일).
 · 목공·문·몰딩: m당 9만(자재+시공), 최소 25만. 전기: 출장 15만 + 개소당 8만. 설비: 출장 15만 + 개소당 12만.
 · 필름: ㎡당 2.2만. 기초·토목: ㎡당 4.5만(장비 25% 포함), 최소 50만.
@@ -628,7 +628,7 @@ export const GEMINI_KNOWLEDGE = `
 const CASE_PROMPT = `너는 경북 안동의 철거·인테리어 현장 매니저를 돕는 분석가다.
 고객 문의 글과 현장 사진을 보고, 아래 JSON만 답한다. 설명 문장은 넣지 않는다.
 
-{"trade":"공종ID","tradeName":"공종이 목록에 없을 때만 한글 이름","title":"현장 제목(지역+규모+공종)","sizeValue":"숫자 문자열 또는 빈 문자열","sizeUnit":"평|㎡|m|칸|개|개소|톤|명|모름","floor":"숫자 문자열 또는 빈 문자열","elevator":"yes|no|unknown","siteCondition":"사진·글로 본 현장 상태(노후 싱크대, 누수 흔적 등)","keyFacts":[{"label":"요청서 라벨 그대로(공간 유형·서비스 분야·공급면적·공실 상태·계약 상태·예산·문의사항)","value":"값 그대로"}],"workItems":["이 현장에서 실제로 하는 작업(가벽 8m 세우기, 룸 3개 만들기 등)"],"materials":["필요 자재 3~6개, 규격 포함"],"crew":[{"role":"역할","count":숫자}],"priceRange":{"min":숫자,"max":숫자},"surveyChecks":[{"label":"답사에서 확인할 것","why":"놓치면 생기는 일","how":"어떻게 확인하는지","amount":예상 추가비 만원 숫자}],"clientName":"고객 이름 — 글에 있을 때만, 없으면 \"\"","clientPhone":"고객 연락처 — 글에 있을 때만, 없으면 \"\"","distanceKm":"사무실에서 현장까지 편도 거리(km) — 글에 없으면 \"\"","wishText":"문의/희망사항 전문 그대로","firstCallQuestions":["이 현장을 위해 첫 통화에 고객에게 물어볼 것 3개 — 사장님이 그대로 읽을 수 있는 말투, 현장·공종에 맞춤"],"missingCosts":[{"label":"빠뜨리기 쉬운 비용","range":"참고 5~12만","amount":8,"why":"왜 필요한지"}],"materialOrders":[{"vendor":"발주처(예: 벽지 도매상·골재상·철물점)","items":[{"name":"품명","spec":"규격","qty":"수량"}],"tip":"이 업체에서 사는 요령 한 줄","footer":"납기·받는 곳"}],"costBreakdown":[{"label":"인건비","detail":"기공 2명 × 27만 × 2일 + 보조 1명 × 19만 × 2일","amount":108}],"signal":{"level":"green|yellow|red","title":"판정 한 줄","reason":"근거 한 줄"},"buildPlan":{"phases":[{"label":"전날 · 준비","items":["할 일","할 일"]},{"label":"당일 · 시공","items":[]},{"label":"완료 · 정산","items":[]}],"checks":[{"label":"현장에서 확인할 것","why":"왜"}],"tell":"인부에게 이렇게 말하세요","notes":["이 현장 특이사항"]}},"includedScopes":["bathroom|kitchen|wallpaper|entrance|demolition|plaster|carpentry|electric|plumbing|film|window"],"excludedScopes":["window 등 고객이 빼라고 한 공종"],"summary":"한 문장 요약","warnings":["놓치면 손해 보는 점 0~3개"]}
+{"trade":"공종ID","tradeName":"공종이 목록에 없을 때만 한글 이름","title":"현장 제목(지역+규모+공종)","sizeValue":"숫자 문자열 또는 빈 문자열","sizeUnit":"평|㎡|m|칸|개|개소|톤|명|모름","floor":"숫자 문자열 또는 빈 문자열","elevator":"yes|no|unknown","siteCondition":"사진·글로 본 현장 상태(노후 싱크대, 누수 흔적 등)","keyFacts":[{"label":"요청서 라벨 그대로(공간 유형·서비스 분야·공급면적·공실 상태·계약 상태·예산·문의사항)","value":"값 그대로"}],"workItems":["이 현장에서 실제로 하는 작업(가벽 8m 세우기, 룸 3개 만들기 등)"],"materials":["필요 자재 3~6개, 규격 포함"],"crew":[{"role":"역할","count":숫자}],"priceRange":{"min":숫자,"max":숫자},"surveyChecks":[{"label":"답사에서 확인할 것","why":"놓치면 생기는 일","how":"어떻게 확인하는지","amount":예상 추가비 만원 숫자}],"clientName":"고객 이름 — 글에 있을 때만, 없으면 \"\"","clientPhone":"고객 연락처 — 글에 있을 때만, 없으면 \"\"","distanceKm":"사무실에서 현장까지 편도 거리(km) — 글에 없으면 \"\"","wishText":"문의/희망사항 전문 그대로","firstCallQuestions":["이 현장을 위해 첫 통화에 고객에게 물어볼 것 3개 — 사장님이 그대로 읽을 수 있는 말투, 현장·공종에 맞춤"],"missingCosts":[{"label":"빠뜨리기 쉬운 비용","range":"참고 5~12만","amount":8,"why":"왜 필요한지"}],"materialOrders":[{"vendor":"발주처(예: 벽지 도매상·골재상·철물점)","items":[{"name":"품명","spec":"규격","qty":"수량"}],"tip":"이 업체에서 사는 요령 한 줄","footer":"납기·받는 곳"}],"costBreakdown":[{"label":"인건비","detail":"기공 2명 × 22만 × 2일 + 보조 1명 × 17만 × 2일","amount":108}],"signal":{"level":"green|yellow|red","title":"판정 한 줄","reason":"근거 한 줄"},"buildPlan":{"phases":[{"label":"전날 · 준비","items":["할 일","할 일"]},{"label":"당일 · 시공","items":[]},{"label":"완료 · 정산","items":[]}],"checks":[{"label":"현장에서 확인할 것","why":"왜"}],"tell":"인부에게 이렇게 말하세요","notes":["이 현장 특이사항"]}},"includedScopes":["bathroom|kitchen|wallpaper|entrance|demolition|plaster|carpentry|electric|plumbing|film|window"],"excludedScopes":["window 등 고객이 빼라고 한 공종"],"summary":"한 문장 요약","warnings":["놓치면 손해 보는 점 0~3개"]}
 
 공종ID 목록(반드시 이 중 하나): ${GEMINI_TRADES.join(', ')}
 - 목공/문·몰딩·가구·데크·가벽·칸막이·경량벽체=carpentry, 전기·조명·콘센트=electric, 배관·수도·보일러=plumbing, 필름·시트지=film, 맨땅·터파기·기초·토목=groundwork

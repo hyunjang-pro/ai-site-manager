@@ -184,7 +184,7 @@ export function computeLifting(c, ratesIn) {
   // 폐기물 차량비는 이미 견적의 '폐기물' 항목에 들어 있다. 여기서 차량을 또 세면
   // 같은 차를 두 번 청구하는 것이므로, 계단 반출에 드는 '사람'만 더한다.
   const truckCount = 0;
-  const wage = getRate(rates, ['labor', 'helper'], 19);
+  const wage = getRate(rates, ['labor', 'helper'], 17);
   const carryComputed = Math.round(carryPeople * wage);
   const carryManual = manual(lift.carryAmount);
   const carryCost = carryManual !== null ? carryManual : carryComputed;
@@ -334,7 +334,8 @@ export function computeEstimate(c) {
   let targetSummary = '';
   let smallJob = false; // 개수·품목 단위 소형 현장 — 최소 공사비 하한을 낮게 본다
   // 시세 검증(engine/sanity.js)에 넘길 현장 사실 — 공종 안에서만 알 수 있는 값들
-  let demolitionKind = ''; // partial · finish · structural · restore
+  let demolitionKind = ''; // partial · finish · full · structural · restore
+  let sanityKind = ''; // 욕실 demo/overlay/tileOnly, 주방 demo/counterOnly 등 scope별 밴드
   let demolitionUnits = 0; // 품목 철거일 때 품목 수 (시세 범위가 개수만큼 커진다)
   let wasteTons = 0;
   let wasteVehicleCost = 0;
@@ -364,26 +365,32 @@ export function computeEstimate(c) {
     const pyung = toPyung(sizeVal, sizeUnit, defaultPyungOf(c, 15));
     const scope = c?.demolition?.scope === 'partial' ? 'partial' : 'restore';    // '데코타일 철거'·'천장 텍스 철거'처럼 마감재 한 가지만 뜯는 현장은
     // 원상복구(천장·벽체·바닥 전부)와 인력·폐기물·장비가 다르다.
+    const calibV2 = (c?.calibrationVersion || 1) >= 2;
+    const scopeKind = c?.demolition?.scopeKind || '';
+    const scopeConfirmed = c?.demolition?.scopeConfirmed === true;
     const finishOnly =
-      /데코타일|텍스|장판|마루|벽지|도배|에폭시|몰딩|걸레받이|칠판|거울/.test(ownNotes) &&
-      !/조적|콘크리트|철골|벽체|가벽|전체|원상복구|전부|올\s*철거/.test(ownNotes);
+      scopeKind === 'finish' ||
+      (/데코타일|텍스|장판|마루|벽지|도배|에폭시|몰딩|걸레받이|칠판|거울/.test(ownNotes) &&
+      !/조적|콘크리트|철골|벽체|가벽|전체|원상복구|전부|올\s*철거/.test(ownNotes));
     // '올철거·전체 철거'는 마감재만이 아니라 천장·벽체·바닥을 다 뜯는 원상복구 현장이다
     const wholeStrip = /올\s*철거|전체\s*철거|전부\s*철거|원상복구/.test(ownNotes);
-    const skilled = getRate(rates, ['labor', 'demolition'], 25);
+    const skilled = getRate(rates, ['labor', 'demolition'], 22);
     const helper = getRate(rates, ['labor', 'helper'], 17);
     // 집·건물을 통째로 뜯는 현장(구옥·단독주택·창고 전체 철거)은 마감 철거와 인력·폐기물 양이 다르다.
     // 앱이 붙인 분류 이름('상가·주택 철거')을 손님 글처럼 읽으면 평범한 상가 원상복구가 '건물 전체 해체'가 된다
     const structural =
+      scopeKind === 'structural' ||
       /구옥|빈집|단독주택|건물\s*(철거|완파)|건물\s*전체|완파|지붕\s*철거/.test(ownNotes) ||
       (/(주택|단독|건물|창고|공장)/.test(ownNotes) && /전체\s*철거|전부\s*철거|철거\s*전체|해체/.test(ownNotes));
-    const helperCount = finishOnly ? 0 : pyung >= 12 ? 2 : 1;
+    const helperCount = finishOnly ? (c?.demolition?.bathIncluded || scopeKind === 'finish' ? 1 : 0) : pyung >= 12 ? 2 : 1;
     const crewSize = 1 + helperCount;
     // 인력(명·일) 기준으로 일수를 잡는다 — 2026 현장 기준 원상복구는 1인 1일 3.5평,
     // 순수 철거(마감만)는 4.5평, 마감재 한 가지만 뜯는 일은 8평,
     // 건물 전체 해체는 잔재 처리·장비 대기가 붙어 1인 1일 1.5평.
     // 예전 '평 ÷ 6일'은 24평을 4일×3명(연인원 12)으로 잡아 실제 2~3일 현장보다 인건비가 30~40% 부풀었다.
-    demolitionKind = structural ? 'structural' : finishOnly ? 'finish' : 'restore';
-    const perManDay = structural ? 1.5 : finishOnly ? 8 : scope === 'restore' || wholeStrip ? 3.5 : 4.5;
+    demolitionKind = structural ? 'structural' : finishOnly ? 'finish' : scopeKind === 'restore' || /원상복구|원복/.test(ownNotes) ? 'restore' : 'full';
+    const prod = calibV2 ? RATE_BOOK.demolition.perManDayPyung : RATE_BOOK.demolition.perManDayPyungV1;
+    const perManDay = structural ? prod.structural : finishOnly ? prod.finish : scope === 'restore' || wholeStrip || scopeKind === 'restore' ? prod.restore : prod.strip;
     const manDays = pyung / perManDay;
     const rawDays = manDays / crewSize;
     const days = Math.max(finishOnly ? 0.5 : 1, Math.min(14, finishOnly ? Math.ceil(rawDays * 2) / 2 : Math.ceil(rawDays)));
@@ -395,10 +402,12 @@ export function computeEstimate(c) {
     // 상가·주거 구분은 살려야 상가 원상복구 평당 하한이 빠지지 않는다.
     const placeNote = `${c?.spaceType || ''} ${c?.placeText || ''} ${c?.place === 'commercial' ? '상가' : c?.place === 'residential' ? '주거' : ''}`;
     const commercialPlace = /상가|상점|매장|식당|음식점|카페|사무실|오피스|근린|상업|학원|병원|약국|공장|창고|숍|미용실|편의점|마트|베이커리|노래방|가게|점포|피시방|당구장/.test(`${ownNotes} ${placeNote} ${c?.location || ''}`.toLowerCase());
-    const restoreScope =
-      RATE_BOOK.demolition.restoreScope.test(ownNotes) ||
-      !/간판|싱크대|붙박이|샷시|문짝|선반|에어컨|칸막이|가벽|텍스|데코타일|에폭시|타일/.test(ownNotes);
-    const commercialRestore = !finishOnly && !structural && commercialPlace && restoreScope;
+    const restoreScope = RATE_BOOK.demolition.restoreScope.test(ownNotes);
+    // v2: 원복 인건비 하한은 사람이 범위를 확인했을 때만. 미확인 범위를 원복으로 단정하지 않는다.
+    const commercialRestore = !finishOnly && !structural && commercialPlace &&
+      (calibV2 ? scopeKind === 'restore' && scopeConfirmed : restoreScope || !/간판|싱크대|붙박이|샷시|문짝|선반|에어컨|칸막이|가벽|텍스|데코타일|에폭시|타일/.test(ownNotes));
+    // 시세 밴드도 같은 구분을 쓴다: 주거·일반 전체철거를 상가 원복 밴드로 보면 비싼 견적이 정상으로 보인다.
+    if (commercialRestore) demolitionKind = 'restore';
     if (commercialRestore) {
       laborCost = Math.max(laborCost, Math.round(pyung * RATE_BOOK.demolition.restoreLaborPerPyung));
     }
@@ -406,16 +415,18 @@ export function computeEstimate(c) {
     // 폐기물은 '톤'으로 잡고 차량을 고른다. 15평 철거에 3대(마대 30개 분량)를 무조건 넣던 것을 바로잡았다.
     // 요청서에 '폐기물 처리 여부: 아니요'라고 답한 현장은 손님이 직접 처리한다 — 차량·반출 비용을 넣지 않는다.
     const wasteExcluded = c?.survey?.wasteExcluded === true;
-    const tons = wasteExcluded ? 0 : +(pyung * (structural ? 0.8 : finishOnly ? 0.1 : scope === 'restore' ? 0.2 : 0.26)).toFixed(1);
+    const tonCoef = calibV2 ? RATE_BOOK.demolition.tonsPerPyung : RATE_BOOK.demolition.tonsPerPyungV1;
+    const tons = wasteExcluded ? 0 : +(pyung * (structural ? tonCoef.structural : finishOnly ? (c?.demolition?.bathIncluded ? 0.17 : tonCoef.finish) : scope === 'restore' || scopeKind === 'restore' ? tonCoef.restore : tonCoef.strip)).toFixed(1);
     const autoTrucks = tons <= 0.8 ? 1 : Math.max(1, Math.ceil(tons / 2.5));
     const truckCount = wasteExcluded ? 0 : Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks);
     const heavy = c?.waste?.heavy === true;
     // 0.8톤 이하는 반차, 그 위는 2.5톤 혼합. 차량 단가에는 상차·운반·처리 인건비가 포함이다.
     const smallLoad = !heavy && tons <= 0.8;
-    const truckUnit = heavy ? getRate(rates, ['waste', 'truckHeavy'], 50) : smallLoad ? getRate(rates, ['waste', 'truckHalf'], 26) : getRate(rates, ['waste', 'truckMixed'], 33);
+    const truckUnit = heavy ? getRate(rates, ['waste', 'truckHeavy'], 52) : smallLoad ? getRate(rates, ['waste', 'truckHalf'], 26) : getRate(rates, ['waste', 'truckMixed'], 35);
     const wasteCost = truckCount * truckUnit;
     // 집게차는 벽체·바닥을 깨는 철거에만 — 천장 텍스·데코타일에는 부르지 않는다.
-    const grapple = !finishOnly && (/집게차/.test(notes) || pyung >= 10) ? getRate(rates, ['waste', 'grapple'], 30) : 0;
+    const breakingYes = c?.demolition?.breaking === 'yes' || /집게차|파쇄/.test(notes);
+    const grapple = !finishOnly && (calibV2 ? breakingYes : /집게차/.test(notes) || pyung >= 10) ? getRate(rates, ['waste', 'grapple'], 31) : 0;
     const consumables = Math.min(10, Math.max(5, Math.round(pyung * 0.53)));
     laborTotal += laborCost;
     wasteTotal += wasteCost;
@@ -504,7 +515,7 @@ export function computeEstimate(c) {
     // "장판 철거 후 새 장판" — 기존 마감을 뜯는 몫이 빠지면 그 돈은 사장님이 떠안는다.
     if (/철거|제거|뜯|까\s*내|까내/.test(notes)) {
       const stripDays = Math.max(0.5, Math.round((pyung / 30) * 2) / 2);
-      const stripCost = Math.round(stripDays * getRate(rates, ['labor', 'helper'], 19));
+      const stripCost = Math.round(stripDays * getRate(rates, ['labor', 'helper'], 17));
       if (stripCost > 0) {
         laborTotal += stripCost;
         crewDays += stripDays;
@@ -512,6 +523,7 @@ export function computeEstimate(c) {
       }
     }
 
+    sanityKind = isHard ? 'hardWood' : isDeco ? 'deco' : '';
     const floorName = isDeco ? '데코타일' : isHard ? '강마루' : is45 ? '4.5T 장판' : is22 ? '2.2T 장판' : '1.8T 장판';
     targetSummary = [
       useWall ? `${pyung}평 ${silk ? '실크' : '합지'} 도배(벽 ${wallPyung}평/${rolls}롤)` : '',
@@ -531,6 +543,7 @@ export function computeEstimate(c) {
     // 철거(타일·도기·천장 해체) + 폐기물만 계산한다. (예전엔 무조건 올수리로 계산해서
     // 1칸 철거가 641만·2칸 철거가 1,254만원으로 나갔다)
     if (bathroomDemoOnly(c)) {
+      sanityKind = 'demo';
       smallJob = kans <= 1;
       const demoPer = MATERIAL_RATES.bathroom.demoOnlyPer; // 타일·도기·천장 해체 + 마대 (1칸 1일 2명)
       const demoWastePer = MATERIAL_RATES.bathroom.demoOnlyWaste;
@@ -581,6 +594,7 @@ export function computeEstimate(c) {
     // 실제 공정 일수 — 타일만 3일, 전체 철거·방수 5일(담수 양생 포함), 덧방 3일
     workDays = mixedBath ? 5 : tileOnly ? 3 : method === 'overlay' ? 3 : method === 'ubr' ? 4 : 5;
 
+    sanityKind = tileOnly ? 'tileOnly' : method === 'overlay' ? (is600 ? 'overlay600' : 'overlay') : 'full';
     const methodLabel = mixedBath
       ? `올수리 ${fullKans}칸 + 타일만 ${tileKans}칸`
       : tileOnly
@@ -613,6 +627,7 @@ export function computeEstimate(c) {
     // "주방 철거"는 싱크대 교체 현장이 아니다 — 3.2m 기본형 싱크대·상판 값(243만)이 붙으면
     // 철거만 원하는 손님께 575만원이 나간다. 뜯는 말만 있으면 해체·반출만 계산한다.
     if (kitchenDemoOnly(c)) {
+      sanityKind = 'demo';
       smallJob = true;
       const K = MATERIAL_RATES.kitchen;
       const laborCost = Math.round(getRate(rates, ['labor', 'kitchen'], 30) * 0.8);
@@ -633,6 +648,7 @@ export function computeEstimate(c) {
       /상판/.test(ownNotes) &&
       /교체|갈아|바꾸|새/.test(ownNotes) &&
       !/상판까지|상판도|상판\s*포함|상부장|하부장|싱크대\s*(전체|통째)|싱크대.{0,6}전부/.test(ownNotes);
+    if (counterOnly) sanityKind = 'counterOnly';
     const sink = counterOnly ? 0 : Math.round(meters * K.sinkPerM);
     const top = Math.round(meters * K.topPerM);
     const laborDays = counterOnly ? 1 : K.laborDays;
@@ -892,7 +908,7 @@ export function computeEstimate(c) {
     const doors = Math.max(0, Math.round(Number(c.partition.doors ?? c.partition.rooms) || 0));
     const rooms = Math.max(0, Math.round(Number(c.partition.rooms) || 0));
     const skilled = getRate(rates, ['labor', 'carpenter'], 30);
-    const helperRate = getRate(rates, ['labor', 'helper'], 19);
+    const helperRate = getRate(rates, ['labor', 'helper'], 17);
     const mealPerHead = Math.max(0, getRate(rates, ['meal', 'perWorker'], 1));
     const manDays = (meters > 0 ? meters / P.perDayM : 1) + doors * P.doorDays;
     // 사람 수(1~3명) × 일수 조합 중 [인건비+식비]가 가장 적은 쪽 — 단 최소 2일(석고 퍼티·건조)
@@ -1071,8 +1087,8 @@ export function computeEstimate(c) {
 
     if (scopes.includes('demolition')) {
       const demoDays = Math.max(1, Math.ceil(pyung / 8));
-      const skilled = getRate(rates, ['labor', 'demolition'], 27);
-      const helperRate = getRate(rates, ['labor', 'helper'], 19);
+      const skilled = getRate(rates, ['labor', 'demolition'], 22);
+      const helperRate = getRate(rates, ['labor', 'helper'], 17);
       const cost = Math.round(demoDays * (skilled + helperRate));
       crewDays += demoDays * 2;
       phaseDays += demoDays;
@@ -1183,7 +1199,7 @@ export function computeEstimate(c) {
       const kansRaw = notes.match(/(?:욕실|화장실)\s*(\d+)\s*칸/) || notes.match(/(한|두|세|네)\s*칸/);
       const KOR_KAN = { 한: 1, 두: 2, 세: 3, 네: 4 };
       const kans = Math.max(1, kansRaw ? Number(kansRaw[1]) || KOR_KAN[kansRaw[1]] || 1 : 1);
-      const laborCost = Math.round(B.laborDays * getRate(rates, ['labor', 'bathroom'], 37) * kans);
+      const laborCost = Math.round(B.laborDays * getRate(rates, ['labor', 'bathroom'], 35) * kans);
       crewDays += B.laborDays * kans;
       phaseDays += Math.max(5, B.laborDays * kans);
       const mat = B.demolition + B.waterproofPer + B.tilePer + B.fixturePer;
@@ -1301,7 +1317,7 @@ export function computeEstimate(c) {
     const plan = c?.customPlan || {};
     const ppl = Math.max(0, toNum(plan.people));
     const days = Math.max(0, toNum(plan.days));
-    const wage = plan.wage === '' || plan.wage === undefined ? getRate(rates, ['labor', 'helper'], 19) : Math.max(0, toNum(plan.wage));
+    const wage = plan.wage === '' || plan.wage === undefined ? getRate(rates, ['labor', 'helper'], 17) : Math.max(0, toNum(plan.wage));
     const materialIn = Math.max(0, toNum(plan.material));
     const equipIn = Math.max(0, toNum(plan.equip));
     const wasteIn = Math.max(0, toNum(plan.waste));
@@ -1443,7 +1459,7 @@ export function computeEstimate(c) {
   };
   const adjustmentTotal = Math.round(changeLogs.reduce((sum, l) => sum + priceDeltaOf(l), 0));
   const adjustTotal = Math.round(changeLogs.reduce((sum, l) => sum + costDeltaOf(l), 0));
-  const adjustDays = Math.round(changeLogs.reduce((sum, l) => sum + Math.max(0, Number(l?.days) || 0), 0) * 10) / 10;
+  const adjustDays = Math.round(changeLogs.reduce((sum, l) => sum + (Number(l?.days) || 0), 0) * 10) / 10; // 단축(음수)도 반영
   if (adjustTotal !== 0) {
     const grew = adjustTotal > 0;
     items.push({
@@ -1525,10 +1541,42 @@ export function computeEstimate(c) {
     materialTotal = Math.round(materialTotal * matMul);
   }
 
+  // ── 줄 직접 수정·추가 작업 (사람이 고친 값이 엔진값을 이긴다) ──
+  const lineEdits = c?.lineEdits && typeof c.lineEdits === 'object' ? c.lineEdits : {};
+  const seenKeys = {};
+  items.forEach((it) => {
+    const baseKey = `${it.id}:${axisOf(it)}`;
+    seenKeys[baseKey] = (seenKeys[baseKey] || 0) + 1;
+    it.key = seenKeys[baseKey] > 1 ? `${baseKey}#${seenKeys[baseKey]}` : baseKey;
+    it.engineAmount = Number(it.amount) || 0;
+    const ed = lineEdits[it.key] || lineEdits[it.id];
+    if (ed) {
+      const amt = ed.kind === 'qty' ? Math.round((Number(ed.qty) || 0) * (Number(ed.unit) || 0))
+        : ed.kind === 'labor' ? Math.round((Number(ed.people) || 0) * (Number(ed.days) || 0) * (Number(ed.wage) || 0))
+        : Math.round(Number(ed.amount) || 0);
+      it.amount = amt;
+      it.edited = true;
+      it.editStale = ed.engineAmountMan != null && Math.abs(it.engineAmount - Number(ed.engineAmountMan)) >= Math.max(5, Math.abs(it.engineAmount) * 0.1);
+      it.detail = `${it.detail || ''} · 직접 수정${ed.reason ? ` (${ed.reason})` : ''}`.trim();
+    }
+  });
+  (Array.isArray(c?.extraLines) ? c.extraLines : []).forEach((x) => {
+    const amt = x.kind === 'qty' ? Math.round((Number(x.qty) || 0) * (Number(x.unit) || 0))
+      : x.kind === 'labor' ? Math.round((Number(x.people) || 0) * (Number(x.days) || 0) * (Number(x.wage) || 0))
+      : Math.round(Number(x.amount) || 0);
+    items.push({
+      id: `extra_${x.id}`, key: `extra_${x.id}`, category: x.axis === 'material' ? '자재' : x.axis === 'waste' ? '폐기물' : x.axis === 'equip' ? '장비' : '노무',
+      name: x.name || '추가 작업', clientName: x.clientName || x.name || '추가 작업', detail: x.reason || '현장에서 추가',
+      amount: amt, engineAmount: 0, isExtraLine: true, agreed: x.agreed === true,
+      clientDelta: x.clientDelta != null && x.clientDelta !== '' ? Number(x.clientDelta) : amt,
+      conditional: x.agreed !== true, // 합의 전 추가작업은 원가·고객가 모두 제외, 목록으로만 표시
+    });
+  });
+
   // 항목별 포함/제외 (견적서에서 한 줄씩 끌 수 있다)
   const excludedIds = Array.isArray(c?.excludedItems) ? c.excludedItems : [];
   const excludedAmount = items
-    .filter((i) => excludedIds.includes(i.id))
+    .filter((i) => excludedIds.includes(i.id) || excludedIds.includes(i.key))
     .reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
   // 소형·부품 현장은 원가 바닥도 낮춘다 (에어컨 1대 철거가 30만원으로 보이지 않게)
   const costFloor = smallJob ? 12 : 30;
@@ -1544,7 +1592,7 @@ export function computeEstimate(c) {
   items.forEach((it) =>
     ledger.add({ ...it, phase: it.id === 'survey_adjust' ? 'change' : it.isSurcharge ? 'surcharge' : 'base' })
   );
-  const countedLines = ledger.lines.filter((l) => !l.conditional && !excludedIds.includes(l.id));
+  const countedLines = ledger.lines.filter((l) => !l.conditional && !excludedIds.includes(l.id) && !excludedIds.includes(l.key));
   const axisSum = (axis, pred = () => true) =>
     countedLines.filter((l) => l.axis === axis && pred(l)).reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
   const axisTotals = AXES.reduce((out, axis) => ({ ...out, [axis]: axisSum(axis) }), {});
@@ -1587,6 +1635,9 @@ export function computeEstimate(c) {
     });
     totalDirectCost += gap;
     baseDirectCost += gap;
+    // 축 합계도 같이 올려야 분류 합계 = 기본 원가가 맞는다
+    axisTotals.labor += gap;
+    laborTotal += gap;
   }
   // 공고 원가 메모는 내부 값(bidNote)으로만 둔다 — 손님 문서·이웃 안내문에 새면 안 된다
   const bidNote = isBid ? `공고 수주금액 ${bidPriceMan.toLocaleString('ko-KR')}만의 80%를 실행원가 하한으로 반영` : '';
@@ -1595,7 +1646,7 @@ export function computeEstimate(c) {
     targetSummary = `${String(c?.bid?.title || c?.title || '공고').slice(0, 40)} · ${work} · 수주금액 ${bidPriceMan.toLocaleString('ko-KR')}만원`;
   }
 
-  const markedItems = items.map((i) => ({ ...i, excluded: excludedIds.includes(i.id) }));
+  const markedItems = items.map((i) => ({ ...i, excluded: excludedIds.includes(i.id) || excludedIds.includes(i.key) }));
 
   // ── 마진·예비비 ──────────────────────────────────────────────
   // 폐기물 단독은 자재·시공이 아니라 차량 실비를 그대로 받는 일이다. 일반 시공 마진(22~35%)을
@@ -1663,7 +1714,9 @@ export function computeEstimate(c) {
   const hasCalledPrice =
     calledRaw !== null && calledRaw !== undefined && String(calledRaw).trim() !== '' && Number.isFinite(Number(calledRaw));
   const calledPrice = hasCalledPrice ? Math.max(0, Math.round(Number(calledRaw))) : null;
-  clientPrice = calledPrice !== null ? calledPrice : appClientPrice;
+  const agreedExtraDelta = items.filter((i) => i.isExtraLine && i.agreed && !excludedIds.includes(i.id) && !excludedIds.includes(i.key))
+    .reduce((sum, i) => sum + (Number(i.clientDelta) || 0), 0);
+  clientPrice = (calledPrice !== null ? calledPrice : appClientPrice) + agreedExtraDelta;
 
   // ── 시세 상식 검증 (v3.20, engine/sanity.js) ─────────────────────────────
   // 전 공종(철거·폐기물·인력·욕실·주방·타일·도배·바닥·필름·도장·전기·방수·창호·목공·복합)의
@@ -1687,11 +1740,13 @@ export function computeEstimate(c) {
   };
   let sanity = marketSanity({
     trade,
-    kind: demolitionKind,
+    kind: demolitionKind || sanityKind,
     units: demolitionUnits,
     sizeValue: sizeVal,
     sizeUnit,
     notes,
+    subScopes: c?.subScopes || c?.includedScopes || [],
+    fullInterior: c?.fullInterior === true,
     tons: wasteTons,
     people: laborPeople,
     days: laborDaysN,
@@ -1712,7 +1767,7 @@ export function computeEstimate(c) {
     if (minJob > 0 && suggestedPrice < minJob) suggestedPrice = minJob;
     baseClientPrice = customPrice !== null ? Math.max(customPrice, 0) : quotedLabor !== null ? quotedLabor : suggestedPrice;
     appClientPrice = bidLocked ? Math.max(0, bidPriceMan + adjustmentTotal) : Math.max(0, baseClientPrice + adjustmentTotal);
-    clientPrice = calledPrice !== null ? calledPrice : appClientPrice;
+    clientPrice = (calledPrice !== null ? calledPrice : appClientPrice) + agreedExtraDelta;
     const compare = Math.round(clientPrice * (1 - surchargeShare));
     sanity = { ...sanity, price: compare, position: marketPosition(compare, sanity.band) };
   }
@@ -1741,7 +1796,8 @@ export function computeEstimate(c) {
     mid: { ratio: plan.mid, amount: midAmount },
     balance: { ratio: plan.balance, amount: balanceAmount },
   };
-  const paid = toNum(c?.paidAmount);
+  const paidLog = Array.isArray(c?.paymentsLog) ? c.paymentsLog.reduce((s, p) => s + (Number(p.amount) || 0), 0) : 0;
+  const paid = toNum(c?.paidAmount) + paidLog; // 기존 받은 돈 + 입금 기록 합산 (첫 기록이 기존 금액을 지우지 않는다)
   const remaining = Math.max(0, finalPrice - paid);
   const balanceRatio = plan.balance;
   const remainingRatio = finalPrice > 0 ? Math.round((remaining / finalPrice) * 100) : 0;
@@ -1758,6 +1814,8 @@ export function computeEstimate(c) {
   // 답사에서 일정이 늘거나 줄면(예: '하루 더 걸림 +1일') 그만큼 반영한다.
   const baseWorkDays = workDays > 0 ? workDays : estimateWorkDays(c, { trade });
   workDays = Math.max(0.5, Math.round((baseWorkDays + adjustDays) * 10) / 10);
+  const schedDays = Number(c?.scheduleEdit?.days);
+  if (Number.isFinite(schedDays) && schedDays > 0) workDays = Math.max(0.5, Math.round(schedDays * 10) / 10);
 
   // 인원 × 일수 추천 — 철거는 위에서 계산했고, 나머지 공종은 실제 투입 인원이 정해져 있다
   if (!plannedCrew) {
@@ -1779,6 +1837,11 @@ export function computeEstimate(c) {
   return {
     trade,
     tradeLabel,
+    calibrationVersion: c?.calibrationVersion || 1,
+    demolitionKind,
+    demolitionScopeKind: c?.demolition?.scopeKind || '',
+    demolitionScopeConfirmed: c?.demolition?.scopeConfirmed === true,
+    demolitionBreaking: c?.demolition?.breaking || '',
     targetSummary,
     clientSummary: clientSafeText(targetSummary),
     interiorStyle,
@@ -1819,6 +1882,7 @@ export function computeEstimate(c) {
     calledPrice,
     hasCalledPrice,
     adjustmentTotal,
+    agreedExtraDelta,
     adjustTotal,
     adjustDays,
     crewPlan: plannedCrew,

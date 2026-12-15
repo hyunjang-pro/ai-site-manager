@@ -1,6 +1,6 @@
-// 가족 폰에 세팅 보내기 — Gemini 키·업체 정보·단가표를 PIN(3855) 기반으로 가역 인코딩해 URL 해시(#share=)에 담는다.
-// · 공개 GitHub 저장소이므로 코드에 키를 넣지 않는다. 키는 '이 링크'에만 실려 가족 폰으로 간다.
-// · URL 해시(# 뒤)는 서버로 전송되지 않는다.
+// 가족 폰에 세팅 보내기 — 업체 정보·단가표만 URL 해시(#share=)에 담는다.
+// · API 키·계좌·사업자번호 같은 비밀값은 링크에 넣지 않는다. 링크가 새면 그대로 노출되기 때문이다.
+// · URL 해시(# 뒤)는 서버로 전송되지 않지만, 메신저·브라우저 기록에는 남는다.
 // · 이 인코딩은 암호가 아니라 눈속임 수준(코드를 보면 풀 수 있음)이다 — 링크는 가족에게만 보낸다.
 import { FAMILY_PIN } from './auth.js';
 import { GEMINI_KEY_STORAGE } from './gemini.js';
@@ -31,12 +31,12 @@ function fromBase64Url(text) {
   return atob(padded + pad);
 }
 
-// 설정 상태 → 링크에 담을 최소 묶음
-export function buildSharePayload(settings = {}, supplier = {}, apiKey = '') {
+// 설정 상태 → 링크에 담을 최소 묶음. 비밀값(API 키·계좌·사업자번호)은 절대 담지 않는다.
+// 세 번째 인자는 예전 호출과의 호환용으로만 받고 무시한다.
+export function buildSharePayload(settings = {}, supplier = {}, _ignoredSecret = '') {
   const niceRates = settings?.rates && typeof settings.rates === 'object' ? settings.rates : undefined;
   return {
-    v: 1,
-    k: String(apiKey || settings?.apiKey || '').trim(),
+    v: 2,
     s: {
       region: settings?.region || '',
       businessName: settings?.businessName || supplier?.name || '',
@@ -47,8 +47,6 @@ export function buildSharePayload(settings = {}, supplier = {}, apiKey = '') {
         owner: supplier?.owner || '',
         phone: supplier?.phone || '',
         address: supplier?.address || '',
-        bizNo: supplier?.bizNo || '',
-        account: supplier?.account || '',
       },
     },
     t: Date.now(),

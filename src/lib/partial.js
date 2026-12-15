@@ -165,8 +165,8 @@ export function partialOf(c) {
 export function partialPlan(c, rates) {
   const info = partialOf(c);
   if (!info.on) return null;
-  const skilledRate = getRate(rates, ['labor', 'demolition'], 27);
-  const helperRate = getRate(rates, ['labor', 'helper'], 19);
+  const skilledRate = getRate(rates, ['labor', 'demolition'], 22);
+  const helperRate = getRate(rates, ['labor', 'helper'], 17);
   let waste = 0;
   let consum = 0;
   const items = [];
@@ -232,7 +232,7 @@ export function partialPlan(c, rates) {
           : `경량·부분 철거라 ${crewSize}명이 ${days}일에 끝내는 게 원가 최소`,
     };
     // 폐기물은 한 번에 실어 나간다 — 품목별 처리비를 다 더하지 않고 실제 차량 한 대 값으로 묶는다.
-    const truckUnit = tons <= 0.8 ? getRate(rates, ['waste', 'truckHalf'], 26) : getRate(rates, ['waste', 'truckMixed'], 33);
+    const truckUnit = tons <= 0.8 ? getRate(rates, ['waste', 'truckHalf'], 26) : getRate(rates, ['waste', 'truckMixed'], 35);
     waste = Math.min(waste, truckUnit);
   } else {
     const it = info.items[0];

@@ -23,7 +23,7 @@ const CASES = [
   { text: '32평 올철거 장판 마루 씽크대 화장실2 샷시', trades: ['demolition'], price: [380, 700] },
   { text: '상가 원상복구 칸막이 천장 바닥 철거', trades: ['demolition'], price: [200, 600] },
   { text: '거실 아트월이랑 붙박이장만 뜯어냄', trades: ['demolition'], price: [30, 120], demo: true },
-  { text: '24평 아파트 거실·안방 샷시만 철거', trades: ['demolition'], price: [30, 120], demo: true },
+  { text: '24평 아파트 거실·안방 샷시만 철거', trades: ['demolition'], price: [20, 120], demo: true },
   { text: '화장실 2개 철거', trades: ['bathroom'], price: [150, 320], demo: true },
   { text: '부엌 싱크대만 철거', trades: ['kitchen', 'demolition'], price: [20, 80], demo: true },
   { text: '아파트 18평 장판 다 뜯고 새로 깔아주세요', trades: ['wallpaper'], price: [100, 240] },
@@ -39,9 +39,9 @@ const CASES = [
   { text: '5톤 폐기물 차량 한대', trades: ['waste'], price: [170, 240], wasteTons: 5 },
   { text: '가게 폐업 집기 정리', trades: ['waste'], price: [80, 105] },
   // ── 일반 상가·사무실 철거 ──
-  { text: '사무실 12평 원상복구', trades: ['demolition'], price: [180, 420] },
+  { text: '사무실 12평 원상복구', trades: ['demolition'], price: [120, 340] },
   { text: '카페 20평 철거', trades: ['demolition'], price: [230, 520] },
-  { text: '마트 30평 원상복구 천장까지', trades: ['demolition'], price: [350, 750] },
+  { text: '마트 30평 원상복구 천장까지', trades: ['demolition'], price: [250, 600] },
   // ── 인테리어 세부 ──
   { text: '아파트 15평 도배만', trades: ['wallpaper'], price: [160, 320] },
   { text: '주방 싱크대 3m 교체', trades: ['kitchen'], price: [300, 560] },
