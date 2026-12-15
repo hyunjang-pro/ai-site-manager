@@ -1,6 +1,6 @@
-// 유사사례 — 수집 풀 486건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
-// 297건: 범위확인 99 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
-// 43건은 기존 시세 참고(C/D 포함)라 실사례가 부족할 때만 분리 표시로 붙인다.
+// 유사사례 — 수집 풀 493건에서 정제한 실사례 풀(referencePool.js, A/B·총액·평수 기준
+// 301건: 범위확인 103 + 범위 상세 미기록 시공사례 198)이 1순위이고, 아래 REFERENCE_CASES
+// 44건은 기존 시세 참고(C/D 포함)라 실사례가 부족할 때만 분리 표시로 붙인다.
 // 금액 단위: 만원, 지원금 차감 전 총액 기준. grade: A=공개 견적서, B=실제 공사비,
 // C=업체 가격표, D=시세 추정. 풀 생성: node scripts/build-reference-pool.mjs
 import { POOL_META, POOL_ROWS } from './referencePool.js';
@@ -41,6 +41,8 @@ export const REFERENCE_CASES = [
   { id: 'W-03', trade: 'wallpaper', size: 24, unit: '평', title: '24평 하우스텝 실제 계약', low: 149, high: 149, note: '퍼티 33만 추가된 실제 금액', grade: 'B', source: '하우스텝 2021' },
   { id: 'W-05', trade: 'wallpaper', size: 32, unit: '평', title: '32평 실크 도배', low: 250, high: 250, note: '실크 도배만', grade: 'B', source: '시공후기' },
   { id: 'W-06', trade: 'wallpaper', size: 15, unit: '평', title: '15평 합지+장판 (원룸)', low: 120, high: 165, note: '엘베 없음 3층 · 계단 운반 포함', grade: 'C', source: '경북 시세 집계 2026' },
+  // 장판만 실사례가 풀에 없어 빈 화면이던 것 (라운드22) — 업체 공개 패키지가를 시세 참고로만 분리 표시
+  { id: 'W-07', trade: 'wallpaper', size: 24, unit: '평', title: '24평형 기본 장판만 패키지', low: 100, high: 100, note: '장판만 · 기본 장판 1일 시공 패키지 공개가, 기존 장판 철거·가구 이동 포함 여부 미표기', grade: 'C', source: '업체 패키지 공개가 2026' },
 
   // 타일·방수
   { id: 'T-01', trade: 'tilewaterproof', size: 2, unit: '평', title: '베란다 6㎡ 방수+타일', low: 70, high: 95, note: '철거+방수 2회+물 채워 누수 확인', grade: 'C', source: '지역 업체 견적 2026' },
@@ -208,6 +210,11 @@ function caseFacts(c, calc) {
     place,
     region: c?.region || '',
     waste: c?.survey?.wasteExcluded === true ? false : c?.survey?.wasteIncluded === true ? true : null,
+    // 인력 기간 — 2명 하루 현장에 2명 3일 카드가 붙던 것 (라운드22)
+    laborDays: trade === 'labor'
+      ? (/하루/.test(text) ? 1 : /이틀/.test(text) ? 2 : /사흘/.test(text) ? 3 : /나흘/.test(text) ? 4
+        : parseFloat((text.match(/(\d+(?:\.\d+)?)\s*일/) || [])[1]) || 0)
+      : 0,
   };
 }
 
@@ -260,9 +267,24 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
     // 바닥·조명 120만, 간판 옆 파티션+간판 140만이 5~6배로 붙던 경로를 끊는다)
     if (width > Math.max(0, facts.partialItems.length - 1)) return Infinity;
     if (price > 0 && item.low > price * 4) return Infinity;
-    if (facts.partialItems.length === 1 && item.size >= 80) return Infinity;
+    if (facts.partialItems.length === 1 && item.size >= 50) return Infinity; // 60평 사무실 붙박이장 80만 카드 제외 (라운드22)
+  }
+  // 금액 배율 상한 (라운드22) — 도배만 105만 옆 33평 도배 공정 소계 334만(3.2배)처럼
+  // 우리 견적과 배율이 크게 벌어진 카드는 같은 일이 아니다. 철거는 범위 편차가 커서 제외.
+  if (price > 0 && ['wallpaper', 'kitchen', 'window', 'bathroom', 'labor'].includes(trade)
+    && item.low > price * 2.5) return Infinity;
+  // 인력 기간 불일치 — 하루 현장에 3일치 금액 카드를 붙이지 않는다 (라운드22)
+  if (trade === 'labor' && facts.laborDays > 0) {
+    const itemDays = parseFloat(((item.title || '') + ' ' + (item.note || '')).match(/(\d+(?:\.\d+)?)\s*일/)?.[1]) || 0;
+    if (itemDays > facts.laborDays) return Infinity;
   }
   let score = 0;
+  if (trade === 'labor') score += Math.abs((item.size || 0) - value) * 0.2; // 명수 차이 후순위
+  // 주방: 싱크대 길이 미기록·가구공사 합산 사례는 1순위가 되면 안 된다 (라운드22)
+  if (trade === 'kitchen') {
+    if (!meta.kitchenLength) score += 0.35;
+    if (/합산|단독 아님|가구공사/.test(item.note || '')) score += 0.5;
+  }
   // 규모 거리 — 평수끼리 비교할 때만. 부분품목 개수(등기구 8개)와 사례 현장 평수는 비교 대상이 아니다.
   if (trade === 'window' && unit === '짝' && item.unit === '평') {
     // 창호 실사례 규모는 아파트 평수다. 8짝 ≈ 24~33평 아파트 전체 창호로 환산해 비교한다.
@@ -309,7 +331,11 @@ const decorate = (r) => {
   const perPyung = perPyungRaw === null ? null
     : r.tier === 'nodetail' ? Math.round(perPyungRaw) : Math.round(perPyungRaw * 10) / 10;
   // 규모 라벨 — 주방은 싱크대 길이, 창호·욕실 풀 사례는 아파트 평수임을 드러낸다 (라운드20 P2)
-  const sizeLabel = r.trade === 'kitchen'
+  const laborDaysLabel = r.trade === 'labor'
+    ? parseFloat(((r.title || '') + ' ' + (r.note || '')).match(/(\d+(?:\.\d+)?)\s*일/)?.[1]) || 0 : 0;
+  const sizeLabel = r.trade === 'labor' && laborDaysLabel
+    ? `${r.size}명 · ${laborDaysLabel}일`
+    : r.trade === 'kitchen'
     ? (r.meta?.kitchenLength
       ? `싱크대 ${r.meta.kitchenLength}${r.unit === '평' ? ` · ${r.size}평 아파트` : ''}`
       : `${r.size}평 아파트 · 싱크대 길이 미기록`)
@@ -418,6 +444,8 @@ export function similarCases(c, calc, completedCases = []) {
       ? `비슷한 실사례는 아직 없어요(실사례 0건). 아래 시세 참고 ${curated.length}건만 따로 보여드려요 — 실제 사례 금액이 아닙니다.`
       : insufficient
         ? `비슷한 실사례가 아직 적어요(실사례 ${realItems.length}건).${curated.length ? ` 시세 참고 ${curated.length}건은 아래에 따로 표시했습니다.` : ' 사례가 적어 금액 범위를 한데 모으지 않았습니다.'}`
+    : trade === 'window' && unit === '짝' && realItems.every((r) => r.unit === '평')
+      ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례는 아파트 전체 창호 총액이라, 짝수 견적과 금액 범위를 한데 모으지 않았습니다. 사례별 아파트 평수를 함께 보세요.`
     : low > 0 && high / low > 4
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 범위가 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·평수를 함께 보세요.`
       : `비슷한 실사례 ${realItems.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;

@@ -171,7 +171,7 @@ const simOf = (text) => {
     both.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
   const only = simOf('24평 도배만 해주세요');
   ok('도배만 표시',
-    only.items.filter((i) => i.tier !== 'curated').length >= 2
+    only.items.filter((i) => i.tier !== 'curated').length >= 1 // 라운드22: 334만 카드 금액 배율 상한으로 제외돼 실사례 1건
     && only.items.filter((i) => i.tier !== 'curated').every((i) => i.scopeLabel === '도배만'),
     only.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
 
@@ -209,7 +209,7 @@ const simOf = (text) => {
   }
   ok('지역 슬래시 라벨 없음', POOL_ROWS.every((r) => !String(r[7]).includes('/')));
   ok('근거 문구 간결·정직',
-    full.basis.includes('수집 486건') && full.basis.includes('297건')
+    full.basis.includes('수집 493건') && full.basis.includes('301건')
     && full.basis.includes('비교하면 안 됩니다') && full.basis.length < 180,
     `${full.basis.length}자 ${full.basis}`);
 }

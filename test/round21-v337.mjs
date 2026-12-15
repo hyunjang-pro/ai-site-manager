@@ -3,7 +3,7 @@
 //     폐기물: 폐기물 주어+처리/이동 동사=직접처리 구조. 부분품목+이동·제외 동사=유지 구조.
 //     열린 오독 15건(연기7·폐기물5·뒤집힘3)+무반영2 해소, 정상 과차단 프로브.
 //  2) 유사사례 P2: 등기구 옆 넓은사례, 머리라벨, 욕조 0건 요약, 도배만 혼입, 인력 명 표시.
-//     케이스 풀 486건(r20·r21 포함 재생성, 임베딩 297건).
+//     케이스 풀 493건(r20·r21 포함 재생성, 임베딩 301건).
 //  3) 초기청크: 설정·새 현장 모달 지연로딩, 청크 경고 숨김 설정 제거.
 // 가격정책 계수(원복 축소·저가 할인·지역계수)는 적용하지 않았다.
 import { readFileSync } from 'node:fs';
@@ -154,14 +154,14 @@ for (const text of probeNormal) {
   ok(`정상 열림 ${text}`, gate.ok, gate.missing.join(' / '));
 }
 
-// ── 유사사례 P2 + 풀 486건 ──
+// ── 유사사례 P2 + 풀 493건 ──
 const simOf = (text) => {
   const { c, calc } = intake(text);
   return similarCases(c, calc, []);
 };
 {
-  ok('풀 486건 재생성', POOL_META.collected === 486 && POOL_META.embedded === 297
-    && POOL_META.detail === 99 && POOL_META.nodetail === 198 && POOL_ROWS.length === 297,
+  ok('풀 493건 재생성', POOL_META.collected === 493 && POOL_META.embedded === 301
+    && POOL_META.detail === 103 && POOL_META.nodetail === 198 && POOL_ROWS.length === 301,
   JSON.stringify(POOL_META));
   ok('r21 신규 케이스 임베딩 4건 (평수·총액 있는 B등급)',
     ['R21-004', 'R21-005', 'R21-006', 'R21-007'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
@@ -198,11 +198,11 @@ const simOf = (text) => {
 
   const labor = simOf('인력 2명 하루');
   ok('인력 명 표시 (평 둔갑 없음)', labor.size === '2명'
-    && labor.items.length >= 1 && labor.items.every((i) => i.sizeLabel.endsWith('명')),
+    && labor.items.length >= 1 && labor.items.every((i) => i.sizeLabel.includes('명')),
   `${labor.size} ${labor.items.map((i) => i.sizeLabel).join(',')}`);
 
   const full = simOf('24평 철거');
-  ok('근거 문구 486·297', full.basis.includes('수집 486건') && full.basis.includes('297건')
+  ok('근거 문구 486·297', full.basis.includes('수집 493건') && full.basis.includes('301건')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
 }
 

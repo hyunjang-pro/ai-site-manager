@@ -6,7 +6,7 @@
 //  3) 천장·가벽·몰딩 등 면적·길이 품목 단위 기본값 게이트 (타일 게이트 확장).
 //     '천장 철거해주세요'의 '세'(해주세요)를 수량 3으로 읽던 qtyNear 버그도 함께 고정한다.
 //  4) 케이스 풀 임베딩: 수집 470건 중 A/B·총액·평수 기준 293건(범위확인 95 + 범위미기록 198),
-//     기존 43건은 시세 참고(C/D 포함) 분리 표시. 부분품목에는 품목 태그가 맞는 부분사례만 붙인다.
+//     기존 44건은 시세 참고(C/D 포함) 분리 표시. 부분품목에는 품목 태그가 맞는 부분사례만 붙인다.
 // 가격정책 계수(원복 축소·저가 할인·지역계수)는 적용하지 않았다 — 원복 가격은 r18과 동일해야 한다.
 import { classifyRequest } from '../src/lib/classify.js';
 import { composeCase } from '../src/lib/storage.js';
@@ -138,10 +138,10 @@ for (const text of probeNormal) {
 
 // ── 케이스 풀 임베딩 ──
 {
-  ok('수집 풀 규모', POOL_META.collected === 486, `${POOL_META.collected}`);
-  ok('임베딩 규모', POOL_META.embedded === 297 && POOL_ROWS.length === 297, `${POOL_META.embedded}/${POOL_ROWS.length}`);
-  ok('범위확인/미기록 분리', POOL_META.detail === 99 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
-  ok('시세 참고 분리 유지', REFERENCE_CASES.length === 43, `${REFERENCE_CASES.length}`);
+  ok('수집 풀 규모', POOL_META.collected === 493, `${POOL_META.collected}`);
+  ok('임베딩 규모', POOL_META.embedded === 301 && POOL_ROWS.length === 301, `${POOL_META.embedded}/${POOL_ROWS.length}`);
+  ok('범위확인/미기록 분리', POOL_META.detail === 103 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
+  ok('시세 참고 분리 유지', REFERENCE_CASES.length === 44, `${REFERENCE_CASES.length}`);
   ok('임베딩 등급 A/B만', POOL_ROWS.every((r) => ['A', 'B'].includes(r[6])));
   ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => r[3] > 0 && r[4] > 0 && r[5] >= r[4]));
   const blob = JSON.stringify(POOL_ROWS);
@@ -178,8 +178,8 @@ const simOf = (text) => {
   const full = simOf('24평 철거');
   ok('전체철거 사례만', full.items.length >= 3 && full.items.every((i) => i.scopeLabel === '전체 철거'),
     full.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('풀 근거 문구 정확', full.basis.includes('수집 486건') && full.basis.includes('297건')
-    && full.basis.includes('범위확인 99') && full.basis.includes('시세 참고 43건(C/D 포함)')
+  ok('풀 근거 문구 정확', full.basis.includes('수집 493건') && full.basis.includes('301건')
+    && full.basis.includes('범위확인 103') && full.basis.includes('시세 참고 44건(C/D 포함)')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
   ok('지원금 총액 기준 표시', full.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액'),
     full.items.map((i) => i.subsidyLabel).join(','));
