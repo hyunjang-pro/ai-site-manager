@@ -321,6 +321,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         <Details label={`비슷한 실제 사례 보기 (${ref.items.length}건 · 우리 완료 ${ref.ownCount || 0}건 포함)`} className="mt-2">
           <div className="space-y-2">
             <p className="text-sm font-bold leading-5 text-ink-2">{ref.summary}</p>
+            {ref.basis ? <p className="text-xs font-semibold leading-5 text-ink-3">{ref.basis}</p> : null}
             {ref.verdict ? <Pill tone={ref.verdict.tone}>{ref.verdict.text}</Pill> : null}
             {ref.items.map((r) => (
               <div key={r.id} data-similar-case className={cx('rounded-xl bg-white p-3 ring-1', r.own ? 'ring-brand/30' : 'ring-slate-100')}>
@@ -334,7 +335,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                   </p>
                 </div>
                 <p className="text-xs text-ink-3">
-                  {[r.size ? `${r.size}${r.unit}` : '', r.perPyung ? `평당 ${r.perPyung}만` : '', r.scopeLabel, r.placeLabel, r.wasteLabel, r.gradeLabel].filter(Boolean).join(' · ')}
+                  {[r.tradeLabel, r.size ? `${r.size}${r.unit}` : '', r.perPyung ? `평당 ${r.perPyung}만` : '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.gradeLabel].filter(Boolean).join(' · ')}
                 </p>
                 <p className="text-xs text-ink-3">{r.note}</p>
                 <p className="text-2xs text-ink-4">{r.source}</p>

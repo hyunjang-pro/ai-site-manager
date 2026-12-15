@@ -48,7 +48,12 @@ export const ITEMS = [
 
   // ── 욕실 ────────────────────────────────────────
   { id: 'bathroom', label: '욕실·화장실', scope: 'bathroom', role: 'space', authority: 2, unit: '칸', defaultQty: 1, partialId: 'bathroom', demo: true, install: true,
-    terms: /욕실|화장실|욕조|샤워부스|바가지/ },
+    terms: /욕실|화장실|바가지/ },
+  // 욕조·샤워부스는 욕실 전체가 아니라 품목 하나다 (라운드18: 1개 철거가 욕실 1칸가로 나가던 오독 분리)
+  { id: 'bathtub', label: '욕조', scope: 'bathroom', role: 'sub', authority: 2, unit: '개', defaultQty: 1, partialId: 'bathtub', demo: true, install: true, replace: true,
+    terms: /욕조/ },
+  { id: 'showerbooth', label: '샤워부스', scope: 'bathroom', role: 'sub', authority: 2, unit: '개', defaultQty: 1, partialId: 'showerbooth', demo: true, install: true, replace: true,
+    terms: /샤워\s*부스/ },
   { id: 'shower', label: '샤워기', scope: 'plumbing', role: 'sub', authority: 2, unit: '개', defaultQty: 1, demo: false, install: true, replace: true,
     terms: /샤워기|샤워\s*헤드|샤워헤드/ },
   { id: 'toilet', label: '양변기', scope: 'bathroom', role: 'sub', authority: 2, unit: '개', defaultQty: 1, demo: true, install: true, replace: true,

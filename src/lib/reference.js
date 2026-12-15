@@ -140,8 +140,11 @@ function matchScore(item, facts, value) {
   return score;
 }
 
+const TRADE_LABEL = { demolition: '철거', bathroom: '욕실', kitchen: '주방', wallpaper: '도배·장판', tilewaterproof: '타일·방수', plaster: '미장', window: '창호', waste: '폐기물', labor: '인력', repair: '부분 수선', combined: '복합' };
 const decorate = (r) => ({
   ...r,
+  tradeLabel: TRADE_LABEL[r.trade] || r.trade || '',
+  regionLabel: r.meta?.region || '',
   perPyung: r.unit === '평' && r.size > 0 ? Math.round(((r.low + r.high) / 2 / r.size) * 10) / 10 : null,
   scopeLabel: SCOPE_LABEL[r.meta?.scope] || '',
   placeLabel: r.meta?.place === 'commercial' ? '상가' : r.meta?.place === 'residential' ? '주거' : '',
@@ -200,6 +203,12 @@ export function similarCases(c, calc, completedCases = []) {
 
   const items = [...own, ...db].map(decorate);
   const insufficient = items.length < 3;
+  // 풀 규모·근거 (라운드18) — 전체 참고 풀과 이 공종 풀, 그중 추린 건수를 함께 보여준다.
+  // 사례 금액의 중앙값은 평수·범위가 달라 우리 견적과 직접 비교하는 기준이 아니다.
+  const poolTotal = REFERENCE_CASES.length;
+  const poolTrade = REFERENCE_CASES.filter((r) => r.trade === trade).length;
+  const basis = `참고 풀 전체 ${poolTotal}건 중 ${TRADE_LABEL[trade] || trade} ${poolTrade}건에서 공종·규모·범위·지역이 가까운 ${items.length}건을 추렸습니다`
+    + `${own.length ? ` (우리 완료 현장 ${own.length}건 포함)` : ''}. 사례별 공종·평수·지역·범위를 함께 보세요 — 사례 금액을 한데 모아 낸 가운데값으로 우리 견적과 비교하면 안 됩니다.`;
 
   const mids = items.map((r) => (r.low + r.high) / 2).sort((a, b) => a - b);
   const median = mids.length ? Math.round(mids[Math.floor(mids.length / 2)]) : 0;
@@ -215,5 +224,5 @@ export function similarCases(c, calc, completedCases = []) {
   if (band && price > band.high) verdict = { tone: 'warn', text: `보통 시세 ${band.low}~${band.high}만보다 높습니다 — 왜 비싼지 적어 보내거나 금액을 낮추세요` };
   else if (band && price > 0 && price < band.low * 0.92) verdict = { tone: 'bad', text: `보통 시세 ${band.low}~${band.high}만보다 낮습니다 — 범위 확인 필요` };
 
-  return { items, verdict, size: `${value}${unit}`, price, low, high, median, summary, insufficient, ownCount: own.length };
+  return { items, verdict, size: `${value}${unit}`, price, low, high, median, summary, insufficient, ownCount: own.length, poolTotal, poolTrade, basis };
 }

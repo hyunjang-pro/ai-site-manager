@@ -339,6 +339,7 @@ const PARTIAL_DEFAULT = {
   woodFloor: { qty: 10, unit: '평' }, wallpaper: { qty: 15, unit: '평' }, bathroom: { qty: 1, unit: '칸' }, shelf: { qty: 1, unit: '개' },
   door: { qty: 1, unit: '개' }, lighting: { qty: 1, unit: '개' }, masonry: { qty: 1, unit: '개소' },
   molding: { qty: 10, unit: 'm' }, tile: { qty: 3, unit: '평' }, shoecabinet: { qty: 1, unit: '개' },
+  bathtub: { qty: 1, unit: '개' }, showerbooth: { qty: 1, unit: '개' },
 };
 
 const ROOM_WORDS = /안방|거실|방\s*\d|방\s*하나|화장실|욕실|부엌|주방|베란다|발코니|현관|샷시|창호|싱크대|씽크대|선반|붙박이|문짝|에어컨|간판|등기구|분합창|조적|몰딩|걸레받이|신발장|타일|전등|조명/;
@@ -389,7 +390,14 @@ function partialItems(parsed) {
       const rooms = (parsed.text.match(/거실|안방|작은방|큰방|아이방|베란다|발코니/g) || []).length;
       if (rooms > 1) qty = Math.min(6, rooms);
     }
-    out.push({ id: def.partialId, qty: Math.round(qty * 10) / 10, unit: base.unit });
+    // 수량을 말하지 않아 기본값으로 잡았는지 표시 — 단일 면적 품목 게이트가 본다 (라운드18)
+    const qtyExplicit = def.partialId === 'tile'
+      ? (o.qty > 0 && o.unit === '㎡') || (o.qty > 0 && o.unit === '평' && /타일[^,.]{0,4}\d+(?:\.\d+)?\s*평/.test(parsed.text))
+      : o.qty > 0 && ['개', '대', '짝', 'm', '칸', '틀', '평', '㎡', '개소'].includes(o.unit)
+        && !(def.partialId === 'window' && !['짝', '개'].includes(o.unit))
+        && !(def.partialId === 'molding' && o.unit !== 'm')
+        && !(def.partialId === 'lighting' && !['개', '대'].includes(o.unit));
+    out.push({ id: def.partialId, qty: Math.round(qty * 10) / 10, unit: base.unit, ...(qtyExplicit ? {} : { qtyDefaulted: true }) });
   });
   return out;
 }
@@ -398,7 +406,7 @@ function itemUnitOfPartial(id) {
   const map = {
     sign: '개', sink: '개', builtin: '개', aircon: '대', airconOutdoor: '대', partition: 'm', window: '짝',
     ceiling: '평', deck: '식', furniture: '개', floor: '평', decoTile: '평', woodFloor: '평', wallpaper: '평',
-    bathroom: '칸', shelf: '개', door: '개', lighting: '개', masonry: '개소', molding: 'm', tile: '평', shoecabinet: '개',
+    bathroom: '칸', shelf: '개', door: '개', lighting: '개', masonry: '개소', bathtub: '개', showerbooth: '개', molding: 'm', tile: '평', shoecabinet: '개',
   };
   return map[id] || '개';
 }

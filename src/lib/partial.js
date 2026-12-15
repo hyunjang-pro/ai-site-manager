@@ -6,7 +6,7 @@
 // 실제로는 90만원에 진행했다. 예전 코드는 '장판'(도배)·'화장실'(욕실)·'싱크대'(주방)를
 // 각각 시공 공종으로 읽어 복합 인테리어로 계산, 1,000만원이 넘었다.
 // 뜯는 말(철거·제거·반출)만 있으면 품목별 해체로 계산한다.
-import { stripNegatedScope } from './engine/text.js';
+import { stripNegatedScope, KOR_DIGIT, KOR_NUM_SRC } from './engine/text.js';
 import { getRate } from './rates.js';
 import { isDemoOnlyText } from './scope.js';
 
@@ -36,6 +36,9 @@ export const PARTIAL_ITEMS = {
   molding: { label: '몰딩·걸레받이', unit: 'm', skilled: 0, helper: 1, daysPer: 0.02, minDays: 0.25, wastePer: 0.3, tonsPer: 0.01, consum: 1, defaultQty: 10, hint: '몰딩·걸레받이 뜯어 마대' },
   tile: { label: '타일', unit: '평', skilled: 1, helper: 1, daysPer: 0.12, minDays: 0.5, wastePer: 4, tonsPer: 0.15, consum: 2, defaultQty: 3, hint: '타일·몰탈 파쇄 후 반출' },
   shoecabinet: { label: '신발장·수납장', unit: '개', skilled: 0, helper: 1, daysPer: 0.2, minDays: 0.25, wastePer: 6, tonsPer: 0.1, consum: 1, defaultQty: 1, hint: '분해 후 목재 폐기물 반출' },
+  // 라운드18 — 욕조·샤워부스 1개만 떼는 일이 욕실 1칸 전체 철거가(117만)로 나가던 경로를 분리한다.
+  bathtub: { label: '욕조', unit: '개', skilled: 1, helper: 1, daysPer: 0.25, minDays: 0.5, wastePer: 8, tonsPer: 0.15, consum: 1, defaultQty: 1, hint: '배수·실리콘 분리 후 반출 (타일·도기는 그대로)' },
+  showerbooth: { label: '샤워부스', unit: '개', skilled: 1, helper: 1, daysPer: 0.2, minDays: 0.5, wastePer: 6, tonsPer: 0.08, consum: 1, defaultQty: 1, hint: '유리·프레임 분해 후 반출 (타일·도기는 그대로)' },
 };
 
 const ITEM_MATCHERS = [
@@ -51,7 +54,9 @@ const ITEM_MATCHERS = [
   ['molding', /몰딩|걸레받이|문선/],
   ['tile', /타일/],
   ['sink', /싱크대|씽크대|개수대|조리대/],
-  ['bathroom', /욕실|화장실|욕조|샤워부스/],
+  ['bathtub', /욕조/],
+  ['showerbooth', /샤워\s*부스/],
+  ['bathroom', /욕실|화장실/],
   ['decoTile', /데코타일|카펫/],
   ['woodFloor', /마루/],
   ['floor', /장판|바닥재/],
@@ -62,6 +67,31 @@ const ITEM_MATCHERS = [
   ['partition', /가벽|경량벽체|칸막이|파티션|판넬\s*벽/],
   ['furniture', /침대|소파|장롱|책상|식탁|가구|냉장고|세탁기/],
 ];
+
+// 부분품목 부정 동시검사 (라운드18 핵심 구조 수정) — 품목으로 분류된 현장에서 그 품목에
+// 부정 신호가 붙었는지 원문으로 다시 본다. "에어컨은 떼어내지 마세요"가 에어컨 부분철거로
+// 뒤집히던 것은 품목 분류가 유지 신호보다 먼저 먹었기 때문이다. 동사 낱말 목록이 아니라
+// 부정 형태(동사+지 마세요/말고, 그대로·놔둬·건드리지, 안 해요·빼고·제외)를 품목 별칭에 붙여 본다.
+// 같은 품목이 긍정(철거)과 부정 양쪽에 나오면 conflict로 돌려 확인 게이트를 닫는다.
+const NEGATED_AFTER =
+  '(?:은|는|을|를|도)?\\s*(?:그대로\\s*(?:두고|놔두[가-힣]*|놔둬\\s*(?:주세요|줘|요)?|사용|유지)|놔두[가-힣]*|놔둬\\s*(?:주세요|줘|요)?|건드리지|건들지|손대지|손\\s*안\\s*대|남겨\\s*(?:두고|주세요)|살려\\s*(?:두고|주세요)|유지(?:하고|해\\s*주세요|해주세요)|재사용|기존[^,.]{0,6}?(?:사용|쓸게요|써\\s*주세요)|안\\s*(?:해요|합니다|하고|할게요|할래요)|하지\\s*(?:않[가-힣]*|마세요|말고)|빼고|빼주세요|제외|필요\\s*없[가-힣]*|(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\\s)[가-힣]{1,7}지\\s*(?:마세요|말고|말아))';
+export function negatedPartialItems(rawText = '', items = []) {
+  const t = String(rawText || '');
+  const negated = [];
+  const conflict = [];
+  for (const it of items || []) {
+    const matcher = ITEM_MATCHERS.find(([id]) => id === it.id);
+    if (!matcher) continue;
+    const alias = matcher[1].source;
+    const isNegated = new RegExp(`(?:${alias})${NEGATED_AFTER}`).test(t);
+    if (!isNegated) continue;
+    // 긍정 철거 언급이 따로 있으면 어느 쪽인지 특정할 수 없다
+    const positive = new RegExp(`(?:${alias})(?:은|는|을|를|도)?\\s*(?:\\d+\\s*(?:개|짝|대|칸|개소|틀|평|㎡|m)?\\s*)?(?:철거|해체|제거|뜯어\\s*주|떼어\\s*주|떼\\s*주|빼\\s*주|없애\\s*주)`).test(t)
+      && !new RegExp(`(?:${alias})(?:은|는|을|를|도)?\\s*(?:철거|해체|제거)하지\\s*(?:마세요|말고)`).test(t);
+    (positive ? conflict : negated).push(it.id);
+  }
+  return { negated, conflict };
+}
 
 const REMOVAL = /철거|해체|제거|반출|수거|버려|버리|치우|치워|없애|빼\s*주|뜯|분해|부수|부숴/;
 // '수거만' 하는 요청(이사 폐기물·집기 정리)은 부분 철거가 아니라 폐기물 현장이다.
@@ -75,13 +105,13 @@ const BIG_PLACE = /카페|음식점|식당|매장|사무실|공장|학교|관공
 // 이게 없고 '25평 학원 칸막이 철거'처럼 장소+평수만 있으면 건물 전체 일이 맞다.
 const ROOM_WORDS = /안방|거실|방\s*\d|방\s*하나|화장실|욕실|부엌|주방|베란다|발코니|현관|샷시|창호|싱크대|씽크대|선반|붙박이|문짝/;
 
-const KOR_QTY = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+const KOR_QTY = KOR_DIGIT; // 스무·열두 포함 (engine/text.js와 같은 표)
 
 // 품목 이름 바로 뒤에 붙은 수량만 읽는다 ("화장실 2개 ... 싱크대 철거"에서
 // 2개를 싱크대로 잘못 붙이던 문제).
 function qtyNear(text, matchEnd, unit, keywordLen = 0) {
   const tail = text.slice(matchEnd, matchEnd + 12);
-  const kor = tail.match(new RegExp(`^[^0-9]{0,4}(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(${unit})?`));
+  const kor = tail.match(new RegExp(`^[^0-9]{0,4}(${KOR_NUM_SRC})\\s*(${unit})?`));
   if (kor) return KOR_QTY[kor[1]] || 0;
   const num = tail.match(new RegExp(`^[^0-9]{0,4}(\\d+(?:\\.\\d+)?)\\s*(${unit})?`));
   if (num) return Math.max(0.5, parseFloat(num[1]));
@@ -136,11 +166,15 @@ export function detectPartial(rawText = '') {
     // "34평 아파트 장판만 제거" — 장판·마루는 현장 평수를 그대로 쓴다(품목에 숫자가 없을 때만)
     let qty = near || (['floor', 'woodFloor', 'decoTile'].includes(h.id) && pyungVal > 0 ? pyungVal : 0) || def.defaultQty || 1;
     // "거실·안방 샷시", "베란다 창호" — 창은 방·베란다마다 하나씩이므로 그 이름 수만큼 잡는다
+    let roomQty = false;
     if (h.id === 'window' && near === 0) {
       const rooms = (t.match(/거실|안방|작은방|큰방|방\s*\d|베란다|발코니/g) || []).length;
-      if (rooms > 1) qty = Math.min(6, rooms);
+      if (rooms > 1) { qty = Math.min(6, rooms); roomQty = true; }
     }
-    return { id: h.id, qty: Math.round(qty * 10) / 10, unit: def.unit };
+    // 수량을 말하지 않아 기본값으로 잡은 품목 표시 — 단일 면적 품목 게이트가 본다 (라운드18)
+    const qtyDefaulted = !near && !roomQty
+      && !(['floor', 'woodFloor', 'decoTile'].includes(h.id) && pyungVal > 0);
+    return { id: h.id, qty: Math.round(qty * 10) / 10, unit: def.unit, ...(qtyDefaulted ? { qtyDefaulted: true } : {}) };
   });
   // 같은 품목이 두 번 잡히지 않게, 실외기가 있으면 벽걸이는 따로 세지 않는다
   let dedup = items.filter((it, i) => !(it.id === 'aircon' && items.some((o, j) => o.id === 'airconOutdoor' && j !== i)));
@@ -154,8 +188,17 @@ export function detectPartial(rawText = '') {
     dedup.push({ ...keep, qty: Math.round(qty * 10) / 10 });
     dedup.sort((a, b) => floorIds.includes(a.id) ? 1 : -1);
   }
+  // 욕실·화장실은 장소 맥락이다 — 욕조·샤워부스 품목이 있으면 욕실 1칸으로 겹쳐 세지 않는다
+  if (dedup.some((it) => ['bathtub', 'showerbooth'].includes(it.id))) {
+    dedup = dedup.filter((it) => !(it.id === 'bathroom' && it.qtyDefaulted));
+  }
+  // 부정 동시검사 — 남기라는 품목은 부분철거 품목에서 뺀다 (원문 기준, 라운드18).
+  // stripNegatedScope가 이미 지웠어도, 지우지 못한 형태가 여기서 걸린다.
+  const { negated: negIds, conflict: conflictIds } = negatedPartialItems(rawText, dedup);
+  if (negIds.length) dedup = dedup.filter((it) => !negIds.includes(it.id));
+  if (!dedup.length) return { on: false, negatedItems: negIds, conflictItems: conflictIds };
   const exterior = dedup.some((it) => PARTIAL_ITEMS[it.id]?.exterior);
-  return { on: true, items: dedup, access, exterior };
+  return { on: true, items: dedup, access, exterior, negatedItems: negIds, conflictItems: conflictIds };
 }
 
 // 저장된 현장에서 부분 철거 정보 읽기 (예전 현장은 글에서 한 번 더 읽는다)

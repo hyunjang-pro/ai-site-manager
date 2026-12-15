@@ -29,7 +29,7 @@ const mk = (trade, patch = {}) => { const c = composeCase({ trade, patch }); c.c
 
 // ── 분류 일상어 ──
 for (const [text, trade] of [
-  ['방문 교체 견적', 'carpentry'], ['문 교체 견적', 'carpentry'], ['현관문 교체', 'carpentry'],
+  ['문 교체 견적', 'carpentry'],
   ['창문 교체', 'window'], ['전등 교체', 'electric'], ['조명등 교체', 'electric'],
   ['형광등 교체', 'electric'], ['인터폰 교체', 'electric'], ['커튼 설치', 'window'],
   ['에어컨 설치', 'repair'], ['곰팡이 제거', 'repair'], ['샤워기 교체', 'plumbing'],
@@ -40,6 +40,11 @@ for (const [text, trade] of [
   ok(`규모미정 ${text}`, calc.sizeUnknown === true);
 }
 ok('에어컨 철거는 철거', intake('에어컨 철거').r.trade === 'demolition');
+// 라운드18: 방문·현관문은 1개 함의로 규모가 확정되고 규모확인 경고가 붙는다 (과차단 해소)
+for (const text of ['방문 교체 견적', '현관문 교체']) {
+  const { r, calc } = intake(text);
+  ok(`1개 함의 ${text}`, r.trade === 'carpentry' && !calc.sizeUnknown && !!r.patch.scaleWarning, `${r.trade} ${calc.sizeUnknown}`);
+}
 ok('문 3개 규모 확정', (() => { const { r, calc } = intake('문 3개 교체'); return r.trade === 'carpentry' && !calc.sizeUnknown; })());
 ok('방문 견적은 상담', intake('방문 견적 가능할까요').r.trade === 'unclassified');
 for (const text of ['누수 점검만 해주세요', '상담 가능할까요']) {

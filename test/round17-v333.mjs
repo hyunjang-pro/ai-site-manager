@@ -47,7 +47,6 @@ const probeAccurate = [
   ['조적기둥 1개소 철거', 37],
   ['분합창 1개소 철거', 20],
   ['신발장 1개 철거해주세요', 20],
-  ['주방 바닥타일 철거해주세요', 46],
   ['24평 몰딩 걸레받이 철거', 20],
 ];
 for (const [text, price] of probeAccurate) {
@@ -90,6 +89,7 @@ const probeBlocked = [
   '빈 집입니다 24평 철거', // 띄어쓰기 빈집 확인 게이트
   '빈 집 24평 철거 해주세요',
   '24평 부분철거 해주세요', // 품목 미특정 — 전체철거가로 보내지 않는다
+  '주방 바닥타일 철거해주세요', // 라운드18: 단일 면적 품목 수량 기본값 게이트 (r17 정확반영에서 이동)
   '33평 커튼박스 4개 철거', // 미인식 품목 — 전체철거가 차단
   '33평 아파트 부분철거: 마감재·몰딩·전등, 마루+난방확장 바닥, 싱크대·붙박이장·내부샷시·문짝, 드레스룸 가벽, 화장실 전체. 폐기물 처리 포함', // extra2 L04 수량 기본값
   '31평 아파트 내부철거: 앞뒤 베란다2·다용도실·주방 싱크대 타일벽체·몰딩·걸레받이·문틀·문·내부창틀·신발장 일체. 폐기물 포함', // extra2 L06 수량 기본값
@@ -105,7 +105,7 @@ for (const text of probeBlocked) {
   ok(`차단 확인질문 ${text}`, !!r.patch.scopeCheck?.question, 'scopeCheck 없음');
 }
 ok('현관문 뒤집힘 아님', !intake('24평 철거 현관문은 떼지 마세요').r.patch.demolition?.items?.length);
-ok('수량 게이트 질문 방향', intake(probeBlocked[16]).r.patch.scopeCheck.question.includes('각 1개'));
+ok('수량 게이트 질문 방향', intake(probeBlocked.find((x) => x.includes('마감재·몰딩·전등'))).r.patch.scopeCheck.question.includes('각 1개'));
 ok('창호 평수 질문 방향', intake('창호 24평 교체').r.patch.scopeCheck.question.includes('몇 짝'));
 
 // ── 프로브 C: 정상 문장 과차단 최소화 (전부 열려야 한다) ──

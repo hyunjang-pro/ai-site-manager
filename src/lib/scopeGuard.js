@@ -9,6 +9,9 @@
 //   3) 공간·부위·부분품목만("천장만", "거실만", "줄눈만")처럼 전체 규모 가격으로
 //      계산되는데 범위가 좁혀진 신호도 같은 방식으로 막는다.
 // 정상 문장(일정·부가세 별도·엘베 없이·수량만 등)은 신호로 세지 않아 과차단을 줄인다.
+import { josa } from './josa.js';
+// 확인 질문 조사 — '은(는)' 표기를 그대로 노출하지 않고 받침에 맞게 붙인다 (라운드18 P2)
+const jp = (word, pair) => josa(word, pair).slice(String(word).length);
 //
 // 라운드15 — 교차검수 r14 P1 잔여: 확인 게이트가 포함 범위 목록과의 충돌만 봐서, 목록 밖
 // 대상(간판·화장실·바닥·상부장)을 남기거나 사전에 없는 부분 표현(둘 중·한쪽만·방 2개만)을
@@ -69,6 +72,7 @@ const CONCEPTS = [
   ['basin', '세면대', 'sub', /세면대|세면기/],
   ['silicone', '실리콘', 'sub', /실리콘|코킹/],
   ['mosquito', '방충망', 'sub', /방충망/],
+  ['doorlock', '도어락', 'sub', /도어락/],
   ['glass', '유리', 'sub', /유리/],
   ['glassdoor', '유리문', 'sub', /유리문/],
   ['outdoor', '실외기', 'sub', /실외기/],
@@ -157,7 +161,7 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
 // 'X만'으로 좁혀도 가격이 그 범위대로 나오는 조합 (모델링된 제한)
 const MODELED_ONLY = {
   wallpaper: ['wallpaper', 'floor', 'wood'],
-  demolition: ['demolition', 'waste', 'furniture', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile'],
+  demolition: ['demolition', 'waste', 'furniture', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
   bathroom: ['tile', 'overlay', 'bathroom'],
   kitchen: ['sink', 'counter', 'kitchen'],
   window: ['window'],
@@ -175,7 +179,7 @@ const MODELED_ONLY = {
 // 가격에 줄로 안 잡혀도 "전체 철거" 문자와 충돌한다. 반대로 가구·에어컨·후드·조명처럼
 // 이동·부속품이거나 그 공종 일이 아닌 대상은 넣지 않는다(정상 문장 과차단 방지).
 const TRADE_UNIVERSE = {
-  demolition: ['demolition', 'waste', 'sign', 'outdoor', 'boiler', 'plumbing', 'meter', 'masonry', 'glass', 'glassdoor', 'marble', 'duct', 'sprinkler', 'firedoor', 'railing', 'ventilator', 'cooktop', 'artwall', 'bedroom', 'electric', 'bathroom', 'kitchen', 'sink', 'counter', 'upper', 'lower', 'window', 'door', 'doorframe', 'partition', 'ceiling', 'wall', 'floorpart', 'floor', 'wallpaper', 'wood', 'tile', 'waterproof', 'builtin', 'shoecabinet', 'molding', 'balcony', 'entrance', 'living', 'master', 'room', 'fixtures', 'toilet', 'basin', 'showerbooth', 'bathtub', 'insulation', 'film', 'paint', 'shelf', 'island'],
+  demolition: ['demolition', 'waste', 'sign', 'outdoor', 'boiler', 'plumbing', 'meter', 'masonry', 'glass', 'glassdoor', 'marble', 'duct', 'sprinkler', 'firedoor', 'railing', 'ventilator', 'cooktop', 'artwall', 'bedroom', 'electric', 'bathroom', 'kitchen', 'sink', 'counter', 'upper', 'lower', 'window', 'door', 'doorframe', 'partition', 'ceiling', 'wall', 'floorpart', 'floor', 'wallpaper', 'wood', 'tile', 'waterproof', 'builtin', 'shoecabinet', 'molding', 'balcony', 'entrance', 'living', 'master', 'room', 'fixtures', 'toilet', 'basin', 'showerbooth', 'bathtub', 'insulation', 'film', 'paint', 'shelf', 'island', 'doorlock', 'mosquito'],
   wallpaper: ['wallpaper', 'floor', 'wood', 'silk', 'hapji', 'ceiling', 'wall', 'floorpart', 'living', 'master', 'room', 'bedroom', 'balcony', 'entrance', 'artwall'],
   bathroom: ['bathroom', 'tile', 'waterproof', 'toilet', 'basin', 'faucet', 'fixtures', 'grout', 'silicone', 'ceiling', 'wall', 'floorpart', 'door', 'window', 'showerbooth', 'bathtub', 'mirror', 'marble', 'ventilator', 'glass'],
   kitchen: ['kitchen', 'sink', 'counter', 'upper', 'lower', 'tile', 'wall', 'island', 'shelf', 'cooktop', 'faucet', 'marble'],
@@ -222,6 +226,8 @@ const PART_OF = {
   glassdoor: ['window', 'door'],
   outdoor: ['aircon'],
   boiler: ['plumbing'],
+  bathtub: ['bathroom'],
+  showerbooth: ['bathroom'],
   silk: ['wallpaper'],
   hapji: ['wallpaper'],
 };
@@ -236,15 +242,15 @@ const EXCLUSION_MODELED = {
 // 이동·부속품 유지/제외는 전체 가격·문자와 충돌하지 않는다.
 const ACCESSORY_IDS = ['furniture', 'aircon', 'hood', 'curtain'];
 // 신호가 있어도 범위와 무관한 정상 낱말 (일정·돈·접근 조건·부속품)
-const BENIGN_SIGNAL_NOUNS = /^(잔금|계약금|중도금|돈|금액|가격|비용|열어|닫아|부가세|세금|일정|날짜|주말|평일|토요일|일요일|공휴일|엘베|엘리베이터|짐|주차|사다리차|가구|에어컨|에어콘|조명|후드|커튼|블라인드|냉장고|세탁기|확장|이사|입주|계약|상담|견적|사진|연락|전화|방문|확인|포함|걱정|문제|상관|필요|시간|오전|오후|저녁|아침|밤|야간|오늘|내일|모레|현금|카드|계좌|이체|송금|입금|결제|할인|서비스|무료|추가|변경|취소|연기|미리|먼저)$/;
+const BENIGN_SIGNAL_NOUNS = /^(잔금|계약금|중도금|돈|금액|가격|비용|열어|닫아|부가세|세금|일정|날짜|주말|평일|토요일|일요일|공휴일|엘베|엘리베이터|짐|주차|사다리차|가구|에어컨|에어콘|조명|후드|커튼|블라인드|냉장고|세탁기|확장|이사|입주|계약|상담|견적|사진|연락|전화|방문|확인|포함|걱정|문제|상관|필요|시간|오전|오후|저녁|아침|밤|야간|오늘|내일|모레|현금|카드|계좌|이체|송금|입금|결제|할인|서비스|무료|추가|변경|취소|연기|미리|먼저|업체|수거업체|처리업체)$/;
 // 'X만'이어도 범위 제한이 아닌 낱말 (일정·결제·일반 동사)
 const BENIGN_ONLY_WORDS = /^(주말|평일|토요일|일요일|현금|카드|계좌|이체|오늘|내일|모레|오전|오후|저녁|아침|지금|여기|저기|이것|그것|저것|하나|전부|모두|뜯기|해체|시공|교체|설치|공사|작업|수리|보수|청소|정리|확인|상담|견적|사진|전화|연락|방문|이사|입주|계약|결제|입금|송금|할인|무료|서비스|추가|변경|하루|이틀|사흘|나흘|일주일|한달|두달|반나절|오전중|오후중|실내|내부)$/;
 
 const MARKERS = [
-  ['negate', /말고|빼고|빼주세요|빼\s*주세요|제외|안\s*(?:해요|합니다|해|함|하고|할래요|할게요|하겠습니다|하려고)|하지\s*(?:않|마세요|말)|싫고|싫어요|싫습니다|필요\s*없|생략|건너뛰|포함하지|포함\s*안|안\s*해도|하지\s*않아도|안\s*(?:치워도|버려도|처리해도|반출해도|가져가도|실어가도)\s*(?:돼|되|괜찮)|부담(?:돼서|되서|스러워서|이라)|비싸서|패스(?:할게요|해주세요|하고)|(?:떼지|빼지|뜯어내지|철거하지|해체하지|제거하지|없애지|치우지|버리지|가져가지|실어가지|수거하지)\s*(?:마세요|말고|말아)/],
-  ['defer', /다음에|나중에|추후|보류|미룰|미루|미뤄|다음\s*기회|다음번에|나중으로|연기(?:할게요|해주세요|하고)|(?:다음\s*달|내년|다음\s*해|몇\s*달\s*(?:뒤|후)|한\s*달\s*(?:뒤|후))(?:에)?\s*(?:할게요|할래요|하려고|하겠습니다|미룰게요|할\s*거예요)/],
-  ['self', /(?:저희가|우리가|제가|본인이|직접|알아서|저희\s*쪽에서|우리\s*쪽에서)\s*(?:알아서\s*)?(?:치우|버리|처리|할게|하겠|준비|구매|사둘|사올|구해|정리|반출)/],
-  ['keep', /그대로\s*(?:두고|사용|쓰고|유지|해\s*주세요|해주세요|예요|입니다)|그대로(?=[\s,.]|$)|유지(?:하고|해\s*주세요|해주세요)|살려\s*(?:두고|주세요)|남겨\s*(?:두고|주세요)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두세요|놔두고|놔둬\s*주세요|내버려\s*두|그냥\s*(?:두세요|두고|놔두)|두세요|둬\s*주세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고|말아)|망가뜨리지|망가트리지|훼손(?:하지|시키지)|상하게\s*하지|흠집\s*(?:내지|나지)|보존|지켜\s*(?:주세요|줘)|보호해\s*주세요|못\s*(?:건드|뜯|손대)|기존[^,.]{0,8}(?:사용|써\s*주세요|쓸게요|쓸래요)|재사용/],
+  ['negate', /말고|빼고|빼주세요|빼\s*주세요|제외|안\s*(?:해요|합니다|해|함|하고|할래요|할게요|하겠습니다|하려고)|하지\s*(?:않|마세요|말)|싫고|싫어요|싫습니다|필요\s*없|생략|건너뛰|포함하지|포함\s*안|안\s*해도|하지\s*않아도|안\s*(?:치워도|버려도|처리해도|반출해도|가져가도|실어가도)\s*(?:돼|되|괜찮)|부담(?:돼서|되서|스러워서|이라)|비싸서|패스(?:할게요|해주세요|하고)|(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\s)[가-힣]{1,7}지\s*(?:마세요|말고|말아)/],
+  ['defer', /다음에|나중에|추후|보류|미룰|미루|미뤄|다음\s*기회|다음번에|나중으로|연기(?:할게요|해주세요|하고)|(?:다음\s*(?:주|달|해)|내년|(?:봄|여름|가을|겨울)(?:에|쯤)?|(?:이사|입주|계약)\s*(?:후|뒤|하고\s*나서)|몇\s*(?:주|달)\s*(?:뒤|후)|(?:한|두|세)\s*(?:주|달)\s*(?:뒤|후)|연말|연초)(?:에|쯤)?\s*(?:할게요|할래요|하려고|하겠습니다|미룰게요|할\s*거예요)/],
+  ['self', /(?:저희가|우리가|제가|본인이|직접|알아서|저희\s*쪽에서|우리\s*쪽에서)\s*(?:알아서\s*)?(?:치우|버리|처리|할게|하겠|준비|구매|사둘|사올|구해|정리|반출)|(?:업체|수거\s*업체|처리\s*업체)\s*(?:부르지|호출하지)\s*(?:마세요|말고)|봉투에\s*(?:담아|담아서|넣어)/],
+  ['keep', /그대로\s*(?:두고|사용|쓰고|유지|해\s*주세요|해주세요|예요|입니다|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?)|그대로(?=[\s,.]|$)|유지(?:하고|해\s*주세요|해주세요)|살려\s*(?:두고|주세요)|남겨\s*(?:두고|주세요)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|둬\s*주세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고|말아)|망가뜨리지|망가트리지|훼손(?:하지|시키지)|상하게\s*하지|흠집\s*(?:내지|나지)|보존|지켜\s*(?:주세요|줘)|보호해\s*주세요|못\s*(?:건드|뜯|손대)|기존[^,.]{0,8}(?:사용|써\s*주세요|쓸게요|쓸래요)|재사용/],
   ['separate', /별도|없이|따로\s*(?:계산|청구|해\s*주세요|해주세요|해요)/],
 ];
 const MARKER_LABEL = {
@@ -280,7 +286,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
 
   const label = (id) => conceptOf(id)?.[1] || id;
   const conflictQuestion = (kind, id) =>
-    `'${label(id)}'은(는) ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 견적에는 '${label(id)}'이(가) 들어가 있습니다. 빼고 계산할지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
+    `'${label(id)}'${jp(label(id), '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 견적에는 '${label(id)}'${jp(label(id), '이/가')} 들어가 있습니다. 빼고 계산할지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
 
   const t = String(text || '');
   const universe = universeOf(trade, subScopes);
@@ -309,7 +315,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     || (id === 'waste' && wasteExcluded)
     || (['silk', 'hapji'].includes(id) && trade === 'wallpaper');
   const universeQuestion = (kind, id) =>
-    `'${label(id)}'은(는) ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 금액·문자는 전체 범위 기준이라 '${label(id)}'을(를) 남기는 내용이 반영되지 않았습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
+    `'${label(id)}'${jp(label(id), '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 금액·문자는 전체 범위 기준이라 '${label(id)}'${jp(label(id), '을/를')} 남기는 내용이 반영되지 않았습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
 
   // ── 1) 부정·연기·직접처리·유지·별도 신호 × 포함 범위 ──
   // 표적은 신호 낱말에 가장 가까운 개념 하나다. 절 전체의 개념을 다 표적으로 삼으면
@@ -328,15 +334,15 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     for (const [kind, re] of MARKERS) {
       const mm = re.exec(clause);
       if (!mm) continue;
-      // '다음 주에 해주세요'는 일정이다. 단 '장판은 다음 달에 할게요'는 범위 연기라 막는다 (라운드17)
-      if (kind === 'defer' && /다음\s*(?:주|날)/.test(clause) && !/다음에|나중에/.test(clause)) continue;
+      // '다음 주에 해주세요'는 일정이라 연기 마커(할게요형)에 안 걸린다.
+      // '장판은 다음 주에 할게요'는 범위 연기라 strip이 지우거나 여기서 막는다 (라운드18).
       const spans = conceptSpans(clause).filter((sp) => {
         if (kind === 'separate') return ['scope', 'material', 'waste', 'method'].includes(conceptOf(sp.id)[2]);
         return true;
       });
       if (!spans.length) continue;
       // '폐기물은 수거 안 해도'·'폐기물 버리는 건 저희가'처럼 사이에 낀 낱말도 표적 연결로 본다 (라운드17)
-      const gapClean = (a, b) => /^[\s은는이가을를도만]*(?:값|비용|비|반출|처리|수거|치우기|버리기|버리는\s*건|치우는\s*건|수거하는\s*건|처리하는\s*건|반출하는\s*건)?[\s은는이가을를도만]*$/.test(clause.slice(a, b));
+      const gapClean = (a, b) => /^[\s은는이가을를도만]*(?:값|비용|비|반출|처리|수거|치우기|버리기|버리는\s*건|치우는\s*건|수거하는\s*건|처리하는\s*건|반출하는\s*건|봉투|봉투에\s*담아|담아|담아서|넣어|업체)?[\s은는이가을를도만]*$/.test(clause.slice(a, b));
       const before = spans.filter((sp) => sp.end <= mm.index + 2 && gapClean(sp.end, mm.index));
       const after = kind === 'defer' ? spans.filter((sp) => sp.start >= mm.index + mm[0].length && gapClean(mm.index + mm[0].length, sp.start)) : [];
       const target = before.length ? before[before.length - 1] : after[0];
@@ -432,9 +438,9 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   // 일정·돈·접근 조건·부속품 낱말은 정상 문장이라 통과시킨다(과차단 프로브로 고정).
   if (!['repair', 'labor'].includes(trade)) {
     const UNKNOWN_SIGNAL = [
-      ['keep', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:그대로|남겨\s*(?:두고|주세요)|살려\s*(?:두고|주세요)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두세요|놔두고|놔둬\s*주세요|내버려\s*두|그냥\s*(?:두세요|두고|놔두)|두세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고)|망가뜨리지\s*(?:마세요|말고)|훼손(?:하지|시키지)\s*(?:마세요|말고)|보존(?:해\s*주세요|해주세요|하고)?|지켜\s*(?:주세요|줘)|보호해\s*주세요|재사용|기존[^,.]{0,6}?(?:써\s*주세요|사용|쓸게요)|유지(?:하고|해\s*주세요|해주세요))/g],
-      ['negate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:안\s*(?:해요|합니다|하고|할래요|할게요|하겠습니다|치워도\s*(?:돼요|됩니다)|버려도\s*(?:돼요|됩니다)|처리해도\s*(?:돼요|됩니다))|하지\s*(?:않[가-힣]*|마세요)|빼고|빼주세요|제외(?:입니다|예요|하고)?|싫고|싫어요|필요\s*없[가-힣]*|생략|건너뛰[가-힣]*|부담(?:돼서|되서|스러워서)|비싸서|패스(?:할게요|해주세요)|(?:떼지|빼지|뜯어내지|철거하지|해체하지|제거하지|없애지|치우지|버리지|가져가지|실어가지|수거하지)\s*(?:마세요|말고))/g],
-      ['defer', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:(?:다음에|나중에|추후에|다음번에|나중으로|다음\s*달에|내년에|다음\s*해에)\s*(?:할게요|할래요|하려고|미룰게요|미루려고)|(?:보류|연기)(?:할게요|해주세요|하고))/g],
+      ['keep', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:그대로|남겨\s*(?:두고|주세요)|살려\s*(?:두고|주세요)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고)|망가뜨리지\s*(?:마세요|말고)|훼손(?:하지|시키지)\s*(?:마세요|말고)|보존(?:해\s*주세요|해주세요|하고)?|지켜\s*(?:주세요|줘)|보호해\s*주세요|재사용|기존[^,.]{0,6}?(?:써\s*주세요|사용|쓸게요)|유지(?:하고|해\s*주세요|해주세요))/g],
+      ['negate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:안\s*(?:해요|합니다|하고|할래요|할게요|하겠습니다|치워도\s*(?:돼요|됩니다)|버려도\s*(?:돼요|됩니다)|처리해도\s*(?:돼요|됩니다))|하지\s*(?:않[가-힣]*|마세요)|빼고|빼주세요|제외(?:입니다|예요|하고)?|싫고|싫어요|필요\s*없[가-힣]*|생략|건너뛰[가-힣]*|부담(?:돼서|되서|스러워서)|비싸서|패스(?:할게요|해주세요)|(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\s)[가-힣]{1,7}지\s*(?:마세요|말고|말아))/g],
+      ['defer', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:(?:다음에|나중에|추후에|다음번에|나중으로|다음\s*(?:주|달|해)에|내년에|(?:봄|여름|가을|겨울)에|(?:이사|입주|계약)\s*(?:후|뒤)에?)\s*(?:할게요|할래요|하려고|미룰게요|미루려고)|(?:보류|연기)(?:할게요|해주세요|하고))/g],
       ['self', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:저희가|우리가|제가|직접|알아서|저희\s*쪽에서|우리\s*쪽에서)\s*(?:알아서\s*)?(?:처리|치우|버리|준비|구매|사둘|사올|구해|정리|반출)/g],
       ['separate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:별도(?:입니다|예요|로)?|없이|따로\s*(?:계산|청구|해\s*주세요|해주세요|해요))/g],
     ];
@@ -454,7 +460,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
           if (partialOn && trade === 'demolition') continue; // 품목 철거는 품목 밖 유지가 정상
           signals.push({ kind, concept: `unknown:${noun}`, clause });
           push(kind, `unknown:${noun}`,
-            `'${noun}'은(는) ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 견적에 그 내용이 반영됐는지 확인할 수 없습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`);
+            `'${noun}'${jp(noun, '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 견적에 그 내용이 반영됐는지 확인할 수 없습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`);
         }
       }
     }
