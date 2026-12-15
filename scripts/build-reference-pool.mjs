@@ -53,11 +53,14 @@ const placeOf = (text) => (/상가|매장|카페|식당|음식점|사무실|학�
 // 지역은 시·군·구까지만 (단지명·동·상세 주소 제외)
 function regionOf(region, province) {
   const raw = String(region || '').trim();
+  // 여러 지역을 한 행에 적은 수집값(인천/부산/대전/대구)은 지역 라벨로 읽히지 않는다
+  if (raw.includes('/')) return '여러 지역';
   if (raw && !/단지|아파트|빌라|오피스텔/.test(raw)) {
     const toks = raw.split(/\s+/).filter((t) => !/(동|읍|면|리)$/.test(t) || /(시|군|구)$/.test(t));
     if (toks.length) return toks.slice(0, 2).join(' ');
   }
   const prov = String(province || '').replace(/특별시|광역시|특별자치도|특별자치시/g, '').trim();
+  if (prov.includes('/')) return '여러 지역';
   return prov || '';
 }
 const cleanNote = (text, max = 64) => String(text || '')
@@ -86,13 +89,17 @@ for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cas
     if (!low || !high) { drop('금액 없음'); continue; }
     if (!c.pyeong) { drop('평수 없음'); continue; }
     if (!c.scope) { drop('scope 없음'); continue; }
-    const [trade, scope] = TYPE_MAP[c.type] || [];
+    const [trade, rawScope] = TYPE_MAP[c.type] || [];
     if (!trade) { drop('공종 매핑 없음'); continue; }
+    // 전체철거 오라벨 재분류 (라운드20) — 비고 스스로 부분범위라고 말하면 부분철거다
+    const scope = rawScope === 'full' && /실제 범위는[^.]*만|실제 부분범위|부분범위에|벽·바닥 철거 없음|바닥 보양 후 존치/.test(c.scope || '')
+      ? 'partial' : rawScope;
+    const typeLabel = scope !== rawScope ? '부분철거' : c.type;
     const region = regionOf(c.region, c.province);
     rows.push([
       c.id, trade, scope, Math.round(c.pyeong * 10) / 10, man(low), man(high), c.grade,
       region, placeOf(`${c.scope} ${c.title || ''}`), tri(c.waste_included), tri(c.subsidy_applied),
-      1, tagsOf(c.scope), `${region ? `${region} ` : ''}${c.pyeong}평 ${c.type}`, cleanNote(c.scope),
+      1, tagsOf(c.scope), `${region ? `${region} ` : ''}${c.pyeong}평 ${typeLabel}`, cleanNote(c.scope),
     ]);
   }
 }
@@ -106,7 +113,8 @@ for (const [i, c] of (interior.case_index || []).entries()) {
   if (!c.pyeong) { drop('평수 없음'); continue; }
   const [trade, scope] = TYPE_MAP[c.type] || [];
   if (!trade) { drop('공종 매핑 없음'); continue; }
-  const region = regionOf(c.region, c.province) || String(c.source || '').replace(/^moco100\s*/, '').trim();
+  const sourceRegion = String(c.source || '').replace(/^moco100\s*/, '').trim();
+  const region = regionOf(c.region, c.province) || (sourceRegion.includes('/') ? '여러 지역' : sourceRegion);
   // 제목에서 지역·평수·기간·금액·지원금 꼬리를 걷어낸 품목 요약만 남긴다
   const note = cleanNote(String(c.title || '')
     .replace(/\s*[가-힣]+시\s*·.*$/, '')

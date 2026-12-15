@@ -335,7 +335,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                   </p>
                 </div>
                 <p className="text-xs text-ink-3">
-                  {[r.tierLabel, r.tradeLabel, r.size ? `${r.size}${r.unit}` : '', r.perPyung ? `평당 ${r.perPyung}만` : '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.subsidyLabel, r.gradeLabel].filter(Boolean).join(' · ')}
+                  {[r.tierLabel, r.tradeLabel, r.sizeLabel || (r.size ? `${r.size}${r.unit}` : ''), r.perPyungLabel || '', r.regionLabel, r.scopeLabel, r.placeLabel, r.wasteLabel, r.subsidyLabel, r.gradeLabel].filter(Boolean).join(' · ')}
                 </p>
                 <p className="text-xs text-ink-3">{r.note}</p>
                 <p className="text-2xs text-ink-4">{r.source}</p>
@@ -347,7 +347,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
               </p>
             ) : null}
             <p className="text-xs text-slate-500">
-              실제 발행·계약 견적에서 뽑은 참고값입니다. 평수·층수·철거 범위에 따라 달라집니다.
+              사례 출처·등급은 카드마다 표시했습니다. 범위미기록·시세 참고 사례는 금액 비교에 주의하세요.
             </p>
           </div>
         </Details>

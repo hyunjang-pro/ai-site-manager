@@ -699,7 +699,11 @@ export function classifyRequest(rawText = '', opts = {}) {
       const ask = measureDefaulted.some((i) => i.unit === '평') && measureDefaulted.some((i) => i.unit === 'm')
         ? '면적은 몇 평(또는 몇 ㎡), 길이는 몇 m인지'
         : measureDefaulted[0].unit === '평' ? '몇 평(또는 몇 ㎡)인지' : '길이가 몇 m인지';
-      patch.scopeCheck = { question: `${desc} 철거 규모를 말하지 않아 기본값으로 잡았습니다. ${ask} 확인해 주세요. 규모에 따라 금액이 달라집니다. 확인 전에는 견적을 보낼 수 없습니다.`, signals: ['partial-qty:measure-default'] };
+      // '천장 몰딩'은 몰딩만인지 천장까지인지 갈린다 — 질문에서 천장을 누락하지 않는다 (라운드20 P2)
+      const ceilingMolding = /천장\s*몰딩/.test(text) && !partial.items.some((i) => i.id === 'ceiling')
+        ? " '천장 몰딩'이 몰딩만 뜯는 건지 천장까지 뜯는 건지도 함께 확인해 주세요."
+        : '';
+      patch.scopeCheck = { question: `${desc} 철거 규모를 말하지 않아 기본값으로 잡았습니다. ${ask} 확인해 주세요.${ceilingMolding} 규모에 따라 금액이 달라집니다. 확인 전에는 견적을 보낼 수 없습니다.`, signals: ['partial-qty:measure-default'] };
       hints.push(`면적·길이 품목 규모 확인 필요 — ${desc} 기본값으로 계산 중`);
     }
   }

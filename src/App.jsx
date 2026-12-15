@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, HardHat, Settings } from 'lucide-react';
 import HomeScreen from './components/HomeScreen.jsx';
-import Workspace from './components/Workspace.jsx';
+// 현장 화면(탭·유사사례 풀·문서)은 홈에서 현장을 열 때만 불러온다 — 초기 청크 축소 (라운드20)
+const Workspace = lazy(() => import('./components/Workspace.jsx'));
 import SettingsModal from './components/SettingsModal.jsx';
 import LockScreen from './components/LockScreen.jsx';
 import NewCaseModal from './components/NewCaseModal.jsx';
-import BidsScreen from './components/BidsScreen.jsx';
+const BidsScreen = lazy(() => import('./components/BidsScreen.jsx'));
 import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
@@ -242,7 +243,9 @@ export default function App() {
       </header>
 
       {screen === 'bids' ? (
-        <BidsScreen onImport={handleImportBid} />
+        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">불러오는 중…</p>}>
+          <BidsScreen onImport={handleImportBid} />
+        </Suspense>
       ) : screen === 'home' || !activeCase ? (
         <HomeScreen
           cases={state.cases}
@@ -256,6 +259,7 @@ export default function App() {
           onOpenBids={() => setScreen('bids')}
         />
       ) : (
+        <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-bold text-ink-3">현장 화면을 불러오는 중…</p>}>
         <Workspace
           key={activeCase.id}
           activeCase={activeCase}
@@ -272,6 +276,7 @@ export default function App() {
             showToast('정산 완료 — 보관함으로 옮겼습니다');
           }}
         />
+        </Suspense>
       )}
 
       <NewCaseModal open={newCaseOpen} onClose={() => setNewCaseOpen(false)} onCreate={handleCreate} settings={state.settings} />
