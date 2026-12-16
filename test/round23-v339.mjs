@@ -154,7 +154,7 @@ const simOf = (text) => {
   const sim = simOf('24평 도배만 해주세요');
   ok('도배만 고배율 시세참고 제외 (W-05 250만)', !sim.items.some((i) => i.id === 'W-05'),
     sim.items.map((i) => i.id).join(','));
-  ok('도배만 실사례 유지', sim.items.some((i) => i.id === 'X-041'));
+  ok('도배만 실사례 유지', sim.items.some((i) => i.tier === 'detail')); // 라운드64 extra7 도배 케이스가 상위를 차지해 특정 ID 고정 해제
 }
 {
   const sim = simOf('인력 2명 하루');
@@ -181,15 +181,15 @@ const simOf = (text) => {
 
 // ── F: 케이스 풀 497건 ──
 {
-  ok('풀 508건 재생성(라운드26 갱신)(라운드25 갱신)(라운드24 갱신)', POOL_META.collected === 638 && POOL_META.embedded === 437
-    && POOL_META.detail === 246 && POOL_META.nodetail === 191 && POOL_ROWS.length === 437,
+  ok('풀 508건 재생성(라운드26 갱신)(라운드25 갱신)(라운드24 갱신)', POOL_META.collected === 656 && POOL_META.embedded === 455
+    && POOL_META.detail === 264 && POOL_META.nodetail === 191 && POOL_ROWS.length === 455,
   JSON.stringify(POOL_META));
   ok('r23 신규 케이스 임베딩 3건 (평수·총액 있는 B등급)',
     ['R23-001', 'R23-002', 'R23-003'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
   ok('r23 폐기물처리 제외 (톤수 없음)', !POOL_ROWS.some((r) => r[0] === 'R23-004'));
   ok('풀 개인정보·URL 없음', POOL_ROWS.every((r) => !/https?:|01[016789][-\s]?\d{3,4}/.test(JSON.stringify(r))));
   const full = simOf('24평 철거 해주세요');
-  ok('근거 문구 508·315', full.basis.includes('수집 638건') && full.basis.includes('437건')
+  ok('근거 문구 508·315', full.basis.includes('수집 656건') && full.basis.includes('455건')
     && full.basis.includes('시세 참고 44건'), full.basis);
 }
 

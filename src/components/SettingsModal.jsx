@@ -8,6 +8,7 @@ import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../li
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
+import { buildBackup, supplierFromBackup } from '../lib/backup.js';
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { BigButton, ConfirmSheet, Details, Field, Fold, Modal, Segmented, Select, SmallButton, TextInput, Toggle, cx } from './ui.jsx';
@@ -395,8 +396,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <SmallButton variant="white" onClick={() => {
-              const safe = JSON.parse(JSON.stringify(state));
-              if (safe.settings) delete safe.settings.apiKey;
+              const safe = buildBackup(state, supplier);
               const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
               const a = document.createElement('a');
               a.href = URL.createObjectURL(blob);
@@ -489,8 +489,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         onClose={() => setPendingImport(null)}
         onConfirm={() => {
           const { cleanCases, parsed } = pendingImport;
-          const safeNow = JSON.parse(JSON.stringify(state));
-          if (safeNow.settings) delete safeNow.settings.apiKey;
+          const safeNow = buildBackup(state, supplier);
           const blob = new Blob([JSON.stringify(safeNow, null, 2)], { type: 'application/json' });
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
@@ -498,6 +497,8 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           a.click();
           URL.revokeObjectURL(a.href);
           if (parsed.settings) delete parsed.settings.apiKey;
+          const restoredSupplier = supplierFromBackup(parsed, getSupplier());
+          if (restoredSupplier) { saveSupplier(restoredSupplier); setSupplier(restoredSupplier); }
           setState((prev) => ({ ...prev, cases: cleanCases, settings: { ...prev.settings, ...(parsed.settings || {}), apiKey: prev.settings.apiKey } }));
           setPendingImport(null);
           showToast?.('저장한 장부를 불러왔습니다');

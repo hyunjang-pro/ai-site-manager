@@ -7,6 +7,8 @@ import { GEMINI_KEY_STORAGE } from './gemini.js';
 import { mergeRates, DEFAULT_RATES } from './rates.js';
 
 export const SHARE_HASH_PREFIX = '#share=';
+// 가족 설정 링크 만료 (라운드62): 단가표가 든 링크가 메신저에 오래 남지 않게 7일.
+export const SHARE_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const SHARE_PIN = FAMILY_PIN;
 
 const KEY = `hyunjang-site-manager:${SHARE_PIN}`;
@@ -51,6 +53,7 @@ export function buildSharePayload(settings = {}, supplier = {}, _ignoredSecret =
       },
     },
     t: Date.now(),
+    exp: Date.now() + SHARE_LINK_TTL_MS,
   };
 }
 
@@ -65,7 +68,11 @@ export function decodeShare(code) {
   try {
     const bytes = xorBytes(fromBase64Url(raw), KEY);
     const obj = JSON.parse(fromBytes(bytes));
-    return obj && typeof obj === 'object' ? obj : null;
+    if (!obj || typeof obj !== 'object') return null;
+    // 만료된 링크는 적용하지 않는다 (exp 없는 옛 링크는 만든 시각 t로 판정)
+    const exp = Number(obj.exp) || (Number(obj.t) ? Number(obj.t) + SHARE_LINK_TTL_MS : 0);
+    if (exp && Date.now() > exp) return null;
+    return obj;
   } catch (e) {
     return null;
   }

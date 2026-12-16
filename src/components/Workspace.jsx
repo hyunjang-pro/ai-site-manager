@@ -15,6 +15,7 @@ import ProfitTab from './tabs/ProfitTab.jsx';
 import BuildTab from './tabs/BuildTab.jsx';
 import DocTab from './tabs/DocTab.jsx';
 import { BigButton, ConfirmSheet, TradeIcon, cx } from './ui.jsx';
+import CustomerShowMode from './CustomerShowMode.jsx';
 
 // 6단계 — 정보 → 가견적(보내기) → 답사 → 금액(판단) → 시공 → 문서. 한 줄 6칸, 숫자+글자만.
 export const TABS = [
@@ -39,6 +40,7 @@ export default function Workspace({
   onOpenSettings,
 }) {
   const [docView, setDocView] = useState('quote');
+  const [showMode, setShowMode] = useState(false);
   const [stageSheet, setStageSheet] = useState(false);
   const [pendingStage, setPendingStage] = useState(null);
   const calc = useMemo(() => computeEstimate(activeCase), [activeCase]);
@@ -69,6 +71,18 @@ export default function Workspace({
   };
   const nextTab = TABS[tab]; // tab(1~6) → 다음 단계는 TABS[tab]
 
+  if (showMode) {
+    return (
+      <CustomerShowMode
+        c={activeCase}
+        calc={calc}
+        design={design}
+        waste={waste}
+        onExit={() => setShowMode(false)}
+      />
+    );
+  }
+
   return (
     <main className="mx-auto max-w-3xl pb-32">
       {/* 현장 요약 한 줄 + 상태 칩(읽기 전용) + 6탭 한 줄 — 핵심 숫자가 첫 화면에 */}
@@ -94,6 +108,14 @@ export default function Workspace({
               {calc.netProfitBuffered <= 0 ? <span className="ml-1 font-bold text-rose-700">손해 위험</span> : calc.isUncertain ? <span className="ml-1 font-bold text-amber-700">정보 부족</span> : null}
             </span>
           </p>
+          <button
+            type="button"
+            onClick={() => setShowMode(true)}
+            aria-label="손님께 보여주기 모드 켜기 (내부 금액 숨김)"
+            className="flex min-h-12 shrink-0 items-center rounded-full bg-emerald-50 px-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 active:bg-emerald-100"
+          >
+            손님께 보여주기
+          </button>
           {/* 상태는 눌러도 바로 바뀌지 않는다 — 시트에서 골라야 바뀐다 (오터치 정산 방지) */}
           <button
             type="button"

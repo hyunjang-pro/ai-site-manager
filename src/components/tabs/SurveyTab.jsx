@@ -45,9 +45,9 @@ export default function SurveyTab({ c, update, calc, showToast }) {
 
   return (
     <div className="space-y-4">
-      <ChangeQuick c={c} update={update} calc={calc} showToast={showToast} />
-
       <SiteIdentifyCard c={c} update={update} calc={calc} />
+
+      <ChangeQuick c={c} update={update} calc={calc} showToast={showToast} />
 
       <SurveyGuideCard c={c} update={update} calc={calc} />
 
@@ -106,14 +106,14 @@ function SiteIdentifyCard({ c, update, calc }) {
   const tap = (axis, patch, value = 'answered') => { recordFunnel({ type: 'identify', axis, trade, value }); update(patch); };
   const Btn = ({ active, onClick, children }) => (
     <button type="button" onClick={onClick}
-      className={`min-h-14 flex-1 rounded-2xl px-3 py-3 text-base font-bold leading-6 ${active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-ink'}`}>
-      {children}
+      className={`min-h-14 rounded-2xl px-3 py-3 text-base font-bold leading-6 ${active ? 'bg-slate-900 text-white ring-2 ring-slate-900 ring-offset-2' : 'bg-slate-100 text-ink'}`}>
+      {active ? '✓ ' : ''}{children}
     </button>
   );
   const Row = ({ label, children }) => (
     <div>
       <p className="mb-1.5 text-sm font-bold text-ink">{label}</p>
-      <div className="flex gap-2">{children}</div>
+      <div className="grid grid-cols-2 gap-2">{children}</div>
     </div>
   );
   return (
@@ -137,8 +137,8 @@ function SiteIdentifyCard({ c, update, calc }) {
             <Btn active={c.bathroom?.methodAnswered && c.bathroom?.method === 'full'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'full', mode: '', methodAnswered: true }, tileRemain: false })}>올수리</Btn>
             <Btn active={c.bathroom?.method === 'overlay'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'overlay', mode: '', methodAnswered: true }, tileRemain: true })}>덧방</Btn>
             <Btn active={c.bathroom?.mode === 'tileOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: '', mode: 'tileOnly', methodAnswered: true }, tileRemain: true })}>타일만</Btn>
-            <Btn active={c.bathroom?.mode === 'fixtureOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: '', mode: 'fixtureOnly', methodAnswered: true } })}>도기만</Btn>
-            <Btn active={c.bathroom?.method === 'unknown'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'unknown', mode: '', methodAnswered: false } }, 'unknown')}>아직 몰라요</Btn>
+            <Btn active={c.bathroom?.mode === 'fixtureOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: '', mode: 'fixtureOnly', methodAnswered: true }, tileRemain: false })}>도기만</Btn>
+            <Btn active={c.bathroom?.method === 'unknown'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'unknown', mode: '', methodAnswered: false }, tileRemain: false }, 'unknown')}>아직 몰라요</Btn>
           </Row>
         ) : null}
         {has('demolition') ? (
@@ -147,6 +147,19 @@ function SiteIdentifyCard({ c, update, calc }) {
               <Btn active={c.demolition?.scopeKind === 'finish'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'finish', scopeConfirmed: true } })}>마감만</Btn>
               <Btn active={c.demolition?.scopeKind === 'strip'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'strip', scopeConfirmed: true } })}>뜯기만</Btn>
               <Btn active={c.demolition?.scopeKind === 'restore'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'restore', scopeConfirmed: true } })}>원래대로 복구</Btn>
+              <Btn active={c.demolition?.scopeKind === 'fixture'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'fixture', scopeConfirmed: true } })}>집기만 빼요</Btn>
+              <Btn active={c.demolition?.scopeKind === 'structural'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'structural', scopeConfirmed: true } })}>건물 전체</Btn>
+              <Btn active={c.demolition?.scopeKind === 'unknown'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'unknown', scopeConfirmed: false } }, 'unknown')}>아직 몰라요</Btn>
+            </Row>
+            <Row label="여기는 가게예요, 집이에요?">
+              <Btn active={c.placeAnswer === 'commercial'} onClick={() => tap('place', { place: 'commercial', placeAnswer: 'commercial' })}>가게(상가)예요</Btn>
+              <Btn active={c.placeAnswer === 'residential'} onClick={() => tap('place', { place: 'residential', placeAnswer: 'residential' })}>집이에요</Btn>
+              <Btn active={c.placeAnswer === 'unknown'} onClick={() => tap('place', { place: '', placeAnswer: 'unknown' }, 'unknown')}>아직 몰라요</Btn>
+            </Row>
+            <Row label="폐업 지원금을 받아요?">
+              <Btn active={c.survey?.subsidyBasis === 'gross'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'gross' } })}>받아요</Btn>
+              <Btn active={c.survey?.subsidyBasis === 'none'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'none' } })}>안 받아요</Btn>
+              <Btn active={c.survey?.subsidyBasis === 'unknown'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
             </Row>
             <Row label="뜯은 쓰레기는 누가 치워요?">
               <Btn active={c.survey?.wasteIncluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteIncluded: true, wasteExcluded: false, wasteBasis: 'included' } })}>우리가 치워요</Btn>

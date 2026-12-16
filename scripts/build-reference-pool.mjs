@@ -87,7 +87,7 @@ const drop = (reason) => { excluded[reason] = (excluded[reason] || 0) + 1; };
 let collected = 0;
 
 // ── 범위확인 실사례 (extra·r14·extra2·r18·r19·r20·r21) ──
-for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json', 'quote-cases-extra3.json', 'quote-cases-extra4.json', 'quote-cases-extra5.json', 'quote-cases-extra6a.json', 'quote-cases-extra6b.json', 'quote-cases-extra6c.json']) {
+for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json', 'quote-cases-extra3.json', 'quote-cases-extra4.json', 'quote-cases-extra5.json', 'quote-cases-extra6a.json', 'quote-cases-extra6b.json', 'quote-cases-extra6c.json', 'quote-cases-extra7.json']) {
   for (const c of read(file).cases) {
     collected += 1;
     if (!['A', 'B'].includes(c.grade)) { drop('C/D등급'); continue; }
