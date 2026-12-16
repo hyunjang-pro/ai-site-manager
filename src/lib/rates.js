@@ -43,6 +43,14 @@ export const DEFAULT_RATES = {
     perTon: 32, // 중간처리 72,721원/톤 + 수집운반·상차 인건비
     loading: 19, // 상차 인부 1일
     ticket: 3, // 폐기물 처리확인서·행정
+    woodTruck: 0, // 폐목재 반출 1회 (라운드40 — 가족이 직접 넣는 값, 0이면 안 넣음)
+  },
+  // 부위별 부분철거 평당 단가 (라운드40) — 0이면 사람·일 모델로 계산, 값을 넣으면 그 단가로 계산
+  partial: {
+    ceiling: 0, // 천장 철거 만원/평
+    wall: 0, // 벽체·벽지 철거 만원/평
+    floor: 0, // 바닥(장판·마루) 철거 만원/평
+    kitchen: 0, // 주방(싱크대) 철거 만원/곳
   },
   plaster: {
     mortar: 2.8, // 바닥 미장(몰탈) 시공 ㎡당
@@ -87,6 +95,7 @@ export const DEFAULT_RATES = {
     adminReport: 8, // 관리사무소 신고·동의서 대행
     materialLift: 15, // 자재 양중
     cleanup: 45, // 마무리 청소(34평 기준)
+    overhead: 0, // 공과잡비 현장 1곳 (라운드40 — 가족이 직접 넣는 값, 0이면 안 넣음)
   },
   minimumJob: 40, // 단품 공사 최소 공사비 하한
   minimumDemolitionSmall: 150, // 12평 이하 전체철거·원복 손님 가격 하한 (부분·마감 단품 제외)
@@ -94,12 +103,27 @@ export const DEFAULT_RATES = {
 
 export const RATE_FIELDS = [
   {
-    group: '인건비 — 철거·기본 인부',
-    icon: '👷',
-    hint: '하루 일당입니다. 이 값으로 노무비를 계산합니다.',
+    group: '우리 단가 — 자주 바꾸는 것',
+    icon: '⭐',
+    hint: '기공·조공 일당과 폐기물·공과잡비입니다. 우리 집 실제 값으로 바꾸세요. 0으로 두면 공과잡비·폐목재는 견적에 넣지 않습니다.',
+    core: true,
     fields: [
-      { path: ['labor', 'demolition'], label: '철거 기공', unit: '만원/일' },
-      { path: ['labor', 'helper'], label: '보조·보조 인부', unit: '만원/일' },
+      { path: ['labor', 'demolition'], label: '기공 일당', unit: '만원/일' },
+      { path: ['labor', 'helper'], label: '조공 일당', unit: '만원/일' },
+      { path: ['waste', 'truckMixed'], label: '혼합폐기물 1대 (2.5톤)', unit: '만원/대' },
+      { path: ['waste', 'woodTruck'], label: '폐목재 반출', unit: '만원/회' },
+      { path: ['site', 'overhead'], label: '공과잡비 (현장 1곳)', unit: '만원' },
+    ],
+  },
+  {
+    group: '부위별 부분철거 평당 단가',
+    icon: '🧱',
+    hint: '0으로 두면 인원·일수로 계산합니다. 평당 값을 넣으면 그 값으로 계산합니다. (참고: 타 업체 공개 단가는 천장 0.9만·벽체 1.98만·바닥 1.62만/평 수준이나 폐기물·최소 출동이 빠진 값이라 그대로 넣으면 손해 볼 수 있습니다)',
+    fields: [
+      { path: ['partial', 'ceiling'], label: '천장 철거', unit: '만원/평' },
+      { path: ['partial', 'wall'], label: '벽체·벽지 철거', unit: '만원/평' },
+      { path: ['partial', 'floor'], label: '바닥 철거', unit: '만원/평' },
+      { path: ['partial', 'kitchen'], label: '주방 철거 추가', unit: '만원/곳' },
     ],
   },
   {
@@ -143,7 +167,6 @@ export const RATE_FIELDS = [
     group: '폐기물 차량·장비',
     icon: '🚛',
     fields: [
-      { path: ['waste', 'truckMixed'], label: '지방 혼합 반출 내부단가', unit: '만원/대' },
       { path: ['waste', 'truckHeavy'], label: '5톤 중량 (견적)', unit: '만원/대' },
       { path: ['waste', 'truck1'], label: '1톤차 실비', unit: '만원/대' },
       { path: ['waste', 'truck25'], label: '2.5톤차 실비', unit: '만원/대' },
@@ -207,7 +230,7 @@ export const RATE_FIELDS = [
 // 직종 목록 — 설정 일당과 '인부 종류' 고르기에 같이 쓴다.
 export const LABOR_ROLES = [
   { key: 'demolition', label: '철거 기공' },
-  { key: 'helper', label: '보조·보조 인부' },
+  { key: 'helper', label: '조공 (보조 인부)' },
   { key: 'wallpaper', label: '도배 기공' },
   { key: 'bathroom', label: '타일·욕실 기공' },
   { key: 'kitchen', label: '주방 설치 기공' },
@@ -297,6 +320,17 @@ export function setRate(rates, path, value) {
     }
   });
   return next;
+}
+
+// 기본값과 다른 칸 목록 — 설정 화면 표시와 '이미 만든 현장에도 적용' 판단에 쓴다.
+export function diffRateFields(rates) {
+  const out = [];
+  RATE_FIELDS.forEach((g) => g.fields.forEach((f) => {
+    const cur = Number(rateRaw(rates, f.path));
+    const def = getRate(DEFAULT_RATES, f.path, 0);
+    if (Number.isFinite(cur) && cur !== def) out.push({ ...f, value: cur, defaultValue: def });
+  }));
+  return out;
 }
 
 // 저장 직전 정리 — 비어 있거나 숫자가 아닌 칸은 기본 단가표 값으로 되돌린다.

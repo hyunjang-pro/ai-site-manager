@@ -268,6 +268,13 @@ export default function Workspace({
       {/* 다음 단계 */}
       <div className="bottom-bar fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/70 bg-white px-4 pt-2.5 shadow-[0_-6px_18px_rgba(15,23,42,0.06)] no-print">
         <div className="mx-auto max-w-3xl">
+          {/* 하단 고정 예상 합계 — 어느 단계에서든 지금 금액이 보인다 (라운드40 벤치마크 응용) */}
+          <div className="mb-2 flex items-center justify-between px-1" aria-label="지금 예상 금액">
+            <span className="text-sm font-semibold text-ink-3">지금 예상 금액</span>
+            <span className="text-xl font-extrabold text-ink">
+              {calc.clientPrice > 0 ? `${calc.clientPrice.toLocaleString()}만원` : '규모 확인 필요'}
+            </span>
+          </div>
           <BigButton variant={tab === 6 ? 'ghost' : 'primary'} className="w-full" onClick={goNext}>
             {tab < 6 ? (
               <>

@@ -1397,6 +1397,19 @@ export function computeEstimate(c, opts = {}) {
     }
   }
 
+  // 우리 단가 (라운드40) — 공과잡비·폐목재는 가족이 설정에서 넣은 값만 반영한다.
+  // 기본값 0이면 아무것도 붙지 않아 기존 견적·백테스트가 그대로다.
+  const overheadCost = Math.max(0, getRate(rates, ['site', 'overhead'], 0));
+  if (overheadCost > 0 && trade !== 'waste' && trade !== 'labor') {
+    equipTotal += overheadCost;
+    items.push({ id: 'overhead', category: '장비', name: '공과잡비', detail: '우리 단가 (현장 1곳)', amount: overheadCost });
+  }
+  const woodCost = Math.max(0, getRate(rates, ['waste', 'woodTruck'], 0));
+  if (woodCost > 0 && trade === 'demolition' && demolitionKind !== 'partial' && c?.survey?.wasteExcluded !== true) {
+    wasteTotal += woodCost;
+    items.push({ id: 'waste_wood', category: '폐기물', name: '폐목재 반출', detail: '우리 단가 (1회)', amount: woodCost });
+  }
+
   const baseLabor = laborTotal;
   const baseMaterial = materialTotal;
 

@@ -606,6 +606,20 @@ export function composeCase({ trade = 'demolition', patch = {}, settings = {} } 
   return merged;
 }
 
+// 새 단가를 이미 만든 현장에도 적용 (라운드40) — 단가 스냅샷만 교체한다.
+// 이미 보낸 견적서 버전(스냅샷 문서)과 손님과 합의한 금액(customClientPrice)은
+// 건드리지 않는다. 정산이 끝난 현장(stage done)도 그대로 둔다.
+export function applyRatesToCases(cases, rates) {
+  const snapshot = mergeRates(DEFAULT_RATES, rates || {});
+  let applied = 0;
+  const next = (Array.isArray(cases) ? cases : []).map((c) => {
+    if (!c || c.stage === 'closed' || c.archived) return c;
+    applied += 1;
+    return { ...c, unitPriceSnapshot: cloneRates(snapshot), ratesAppliedAt: new Date().toISOString() };
+  });
+  return { cases: next, applied };
+}
+
 export function newCase(trade = 'demolition', rates = null) {
   const snapshot = cloneRates(rates || DEFAULT_RATES);
   return baseCase({

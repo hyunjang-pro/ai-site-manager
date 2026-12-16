@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpFromLine, Copy, ExternalLink, HardHat, Loader2, MapPin, Truck } from 'lucide-react';
 import { BUFFER_OPTIONS, REGIONS } from '../lib/constants.js';
-import { DEFAULT_RATES, RATE_FIELDS, cloneRates, getRate, mergeRates, normalizeRates, perPyeong, rateRaw, setRate } from '../lib/rates.js';
-import { resetState, sanitizeStoredCase, dedupeCaseIds } from '../lib/storage.js';
+import { DEFAULT_RATES, RATE_FIELDS, cloneRates, diffRateFields, getRate, mergeRates, normalizeRates, perPyeong, rateRaw, setRate } from '../lib/rates.js';
+import { resetState, sanitizeStoredCase, dedupeCaseIds, applyRatesToCases } from '../lib/storage.js';
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare } from '../lib/share.js';
@@ -61,6 +61,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
   });
   const [rates, setRates] = useState(() => mergeRates(DEFAULT_RATES, state.settings.rates || {}));
   const [rateSearch, setRateSearch] = useState('');
+  const [applyToExisting, setApplyToExisting] = useState(true);
   const [pendingImport, setPendingImport] = useState(null);
   const [resetAsk, setResetAsk] = useState(false);
   const snapshotRef = useRef(null);
@@ -105,8 +106,10 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
   const save = () => {
     const businessName = String(supplier.name || '').trim();
     const supplierInfo = { ...supplier, name: businessName };
+    const normalizedRates = normalizeRates(rates);
     setState((prev) => ({
       ...prev,
+      cases: applyToExisting ? applyRatesToCases(prev.cases, normalizedRates).cases : prev.cases,
       settings: {
         ...prev.settings,
         region,
@@ -114,12 +117,12 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         apiKey: apiKey.trim(),
         useAi: !!apiKey.trim(),
         agencyFeeRate: Number(agencyFeeRate) || 10,
-        rates: normalizeRates(rates),
+        rates: normalizedRates,
       },
     }));
     setGeminiKey(apiKey.trim());
     saveSupplier(supplierInfo);
-    showToast(apiKey.trim() ? '설정을 저장했습니다 — AI 분석이 켜졌습니다' : '설정을 저장했습니다');
+    showToast(applyToExisting ? '설정을 저장했습니다 — 지금 현장 금액에도 새 단가가 반영됩니다' : '설정을 저장했습니다 — 새 현장부터 적용됩니다');
     onClose();
   };
 
@@ -202,13 +205,28 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
 
       </Fold>
 
-      <Fold label="③ 단가표" hint="앞으로 새로 만드는 현장부터 적용됩니다">
+      <Fold label="③ 우리 단가" hint="기공·조공 일당, 폐기물, 공과잡비를 직접 넣으세요">
       {/* 우리 집 기본 단가표 */}
       <div className="rounded-2xl bg-slate-50 p-3.5">
         
-        <p className="mt-1 text-xs leading-5 text-ink-3">
-          여기 값을 바꾸면 <b className="text-ink-2">앞으로 새로 만드는 현장</b>부터 적용됩니다. 이미 만든 현장은 그때 단가 그대로 남습니다.
+        <p className="mt-1 text-sm leading-6 text-ink-2">
+          우리 집 실제 단가를 넣으세요. 저장하면 <b>지금 보고 있는 현장 금액·신호등</b>에도 바로 반영됩니다.
+          이미 손님에게 보낸 견적서와 합의한 금액은 바뀌지 않습니다.
         </p>
+        <div className="mt-2">
+          <Toggle
+            checked={applyToExisting}
+            onChange={setApplyToExisting}
+            label="이미 만든 현장에도 새 단가 적용"
+            hint="끄면 앞으로 새로 만드는 현장에만 적용됩니다. 정산 끝난 현장은 어느 쪽이든 그대로입니다."
+          />
+        </div>
+        {diffRateFields(rates).length ? (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+            기본값과 다른 단가 {diffRateFields(rates).length}개: {diffRateFields(rates).slice(0, 4).map((f) => `${f.label} ${f.value}${f.unit.replace('만원', '만')}`).join(' · ')}
+            {diffRateFields(rates).length > 4 ? ' 외' : ''}
+          </p>
+        ) : null}
 
         <div className="mt-2">
           <TextInput value={rateSearch} onChange={(e) => setRateSearch(e.target.value)} placeholder="단가 찾기 (예: 도배, 인건비)" aria-label="단가 찾기" />
@@ -219,7 +237,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
             if (!fields.length) return null;
             const Icon = GROUP_ICON[group.group] || HardHat;
             return (
-              <Details key={group.group} label={group.group} defaultOpen={!!rateSearch.trim()}>
+              <Details key={group.group} label={group.group} defaultOpen={!!rateSearch.trim() || !!group.core}>
                 {group.hint ? (
                   <p className="mb-2 text-xs font-medium leading-5 text-ink-3">{group.hint}</p>
                 ) : null}
@@ -248,8 +266,17 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                           }
                         }}
                         aria-label={f.label}
-                        className="num w-full border-0 bg-transparent p-0 text-base font-bold text-ink outline-none focus:ring-0"
+                        className={`num w-full border-0 bg-transparent p-0 font-bold text-ink outline-none focus:ring-0 ${group.core ? 'py-1 text-2xl' : 'text-base'}`}
                       />
+                      {Number(rateRaw(rates, f.path)) !== getRate(DEFAULT_RATES, f.path, 0) ? (
+                        <button
+                          type="button"
+                          className="mt-0.5 block min-h-8 text-left text-xs font-bold text-brand-strong"
+                          onClick={() => setRates((prev) => setRate(prev, f.path, getRate(DEFAULT_RATES, f.path, 0)))}
+                        >
+                          기본 {getRate(DEFAULT_RATES, f.path, 0)}만과 다름 · 기본값으로
+                        </button>
+                      ) : null}
                       {String(f.unit).includes('㎡') ? (
                         <span className="mt-0.5 block text-xs font-semibold leading-3 text-brand-strong/80">
                           (평당 약 {perPyeong(getRate(rates, f.path))}만)

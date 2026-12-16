@@ -26,6 +26,7 @@ export const PARTIAL_ITEMS = {
   floor: { label: '장판·마루', unit: '평', skilled: 1, helper: 0, daysPer: 0.03, minDays: 0.5, wastePer: 0.3, tonsPer: 0.01, consum: 1, defaultQty: 10, hint: '장판·마루 뜯어 마대' },
   decoTile: { label: '데코타일', unit: '평', skilled: 1, helper: 0, daysPer: 0.05, minDays: 0.5, wastePer: 1.2, tonsPer: 0.03, consum: 1, defaultQty: 10, hint: '데코타일·카펫 뜯어 마대 (장판보다 무겁다)' },
   woodFloor: { label: '마루', unit: '평', skilled: 1, helper: 0, daysPer: 0.05, minDays: 0.5, wastePer: 0.9, tonsPer: 0.02, consum: 1, defaultQty: 10, hint: '마루·합판 뜯어 마대 (못·본드 제거)' },
+  wall: { label: '벽체', unit: '평', skilled: 1, helper: 1, daysPer: 0.1, minDays: 0.5, wastePer: 3, tonsPer: 0.08, consum: 2, defaultQty: 10, hint: '벽체·석고 해체 후 반출' },
   wallpaper: { label: '벽지·도배지', unit: '평', skilled: 1, helper: 0, daysPer: 0.05, minDays: 0.5, wastePer: 1.2, tonsPer: 0.02, consum: 1, defaultQty: 15, hint: '벽지·초배지 긁어내기' },
   bathroom: { label: '욕실·화장실', unit: '칸', skilled: 2, helper: 1, daysPer: 0.35, minDays: 0.5, wastePer: 20, tonsPer: 0.4, consum: 2, defaultQty: 1, hint: '타일·도기·천장 해체' },
   shelf: { label: '선반·수납', unit: '개', skilled: 0, helper: 1, daysPer: 0.1, minDays: 0.25, wastePer: 3, tonsPer: 0.05, consum: 1, defaultQty: 1, hint: '벽 선반·수납장 분해' },
@@ -60,6 +61,7 @@ const ITEM_MATCHERS = [
   ['decoTile', /데코타일|카펫/],
   ['woodFloor', /마루/],
   ['floor', /장판|바닥재/],
+  ['wall', /벽체\s*철거|벽체\s*해체|벽\s*철거/],
   ['wallpaper', /벽지|도배지|합지|실크/],
   ['window', /분합창|분합문|샷시|샤시|창호|창틀|유리창|창문|미서기|붙박이창|이중창/],
   ['ceiling', /텍스|천장\s*재|천장\s*철거|천장\s*일부/],
@@ -163,7 +165,7 @@ export function detectPartial(rawText = '') {
   // 넘겨서 이런 현장이 '34평 전체 인테리어'·34평 철거 600만~1,000만원으로 계산됐다.
   // 다만 '25평 학원 칸막이 철거'처럼 장소+평수만 있고 공간 이름이 없으면 건물 전체 일이다.
   if (pyungVal >= 6 && !ROOM_WORDS.test(t)) {
-    const areaOnly = ids.every((id) => ['floor', 'wallpaper', 'woodFloor', 'decoTile'].includes(id));
+    const areaOnly = ids.every((id) => ['floor', 'wallpaper', 'woodFloor', 'decoTile', 'ceiling', 'wall'].includes(id));
     if (!areaOnly) return { on: false };
   }
 
@@ -227,9 +229,50 @@ export function partialOf(c) {
 }
 
 // 부분 철거 원가 계산 — 노무·폐기물·소모품·장비(스카이차/사다리차)
+// 부위별 평당 단가 (라운드40) — 설정에서 값을 넣은 부위는 사람·일 모델 대신
+// 평당 단가×수량으로 계산한다. 0이면 기존 모델 그대로다.
+const PARTIAL_RATE_KEY = { ceiling: 'ceiling', wall: 'wall', wallpaper: 'wall', floor: 'floor', woodFloor: 'floor', decoTile: 'floor', sink: 'kitchen' };
 export function partialPlan(c, rates) {
   const info = partialOf(c);
   if (!info.on) return null;
+  if (!c?.__partialModelOnly) {
+    const overrideItems = [];
+    const modelItems = [];
+    info.items.forEach((it) => {
+      const key = PARTIAL_RATE_KEY[it.id];
+      const rate = key ? getRate(rates, ['partial', key], 0) : 0;
+      if (rate > 0) overrideItems.push({ ...it, rate });
+      else modelItems.push(it);
+    });
+    if (overrideItems.length) {
+      const base = modelItems.length
+        ? partialPlan({ ...c, __partialModelOnly: true, demolition: { mode: 'partial', items: modelItems, access: info.access, exterior: info.exterior } }, rates)
+        : null;
+      const lines = overrideItems.map((it) => {
+        const def = PARTIAL_ITEMS[it.id];
+        const qty = Math.max(0.5, Number(it.qty) || def?.defaultQty || 1);
+        return {
+          id: `partial_rate_${it.id}`, category: '노무',
+          name: `${def?.label || it.id} ${qty}${def?.unit || ''} 철거`,
+          detail: `평당 단가 ${it.rate}만원 × ${qty}${def?.unit || ''} (우리 단가)`,
+          amount: Math.round(qty * it.rate),
+        };
+      });
+      const overrideTotal = lines.reduce((sum, l) => sum + l.amount, 0);
+      return {
+        info,
+        items: [...lines, ...(base?.items || [])],
+        labor: Math.round((base?.labor || 0) + overrideTotal),
+        waste: Math.round(base?.waste || 0),
+        equip: base?.equip || 0,
+        days: base?.days || 1,
+        crewSize: base?.crewSize || 2,
+        crewPlan: base?.crewPlan || { crew: 2, days: 1, manDays: 2, why: '부위별 평당 단가로 계산' },
+        crewDays: base?.crewDays || 2,
+        summary: `${info.items.map((it) => `${PARTIAL_ITEMS[it.id].label} ${it.qty}${PARTIAL_ITEMS[it.id].unit}`).join(' + ')} 철거`,
+      };
+    }
+  }
   const skilledRate = getRate(rates, ['labor', 'demolition'], 22);
   const helperRate = getRate(rates, ['labor', 'helper'], 17);
   let waste = 0;
