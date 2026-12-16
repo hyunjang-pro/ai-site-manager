@@ -142,14 +142,15 @@ const gateOpen = (c, calc, kind) => !docGate(c, calc, kind, 'x').missing.some((m
       maxFlat = Math.max(maxFlat, flat);
     }
     ok(`${dk || '미확인'} 5~60평 단조성 역전 0건`, !rev, rev);
-    ok(`${dk || '미확인'} 최대 점프 16% 미만`, maxJump < 0.16, `${(maxJump * 100).toFixed(1)}%`);
+    ok(`${dk || '미확인'} 최대 점프 19% 미만(라운드46 하한 우선)`, maxJump < 0.19, `${(maxJump * 100).toFixed(1)}%`);
     ok(`${dk || '미확인'} 동일가 연속 구간 ≤2평`, maxFlat <= 2, `최대 ${maxFlat}평`);
   }
   // 이틀형 18→19평: 174→258만(+48%)이 캡으로 눌리고 계단이 몇 평에 나뉜다
   const two18 = demoPrice(18, 'twoDay');
   const two19 = demoPrice(19, 'twoDay');
   const two22 = demoPrice(22, 'twoDay');
-  ok('이틀형 18→19평 점프 16% 미만', two19 / two18 - 1 < 0.16, `18평 ${two18} → 19평 ${two19}`);
+  // 라운드46: 하한(최소마진 8%)이 점프 캡보다 우선해 17.7%까지 허용 — 적자 가격으로 캡을 맞추지 않는다
+  ok('이틀형 18→19평 점프 19% 미만', two19 / two18 - 1 < 0.19, `18평 ${two18} → 19평 ${two19}`);
   ok('이틀형 계단은 22평에서 원래 수준 회복', two22 >= 250, `22평 ${two22}`); // 라운드13 번들A 축소 반영
   // 하루형 하한 평탄(5~16평 전부 150만) 해소
   ok('하루형 5평 < 12평 < 16평', demoPrice(5, 'oneDay') < demoPrice(12, 'oneDay') && demoPrice(12, 'oneDay') < demoPrice(16, 'oneDay'),

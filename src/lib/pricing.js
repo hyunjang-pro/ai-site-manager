@@ -1870,7 +1870,8 @@ export function computeEstimate(c, opts = {}) {
   const clampSuggested = (price, buf) => {
     let v = price;
     if (jumpCap > 0 && v > jumpCap) v = jumpCap;
-    const defenseFloor = Math.ceil(baseDirectCost * (1 + buf / 100) * 1.03);
+    // 라운드46 적자 회피: 하한 = 예비비 포함 원가 ÷ (1−최소마진 8%). 신호등 빨강 기준과 같은 값.
+    const defenseFloor = Math.ceil(baseDirectCost * (1 + buf / 100) / 0.92);
     if (v < defenseFloor) v = defenseFloor;
     if (minJob > 0 && v < minJob) v = minJob;
     if (monoFloor > v) v = monoFloor;
@@ -1885,7 +1886,7 @@ export function computeEstimate(c, opts = {}) {
     const days = Math.max(1, parseInt(c?.laborDays, 10) || 1);
     quotedLabor = Math.round(people * days * laborChargeOf(rates, notes));
     // 청구 단가가 원가보다 낮으면 원가 최소 금액까지 올린다(적자 확정가 금지)
-    quotedLabor = Math.max(quotedLabor, Math.ceil(baseDirectCost * (1 + bufferRate / 100) * 1.03));
+    quotedLabor = Math.max(quotedLabor, Math.ceil(baseDirectCost * (1 + bufferRate / 100) / 0.92));
   }
   let baseClientPrice = customPrice !== null ? Math.max(customPrice, 0) : quotedLabor !== null ? quotedLabor : suggestedPrice;
 
@@ -2174,7 +2175,10 @@ export function computeEstimate(c, opts = {}) {
     rangeMin: interval.typicalLow,
     rangeMax: interval.typicalHigh,
     rangeBase: clientPrice,
-    minimumDefense: Math.round(costWithBuffer * 1.05),
+    minimumDefense: Math.ceil(costWithBuffer / 0.92),
+    // 하한(원가+최소마진 8%) — 이 아래로 부르면 적자 위험. 가격 인하와 분리해 고정한다(라운드46).
+    floorPrice: Math.ceil(costWithBuffer / 0.92),
+    belowFloor: clientPrice > 0 && clientPrice < Math.ceil(costWithBuffer / 0.92),
     minApplied,
     minJob,
     plan,

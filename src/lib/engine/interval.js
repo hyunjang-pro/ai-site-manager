@@ -334,8 +334,14 @@ export function estimateInterval(ctx = {}) {
   if (trade === 'demolition' && ctx.durationKind === 'multiDay') {
     notes.push('며칠 걸리는 현장은 금액 편차가 커서 범위를 넓게 봤어요.');
   }
+  // 라운드46: 계약가 유도 목표 — 점추정 +8%를 보통 범위 안으로 클램프.
+  // 비대칭 손실(과소 가중) 측정에서 +5~10%가 적정, 상단 전액은 과했다.
+  // 신뢰도 낮음이면 숨긴다. 손님 문서 비노출, 자동 확정 없음.
+  const targetPrice = level === 'low' ? null
+    : Math.round(Math.max(median, Math.min(typicalHigh, price * 1.08)));
   return {
     notes,
+    targetPrice,
     typicalLow,
     typicalHigh,
     wideLow,

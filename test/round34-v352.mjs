@@ -107,8 +107,8 @@ ok('욕실 2칸 원가(철거비 누락 없음)', bath2.cost === 514, JSON.strin
 ok('conformal δ', CONFORMAL_DELTA.typical === 0.028 && CONFORMAL_DELTA.wide === 0.038, JSON.stringify(CONFORMAL_DELTA));
 
 // ── extra4 풀 ──
-ok('풀 585/384/193/191 (라운드38 extra5)', POOL_META.collected === 585 && POOL_META.embedded === 384
-  && POOL_META.detail === 193 && POOL_META.nodetail === 191, JSON.stringify(POOL_META));
+ok('풀 585/384/193/191 (라운드38 extra5)', POOL_META.collected === 638 && POOL_META.embedded === 437
+  && POOL_META.detail === 246 && POOL_META.nodetail === 191, JSON.stringify(POOL_META));
 const x4 = POOL_ROWS.filter((r) => r[0].startsWith('X4-'));
 ok('extra4 39건 임베딩', x4.length === 39, `${x4.length}`);
 ok('extra4 평수미기록 3건 규모0', x4.filter((r) => r[3] === 0).length === 3);

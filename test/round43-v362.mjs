@@ -15,7 +15,8 @@ function intake(text){const r=classifyRequest(text);const c=composeCase({trade:r
  ok('가운데·보통 구간 문구',/가운데 금액 평당/.test(ref.statsText)&&/보통 이 사이/.test(ref.statsText),ref.statsText);
  ok('출처·기준일·손님가',ref.statsText.includes('2026-12-16')&&ref.basis.includes('손님가'));
  const cafe=intake('카페 20평 원상복구 철거해주세요').ref;
- ok('소표본 원복은 가운데만',cafe.comparableStats.n<8&&cafe.statsText.includes('보통 구간은 표시하지 않습니다'),cafe.statsText);
+ // 라운드46~48 extra6b 원복 +11건으로 카페 원복 비교표본이 8건에 도달해 보통 구간이 열린다
+ ok('카페 원복 표본 8건 구간 표시',cafe.comparableStats.n>=8&&cafe.statsText.includes('보통 이 사이'),cafe.statsText);
 }
 {
  const band=marketBand({trade:'demolition',kind:'restore',sizeValue:20,sizeUnit:'평'});

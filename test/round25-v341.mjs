@@ -171,14 +171,14 @@ const simOf = (text) => {
 
 // ── G: 케이스 풀 506건 ──
 {
-  ok('풀 509건 재생성(라운드28 갱신)', POOL_META.collected === 585 && POOL_META.embedded === 384
-    && POOL_META.detail === 193 && POOL_META.nodetail === 191 && POOL_ROWS.length === 384,
+  ok('풀 509건 재생성(라운드28 갱신)', POOL_META.collected === 638 && POOL_META.embedded === 437
+    && POOL_META.detail === 246 && POOL_META.nodetail === 191 && POOL_ROWS.length === 437,
   JSON.stringify(POOL_META));
   ok('r25 신규 케이스 임베딩 5건 (평수·총액 있는 B등급)',
     ['R25-001', 'R25-002', 'R25-003', 'R25-004', 'R25-005'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
   ok('풀 개인정보·URL 없음', POOL_ROWS.every((r) => !/https?:|01[016789][-\s]?\d{3,4}/.test(JSON.stringify(r))));
   const full = simOf('24평 철거 해주세요');
-  ok('근거 문구 509·316', full.basis.includes('수집 585건') && full.basis.includes('384건')
+  ok('근거 문구 509·316', full.basis.includes('수집 638건') && full.basis.includes('437건')
     && full.basis.includes('시세 참고 44건'), full.basis);
 }
 

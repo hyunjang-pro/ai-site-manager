@@ -4,7 +4,7 @@
 //        quote-cases-r14,quote-cases-extra2,quote-cases-r18,quote-cases-r19,
 //        quote-cases-r20,quote-cases-r21,quote-cases-r22,quote-cases-r23,quote-cases-r24,
 //        quote-cases-r25,quote-cases-r26,quote-cases-r27,quote-cases-r28,quote-cases-r29,quote-cases-r30,
-//        quote-cases-r31,quote-cases-r32,quote-cases-extra3,quote-cases-extra4,quote-cases-extra5}.json
+//        quote-cases-r31,quote-cases-r32,quote-cases-extra3,quote-cases-extra4,quote-cases-extra5,quote-cases-extra6a/b/c}.json
 // 출력: src/lib/referencePool.js (튜플 배열 — 번들 크기를 위해 필요 필드만)
 //
 // 정제 기준:
@@ -87,7 +87,7 @@ const drop = (reason) => { excluded[reason] = (excluded[reason] || 0) + 1; };
 let collected = 0;
 
 // ── 범위확인 실사례 (extra·r14·extra2·r18·r19·r20·r21) ──
-for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json', 'quote-cases-extra3.json', 'quote-cases-extra4.json', 'quote-cases-extra5.json']) {
+for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json', 'quote-cases-extra3.json', 'quote-cases-extra4.json', 'quote-cases-extra5.json', 'quote-cases-extra6a.json', 'quote-cases-extra6b.json', 'quote-cases-extra6c.json']) {
   for (const c of read(file).cases) {
     collected += 1;
     if (!['A', 'B'].includes(c.grade)) { drop('C/D등급'); continue; }
@@ -125,7 +125,7 @@ for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cas
     // 정정본 가능성이 있어 같은 클러스터로 묶되, 공종이 겹치지 않아(철거는
     // X-025만) 금액 이중 계상은 아니므로 둘 다 유지한다. 매칭에서는 같은
     // 클러스터가 상위 카드를 독점하지 않게 페널티를 준다(reference.js).
-    const cluster = marginZero ? `jj:${region}:${String(c.date || '').slice(0, 7)}` : '';
+    const cluster = marginZero ? `jj:${region}:${String(c.date || '').slice(0, 7)}` : /디자인무디/.test(c.source || '') ? `dm:${region}:${String(c.date || '').slice(0, 7)}` : '';
     rows.push([
       c.id, trade, scope, sizeZero ? 0 : Math.round(c.pyeong * 10) / 10, man(low / vatDiv), man(high / vatDiv), c.grade,
       region, placeOf(`${c.scope} ${c.title || ''}`), tri(c.waste_included), subsidyTri,

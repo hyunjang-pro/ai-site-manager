@@ -1357,6 +1357,17 @@ function IntervalCard({ c, calc, update }) {
       <p className="num text-sm font-medium leading-5 text-ink-3">
         드문 경우까지 넓히면 {iv.wideLow.toLocaleString('ko-KR')}~{iv.wideHigh.toLocaleString('ko-KR')}만원
       </p>
+      {iv.targetPrice && iv.targetPrice > price ? (
+        <p className="num mt-1 rounded-lg bg-emerald-50 px-2 py-1 text-sm font-bold leading-5 text-emerald-900">
+          부를 때는 {iv.targetPrice.toLocaleString('ko-KR')}만원 쪽이 안전해요
+          <span className="ml-1 text-xs font-medium text-emerald-700">(범위 상단 쪽 · 적자 방지)</span>
+        </p>
+      ) : null}
+      {calc.belowFloor ? (
+        <p className="mt-1 rounded-lg bg-red-50 px-2 py-1 text-sm font-bold leading-5 text-red-900">
+          지금 금액은 하한 {calc.floorPrice.toLocaleString('ko-KR')}만원 아래예요 — 적자 위험이 있어요
+        </p>
+      ) : null}
       {/* 막대: 회색=넓힌 범위, 초록=자주 나오는 범위, 검은 표식=우리 견적, 작은 표식=가운데값 */}
       <div className="relative mt-2.5 h-4" aria-hidden>
         <div className="absolute inset-x-0 top-1.5 h-1 rounded-full bg-slate-200" />

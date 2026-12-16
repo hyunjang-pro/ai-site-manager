@@ -18,6 +18,7 @@ import { setGeminiKey } from './lib/geminiKey.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
 import { getSupplier, saveSupplier } from './lib/supplier.js';
 import { clearShareHash, decodeShare, readShareHash, readStashedShare, stashShare } from './lib/share.js';
+import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
@@ -33,6 +34,14 @@ export default function App() {
   const [savedAt, setSavedAt] = useState('');
   // 부모님·가족 폰에 보낸 #share= 링크 — 잠금을 풀 때 자동 적용한다
   const [pendingShare, setPendingShare] = useState(() => readShareHash() || readStashedShare());
+  // 부모님 폰으로 보낸 AI 키 링크(#key=) — 열자마자 해시를 지우고 확인 화면만 띄운다
+  const [pendingKey, setPendingKey] = useState(() => {
+    const code = readKeyHash();
+    return code ? decodeKeyLink(code) : null;
+  });
+  useEffect(() => {
+    if (readKeyHash()) clearShareHash();
+  }, []);
   const bidInfo = useMemo(() => bidStats(BIDS), []);
 
   // 주소창의 #share= 를 읽어 두고(아직 잠겨 있으면 풀릴 때까지 보관) 해시는 지운다
@@ -162,6 +171,42 @@ export default function App() {
     setScreen('case');
     window.scrollTo({ top: 0 });
   }, []);
+
+  if (pendingKey) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-5">
+        <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-sm">
+          <p className="text-2xl font-black text-ink">AI 키를 이 폰에 저장할까요?</p>
+          <p className="mt-3 text-base font-medium leading-7 text-ink-2">
+            {pendingKey.key
+              ? '아들이 보낸 링크예요. 아래 큰 버튼을 한 번만 누르면 끝납니다.'
+              : '이 링크는 시간이 지나 쓸 수 없어요. 아들에게 새 링크를 다시 받아 주세요.'}
+          </p>
+          {pendingKey.key ? (
+            <button
+              type="button"
+              className="mt-6 min-h-16 w-full rounded-2xl bg-brand text-xl font-black text-white active:opacity-80"
+              onClick={() => {
+                setGeminiKey(pendingKey.key);
+                setState((prev) => ({ ...prev, settings: { ...prev.settings, apiKey: pendingKey.key, useAi: true } }));
+                setPendingKey(null);
+                showToast('AI 키를 이 폰에 저장했습니다');
+              }}
+            >
+              저장하기
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="mt-3 min-h-14 w-full rounded-2xl bg-slate-100 text-lg font-bold text-ink-2 active:bg-slate-200"
+            onClick={() => setPendingKey(null)}
+          >
+            {pendingKey.key ? '아니요, 안 할래요' : '닫기'}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!unlocked) {
     return (

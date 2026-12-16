@@ -7,6 +7,8 @@ import { resetState, sanitizeStoredCase, dedupeCaseIds, applyRatesToCases } from
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare } from '../lib/share.js';
+import { buildKeyUrl } from '../lib/keyShare.js';
+import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { BigButton, ConfirmSheet, Details, Field, Fold, Modal, Segmented, Select, SmallButton, TextInput, Toggle, cx } from './ui.jsx';
 
@@ -52,6 +54,22 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
     copyText(buildShareUrl(encodeShare(payload)), showToast, '가족 폰에 보낼 링크를 복사했습니다 — 그 폰에서 열고 가족 비밀번호를 누르면 됩니다');
   };
   const [agencyFeeRate, setAgencyFeeRate] = useState(state.settings.agencyFeeRate ?? 10);
+  // 부모님 폰으로 AI 키 보내기 — 링크/QR은 누를 때만 만들고 화면에 키를 표시하지 않는다
+  const [keyLink, setKeyLink] = useState('');
+  const makeKeyLink = () => {
+    const url = buildKeyUrl(apiKey.trim());
+    if (!url) { showToast('먼저 이 폰에 AI 키를 넣어 주세요'); return; }
+    setKeyLink(url);
+  };
+  const keyQrSvg = useMemo(() => {
+    if (!keyLink) return '';
+    try {
+      const qr = qrcode(0, 'M');
+      qr.addData(keyLink);
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+    } catch (e) { return ''; }
+  }, [keyLink]);
   // 상호는 '우리 업체 정보' 한 곳에서만 받는다(예전에 따로 있던 '상호(사업장 이름)' 칸은 통합).
   // 예전에 그 칸에 직접 적어 둔 이름이 있으면 업체 상호로 옮겨 온다(기본값 '경북 철거·인테리어'는 제외).
   const [supplier, setSupplier] = useState(() => {
@@ -407,6 +425,38 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           <SmallButton variant="white" className="mt-1.5 w-full" onClick={copyShareLink} aria-label="가족 폰에 보낼 링크 복사">
             <Copy className="h-4 w-4" /> 가족 폰에 보낼 링크 복사
           </SmallButton>
+          <div className="mt-2 rounded-xl bg-amber-50 p-2.5 ring-1 ring-amber-200">
+            <p className="text-2xs font-semibold text-amber-900">부모님 폰으로 AI 키 보내기</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-amber-900/80">
+              링크를 카톡으로 보내거나 QR을 보여 주세요. 부모님은 링크를 누르고 큰 버튼 한 번만 누르면 됩니다.
+              링크는 10분만 쓸 수 있어요. 가족에게만 보내세요.
+            </p>
+            {!keyLink ? (
+              <SmallButton variant="white" className="mt-1.5 w-full" onClick={makeKeyLink} disabled={!apiKey.trim()}>
+                부모님 폰으로 보내기 (링크·QR 만들기)
+              </SmallButton>
+            ) : (
+              <>
+                {keyQrSvg ? (
+                  <div className="mx-auto mt-2 w-44 rounded-xl bg-white p-2" aria-label="AI 키 QR 코드"
+                    dangerouslySetInnerHTML={{ __html: keyQrSvg }} />
+                ) : null}
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <SmallButton variant="white" onClick={async () => {
+                    if (navigator.share) {
+                      try { await navigator.share({ title: 'AI 현장 매니저', text: '이 링크를 누르고 큰 버튼을 한 번만 눌러 주세요 (10분 안에)', url: keyLink }); } catch (e) { /* 취소 */ }
+                    } else {
+                      copyText(keyLink, showToast, '키 링크를 복사했습니다 — 카톡으로 보내 주세요 (10분 안에 열어야 해요)');
+                    }
+                  }}>카톡으로 보내기</SmallButton>
+                  <SmallButton variant="white" onClick={() => copyText(keyLink, showToast, '키 링크를 복사했습니다 (10분 안에 열어야 해요)')}>
+                    <Copy className="h-4 w-4" /> 링크 복사
+                  </SmallButton>
+                </div>
+                <SmallButton variant="white" className="mt-1.5 w-full" onClick={() => setKeyLink('')}>링크 지우기</SmallButton>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
