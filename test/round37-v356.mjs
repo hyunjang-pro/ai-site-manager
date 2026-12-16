@@ -122,7 +122,7 @@ function intake(text) {
   // 철거+욕실+주방 삼중 복합에서 욕실 누락 방지 + 공유 질문 2개
   const triple = intake('24평 철거하고 욕실 1칸 올수리하고 주방 싱크대 3.2m 교체해주세요');
   const tq = constructionQuestions(triple.c);
-  ok('2 삼중 복합 979만·공유 질문 둘 다', triple.gate.ok === true && triple.calc.clientPrice === 979
+  ok('2 삼중 복합 866만·공유 질문 둘 다', triple.gate.ok === true && triple.calc.clientPrice === 866
     && tq.groups.some((g) => g.id === 'sharedDemolition') && tq.hasKitchenShared === true,
     `${triple.calc.clientPrice} ${JSON.stringify(triple.c.subScopes)}`);
 }

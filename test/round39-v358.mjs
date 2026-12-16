@@ -45,7 +45,7 @@ function intake(text) {
   // 철거+욕실+주방 길이 무동사 — 주방이 가격에 들어간다 (622만 과소 → 979만,
   // 욕실 공사 동사가 없어 확인 게이트는 닫힌 채 금액만 정합)
   const h = intake('24평 철거하고 욕실 1칸 올수리하고 주방 3.2m 해주세요');
-  ok('P1 철거+욕실+주방 979만 열림', h.gate.ok && h.calc.clientPrice === 979, `${h.calc.clientPrice} ${JSON.stringify(h.c.subScopes)}`);
+  ok('P1 철거+욕실+주방 866만 열림', h.gate.ok && h.calc.clientPrice === 866, `${h.calc.clientPrice} ${JSON.stringify(h.c.subScopes)}`);
   const i = intake('24평 철거하고 주방 3.2m 해주세요');
   ok('P1 철거+주방 복합 616만 열림', i.gate.ok && i.calc.clientPrice === 616, `${i.calc.clientPrice} ${JSON.stringify(i.c.subScopes)}`);
   // 욕실 공간 설명이 욕실 공사 가격으로 열리던 과대 (475만) 차단
@@ -94,13 +94,13 @@ function intake(text) {
   const p = intake('24평 도배만 하고 장판은 그대로요');
   ok('P2 도배만+장판 그대로요 105만', p.gate.ok && p.calc.clientPrice === 105, `${p.calc.clientPrice}`);
   const q = intake('24평 장판만 하고 도배는 그대로요');
-  ok('P2 장판만+도배 그대로요 109만', q.gate.ok && q.calc.clientPrice === 109, `${q.calc.clientPrice}`);
+  ok('P2 장판만+도배 그대로요 114만', q.gate.ok && q.calc.clientPrice === 114, `${q.calc.clientPrice}`);
   const r = intake('24평 도배만 하고 마루는 그대로요');
   ok('P2 도배만+마루 그대로요 105만', r.gate.ok && r.calc.clientPrice === 105, `${r.calc.clientPrice}`);
   const s = intake('24평 실크 도배만 하고 장판은 안 건드려요');
   ok('P2 실크 도배만+장판 안 건드려요 148만', s.gate.ok && s.calc.clientPrice === 148, `${s.calc.clientPrice}`);
   const t = intake('24평 도배만 하고 장판도 교체해주세요');
-  ok('P2 도배만+장판도 교체는 209만 유지', t.gate.ok && t.calc.clientPrice === 209, `${t.calc.clientPrice}`);
+  ok('P2 도배만+장판도 교체는 215만 유지', t.gate.ok && t.calc.clientPrice === 215, `${t.calc.clientPrice}`);
   const u = intake('24평 도배만 하고 천장은 그대로요');
   ok('P2 도배만+천장 그대로 차단 유지', u.gate.ok === false, JSON.stringify(u.gate));
 }

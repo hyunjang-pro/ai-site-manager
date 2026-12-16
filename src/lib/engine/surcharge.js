@@ -199,11 +199,12 @@ export const SURCHARGE_RULES = [
       const cleanPeople = Math.max(1, Math.ceil(x.pyung / 20));
       const cleanDays = x.pyung < 10 ? 0.5 : 1;
       const cleanRate = getRate(x.rates, ['labor', 'cleaner'], 19);
+      const cleanupRate = getRate(x.rates, ['site', 'cleanup'], 45); // 죽은 단가 연결(라운드51): 가족이 바꾸면 34평 기준 비례
       return {
         category: '추가(현장)',
         name: '마무리 청소',
         detail: `청소 ${cleanPeople}명 × ${cleanDays}일 × ${cleanRate}만 (${x.pyung}평 기준)`,
-        amount: x.amount('afterCare', Math.round(cleanPeople * cleanDays * cleanRate)),
+        amount: x.amount('afterCare', cleanupRate !== 45 ? Math.round((cleanupRate * x.pyung) / 34) : Math.round(cleanPeople * cleanDays * cleanRate)),
         mode: 'in',
         addToLabor: true,
         crewDays: cleanPeople * cleanDays,

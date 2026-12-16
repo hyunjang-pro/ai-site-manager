@@ -1343,7 +1343,7 @@ function IntervalCard({ c, calc, update }) {
   return (
     <div className="rounded-xl bg-slate-50 px-3 py-3" data-testid="interval-card">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-medium text-ink-3">우리 견적</p>
+        <p className="text-xs font-medium text-ink-3">우리 견적 · {calc.estimateStage?.label}</p>
         <Pill tone={confTone}>신뢰도 {iv.confidence.label}</Pill>
       </div>
       <p className="num mt-0.5 text-[1.625rem] font-black leading-8 tracking-tight text-ink">
@@ -1363,9 +1363,9 @@ function IntervalCard({ c, calc, update }) {
           <span className="ml-1 text-xs font-medium text-emerald-700">(범위 상단 쪽 · 적자 방지)</span>
         </p>
       ) : null}
-      {calc.belowFloor ? (
-        <p className="mt-1 rounded-lg bg-red-50 px-2 py-1 text-sm font-bold leading-5 text-red-900">
-          지금 금액은 하한 {calc.floorPrice.toLocaleString('ko-KR')}만원 아래예요 — 적자 위험이 있어요
+      {calc.safetyMessage ? (
+        <p className={`mt-1 rounded-lg px-2 py-1 text-sm font-bold leading-5 ${calc.safetyLevel === 'danger' ? 'bg-red-50 text-red-900' : calc.safetyLevel === 'safe' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+          {calc.safetyLevel === 'danger' ? '🔴 ' : calc.safetyLevel === 'safe' ? '🟢 ' : '🟡 '}{calc.safetyMessage}
         </p>
       ) : null}
       {/* 막대: 회색=넓힌 범위, 초록=자주 나오는 범위, 검은 표식=우리 견적, 작은 표식=가운데값 */}
@@ -1380,6 +1380,11 @@ function IntervalCard({ c, calc, update }) {
       {iv.questions.length ? (
         <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold leading-5 text-amber-900">
           확인할 것은 위 ‘보내기 전 확인할 것’에서 하나씩 답해 주세요. 기간도 거기서 금액을 보며 고를 수 있어요.
+        </p>
+      ) : null}
+      {!calc.identifyComplete && calc.customerQuestions?.length ? (
+        <p className="mt-2 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold leading-6 text-ink-2">
+          손님에게 물어볼 것: {calc.customerQuestions.join(' / ')}
         </p>
       ) : null}
       {(iv.notes || []).map((n) => (

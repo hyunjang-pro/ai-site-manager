@@ -172,8 +172,8 @@ export const MARKET_BANDS = {
   // 필름 — ㎡당 1.8~2.5만(자재+시공) · 34평 샷시·문짝·싱크대 리폼 200~450만
   film: {
     name: '필름',
-    basis: '㎡당 자재 0.9만+시공(하루 20㎡) 기준 보통 2.2~4만 · 34평 샷시·문짝·싱크대 리폼 200~450만',
-    range: ({ n }) => ({ min: atLeast(25, 1.6, n), low: atLeast(40, 2.2, n), high: atLeast(90, 4, n), max: atLeast(170, 6.5, n), avg: atLeast(60, 3.1, n) }),
+    basis: '㎡당 자재 0.9만+시공(하루 12㎡, 라운드51 실견적 정합) 기준 보통 2.2~5만 · 34평 샷시·문짝·싱크대 리폼 200~450만',
+    range: ({ n }) => ({ min: atLeast(25, 1.6, n), low: atLeast(40, 2.2, n), high: atLeast(90, 5, n), max: atLeast(170, 7.5, n), avg: atLeast(60, 3.6, n) }),
   },
   // 기초·정지 — 미니굴삭기 25~40만/일 · 20㎡ 1일 124만 · 40㎡ 2일 246만
   groundwork: {

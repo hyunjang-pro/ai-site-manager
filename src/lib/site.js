@@ -105,6 +105,7 @@ export function siteCostRows(c) {
   const cleanPeople = Math.max(1, Math.ceil(pyung / 20));
   const cleanDays = pyung < 10 ? 0.5 : 1;
   const cleanRate = getRate(rates, ['labor', 'cleaner'], 19);
+  const cleanupRate = getRate(rates, ['site', 'cleanup'], 45);
   // 양중 금액은 pricing.js computeLifting이 실제로 청구하는 값과 같은 식으로 낸다.
   // 예전에는 토글에 15만으로 보이는데 원가에는 인력 반출 38만이 따로 붙어
   // 설명 금액과 토글 금액이 서로 어긋나 보였다.
@@ -115,7 +116,7 @@ export function siteCostRows(c) {
     protectLevel: getRate(rates, ['site', 'protect'], 8) * spots,
     adminDeposit: getRate(rates, ['site', 'adminReport'], 8),
     materialLift: liftAmount,
-    afterCare: Math.round(cleanPeople * cleanDays * cleanRate),
+    afterCare: cleanupRate !== 45 ? Math.round((cleanupRate * pyung) / 34) : Math.round(cleanPeople * cleanDays * cleanRate),
   };
   return SITE_ITEMS.map((item) => ({
     ...item,

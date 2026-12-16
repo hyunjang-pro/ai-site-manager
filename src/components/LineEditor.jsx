@@ -100,6 +100,12 @@ export default function LineEditor({ c, update, calc, showToast }) {
         <div className="rounded-xl bg-slate-50 px-3 py-3">
           <p className="text-base font-bold text-ink">현장에서 발견한 추가 작업 넣기</p>
           <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">합의 체크를 하면 손님 견적서에 별도 줄로 나갑니다. 체크 안 하면 합의 전으로만 표시됩니다.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {['배관 교체', '전기 추가', '폐기물 추가', '타일 보수', '도배 보수', '설비 수리'].map((name) => (
+              <button key={name} type="button" onClick={() => setExtra({ ...extra, name })}
+                className="min-h-12 rounded-xl bg-white px-3 text-sm font-bold text-ink ring-1 ring-slate-300">{name}</button>
+            ))}
+          </div>
           <div className="mt-2 grid grid-cols-[1fr_110px] gap-2">
             <TextInput aria-label="추가 작업 이름" value={extra.name} onChange={(e) => setExtra({ ...extra, name: e.target.value })} placeholder="예: 배관 교체" />
             <TextInput inputMode="numeric" aria-label="추가 금액(만원)" value={extra.amount} onChange={(e) => setExtra({ ...extra, amount: e.target.value })} placeholder="금액(만)" />

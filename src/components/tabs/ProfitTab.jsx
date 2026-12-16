@@ -310,6 +310,24 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
   return (
     <div className="space-y-4">
       <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc, c) || aiSignalOf(c.aiAnalysis, calc, c) || finalSignal(calc, c)} caption="금액 판단은 여기서 합니다. 아래 ± 버튼으로 바로 바꿔 보세요." />
+      {/* 안전빵 근거 (라운드51) — 원가 합산·목표 마진·안전선·위험 요인을 한눈에 */}
+      {calc.safetyExplain ? (
+        <SectionCard title={`왜 이 금액이 안전빵인가요 · ${calc.estimateStage?.label || ''}`} subtitle={calc.safetyMessage}>
+          <div className="space-y-2 text-sm leading-6 text-ink-2">
+            <p>원가 합산 <b className="text-ink">{calc.safetyExplain.cost.toLocaleString('ko-KR')}만원</b>
+              {' '}(인건비 {calc.safetyExplain.axis.labor.toLocaleString('ko-KR')} · 자재 {calc.safetyExplain.axis.material.toLocaleString('ko-KR')} · 폐기물 {calc.safetyExplain.axis.waste.toLocaleString('ko-KR')} · 장비 {calc.safetyExplain.axis.equip.toLocaleString('ko-KR')})</p>
+            <p>목표 마진(예비비 빼고 남는 돈) <b className="text-ink">{calc.safetyExplain.targetMarginAmount.toLocaleString('ko-KR')}만원</b> · 하한 {calc.floorPrice.toLocaleString('ko-KR')}만원 · 안전선 <b className="text-ink">{calc.safeFloor.toLocaleString('ko-KR')}만원</b></p>
+            <p>안전선에는 원가의 {calc.safetyExplain.bufferRate}%인 <b className="text-ink">{calc.safetyExplain.bufferAmount.toLocaleString('ko-KR')}만원</b> 버퍼가 들어 있어요:</p>
+            <ul className="space-y-1">
+              {calc.safetyExplain.risks.map((r) => (
+                <li key={r.label}>· {r.label} — {r.amount.toLocaleString('ko-KR')}만원 몫</li>
+              ))}
+            </ul>
+            <p className="rounded-xl bg-amber-50 px-3 py-2 font-semibold text-amber-900">{calc.safetyExplain.overBufferNote}</p>
+            {!calc.identifyComplete ? <p className="font-semibold text-amber-900">아직 현장 식별 전이라 안전선은 참고값이에요. 답사에서 확인을 끝내면 확정돼요.</p> : null}
+          </div>
+        </SectionCard>
+      ) : null}
       {/* ① 최종 금액 — 4단계의 기준 금액. 바꾸면 순익·수금·홈 카드·견적서가 같이 바뀐다 */}
       <Card className="overflow-hidden p-0 ring-2 ring-brand/30">
         <div className="flex items-center justify-between gap-2 bg-brand-soft px-4 pb-2 pt-3">

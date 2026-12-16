@@ -54,7 +54,7 @@ export const DEFAULT_RATES = {
   },
   plaster: {
     mortar: 2.8, // 바닥 미장(몰탈) 시공 ㎡당
-    material: 1.2, // 몰탈·메쉬·굳히기 자재
+    material: 0.8, // 몰탈·메쉬·굳히기 자재 (엔진 rate-book 0.8과 정합, 라운드51)
     heating: 2.5, // 난방배관·단열 보강 ㎡당
     minimum: 30,
   },
@@ -66,7 +66,7 @@ export const DEFAULT_RATES = {
     minimum: 45,
   },
   window: {
-    perSqm: 28, // 폴딩도어·샤시 자재+시공 ㎡당
+    perSqm: 24, // 폴딩도어·샤시 자재 ㎡당 (엔진 24와 정합, 라운드51 — 시공 노무 별도)
     removal: 8, // 기존 창호 철거
     waste: 15,
     minimum: 35,
@@ -96,6 +96,12 @@ export const DEFAULT_RATES = {
     materialLift: 15, // 자재 양중
     cleanup: 45, // 마무리 청소(34평 기준)
     overhead: 0, // 공과잡비 현장 1곳 (라운드40 — 가족이 직접 넣는 값, 0이면 안 넣음)
+  },
+  // 재료 매입 단가 (라운드51) — 가족이 실제 매입가로 바꿀 수 있다. 기본값은 기존 엔진 상수와 동일.
+  material: {
+    silkRoll: 4.5, paperRoll: 2.0,
+    floor18: 1.1, floor22: 1.5, floor45: 2.6, floor50: 3.2, decoTile: 2.4, hardWood: 3.4,
+    bathTile: 35, fixture: 50, sinkPerM: 60, topPerM: 16, filmMat: 0.9,
   },
   minimumJob: 40, // 단품 공사 최소 공사비 하한
   minimumDemolitionSmall: 150, // 12평 이하 전체철거·원복 손님 가격 하한 (부분·마감 단품 제외)
@@ -218,6 +224,29 @@ export const RATE_FIELDS = [
       { path: ['waste', 'loading'], label: '상차 인부', unit: '만원/일' },
       { path: ['laborSupply', 'charge'], label: '인력 지원 청구', unit: '만원/일' },
       { path: ['laborSupply', 'cost'], label: '인력 지원 원가', unit: '만원/일' },
+    ],
+  },
+  {
+    group: '재료 단가 — 우리 매입가',
+    icon: '🧾',
+    hint: '자재상에 실제로 내는 값입니다. 바꾸면 도배·바닥·욕실·주방·필름 원가에 바로 반영됩니다.',
+    fields: [
+      { path: ['material', 'silkRoll'], label: '실크 벽지', unit: '만원/롤' },
+      { path: ['material', 'paperRoll'], label: '합지 벽지', unit: '만원/롤' },
+      { path: ['material', 'floor18'], label: '1.8T 장판', unit: '만원/㎡' },
+      { path: ['material', 'floor22'], label: '2.2T 장판', unit: '만원/㎡' },
+      { path: ['material', 'floor45'], label: '4.5T 장판', unit: '만원/㎡' },
+      { path: ['material', 'floor50'], label: '5.0T 장판', unit: '만원/㎡' },
+      { path: ['material', 'decoTile'], label: '데코타일', unit: '만원/㎡' },
+      { path: ['material', 'hardWood'], label: '강마루', unit: '만원/㎡' },
+      { path: ['material', 'bathTile'], label: '욕실 타일 자재', unit: '만원/칸' },
+      { path: ['material', 'fixture'], label: '도기·수전 세트', unit: '만원/칸' },
+      { path: ['material', 'sinkPerM'], label: '싱크대(상·하부장)', unit: '만원/m' },
+      { path: ['material', 'topPerM'], label: '인조대리석 상판', unit: '만원/m' },
+      { path: ['material', 'filmMat'], label: '필름 자재', unit: '만원/㎡' },
+      { path: ['plaster', 'material'], label: '몰탈 자재', unit: '만원/㎡' },
+      { path: ['tile', 'material'], label: '타일 자재(면적)', unit: '만원/㎡' },
+      { path: ['repair', 'material'], label: '수선 자재', unit: '만원/개소' },
     ],
   },
   {

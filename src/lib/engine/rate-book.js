@@ -69,7 +69,7 @@ export const RATE_BOOK = {
   // ── 도배·바닥 ──
   wallpaper: {
     roll: { paper: line(2.0), silk: line(4.5) }, // 합지 롤 2.0만 — 공급가 역산 1.5~2.3만 (실크와 같은 4.2만은 과대)
-    floor: { t18: line(1.1), t22: line(1.5), t45: line(2.6), deco: line(2.4), hard: line(3.4) },
+    floor: { t18: line(1.1), t22: line(1.5), t45: line(2.6), t50: line(3.2), deco: line(2.4), hard: line(3.4) }, // t50 잠정(라운드51)
     wallPyungPerPyung: 2.3,
     lossRate: 1.15,
     subMaterial: { min: 8, max: 14, perPyung: 0.42, axis: line(1) },
@@ -171,7 +171,7 @@ export const RATE_BOOK = {
   // ── 필름 ──
   film: {
     matPerSqm: line(0.9), // 필름 자재만 — ㎡당 자재+시공 시세 1.8~2.5만과 맞춘다
-    perDay: 20,
+    perDay: 12, // 라운드51: 주석 실견적 10~14㎡/일과 정합 (기존 20은 과대 생산성)
     minimum: 25,
     doorSqm: 3.6,
   },
@@ -220,6 +220,7 @@ export const MATERIAL_RATES = (() => {
       floor18: total(B.wallpaper.floor.t18),
       floor22: total(B.wallpaper.floor.t22),
       floor45: total(B.wallpaper.floor.t45),
+      floor50: total(B.wallpaper.floor.t50),
       decoTile: total(B.wallpaper.floor.deco),
       hardWood: total(B.wallpaper.floor.hard),
     },

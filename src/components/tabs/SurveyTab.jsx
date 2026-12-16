@@ -14,6 +14,7 @@ import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
+import { recordFunnel } from '../../lib/identifyStage.js';
 import {
   AlertCard,
   BigButton,
@@ -45,6 +46,8 @@ export default function SurveyTab({ c, update, calc, showToast }) {
   return (
     <div className="space-y-4">
       <ChangeQuick c={c} update={update} calc={calc} showToast={showToast} />
+
+      <SiteIdentifyCard c={c} update={update} calc={calc} />
 
       <SurveyGuideCard c={c} update={update} calc={calc} />
 
@@ -90,6 +93,74 @@ export default function SurveyTab({ c, update, calc, showToast }) {
 
       <MissingLines c={c} update={update} calc={calc} showToast={showToast} />
     </div>
+  );
+}
+
+
+// 현장 식별 카드 (라운드51) — 답사에서 한 손으로 큰 버튼만 눌러 바탕·범위·폐기물을
+// 확정한다. 누르는 즉시 최종 견적·하한·안전선이 calc로 다시 계산돼 아래에 보인다.
+function SiteIdentifyCard({ c, update, calc }) {
+  const trade = calc.trade;
+  const scopes = Array.isArray(c.subScopes) ? c.subScopes : [];
+  const has = (t) => trade === t || scopes.includes(t);
+  const tap = (axis, patch) => { recordFunnel({ type: 'identify', axis, trade }); update(patch); };
+  const Btn = ({ active, onClick, children }) => (
+    <button type="button" onClick={onClick}
+      className={`min-h-14 flex-1 rounded-2xl px-3 py-3 text-base font-bold leading-6 ${active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-ink'}`}>
+      {children}
+    </button>
+  );
+  const Row = ({ label, children }) => (
+    <div>
+      <p className="mb-1.5 text-sm font-bold text-ink">{label}</p>
+      <div className="flex gap-2">{children}</div>
+    </div>
+  );
+  return (
+    <SectionCard title="현장 식별 — 여기서 확정해요" subtitle={calc.estimateStage?.note}>
+      <div className="space-y-4">
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm font-semibold leading-6 text-ink-2">
+          {calc.estimateStage?.label} · 지금 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원
+          {' · '}하한 {calc.floorPrice?.toLocaleString('ko-KR')}만원
+          {calc.identifyComplete ? ` · 안전선 ${calc.safeFloor?.toLocaleString('ko-KR')}만원` : ' · 안전선은 식별 끝나면 나와요'}
+        </p>
+        {(has('wallpaper') || has('floor')) ? (
+          <Row label="도배 바탕은 어떤 상태예요?">
+            <Btn active={c.wallpaper?.baseTierAnswered && !c.wallpaper?.baseTier} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: '', baseTierAnswered: true } })}>기본 바탕</Btn>
+            <Btn active={c.wallpaper?.baseTier === 'mid'} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: 'mid', baseTierAnswered: true } })}>띄움·부직포</Btn>
+            <Btn active={c.wallpaper?.baseTier === 'full'} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: 'full', baseTierAnswered: true } })}>풀공정 초배</Btn>
+          </Row>
+        ) : null}
+        {has('bathroom') ? (
+          <Row label="욕실은 어떻게 해요?">
+            <Btn active={c.bathroom?.methodAnswered && c.bathroom?.method === 'full'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'full', methodAnswered: true } })}>올수리</Btn>
+            <Btn active={c.bathroom?.method === 'overlay'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'overlay', methodAnswered: true } })}>덧방</Btn>
+            <Btn active={c.bathroom?.mode === 'tileOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), mode: 'tileOnly', methodAnswered: true } })}>타일만</Btn>
+            <Btn active={c.bathroom?.mode === 'fixtureOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), mode: 'fixtureOnly', methodAnswered: true } })}>도기만</Btn>
+          </Row>
+        ) : null}
+        {has('demolition') ? (
+          <>
+            <Row label="어디까지 뜯어요?">
+              <Btn active={c.demolition?.scopeKind === 'finish'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'finish', scopeConfirmed: true } })}>마감만</Btn>
+              <Btn active={c.demolition?.scopeKind === 'strip'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'strip', scopeConfirmed: true } })}>뜯기만</Btn>
+              <Btn active={c.demolition?.scopeKind === 'restore'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'restore', scopeConfirmed: true } })}>원래대로 복구</Btn>
+            </Row>
+            <Row label="뜯은 쓰레기는 누가 치워요?">
+              <Btn active={c.survey?.wasteIncluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteIncluded: true, wasteExcluded: false, wasteBasis: 'included' } })}>우리가 치워요</Btn>
+              <Btn active={c.survey?.wasteExcluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteExcluded: true, wasteIncluded: false, wasteBasis: 'excluded' } })}>손님이 치워요</Btn>
+              <Btn active={c.survey?.wasteBasis === 'unknown'} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteBasis: 'unknown' } })}>아직 몰라요</Btn>
+            </Row>
+          </>
+        ) : null}
+        <div>
+          <p className="mb-1.5 text-sm font-bold text-ink">현장에서 눈으로 확인할 것</p>
+          <ul className="space-y-1 text-sm leading-6 text-ink-2">
+            {(calc.siteChecklist || []).map((x) => <li key={x}>· {x}</li>)}
+          </ul>
+        </div>
+      </div>
+    </SectionCard>
   );
 }
 
