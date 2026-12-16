@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, HardHat, Settings } from 'lucide-react';
 import HomeScreen from './components/HomeScreen.jsx';
 // 현장 화면(탭·유사사례 풀·문서)은 홈에서 현장을 열 때만 불러온다 — 초기 청크 축소 (라운드20)
@@ -22,6 +22,8 @@ import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [unlocked, setUnlockedState] = useState(() => isUnlocked());
   const [screen, setScreen] = useState('home');
   const [activeId, setActiveId] = useState(() => state.cases[0]?.id || '');
@@ -57,6 +59,16 @@ export default function App() {
   useEffect(() => {
     if (state.settings?.apiKey) setGeminiKey(state.settings.apiKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const flush = () => saveState(stateRef.current);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', flush);
+    };
   }, []);
 
   useEffect(() => {

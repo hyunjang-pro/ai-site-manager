@@ -1,3 +1,5 @@
+import { funnelAggregate } from './metrics.js';
+
 // 식별 단계 분리 (라운드51, Don 확정 흐름)
 // 가견적(정보 적음·구간+확인 전 표시) → 답사(현장 식별) → 최종 견적(식별 완료, 오차 15% 목표 구간)
 // 손님에게 물어볼 것(숨고 답장용)과 현장에서 확인할 것(답사 체크리스트)을 분리한다.
@@ -57,6 +59,6 @@ export function funnelSummary() {
   try {
     if (typeof localStorage === 'undefined') return [];
     const rows = JSON.parse(localStorage.getItem(FUNNEL_KEY) || '[]');
-    return Array.isArray(rows) ? rows : [];
-  } catch (e) { return []; }
+    return funnelAggregate(Array.isArray(rows) ? rows : []);
+  } catch (e) { return funnelAggregate([]); }
 }

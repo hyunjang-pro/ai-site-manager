@@ -29,7 +29,7 @@ function shortMemo(text, max = 44) {
 }
 
 // 현장 제목에 내부 말(원가·마진 등)을 적어 둔 경우 손님 문서에 그대로 싣지 않는다.
-const INTERNAL_NAME = /원가|마진|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당|양중|하한|미분류/;
+const INTERNAL_NAME = /원가|마진|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당|양중|하한|안전선|버퍼|목표가|적자|손해|신호등|남는금액|안전빵|미분류/;
 export function clientSafeTitle(c) {
   let t = String(c?.title || '').trim();
   if (!t || INTERNAL_NAME.test(t.replace(/\s+/g, ''))) return '현장';

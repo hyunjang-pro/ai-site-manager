@@ -743,6 +743,7 @@ export function classifyRequest(rawText = '', opts = {}) {
       } else if (/덧방/.test(text)) {
         bath.method = 'overlay';
         bath.methodAnswered = true;
+        bath.methodSource = 'inferred';
         patch.tileRemain = true;
         hints.push('덧방으로 읽었습니다 — 기존 타일 철거·방수 없이 계산합니다.');
       } else if (/올수리|올\s*수리/.test(text)) {

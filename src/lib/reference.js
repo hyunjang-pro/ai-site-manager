@@ -147,6 +147,7 @@ const POOL_CASES = POOL_ROWS.map(([id, trade, rawScope, size, low, high, grade, 
   return {
     id, trade, scope, size, unit: '평', low, high, grade, title, note, cluster: cluster || '',
     tier: detail ? 'detail' : 'nodetail',
+    amountBasis: /공종 소계\(마진0/.test(note||'') ? 'margin0-subtotal' : 'customer-or-unmarked',
     source: detail ? '수집 실사례 (범위 확인)' : '시공사례 수집 (범위 상세 미기록)',
     meta: {
       scope,
@@ -506,7 +507,7 @@ export function similarCases(c, calc, completedCases = []) {
   // 상위 카드를 독점하지 않게, 이미 뽑힌 같은 클러스터 행 수만큼 페널티를
   // 얹어 탐욕 선택한다. 사례를 지우는 게 아니라 순서만 분산시킨다.
   const poolRanked = POOL_CASES.filter((r) => r.trade === trade)
-    .map((r) => ({ ...r, distance: matchScore(r, facts, value, unit, trade, price) }))
+    .map((r) => ({ ...r, distance: matchScore(r, facts, value, unit, trade, price) + (r.size > 0 ? 0 : 2) })) // 평수0 사례는 후순위(라운드60)
     .filter((r) => Number.isFinite(r.distance))
     .sort((a, b) => a.distance - b.distance);
   const pool = [];
@@ -538,7 +539,7 @@ export function similarCases(c, calc, completedCases = []) {
   const poolTotal = POOL_CASES.length;
   const poolTrade = POOL_CASES.filter((r) => r.trade === trade).length;
   // 근거 문구는 짧게 — 요약·판정·카드·하단 안내와 같은 경고를 반복하지 않는다 (라운드20 P2)
-  const basis = `수집 ${POOL_META.collected}건 중 실사례 풀 ${poolTotal}건(범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail}, 2026-12-16 수집), 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다. 사례 금액은 손님가 기준입니다.`
+  const basis = `수집 ${POOL_META.collected}건 중 실사례 풀 ${poolTotal}건(범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail}, 2026-12-16 수집), 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다. 금액기준 혼합(손님가·마진0 소계, 소계는 구간 제외).`
     + ` ${TRADE_LABEL[trade] || trade} 실사례 ${poolTrade}건 중 범위·규모가 가까운 ${realItems.length}건${own.length ? ` (우리 완료 ${own.length}건 포함)` : ''} — 사례 금액을 한데 모아 우리 견적과 비교하면 안 됩니다.`;
 
   // 같은 공종·범위·장소·범위확인 사례만 모아 가운데 금액과 보통 구간을 낸다.
@@ -547,7 +548,7 @@ export function similarCases(c, calc, completedCases = []) {
     if (!['demolition', 'wallpaper', 'combined'].includes(trade) || facts.scope === 'partial') return [];
     const seenCluster = new Set();
     return POOL_CASES.filter((r) => {
-      if (r.trade !== trade || !r.meta?.detail || !(r.size > 0)) return false;
+      if (r.trade !== trade || !r.meta?.detail || !(r.size > 0) || r.amountBasis === 'margin0-subtotal') return false;
       if (facts.scope && r.meta.scope !== facts.scope) return false;
       if (facts.place && r.meta.place !== facts.place) return false;
       if (trade === 'wallpaper' && facts.wallpaperDetail && r.meta.wallpaperDetail !== facts.wallpaperDetail) return false;

@@ -521,30 +521,40 @@ export function dedupeCaseIds(cases) {
   });
 }
 
+const BACKUP_STORAGE_KEY = `${STORAGE_KEY}.backup`;
+function parseStoredState(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.cases)) return null;
+    const settings = { ...defaultState().settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
+    settings.rates = mergeRates(DEFAULT_RATES, isObj(settings.rates) ? settings.rates : {});
+    const cases = dedupeCaseIds(parsed.cases.map((c) => sanitizeStoredCase(c, settings.rates)).filter(Boolean));
+    return cases.length ? { ...defaultState(), ...parsed, settings, cases } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = parseStoredState(raw);
+    if (parsed) return parsed;
     if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.cases)) {
-        const settings = { ...defaultState().settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
-        settings.rates = mergeRates(DEFAULT_RATES, isObj(settings.rates) ? settings.rates : {});
-        // 예전에 저장된 현장은 지금 설정 단가를 한 번 복사해 고정한다 (이후 설정 변경에 영향 없음)
-        const cases = dedupeCaseIds(parsed.cases.map((c) => sanitizeStoredCase(c, settings.rates)).filter(Boolean));
-        if (cases.length > 0) return { ...defaultState(), ...parsed, settings, cases };
-        // 저장은 있는데 현장이 전부 깨졌다면 — 빈 장부가 아니라 예시로 되살린다
-      }
+      const corruptKey = `${STORAGE_KEY}.corrupt-${new Date().toISOString().slice(0, 10)}`;
+      if (!localStorage.getItem(corruptKey)) localStorage.setItem(corruptKey, raw);
     }
+    return parseStoredState(localStorage.getItem(BACKUP_STORAGE_KEY)) || defaultState();
   } catch (e) {
     console.warn('저장된 장부를 읽지 못했습니다.', e);
+    return defaultState();
   }
-  return defaultState();
 }
 
 export function defaultState() {
   return {
     version: 1,
-    // 예시 현장도 같은 정규화를 거친다 — paidAmount가 입금 원장으로 옮겨져 이중 계산이 없다
     cases: SEED_CASES.map((c) => sanitizeStoredCase(c)).filter(Boolean),
     settings: { apiKey: '', region: '안동', businessName: '경북 철거·인테리어', useAi: false, agencyFeeRate: 10, rates: cloneRates(DEFAULT_RATES) },
     lastSaved: '',
@@ -553,6 +563,8 @@ export function defaultState() {
 
 export function saveState(state) {
   try {
+    const previous = localStorage.getItem(STORAGE_KEY);
+    if (previous && parseStoredState(previous)) localStorage.setItem(BACKUP_STORAGE_KEY, previous);
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, lastSaved: new Date().toISOString() }));
     return true;
   } catch (e) {
@@ -564,6 +576,7 @@ export function saveState(state) {
 export function resetState() {
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(BACKUP_STORAGE_KEY);
   } catch (e) {
     // ignore
   }

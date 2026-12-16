@@ -147,6 +147,12 @@
   body {
     background: #fff;
   }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-area, .print-area * {
+    visibility: visible !important;
+  }
   .no-print {
     display: none !important;
   }

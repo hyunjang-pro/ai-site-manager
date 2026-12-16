@@ -254,6 +254,7 @@ export function constructionPatch(c, action) {
         mode: nextMode === 'fixtureOnly' || nextMode === 'tileOnly' ? nextMode : '',
         method: nextMode === 'overlay' ? 'overlay' : 'full',
         methodAnswered: true,
+        methodSource: 'parent',
         // 도기만에서만 쓰는 부분방수, 도기만에서 죽은 프리미엄은 모드 밖으로 새지 않는다.
         partialWaterproof: nextMode === 'fixtureOnly' ? bath.partialWaterproof === true : false,
         premium: nextMode === 'fixtureOnly' ? '' : bath.premium || '',

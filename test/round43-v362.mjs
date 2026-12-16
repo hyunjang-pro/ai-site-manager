@@ -11,8 +11,8 @@ ok('8건 이상 구간 표시',distributionStats([1,2,3,4,5,6,7,8]).showRange===
 function intake(text){const r=classifyRequest(text);const c=composeCase({trade:r.trade,patch:r.patch});c.notes=text;c.rawInput=text;const calc=computeEstimate(c);return{c,calc,ref:similarCases(c,calc,[])}}
 {
  const {ref}=intake('아파트 32평 전체 철거해주세요');
- ok('전체철거 같은 범위 통계',ref.comparableStats&&ref.comparableStats.n>=8,JSON.stringify(ref.comparableStats));
- ok('가운데·보통 구간 문구',/가운데 금액 평당/.test(ref.statsText)&&/보통 이 사이/.test(ref.statsText),ref.statsText);
+ ok('전체철거 같은 범위 통계(마진0 소계 제외 후 소표본)',ref.comparableStats&&ref.comparableStats.n<8&&ref.comparableStats.showRange===false,JSON.stringify(ref.comparableStats)); // 라운드60 금액기준 분리
+ ok('가운데·구간 숨김 문구',/가운데 금액 평당/.test(ref.statsText)&&/사례가 적어/.test(ref.statsText),ref.statsText);
  ok('출처·기준일·손님가',ref.statsText.includes('2026-12-16')&&ref.basis.includes('손님가'));
  const cafe=intake('카페 20평 원상복구 철거해주세요').ref;
  // 라운드46~48 extra6b 원복 +11건으로 카페 원복 비교표본이 8건에 도달해 보통 구간이 열린다

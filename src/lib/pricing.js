@@ -542,6 +542,19 @@ export function computeEstimate(c, opts = {}) {
     items.push({ id: 'submat', category: '자재', name: '도배·장판 부자재', detail: '친환경 풀·초배지·장판본드·실리콘', amount: subMatUse });
     items.push({ id: 'labor', category: '노무', name: `도배·장판 노무 (연인원 ${laborDaysUse}명·일)`, detail: baseTier === 'full' ? `풀공정 도배 노무 ${+(laborDaysUse - floorDaysUse).toFixed(1)}명·일 (기존 벽지 제거·전면 바탕 포함) + 장판·마루 ${floorDaysUse}일 × ${floorRate}만 · 작업 ${workDays}일` : `도배 ${wallDaysUse}일 × ${wallRate}만 + 장판·마루 ${floorDaysUse}일 × ${floorRate}만 · 작업 ${workDays}일`, amount: laborCost });
     if (moldRemoval) items.push({ id: 'mold_removal', category: '노무', name: '곰팡이 제거', detail: '곰팡이 제거·방제 정액 (잠정)', amount: moldCost });
+    // 마루 편향 교정(라운드59): 걸레받이·수평보수는 언급/확인된 현장에만 줄로 분리한다.
+    // 전건 무조건 가산은 과대 꼬리를 만들므로 금지. 단가는 A사례 관측(걸레받이 약
+    // 3m/평×0.65만, 수평보수 20만 정액) 기반 잠정값이며 줄 편집으로 조정 가능하다.
+    if (useFloor && /걸레받이/.test(ownNotes) && !/걸레받이[^,.]{0,8}(?:그대로|유지|안\s*건드|제외|빼)/.test(ownNotes)) {
+      const skirtM = Math.round(pyung * 3);
+      const skirtCost = Math.round(skirtM * 0.65);
+      materialTotal += skirtCost;
+      items.push({ id: 'skirting', category: '자재', name: `걸레받이 (${skirtM}m)`, detail: `${pyung}평 × 약 3m/평 × 0.65만 (자재·시공 포함 잠정)`, amount: skirtCost });
+    }
+    if (useFloor && /(?:바닥\s*)?(?:수평\s*보수|면\s*고르기|수평\s*작업)/.test(ownNotes)) {
+      laborTotal += 20;
+      items.push({ id: 'floor_leveling', category: '노무', name: '바닥 수평 보수', detail: '면 고르기·수평 보수 정액 (A사례 관측 20만, 잠정)', amount: 20 });
+    }
   } else if (trade === 'bathroom') {
     const kans = sizeUnit === '칸' && sizeVal > 0 ? sizeVal : 1;
     const is600 = /600각|포세린/.test(notes);
@@ -610,7 +623,7 @@ export function computeEstimate(c, opts = {}) {
       ...(wastePerF > 0 ? [{ id: 'waste', category: '폐기물', name: '기존 도기 반출', detail: `${wastePerF}만/칸`, amount: Math.round(wastePerF * kans) }] : [])
     );
     } else {
-    const method = c?.tileRemain ? 'overlay' : ['full', 'overlay', 'ubr'].includes(c?.bathroom?.method) ? c.bathroom.method : 'full';
+    const method = c?.tileRemain ? 'overlay' : ['full', 'overlay', 'ubr'].includes(c?.bathroom?.method) ? c.bathroom.method : /덧방/.test(ownNotes) ? 'overlay' : 'full';
     // 프리미엄(600각) 계수는 식별 질문에서 고른 경우에만 (라운드34). 글에
     // '600각'이 있다는 이유만으로 자동 적용하지 않는다 — 기본값 가격 인상 금지.
     // 타일 자재 85만/칸, 타일 노무 183만/칸(관측 1건 잠정), 도기 풀세트
@@ -622,7 +635,6 @@ export function computeEstimate(c, opts = {}) {
     // '도기 그대로'·'기존 도기'는 도기를 새로 한다는 말이 아니다 — 뺀 문장으로 판단한다
     const keepPhrase = ownNotes.replace(/(?:도기|양변기|세면대|수전|욕조)\s*(?:는|를)?\s*(?:그대로|유지|안\s*건드|놔두|그냥)/g, ' ');
     const tileOnly = c?.bathroom?.mode === 'tileOnly' || (
-      !c?.tileRemain &&
       isTileOnlyText(ownNotes) &&
       !/도기|양변기|세면대|수전|욕조|샤워|올수리|리모델링|전체\s*철거|전체\s*교체/.test(keepPhrase));
     // "하나는 타일만, 하나는 올수리" — 한 현장에서 두 가지를 같이 하는 경우
@@ -632,7 +644,7 @@ export function computeEstimate(c, opts = {}) {
     const anyFinish = /타일|도기|양변기|세면대|수전|욕조|샤워|방수|덧방|포세린|600각|교체|시공|설치|올수리|리모델링|인테리어|전체/.test(notes);
     // 질문에서 올수리를 고른 경우(methodAnswered)에는 글에 덧방만 적혀 있어도
     // 도기·수전까지 포함한다 — 버튼 전환이 가격에 반영되지 않던 모순 제거.
-    const wantFixture = !tileOnly && ((c?.bathroom?.methodAnswered === true && method === 'full')
+    const wantFixture = !tileOnly && !((isTileOnlyText(ownNotes) || /덧방\s*타일/.test(ownNotes)) && !/도기|양변기|세면대|수전|욕조|샤워/.test(keepPhrase)) && !/(?:도기|양변기|세면대|수전|욕조)\s*(?:는|를)?\s*(?:그대로|유지|안\s*건드|놔두|그냥)/.test(ownNotes) && ((c?.bathroom?.methodAnswered === true && c?.bathroom?.methodSource !== 'inferred' && ['full', 'overlay'].includes(method))
       || !anyFinish || /도기|양변기|세면대|수전|욕조|샤워|올수리|리모델링|인테리어|전체\s*(교체|철거)/.test(ownNotes));
     const fixturePer = wantFixture ? (premium ? 145 : getRate(rates, ['material', 'fixture'], B.fixturePer)) : 0;
     const tilePerUse = premium ? 85 : getRate(rates, ['material', 'bathTile'], B.tilePer);
@@ -2121,23 +2133,26 @@ export function computeEstimate(c, opts = {}) {
   const safeFloor = Math.ceil((totalDirectCost * (1 + safeBuffer)) / 0.92);
   const floorPrice51 = Math.ceil(costWithBuffer / 0.92);
   // 식별 완료 판정 — 공종별 핵심 질문에 답했는가 (오차율 15% 목표의 전제)
-  const identifyComplete = (() => {
-    if (calcSizeUnknown) return false;
-    if (trade === 'demolition') {
+  const identifyMissing = (() => {
+    const missing = [];
+    if (calcSizeUnknown) missing.push('규모');
+    const scopes = Array.isArray(c?.subScopes) ? c.subScopes : [];
+    const has = (t) => trade === t || scopes.includes(t);
+    if (has('demolition')) {
       const f = intervalFacts;
-      return !!(f.scopeConfirmed && f.wasteKnown && f.placeKnown && f.durationKnown
-        && (!f.subsidyNeeded || f.subsidyKnown) && (!f.restoreBaselineNeeded || f.restoreBaselineKnown));
+      if (!f.scopeConfirmed) missing.push('철거 범위');
+      if (!f.wasteKnown) missing.push('폐기물 책임');
+      if (!f.placeKnown) missing.push('장소');
+      // 기간은 게이트 제외(회의 결정): 모르면 구간만 넓히고 식별 완료를 막지 않는다.
+      if (f.subsidyNeeded && !f.subsidyKnown) missing.push('지원금');
+      if (f.restoreBaselineNeeded && !f.restoreBaselineKnown) missing.push('원복 기준선');
     }
-    if (trade === 'wallpaper') return c?.wallpaper?.baseTierAnswered === true || ['basic', 'mid', 'full'].includes(c?.wallpaper?.baseTier);
-    if (trade === 'bathroom') return c?.bathroom?.methodAnswered === true;
-    if (trade === 'combined') {
-      const scopes = Array.isArray(c?.subScopes) ? c.subScopes : [];
-      if (scopes.includes('bathroom') && c?.bathroom?.methodAnswered !== true) return false;
-      if (scopes.includes('wallpaper') && !(c?.wallpaper?.baseTierAnswered === true || ['basic', 'mid', 'full'].includes(c?.wallpaper?.baseTier))) return false;
-      return scopes.length > 0;
-    }
-    return true; // 단독 공종은 규모 확정으로 식별 완료로 본다
+    if (has('wallpaper') && c?.wallpaper?.baseTierAnswered !== true) missing.push('도배 바탕');
+    if (has('bathroom') && c?.bathroom?.methodAnswered !== true) missing.push('욕실 방식');
+    if (trade === 'combined' && !scopes.length) missing.push('공종 범위');
+    return [...new Set(missing)];
   })();
+  const identifyComplete = identifyMissing.length === 0;
   const safetyLevel = clientPrice > 0 && clientPrice < floorPrice51 ? 'danger'
     : !identifyComplete ? 'unknown'
     : clientPrice >= safeFloor ? 'safe' : 'caution';
@@ -2267,6 +2282,7 @@ export function computeEstimate(c, opts = {}) {
     safetyMessage,
     safetyExplain,
     identifyComplete,
+    identifyMissing,
     estimateStage: estimateStage(identifyComplete),
     customerQuestions: customerQuestions(trade, c?.subScopes),
     siteChecklist: siteChecklist(trade, c?.subScopes),

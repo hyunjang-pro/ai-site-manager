@@ -164,14 +164,14 @@ for (const text of [
   ok('7 포함 답 시 욕실 철거비 제거', !itemsOf(included).some((i) => i.name === '철거 및 폐기' && i.amount > 0)
     && priceOf(included) === preview['sharedDemolition:included'], `${priceOf(included)}`);
   const separate = applyConstructionPatch(x.c, 'sharedDemolition:separate');
-  ok('7 별도 답 시 현행 유지', priceOf(separate) === x.calc.clientPrice);
+  ok('7 별도 답 시 욕실 철거비 복원(라운드51 중복제거 기본값)', priceOf(separate) > x.calc.clientPrice);
   ok('7 답한 목록에 공유 답', constructionQuestions(included, x.calc.trade).answered.some((a) => a.axis === '욕실 철거'));
   const natural = intake('24평 철거에 욕실 철거 포함해서 욕실 1칸 올수리 해주세요');
   ok('7 문장 포함 선언 자동반영', natural.c.bathroom?.sharedDemolition === 'included'
     && !itemsOf(natural.c).some((i) => i.name === '철거 및 폐기' && i.amount > 0), JSON.stringify(natural.c.bathroom));
   const demoTile = intake('24평 철거하고 욕실 1칸 타일만 교체해주세요');
   const demoTileIncluded = applyConstructionPatch(demoTile.c, 'sharedDemolition:included');
-  ok('7 타일만 공유 답 시 해체비 제거', priceOf(demoTileIncluded) < demoTile.calc.clientPrice
+  ok('7 타일만 공유 답 시 해체비 제거(기본 중복제거 유지)', priceOf(demoTileIncluded) <= demoTile.calc.clientPrice
     && !itemsOf(demoTileIncluded).some((i) => i.id === 'tile_strip'), `${demoTile.calc.clientPrice}→${priceOf(demoTileIncluded)}`);
   const resetShared = { ...included, ...resetConstructionAnswer(included, 'sharedDemolition') };
   ok('7 공유 답 바꾸기로 질문 복귀', constructionQuestions(resetShared, x.calc.trade)

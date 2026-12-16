@@ -9,6 +9,7 @@ import { copyGuardedText } from '../../lib/clipboard.js';
 import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import { getSupplier, saveSupplier } from '../../lib/supplier.js';
 import { josa } from '../../lib/josa.js';
+import { recordFunnel } from '../../lib/identifyStage.js';
 
 const LETTERS = [
   { id: 'estimate', label: '견적 안내 문자', build: (c, calc, design, completedCases, useStrength) => estimateSms(c, calc, completedCases, useStrength) },
@@ -77,13 +78,33 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       vatNote: doc.vatNote, paymentText: doc.paymentText,
       lines: (doc.lines || []).map((l) => ({ name: l.name, desc: l.desc, amount: Math.round(l.amount) })),
       clauses: doc.clauses || [], excluded: doc.excluded || [],
+      identifyComplete: calc.identifyComplete === true, identifyMissing: calc.identifyMissing || [],
+      finalQuote: c.finalQuote === true, gateBypass: c.gateBypass?.reason ? { reason: c.gateBypass.reason } : null,
     };
+    if (sent) recordFunnel({ type: c.gateBypass?.reason ? 'gate-bypass' : 'sent', trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
     update({ quoteVersions: [...versions, snap] });
     showToast?.(sent ? `${no}번째 견적을 보낸 것으로 기록했습니다` : `${no}번째 견적을 저장했습니다`);
   };
 
   return (
     <div className="space-y-4">
+      <SectionCard num="1" title="어떤 견적으로 보낼까요?" subtitle="확인 전이면 가견적으로, 현장 확인이 끝났으면 최종 견적으로 보내세요." className="no-print">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => update({ finalQuote: false })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', !c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>확인 전 가견적</button>
+          <button type="button" onClick={() => update({ finalQuote: true })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>최종 견적</button>
+        </div>
+        {!calc.identifyComplete ? <p className="mt-2 text-sm font-semibold leading-6 text-amber-900">남은 확인: {(calc.identifyMissing || []).join(', ') || '현장 확인'} — 최종 견적은 확인을 끝내거나 아래 우회 사유를 남겨야 보낼 수 있어요.</p> : <p className="mt-2 text-sm font-semibold text-emerald-800">현장 식별이 끝나 최종 견적으로 보낼 수 있어요.</p>}
+        {(!calc.identifyComplete || calc.belowFloor) ? (
+          <div className="mt-3">
+            <p className="mb-1.5 text-sm font-bold text-ink">급해서 그대로 보내야 하면 사유를 골라 주세요 (기록에 남아요)</p>
+            <div className="flex flex-wrap gap-2">
+              {['손님이 급하다고 함', '현장에서 눈으로 확인함', '금액을 다시 확인함', '기타 사유'].map((r) => (
+                <button key={r} type="button" onClick={() => update({ gateBypass: c.gateBypass?.reason === r ? null : { reason: r, at: new Date().toISOString() } })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', c.gateBypass?.reason === r ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </SectionCard>
       {/* 상황별 문자 */}
       <SectionCard num="2" title="손님·인부에게 보낼 글 모음" subtitle="견적 문자·이웃 인사·인부 안내·추가 작업 문자가 모두 여기 있습니다. 2단계 견적 글과 같은 금액으로 나갑니다." className="no-print">
         <Toggle
