@@ -1217,7 +1217,7 @@ export function subsidyDisplayLines(c, calc) {
   // 점포철거비 대상 판정(applicable)이 아니면 손님 문서에 약속을 싣지 않는다.
   const info = subsidyInfo(c);
   if (!info.applicable) return [];
-  const limit = info.limit;
+  const limit = Math.min(info.limit, price); // 표시 한도가 공급가액을 넘지 않게 (라운드45 검수 P1)
   if (basis === 'gross') {
     return [
       `총공사비: ${wonFull(price)} (위 합계와 같은 금액, 지원금 빼기 전)`,
