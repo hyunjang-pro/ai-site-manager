@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpFromLine, Copy, ExternalLink, HardHat, Loader2, MapPin, Truck } from 'lucide-react';
 import { BUFFER_OPTIONS, REGIONS } from '../lib/constants.js';
 import { DEFAULT_RATES, RATE_FIELDS, cloneRates, diffRateFields, getRate, mergeRates, normalizeRates, perPyeong, rateRaw, setRate } from '../lib/rates.js';
+import { protectRateWarning } from '../lib/benchmark.js';
 import { resetState, sanitizeStoredCase, dedupeCaseIds, applyRatesToCases } from '../lib/storage.js';
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
@@ -240,6 +241,11 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
               <Details key={group.group} label={group.group} defaultOpen={!!rateSearch.trim() || !!group.core}>
                 {group.hint ? (
                   <p className="mb-2 text-xs font-medium leading-5 text-ink-3">{group.hint}</p>
+                ) : null}
+                {group.core && protectRateWarning(getRate(rates, ['site', 'protect'], 8)) ? (
+                  <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+                    {protectRateWarning(getRate(rates, ['site', 'protect'], 8))}
+                  </p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-1.5">
                   {fields.map((f) => (

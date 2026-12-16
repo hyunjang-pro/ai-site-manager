@@ -10,6 +10,9 @@ export const SUBSIDY_RULES = {
   minBusinessDays: 60,
   applyUrl: '소상공인24(sbiz24.kr)',
   phone: '1533-0100',
+  asOf: '2026-12-16',
+  source: '소상공인시장진흥공단 희망리턴패키지 점포철거비',
+  conditions: '전용면적 기준 · 부가세 미지원 · 심사 후 별도 지급 · 신청·폐업 시점 조건 확인 필요',
 };
 
 export function subsidyInfo(c) {

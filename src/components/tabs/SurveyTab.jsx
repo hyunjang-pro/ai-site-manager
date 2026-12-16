@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Camera, Check, Copy, Loader2, Trash2, Wand2 } from 'lucide-react';
 import { SURVEY_GROUPS, TRADES, hasScope, scopeList } from '../../lib/constants.js';
+import { protectRateWarning } from '../../lib/benchmark.js';
 import { toPyung } from '../../lib/pricing.js';
 import { ratesOf } from '../../lib/rates.js';
 import { resolveSurvey, autoIncidentals, siteCostRows } from '../../lib/site.js';
@@ -712,7 +713,7 @@ function MissingLines({ c, update, calc }) {
   // 화면마다 따로 계산하면 양중·청소 금액이 서로 어긋나 보인다.
   const siteAmounts = Object.fromEntries(siteCostRows(c).map((r) => [r.id, r.amount]));
   const rows = [];
-  rows.push({ id: 'protectLevel', label: '보양(엘베·복도·현관)', detail: '공용부 파손은 우리 배상', amount: siteAmounts.protectLevel ?? 8 });
+  rows.push({ id: 'protectLevel', label: '보양(엘베·복도·현관)', detail: protectRateWarning((siteAmounts.protectLevel ?? 8) / Math.max(1, parseInt(c?.protectSpots, 10) || 1)) ? '공용부 파손은 우리 배상 · 보양 원가가 시장 역산보다 낮아요. 설정에서 우리 실제 값을 확인하세요' : '공용부 파손은 우리 배상', amount: siteAmounts.protectLevel ?? 8 });
   if (!noSiteCare) rows.push({ id: 'adminDeposit', label: '관리사무소 신고·동의서', detail: '신고 없이 착공하면 중단될 수 있음', amount: siteAmounts.adminDeposit ?? 8 });
   if (!noSiteCare) rows.push({ id: 'materialLift', label: '자재·폐기물 양중', detail: hasElevator ? '엘리베이터 사용료' : '엘베 없음 · 계단 양중', amount: siteAmounts.materialLift ?? 15 });
   if (!noSiteCare && !hasElevator && !ladderOff) rows.push({ id: 'ladderHalf', label: '사다리차 반나절', detail: '자재·폐기물 반출', amount: 35 });

@@ -102,7 +102,7 @@ export default function MarketBandCard({ calc, className = '', compact = false }
       ) : null}
 
       <p className="mt-1.5 text-xs font-medium leading-4 text-ink-3">
-        {String(band.basis).split(' · ')[0]} · 2026년 지역 시세{surchargeNote}
+        {band.basis} · 출처 {band.source || '수집 실사례'} · {band.asOf || '2026-12-16'} 기준 · {band.priceBasis || '손님가 · 부가세 별도'}{surchargeNote}
       </p>
     </Card>
   );

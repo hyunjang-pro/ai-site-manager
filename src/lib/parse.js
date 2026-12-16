@@ -1,4 +1,5 @@
 // 통합 입력(숨고·카톡·메모) 자동 분류 — 평수 강제 없이 읽을 수 있는 것만 읽는다.
+import { industryCheckQuestions } from './benchmark.js';
 import { ratesOf } from './rates.js';
 
 export function parseInput(text = '') {
@@ -143,7 +144,11 @@ export function firstCallQuestions(c, parsed = {}) {
   if (ai.length) return ai.slice(0, 3);
 
   const trade = c?.bid ? 'bid' : String(c?.trade || '');
-  const qs = [...(trade === 'bid' ? BID_QUESTIONS : TRADE_QUESTIONS[trade] || [])];
+  // 업종 계수를 가격에 곱하는 대신, 업종마다 실제로 돈이 달라지는 설비를 먼저 묻는다 (라운드44).
+  const industryQs = trade === 'demolition' || trade === 'combined'
+    ? industryCheckQuestions(`${c?.notes || ''} ${c?.rawInput || ''} ${c?.title || ''}`)
+    : [];
+  const qs = [...industryQs, ...(trade === 'bid' ? BID_QUESTIONS : TRADE_QUESTIONS[trade] || [])];
   if (c?.subScopes?.length > 1 && trade === 'combined' && c.subScopes.includes('groundwork')) {
     qs.push('정지(터파기)와 철거 중 어느 쪽을 먼저 하나요? (순서·장비 대기)');
   }

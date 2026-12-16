@@ -324,6 +324,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         <Details label={ref.headingLabel || `비슷한 실제 사례 보기 (${ref.items.length}건)`} className="mt-2">
           <div className="space-y-2">
             <p className="text-sm font-semibold leading-5 text-ink-2">{ref.summary}</p>
+            {ref.statsText ? <p className="text-sm font-bold leading-5 text-ink">{ref.statsText}</p> : null}
             {ref.basis ? <p className="text-xs font-medium leading-5 text-ink-3">{ref.basis}</p> : null}
             {ref.verdict ? <Pill tone={ref.verdict.tone}>{ref.verdict.text}</Pill> : null}
             {ref.items.map((r) => (

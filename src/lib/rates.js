@@ -91,7 +91,7 @@ export const DEFAULT_RATES = {
   },
   elevator: 5.5, // 엘리베이터 사용료(기본)
   site: {
-    protect: 8, // 보양 1곳 (엘베·복도·현관)
+    protect: 8, // 보양 1곳 원가 — 시장 청구 20~35만(손님가) 역산 13~28만보다 낮아 가족 확인 경고 표시 (라운드42, 기본값 자동 인상 안 함)
     adminReport: 8, // 관리사무소 신고·동의서 대행
     materialLift: 15, // 자재 양중
     cleanup: 45, // 마무리 청소(34평 기준)
@@ -105,20 +105,21 @@ export const RATE_FIELDS = [
   {
     group: '우리 단가 — 자주 바꾸는 것',
     icon: '⭐',
-    hint: '기공·조공 일당과 폐기물·공과잡비입니다. 우리 집 실제 값으로 바꾸세요. 0으로 두면 공과잡비·폐목재는 견적에 넣지 않습니다.',
+    hint: '기공·조공·폐기물·보양·공과잡비입니다. 여기는 우리 원가입니다. 타 업체 공개 단가는 손님에게 부르는 값(마진 포함)이라 그대로 넣으면 마진이 두 번 붙습니다. 우리 집 실제 값으로 바꾸세요. 0으로 두면 공과잡비·폐목재는 견적에 넣지 않습니다.',
     core: true,
     fields: [
       { path: ['labor', 'demolition'], label: '기공 일당', unit: '만원/일' },
       { path: ['labor', 'helper'], label: '조공 일당', unit: '만원/일' },
       { path: ['waste', 'truckMixed'], label: '혼합폐기물 1대 (2.5톤)', unit: '만원/대' },
       { path: ['waste', 'woodTruck'], label: '폐목재 반출', unit: '만원/회' },
+      { path: ['site', 'protect'], label: '보양 (1곳)', unit: '만원' },
       { path: ['site', 'overhead'], label: '공과잡비 (현장 1곳)', unit: '만원' },
     ],
   },
   {
     group: '부위별 부분철거 평당 단가',
     icon: '🧱',
-    hint: '0으로 두면 인원·일수로 계산합니다. 평당 값을 넣으면 그 값으로 계산합니다. (참고: 타 업체 공개 단가는 천장 0.9만·벽체 1.98만·바닥 1.62만/평 수준이나 폐기물·최소 출동이 빠진 값이라 그대로 넣으면 손해 볼 수 있습니다)',
+    hint: '타 업체 공개 단가는 손님에게 부르는 값(마진 포함)입니다. 우리 원가칸에 그대로 넣지 마세요. 0으로 두면 인원·일수로 계산하고, 평당 값을 넣으면 노무만 그 값으로 바꾸며 폐기물·소모품은 별도 줄로 유지합니다. 공개 단가(2026-12-16 조사)는 천장 0.9만·벽체 1.98만·바닥 1.62만/평 수준이나 폐기물·최소 출동이 빠져 있습니다.',
     fields: [
       { path: ['partial', 'ceiling'], label: '천장 철거', unit: '만원/평' },
       { path: ['partial', 'wall'], label: '벽체·벽지 철거', unit: '만원/평' },
@@ -185,7 +186,6 @@ export const RATE_FIELDS = [
       { path: ['ladder', 'small'], label: '사다리차 소형', unit: '만원/회' },
       { path: ['ladder', 'skyHalf'], label: '고소작업차(스카이) 반나절', unit: '만원' },
       { path: ['elevator'], label: '엘리베이터 사용료', unit: '만원' },
-      { path: ['site', 'protect'], label: '보양(1곳)', unit: '만원' },
       { path: ['site', 'adminReport'], label: '관리사무소 신고', unit: '만원' },
       { path: ['site', 'materialLift'], label: '자재 올리기', unit: '만원' },
       { path: ['site', 'cleanup'], label: '마무리 청소', unit: '만원' },

@@ -2,7 +2,7 @@
 import { TRADES, COLLECTION_LABEL } from './constants.js';
 import { wonFull, won, sizeText, clientSafeText } from './pricing.js';
 import { assessAsbestos } from './asbestos.js';
-import { subsidyInfo, SUBSIDY_DOCS, SUBSIDY_AGENCY } from './subsidy.js';
+import { subsidyInfo, SUBSIDY_DOCS, SUBSIDY_AGENCY, SUBSIDY_RULES } from './subsidy.js';
 import { cleanOcrText } from './ocr.js';
 import { korDateLabel, addDaysISO, kstToday } from './date.js';
 import { wasteVehicle } from './waste.js';
@@ -109,6 +109,31 @@ const EXCLUDED = {
   ],
   unclassified: ['공종 확정 후 별도 협의'],
 };
+
+// 제외항목은 고정 문구가 아니라 실제 포함 범위와 맞춰 만든다 (라운드41).
+// 포함된 간판·실외기·환풍기 등을 제외로 적으면 문서 안에서 모순이 된다.
+export function excludedFor(c, calc, trade) {
+  const base = [...(EXCLUDED[trade] || EXCLUDED.unclassified)];
+  const includedText = [
+    ...(calc?.items || []).filter((i) => !i.excluded && Number(i.amount) !== 0).map((i) => `${i.name || ''} ${i.detail || ''}`),
+    calc?.clientSummary || '', calc?.targetSummary || '',
+  ].join(' ');
+  const includedPatterns = [
+    [/간판/, /간판/],
+    [/에어컨 실외기/, /실외기/],
+    [/환풍기/, /환풍기|환기 설비/],
+    [/욕실 가구·거울·선반/, /욕실 가구|거울|선반/],
+    [/후드·가스레인지/, /후드|가스레인지/],
+  ];
+  let out = base.filter((line) => !includedPatterns.some(([lineRe, incRe]) => lineRe.test(line) && incRe.test(includedText)));
+  if (c?.survey?.wasteExcluded === true) out.unshift('철거 폐기물 반출·처리(별도)');
+  const scopeNames = { window: '창호', bathroom: '욕실', kitchen: '주방', wallpaper: '도배', demolition: '철거', carpentry: '목공', electric: '전기', plumbing: '설비', film: '필름', entrance: '현관' };
+  (Array.isArray(c?.excludedScopes) ? c.excludedScopes : []).forEach((scope) => {
+    const label = scopeNames[scope] || String(scope || '').replace(/^x:/, '');
+    if (label && !out.some((line) => line.includes(label))) out.push(`${label} 공사`);
+  });
+  return [...new Set(out)];
+}
 
 // 고객용 견적서 내역 — 실제 업체 견적서처럼 재료비·노무비·경비(폐기물·운반·식비·차비)를 나눠 쓴다.
 // 금액은 '내가 부른 금액'(없으면 앱 계산가)을 원가 비중대로 나눈 값이라,
@@ -452,7 +477,7 @@ export function buildQuote(c, calc, design, waste) {
     vatNote: c?.includeVat
       ? '부가세 포함 금액입니다.'
       : `부가세 별도 금액입니다. 세금계산서 발행 시 부가세 10%가 더해져 총 ${wonFull(Math.round((calc?.clientPrice || 0) * 1.1))}입니다.`,
-    excluded: EXCLUDED[trade] || EXCLUDED.unclassified,
+    excluded: excludedFor(c, calc, trade),
     clauses,
     notes,
     asbestos: asb,
@@ -1196,13 +1221,15 @@ export function subsidyDisplayLines(c, calc) {
   if (basis === 'gross') {
     return [
       `총공사비: ${wonFull(price)} (위 합계와 같은 금액, 지원금 빼기 전)`,
-      `점포철거비 지원은 심사 후 별도로 지급됩니다. 예상 한도는 최대 ${limit}만원이며 공급가액 범위 안에서 정해집니다. 지원금을 받으면 실제 부담은 그만큼 줄어듭니다.`,
+      `점포철거비 예상 한도: 최대 ${limit}만원 (심사 후 별도 지급, 공급가액 범위 안에서 결정)`,
+      `실제 부담은 심사 결과에 따라 달라집니다. 부가세는 지원되지 않으며, 전용면적·신청 시점 조건을 확인해야 합니다. (${SUBSIDY_RULES.asOf} 기준)`,
     ];
   }
   if (basis === 'net') {
     return [
       `총공사비: ${wonFull(price)} (위 합계와 같은 금액)`,
-      `이 총공사비에서 점포철거비 지원금(심사 후 별도 지급, 예상 한도 최대 ${limit}만원)을 받으면 실제 부담은 그만큼 줄어듭니다. 지원금을 뺀 금액으로 이미 말씀드린 경우에도 계약서에는 총공사비와 지원금을 나눠 적습니다.`,
+      `점포철거비 예상 한도: 최대 ${limit}만원 (심사 후 별도 지급)`,
+      `실제 부담은 심사 결과에 따라 달라집니다. 부가세는 지원되지 않으며, 지원금을 뺀 금액으로 말씀드린 경우에도 계약서에는 총공사비와 지원금을 나눠 적습니다. (${SUBSIDY_RULES.asOf} 기준)`,
     ];
   }
   return [`지원금 없이 총액 ${wonFull(price)}입니다.`];
@@ -1520,7 +1547,7 @@ export function subsidyNotice(c) {
   const info = subsidyInfo(c);
   return [
     `사장님, 가게 정리하실 때 철거비를 나라에서 일부 돌려받으실 수 있습니다.`,
-    `평당 20만원, 최대 600만원까지입니다. 부가세는 지원되지 않습니다.`,
+    `평당 20만원, 최대 600만원까지입니다. 부가세는 지원되지 않습니다. (${SUBSIDY_RULES.asOf} 기준, 전용면적·신청 시점 조건 확인 필요)`,
     info.pyung ? `이 현장(전용면적 ${info.pyung}평)이면 약 ${wonFull(info.limit)}까지 받으실 수 있습니다.` : `최대 600만원까지 받으실 수 있습니다.`,
     '',
     `받으시려면 사업을 60일 이상 하셨고, 유상으로 빌린 상가여야 합니다. 철거는 사업자등록 업체에 맡기셔야 하고요(자력 철거·현금 거래는 안 됩니다).`,

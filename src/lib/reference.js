@@ -6,6 +6,7 @@
 import { POOL_META, POOL_ROWS } from './referencePool.js';
 import { stripNegatedScope } from './engine/text.js';
 import { resolvePlace } from './place.js';
+import { distributionStats } from './benchmark.js';
 export { POOL_META };
 export const REFERENCE_CASES = [
   // 철거 (평)
@@ -537,8 +538,32 @@ export function similarCases(c, calc, completedCases = []) {
   const poolTotal = POOL_CASES.length;
   const poolTrade = POOL_CASES.filter((r) => r.trade === trade).length;
   // 근거 문구는 짧게 — 요약·판정·카드·하단 안내와 같은 경고를 반복하지 않는다 (라운드20 P2)
-  const basis = `수집 ${POOL_META.collected}건 중 실사례 풀 ${poolTotal}건(범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail}), 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다.`
+  const basis = `수집 ${POOL_META.collected}건 중 실사례 풀 ${poolTotal}건(범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail}, 2026-12-16 수집), 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다. 사례 금액은 손님가 기준입니다.`
     + ` ${TRADE_LABEL[trade] || trade} 실사례 ${poolTrade}건 중 범위·규모가 가까운 ${realItems.length}건${own.length ? ` (우리 완료 ${own.length}건 포함)` : ''} — 사례 금액을 한데 모아 우리 견적과 비교하면 안 됩니다.`;
+
+  // 같은 공종·범위·장소·범위확인 사례만 모아 가운데 금액과 보통 구간을 낸다.
+  // 표본 8건 미만이면 구간을 만들지 않는다 — 소표본 IQR은 거짓 정밀도다 (라운드43).
+  const comparable = (() => {
+    if (!['demolition', 'wallpaper', 'combined'].includes(trade) || facts.scope === 'partial') return [];
+    const seenCluster = new Set();
+    return POOL_CASES.filter((r) => {
+      if (r.trade !== trade || !r.meta?.detail || !(r.size > 0)) return false;
+      if (facts.scope && r.meta.scope !== facts.scope) return false;
+      if (facts.place && r.meta.place !== facts.place) return false;
+      if (trade === 'wallpaper' && facts.wallpaperDetail && r.meta.wallpaperDetail !== facts.wallpaperDetail) return false;
+      if (trade === 'demolition' && (r.meta.waste === null || r.meta.waste === undefined)) return false;
+      if (r.meta.subsidy === true || r.meta.subsidy === 'net-inferred') return false;
+      if (r.cluster) {
+        if (seenCluster.has(r.cluster)) return false;
+        seenCluster.add(r.cluster);
+      }
+      return true;
+    });
+  })();
+  const comparableStats = distributionStats(comparable.map((r) => ((r.low + r.high) / 2) / r.size));
+  const statsText = comparableStats && comparableStats.n >= 3
+    ? `같은 범위·장소 사례 ${comparableStats.n}건 가운데 금액 평당 ${comparableStats.median}만원${comparableStats.showRange ? ` · 보통 이 사이 평당 ${comparableStats.q1}~${comparableStats.q3}만원` : ' · 사례가 적어 보통 구간은 표시하지 않습니다'} (손님가 · 2026-12-16 수집)`
+    : '';
 
   const mids = realItems.map((r) => (r.low + r.high) / 2).sort((a, b) => a - b);
   const median = mids.length ? Math.round(mids[Math.floor(mids.length / 2)]) : 0;
@@ -582,6 +607,6 @@ export function similarCases(c, calc, completedCases = []) {
     headingLabel, realCount: realItems.length,
     ownCount: own.length, poolTotal, poolTrade, poolCollected: POOL_META.collected,
     poolDetail: POOL_META.detail, poolNodetail: POOL_META.nodetail,
-    curatedCount: curated.length, basis,
+    curatedCount: curated.length, basis, comparableStats, statsText,
   };
 }

@@ -58,7 +58,7 @@ ok('세탁소 전언 격리', inferPlace('24평 철거 세탁기는 세탁소에
   ok('오피스텔 집 답 표시 없음', subsidyDisplayLines(home.c, home.calc).length === 0);
   const shop = intake('25평 오피스텔 철거 지원금 빼고 알려주세요', { placeAnswer: 'commercial', place: 'commercial' });
   ok('오피스텔 상가 답 2축 중 폐기물만 남음', shop.gate.missing.length === 1 && has(shop.gate, /폐기물/), shop.gate.missing.join(' / '));
-  ok('오피스텔 상가 답 표시 있음', subsidyDisplayLines(shop.c, shop.calc).length === 2);
+  ok('오피스텔 상가 답 표시 있음', subsidyDisplayLines(shop.c, shop.calc).length === 3); // 라운드45 3줄
   const total = intake('41평 오피스텔 철거 총공사비로 적어주세요');
   ok('41평 오피스텔 표시 없음·장소 게이트', subsidyDisplayLines(total.c, total.calc).length === 0 && has(total.gate, /가게인지 집인지/));
   const restore = intake('30평 오피스텔 원상복구 설비까지 원래대로');

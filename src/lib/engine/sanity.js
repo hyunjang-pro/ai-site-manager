@@ -40,7 +40,10 @@ export const MARKET_BANDS = {
             : kind === 'restore'
               ? '상가 원상복구'
               : '전체 철거',
-    basis: '419건 DB 전체철거 평당 중앙값 9.7만(IQR 7~13.3만) · 상가 원복 실사례 평당 14.5~18만, 안동 시세 18~28만(D등급) · 품목 철거는 개수 기준',
+    basis: '실사례 풀 전체철거 평당 가운데 11.1만(보통 이 사이 7.7~15.6만, 범위확인 30건) · 원복 가운데 20만(13.1~24.5만, 33건) · 경쟁사 공개 손님가 상가 전체철거 평당 10~15만 중심',
+    source: '수집 실사례 풀 + 철거·인테리어 견적 사이트 22곳 공개 정보',
+    asOf: '2026-12-16',
+    priceBasis: '손님가(마진 포함) · 부가세 별도',
     // 품목·수량 단위 철거는 개수로 범위가 커진다 (간판 1개 25~120 · 5품목 110~475)
     range: ({ n, kind, units }) => {
       const p = n;
@@ -350,6 +353,9 @@ export function marketBand(ctx = {}) {
     trade,
     name: table.nameOf ? table.nameOf(kind) : table.name,
     basis: table.basis,
+    source: table.source || '수집 실사례·지역 시세',
+    asOf: table.asOf || '2026-12-16',
+    priceBasis: table.priceBasis || '손님가 · 부가세 별도',
     sizeLabel: scale.label,
     n: scale.n,
     unit: scale.unit,

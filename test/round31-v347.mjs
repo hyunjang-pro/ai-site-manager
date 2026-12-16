@@ -88,11 +88,11 @@ const has = (gate, re) => gate.missing.some((m) => re.test(m));
   ok('주거 원복 게이트 지원금 없음', !has(aptRestore.gate, /지원금/), aptRestore.gate.missing.join(' / '));
   ok('주거 원복 기준선 질문은 있음', qids(aptRestore.calc).includes('restoreBaseline'));
   const shop = demo(40, '상가 철거', { demolition: { durationKind: 'oneDay' }, survey: { wasteIncluded: true, subsidyBasis: 'net' } });
-  ok('상가 표시 유지', subsidyDisplayLines(shop.c, shop.calc).length === 2);
+  ok('상가 표시 유지', subsidyDisplayLines(shop.c, shop.calc).length === 3); // 라운드45: 총공사비·예상한도·조건 3줄
   const homePlace = demo(40, '상가 철거', { place: 'residential', survey: { subsidyBasis: 'net' } });
   ok('집 답이면 표시 없음', subsidyDisplayLines(homePlace.c, homePlace.calc).length === 0 && subsidyInfo(homePlace.c).applicable === false);
   const shopPlace = demo(24, '아파트 철거', { place: 'commercial', survey: { subsidyBasis: 'gross' } });
-  ok('상가 답이면 표시 있음', subsidyDisplayLines(shopPlace.c, shopPlace.calc).length === 2 && subsidyInfo(shopPlace.c).applicable === true);
+  ok('상가 답이면 표시 있음', subsidyDisplayLines(shopPlace.c, shopPlace.calc).length === 3 && subsidyInfo(shopPlace.c).applicable === true);
 }
 
 // ── C: 20~29평 상가 연쇄 + 장소 답 우선 ──

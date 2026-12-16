@@ -245,6 +245,10 @@ export function partialPlan(c, rates) {
       else modelItems.push(it);
     });
     if (overrideItems.length) {
+      // 부위 평당 단가는 노무만 바꾼다. 폐기물·소모품·장비는 전체 품목 모델에서
+      // 그대로 유지한다 — 경쟁사 공개 평당가(손님가·폐기물 제외)를 원가칸에
+      // 넣었을 때 폐기물까지 사라져 출동 원가가 무너지는 것을 막는다 (라운드41 P0).
+      const full = partialPlan({ ...c, __partialModelOnly: true }, rates);
       const base = modelItems.length
         ? partialPlan({ ...c, __partialModelOnly: true, demolition: { mode: 'partial', items: modelItems, access: info.access, exterior: info.exterior } }, rates)
         : null;
@@ -254,21 +258,23 @@ export function partialPlan(c, rates) {
         return {
           id: `partial_rate_${it.id}`, category: '노무',
           name: `${def?.label || it.id} ${qty}${def?.unit || ''} 철거`,
-          detail: `평당 단가 ${it.rate}만원 × ${qty}${def?.unit || ''} (우리 단가)`,
+          detail: `평당 단가 ${it.rate}만원 × ${qty}${def?.unit || ''} (우리 단가 · 폐기물 별도 줄)`,
           amount: Math.round(qty * it.rate),
         };
       });
       const overrideTotal = lines.reduce((sum, l) => sum + l.amount, 0);
+      const keptLines = (full?.items || []).filter((i) => i.id === 'partial_waste' || i.id === 'partial_sky' || i.id === 'partial_ladder' || i.id === 'partial_consum');
+      const modelLines = (base?.items || []).filter((i) => !keptLines.some((k) => k.id === i.id));
       return {
         info,
-        items: [...lines, ...(base?.items || [])],
+        items: [...lines, ...modelLines, ...keptLines],
         labor: Math.round((base?.labor || 0) + overrideTotal),
-        waste: Math.round(base?.waste || 0),
-        equip: base?.equip || 0,
-        days: base?.days || 1,
-        crewSize: base?.crewSize || 2,
-        crewPlan: base?.crewPlan || { crew: 2, days: 1, manDays: 2, why: '부위별 평당 단가로 계산' },
-        crewDays: base?.crewDays || 2,
+        waste: Math.round(full?.waste || 0),
+        equip: full?.equip || 0,
+        days: full?.days || base?.days || 1,
+        crewSize: full?.crewSize || base?.crewSize || 2,
+        crewPlan: full?.crewPlan || base?.crewPlan || { crew: 2, days: 1, manDays: 2, why: '부위별 평당 단가로 계산' },
+        crewDays: full?.crewDays || base?.crewDays || 2,
         summary: `${info.items.map((it) => `${PARTIAL_ITEMS[it.id].label} ${it.qty}${PARTIAL_ITEMS[it.id].unit}`).join(' + ')} 철거`,
       };
     }

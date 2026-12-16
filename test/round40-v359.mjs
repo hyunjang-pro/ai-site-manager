@@ -29,7 +29,7 @@ function withRates(pairs) {
 // 핵심 단가 그룹이 맨 앞, 조공 표기
 {
   const core = RATE_FIELDS[0];
-  ok('핵심 단가 그룹 맨 앞', core.core === true && core.fields.length === 5);
+  ok('핵심 단가 그룹 맨 앞', core.core === true && core.fields.length === 6);
   ok('조공 표기', core.fields.some((f) => f.label.includes('조공')));
   ok('부위별 평당 그룹', RATE_FIELDS[1].fields.length === 4);
   ok('기본값 diff 0', diffRateFields(cloneRates(DEFAULT_RATES)).length === 0);
