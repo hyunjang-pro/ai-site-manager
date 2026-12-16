@@ -472,7 +472,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
           <p className="num pb-0.5 text-xs font-medium text-ink-3">{c.createdAt}</p>
         </div>
         <p className="num mt-1 text-xs font-medium text-ink-3">
-          보통 범위 {min.toLocaleString('ko-KR')}~{max.toLocaleString('ko-KR')}만 · 신뢰도 {calc.interval?.confidence?.label || '보통'}
+          자주 나오는 범위 {min.toLocaleString('ko-KR')}~{max.toLocaleString('ko-KR')}만 · 신뢰도 {calc.interval?.confidence?.label || '보통'}
         </p>
       </button>
 

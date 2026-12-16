@@ -149,8 +149,8 @@ for (const text of ['24평 카페 철거', '24평 학원 철거']) {
 }
 
 // ── E: 케이스 풀 508건 ──
-ok('풀 509건 재생성(라운드28 갱신)', POOL_META.collected === 509 && POOL_META.embedded === 316
-  && POOL_META.detail === 118 && POOL_META.nodetail === 198 && POOL_ROWS.length === 316,
+ok('풀 509건 재생성(라운드28 갱신)', POOL_META.collected === 585 && POOL_META.embedded === 384
+  && POOL_META.detail === 193 && POOL_META.nodetail === 191 && POOL_ROWS.length === 384,
   JSON.stringify(POOL_META));
 const r26 = POOL_ROWS.find((r) => r[0] === 'R26-001');
 ok('R26 지방 B 임베딩', !!r26 && r26[1] === 'demolition' && r26[3] === 60 && r26[4] === 876
@@ -160,7 +160,7 @@ ok('풀 개인정보·URL 없음', POOL_ROWS.every((r) => !/https?:|010-\d|@/.te
 {
   const { c, calc } = intake('24평 철거 해주세요');
   const sim = similarCases(c, calc);
-  ok('근거 문구 509·316', sim.basis.includes('수집 509건') && sim.basis.includes('316건'), sim.basis);
+  ok('근거 문구 509·316', sim.basis.includes('수집 585건') && sim.basis.includes('384건'), sim.basis);
 }
 
 // 가격정책 계수 미적용 고정 — 원복 70평 기존 가격 유지

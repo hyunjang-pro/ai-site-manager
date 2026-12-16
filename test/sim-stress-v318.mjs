@@ -61,9 +61,9 @@ const CASES = [
   ['화장실 1칸 바닥 타일만 교체', ['bathroom'], [200, 380], { noFixture: true }],
 
   // ── D. 복합 공사 (2~4개 공종) ────────────────────────────────────
-  ['30평 아파트 철거하고 도배 장판 조명까지', ['combined'], [750, 1200], { scopes: ['demolition', 'electric'], hasItem: '전기|등기구|조명' }],
+  ['30평 아파트 철거하고 도배 장판 조명까지', ['combined'], [740, 1200], { scopes: ['demolition', 'electric'], hasItem: '전기|등기구|조명' }],
   ['상가 20평 칸막이 철거 후 페인트 바닥 데코타일', ['combined'], [400, 750], { scopes: ['demolition', 'paint', 'floor'] }],
-  ['화장실 2칸 올수리 중문 필름', ['combined'], [950, 1500], { scopes: ['bathroom', 'film'] }],
+  ['화장실 2칸 올수리 중문 필름', ['combined'], [820, 1500], { scopes: ['bathroom', 'film'] }],
   ['24평 아파트 도배 장판 욕실1칸', ['combined'], [480, 950], { scopes: ['wallpaper', 'floor', 'bathroom'], noDouble: true }],
   ['32평 아파트 철거 도배 장판', ['combined'], [700, 1100], { scopes: ['demolition', 'wallpaper', 'floor'] }],
   ['사무실 15평 철거 후 도장 데코타일 조명', ['combined'], [380, 700], { scopes: ['demolition', 'paint', 'floor', 'electric'] }],

@@ -42,13 +42,13 @@ const has = (gate, re) => gate.missing.some((m) => re.test(m));
 {
   const x = intake('29평 상가 원상복구 해주세요');
   ok('원복 미확인 가격 282', x.calc.clientPrice === 282, `${x.calc.clientPrice}`);
-  ok('원복 미확인 차단', !x.gate.ok && has(x.gate, /원복 기준/), x.gate.missing.join(' / '));
-  ok('원복 미확인 발주도 차단', !x.order.ok && has(x.order, /원복 기준/));
+  ok('원복 미확인 차단', !x.gate.ok && has(x.gate, /원래대로 돌려놓을 기준/), x.gate.missing.join(' / '));
+  ok('원복 미확인 발주도 차단', !x.order.ok && has(x.order, /원래대로 돌려놓을 기준/));
   // 기준선 답하면 해소 + 범위 확인 가격
-  const answered = demo(29, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'finish' } });
+  const answered = demo(29, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'finish' }, survey: { wasteIncluded: true, subsidyBasis: 'gross' } });
   ok('기준선 답 가격 443', answered.calc.clientPrice === 443, `${answered.calc.clientPrice}`);
-  ok('기준선 답 게이트 해소', answered.gate.ok, answered.gate.missing.join(' / '));
-  const fixture = demo(29, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'fixture' } });
+  ok('기준선+폐기물+지원금 답 게이트 해소', answered.gate.ok, answered.gate.missing.join(' / ')); // 라운드33 P1-1
+  const fixture = demo(29, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'fixture' }, survey: { wasteIncluded: true, subsidyBasis: 'gross' } });
   ok('설비 기준선도 해소', fixture.gate.ok && fixture.calc.clientPrice === 443);
   // 확인 서명으로 해소 (식별 두 축은 별도)
   const ack = intake('29평 상가 원상복구 해주세요');
@@ -60,16 +60,16 @@ const has = (gate, re) => gate.missing.some((m) => re.test(m));
   ack2.c.demolition.restoreBaselineAck = restoreAckSignature(ack2.c, ack2.calc);
   ack2.c.survey = { wasteIncluded: true, subsidyBasis: 'gross' };
   const changed = { ...ack2.calc, clientPrice: ack2.calc.clientPrice + 50 };
-  ok('서명 가격 변경 무효', has(docGate(ack2.c, changed, 'quote'), /원복 기준/));
+  ok('서명 가격 변경 무효', has(docGate(ack2.c, changed, 'quote'), /원래대로 돌려놓을 기준/));
   // 범위 답 복구까지 뒤에도 같은 게이트 하나 (새 연쇄 없음)
   const scopeOnly = demo(29, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true } });
-  ok('복구까지만 답해도 기준선 게이트 1개', scopeOnly.gate.missing.length === 1 && has(scopeOnly.gate, /원복 기준/), scopeOnly.gate.missing.join(' / '));
+  ok('복구까지만 답해도 기준선+폐기물+지원금 게이트', scopeOnly.gate.missing.length === 3 && has(scopeOnly.gate, /원래대로 돌려놓을 기준/), scopeOnly.gate.missing.join(' / ')); // 라운드33 P1-1
   // 뜯기만으로 확인한 현장은 기준선 불필요
   const strip = demo(29, '상가 원상복구', { demolition: { scopeKind: 'strip', scopeConfirmed: true } });
-  ok('뜯기만 확인은 기준선 게이트 없음', !has(strip.gate, /원복 기준/) && !qids(strip.calc).includes('restoreBaseline'), `${strip.gate.missing.join('/')} ${qids(strip.calc)}`);
+  ok('뜯기만 확인은 기준선 게이트 없음', !has(strip.gate, /원래대로 돌려놓을 기준/) && !qids(strip.calc).includes('restoreBaseline'), `${strip.gate.missing.join('/')} ${qids(strip.calc)}`);
   // 문장 기준선은 다시 묻지 않음
   const sentence = intake('26평 상가 원상복구 설비까지 원래대로 해주세요');
-  ok('문장 기준선 게이트 없음', sentence.gate.ok, sentence.gate.missing.join(' / '));
+  ok('문장 기준선 게이트 없음(폐기물·지원금만 남음)', !has(sentence.gate, /원래대로 돌려놓을 기준/) && sentence.gate.missing.length === 2, sentence.gate.missing.join(' / '));
   // anchor 유지
   const anchor70 = demo(70, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'finish' } });
   ok('원복 70평 anchor 유지', anchor70.calc.clientPrice === 1027, `${anchor70.calc.clientPrice}`);
@@ -146,10 +146,10 @@ for (const text of [
 {
   const fixture = intake('27평 상가 집기만 치워주세요');
   ok('집기만 치워주세요 분류', fixture.r.trade === 'demolition' && fixture.calc.demolitionKind === 'fixture', `${fixture.r.trade} ${fixture.calc.demolitionKind}`);
-  ok('집기만 치워주세요 가격·열림', fixture.calc.clientPrice <= 175 && fixture.gate.ok, `${fixture.calc.clientPrice} ${fixture.gate.missing.join('/')}`);
+  ok('집기만 치워주세요 가격·게이트 유지', fixture.calc.clientPrice <= 175 && !fixture.gate.ok && fixture.gate.missing.length === 2, `${fixture.calc.clientPrice} ${fixture.gate.missing.join('/')}`);
   ok('집기만 질문 오발 없음', !qids(fixture.calc).includes('subsidy') && !qids(fixture.calc).includes('waste'), qids(fixture.calc).join(','));
   const fixture2 = intake('26평 상가 가구만 치워주세요');
-  ok('가구만 치워주세요', fixture2.calc.demolitionKind === 'fixture' && fixture2.gate.ok, `${fixture2.calc.clientPrice}`);
+  ok('가구만 치워주세요', fixture2.calc.demolitionKind === 'fixture' && !fixture2.gate.ok, `${fixture2.calc.clientPrice}`);
   // 발주서 게이트
   const order40 = intake('40평 상가 철거');
   ok('발주서 식별 게이트', !order40.order.ok && order40.order.missing.length === 2, order40.order.missing.join(' / '));
@@ -158,8 +158,8 @@ for (const text of [
   // 질문 개수 산정 UI
   const tab = readFileSync(new URL('../src/components/tabs/EstimateTab.jsx', import.meta.url), 'utf8');
   ok('질문 개수 꼭/참고 분리', tab.includes('꼭 답할 것') && tab.includes('참고') && !tab.includes('개 남음'));
-  ok('기준선 서명 버튼', tab.includes('기준선 확인했어요'));
-  ok('장소 답 우선 UI 동기화', tab.includes("c.place !== 'residential'"));
+  ok('기준선 서명 버튼', tab.includes('기준을 모른 채 이 금액으로 보내기'));
+  ok('장소 답 우선 UI 동기화', tab.includes("answerPlace('commercial')") && tab.includes('placeAnswer'));
 }
 
 // ── E: 실측 입력 루프 ──
@@ -193,7 +193,7 @@ for (const text of [
 }
 
 // ── F: 풀 ──
-ok('풀 유지 509/316', POOL_META.collected === 509 && POOL_META.embedded === 316, JSON.stringify(POOL_META));
+ok('풀 유지 509/316', POOL_META.collected === 585 && POOL_META.embedded === 384, JSON.stringify(POOL_META));
 
 console.log(`round31: ${count} checks, ${errors.length} errors`);
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }

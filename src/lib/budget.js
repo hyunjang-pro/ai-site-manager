@@ -1,5 +1,6 @@
 // 손님 예산 · 넉넉히 잡은 원가 · 마진으로 '이 일을 잡을지' 판단 표시을 만든다.
 import { estimateWorkDays } from './schedule.js';
+import { identifyBlockers } from './place.js';
 
 export function parseBudget(text = '') {
   const t = String(text || '').replace(/\s+/g, ' ');
@@ -84,8 +85,10 @@ export function quoteSignal(calc, c) {
   const unclassified = calc.trade === 'unclassified';
   if (unclassified && tone === 'green') tone = 'yellow';
   if (unclassified) reasons.unshift('공사 종류가 아직 정해지지 않았어요 — 어떤 공사인지 정한 뒤에 금액을 확정하세요.');
-  if (scopeUnconfirmed && tone === 'green') tone = 'yellow';
-  if (scopeUnconfirmed) reasons.unshift('철거 범위 확인 전 금액이에요 — 뜯기만인지 복구까지인지 먼저 확인하세요.');
+  // 식별 무답/모름·규모 미정은 초록 금지 (라운드33 P1-2) — 게이트와 같은 판정
+  const blockers = identifyBlockers(c, calc);
+  if (blockers.length && tone === 'green') tone = 'yellow';
+  [...blockers].reverse().forEach((r) => reasons.unshift(r));
   const under = marketUnder(calc);
   if (under && tone === 'green') tone = 'yellow';
   if (under) reasons.unshift(under.reason);
@@ -138,6 +141,10 @@ export function finalSignal(calc, c) {
   if (margin <= 0 || (budget > 0 && target > budget * 1.1)) level = 'red';
   else if (margin < 12 || risks.length >= 2 || (calc?.lineEditWarnings || []).length > 0 || (budget > 0 && target > budget) || over || under || calc.trade === 'unclassified') level = 'yellow';
   if (calc.trade === 'unclassified') risks.unshift('공사 종류 확정 전 금액');
+  // 식별 무답/모름·범위 미확인·규모 미정은 4단계에서도 초록 금지 (라운드33 P1-2)
+  const blockers = identifyBlockers(c, calc);
+  if (blockers.length && level === 'green') level = 'yellow';
+  [...blockers].reverse().forEach((r) => risks.unshift(r));
 
   const map = {
     green: { emoji: '🟢', title: '이 금액으로 보내도 좋습니다', tone: 'ok' },
@@ -157,18 +164,19 @@ export function finalSignal(calc, c) {
 
 
 // AI가 준 신호를 화면 배지 형태로 바꾼다 (없으면 null)
-export function aiSignalOf(ai, calc) {
+export function aiSignalOf(ai, calc, c = null) {
   const sig = ai?.signal;
   if (!sig || !['green', 'yellow', 'red'].includes(sig.level)) return null;
   // AI 신호도 시세 밴드를 우회하지 못한다 — 밴드 high 초과면 초록 금지
   const over = calc ? marketOver(calc) : null;
   const under = calc ? marketUnder(calc) : null;
-  const level = sig.level === 'green' && (over || under || calc?.trade === 'unclassified' || (calc?.lineEditWarnings || []).length > 0) ? 'yellow' : sig.level;
+  const blockers = c ? identifyBlockers(c, calc) : (calc?.sizeUnknown ? ['규모가 아직 정해지지 않았어요 — 규모를 확인한 뒤 금액을 확정하세요.'] : []);
+  const level = sig.level === 'green' && (over || under || calc?.trade === 'unclassified' || (calc?.lineEditWarnings || []).length > 0 || blockers.length) ? 'yellow' : sig.level;
   const map = {
     green: { emoji: '🟢', tone: 'ok' },
     yellow: { emoji: '🟡', tone: 'warn' },
     red: { emoji: '🔴', tone: 'bad' },
   };
   const title = over && level === 'yellow' ? '시세보다 비쌈 (왜 비싼지 적어 보내거나 금액을 낮추세요)' : under && level === 'yellow' ? '시세보다 낮음 (범위 확인 필요)' : { green: '이 금액으로 보내도 좋습니다', yellow: '조금 더 확인하고 보내세요', red: '이 금액이면 손해입니다 — 보내지 마세요' }[level];
-  return { ...map[level], level, title, reasons: [...(over ? [over.reason] : []), ...(under ? [under.reason] : []), ...(sig.reason ? [sig.reason] : [])] };
+  return { ...map[level], level, title, reasons: [...blockers, ...(over ? [over.reason] : []), ...(under ? [under.reason] : []), ...(sig.reason ? [sig.reason] : [])] };
 }

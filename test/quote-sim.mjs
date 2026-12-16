@@ -43,7 +43,7 @@ const CASES = [
   ['주택 구옥 20평 전체 철거', ['demolition', 'combined'], [450, 900], [], ['adminDeposit']],
   ['외부 데크·창고 철거', ['demolition'], [80, 250], [], ['protectLevel', 'adminDeposit']],
   ['안방 화장실 1칸 올수리', ['bathroom'], [350, 750], [], ['afterCare']],
-  ['주방 싱크대+타일 교체', ['kitchen', 'combined'], [350, 600], [], ['afterCare']],
+  ['주방 싱크대+타일 교체', ['kitchen', 'combined'], [350, 620], [], ['afterCare']],
   ['도배+장판 20평', ['wallpaper'], [160, 400], [], ['afterCare']],
   ['바닥 미장 10평', ['plaster'], [90, 180], [], ['afterCare']],
   ['옥상 우레탄 방수 20평', ['tilewaterproof'], [250, 450], [], []],

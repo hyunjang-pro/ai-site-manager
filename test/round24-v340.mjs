@@ -66,11 +66,11 @@ probe('24평 장판 철거', 27, true, /장판 철거/);
 probe('24평 데코타일 철거', 70, true, /데코타일 철거/);
 probe('24평 천장 텍스 철거', 172, true, /텍스 철거/);
 probe('조명 떼어주세요', 20, true, /등기구 철거/);
-probe('24평 철거 조명 교체', 432, true, /조명/);
-probe('24평 철거 장판 새로 깔아주세요', 432, true, /바닥·철거/);
-probe('24평 철거 조명 새로 달아주세요', 432, true, /조명/);
-probe('24평 철거 벽지 새로 붙여주세요', 448, true, /도배/);
-probe('24평 철거 페인트도 같이 칠해주세요', 432, true, /도장·철거/);
+probe('24평 철거 조명 교체', 335, true, /조명/);
+probe('24평 철거 장판 새로 깔아주세요', 375, true, /바닥·철거/);
+probe('24평 철거 조명 새로 달아주세요', 335, true, /조명/);
+probe('24평 철거 벽지 새로 붙여주세요', 370, true, /도배/);
+probe('24평 철거 페인트도 같이 칠해주세요', 369, true, /도장·철거/);
 
 // ── B: 폐기물 자기처리 백스톱 — 151만 열림 (14종) ──
 const wasteSelf = [
@@ -133,8 +133,8 @@ const normal = [
   ['24평 철거', 243, /^24평 철거$/],
   ['24평 도배 장판', 209, /도배·장판/],
   ['24평 도배만', 105, /^24평 도배$/],
-  ['24평 철거 도배 장판 해주세요', 555, null],
-  ['24평 철거하고 도배', 448, /도배/],
+  ['24평 철거 도배 장판 해주세요', 485, null],
+  ['24평 철거하고 도배', 370, /도배/],
 ];
 for (const [text, price, titleRe] of normal) probe(text, price, true, titleRe);
 
@@ -161,14 +161,14 @@ const simOf = (text) => {
 
 // ── G: 케이스 풀 506건 ──
 {
-  ok('풀 508건 재생성(라운드26 갱신)(라운드25 갱신)', POOL_META.collected === 509 && POOL_META.embedded === 316
-    && POOL_META.detail === 118 && POOL_META.nodetail === 198 && POOL_ROWS.length === 316,
+  ok('풀 508건 재생성(라운드26 갱신)(라운드25 갱신)', POOL_META.collected === 585 && POOL_META.embedded === 384
+    && POOL_META.detail === 193 && POOL_META.nodetail === 191 && POOL_ROWS.length === 384,
   JSON.stringify(POOL_META));
   ok('r24 신규 케이스 임베딩 4건 (평수·총액 있는 B등급)',
     ['R24-001', 'R24-002', 'R24-003', 'R24-004'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
   ok('풀 개인정보·URL 없음', POOL_ROWS.every((r) => !/https?:|01[016789][-\s]?\d{3,4}/.test(JSON.stringify(r))));
   const full = simOf('24평 철거 해주세요');
-  ok('근거 문구 508·315', full.basis.includes('수집 509건') && full.basis.includes('316건')
+  ok('근거 문구 508·315', full.basis.includes('수집 585건') && full.basis.includes('384건')
     && full.basis.includes('시세 참고 44건'), full.basis);
 }
 

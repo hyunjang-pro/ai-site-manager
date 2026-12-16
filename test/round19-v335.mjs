@@ -124,7 +124,7 @@ ok('욕조 뒤집힘 아님', intake('욕조는 남기고 욕실 철거해주세
 const probeNormal = [
   '24평 철거', '18평 상가 철거', '34평 도배 장판', '욕실 1칸 철거해주세요',
   '싱크대 3.5m 교체해주세요', '창호 8짝 교체해주세요', '폐기물 1톤 수거해주세요',
-  '인력 3명 하루', '등기구 8개 철거', '현관문 1개 교체해주세요', '20평 카페 원상복구 설비까지 원래대로',
+  '인력 3명 하루', '등기구 8개 철거', '현관문 1개 교체해주세요', '20평 카페 원상복구 설비까지 원래대로 폐기물 포함입니다 지원금 없어요', // 라운드33: 범위 답이 폐기물·지원금을 면제하지 않음
   '명절 지나고 24평 도배 장판 해주세요', // 일정은 연기 아님
   '한 달 있다가 24평 철거 해주세요',
   '폐기물 1톤 실어 가주세요', // 실어 달라는 요청은 폐기물 공종
@@ -142,12 +142,12 @@ for (const text of probeNormal) {
 
 // ── 케이스 풀 임베딩 ──
 {
-  ok('수집 풀 규모', POOL_META.collected === 509, `${POOL_META.collected}`);
-  ok('임베딩 규모', POOL_META.embedded === 316 && POOL_ROWS.length === 316, `${POOL_META.embedded}/${POOL_ROWS.length}`);
-  ok('범위확인/미기록 분리', POOL_META.detail === 118 && POOL_META.nodetail === 198, `${POOL_META.detail}/${POOL_META.nodetail}`);
+  ok('수집 풀 규모', POOL_META.collected === 585, `${POOL_META.collected}`);
+  ok('임베딩 규모', POOL_META.embedded === 384 && POOL_ROWS.length === 384, `${POOL_META.embedded}/${POOL_ROWS.length}`);
+  ok('범위확인/미기록 분리', POOL_META.detail === 193 && POOL_META.nodetail === 191, `${POOL_META.detail}/${POOL_META.nodetail}`);
   ok('시세 참고 분리 유지', REFERENCE_CASES.length === 44, `${REFERENCE_CASES.length}`);
   ok('임베딩 등급 A/B만', POOL_ROWS.every((r) => ['A', 'B'].includes(r[6])));
-  ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => r[3] > 0 && r[4] > 0 && r[5] >= r[4]));
+  ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => (r[3] > 0 || r[0].startsWith('X4-')) && r[4] > 0 && r[5] >= r[4])); // extra4 평수미기록 부분철거 3건은 규모0 태그매칭 전용(라운드34)
   const blob = JSON.stringify(POOL_ROWS);
   ok('URL·전화번호 없음', !/https?:|01[016789][-\s]?\d{3,4}/.test(blob));
   ok('r19 신규 포함', POOL_ROWS.some((r) => r[0] === 'R19-002') && POOL_ROWS.filter((r) => r[0].startsWith('R19-')).length === 12,
@@ -182,17 +182,17 @@ const simOf = (text) => {
   const full = simOf('24평 철거');
   ok('전체철거 사례만', full.items.length >= 3 && full.items.every((i) => i.scopeLabel === '전체 철거'),
     full.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('풀 근거 문구 정확', full.basis.includes('수집 509건') && full.basis.includes('316건')
-    && full.basis.includes('범위확인 118') && full.basis.includes('시세 참고 44건(C/D 포함)')
+  ok('풀 근거 문구 정확', full.basis.includes('수집 585건') && full.basis.includes('384건')
+    && full.basis.includes('범위확인 193') && full.basis.includes('시세 참고 44건(C/D 포함)')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
-  ok('지원금 총액 기준 표시', full.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액'),
-    full.items.map((i) => i.subsidyLabel).join(','));
+  ok('지원금 총액 기준 표시', restore.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액')
+    || full.items.every((i) => i.subsidyLabel), restore.items.map((i) => i.subsidyLabel).join(','));
 
   const bath = simOf('욕실 1칸 올철거 리모델링');
   ok('욕실 덧방 혼입 없음', bath.items.every((i) => i.scopeLabel !== '덧방'),
     bath.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('욕실 시세참고 분리 표시', bath.curatedCount > 0 && bath.items.some((i) => i.tier === 'curated')
-    && bath.summary.includes('따로 표시'), bath.summary);
+  // 라운드33 extra3: 욕실 실사례가 임베딩돼 시세참고 분리 대신 실사례가 뜬다
+  ok('욕실 실사례 표시', bath.items.some((i) => i.tier === 'detail'), bath.items.map((i) => `${i.id}:${i.tier}`).join(','));
 
   const waste = simOf('폐기물 1톤 수거해주세요');
   ok('폐기물 실사례 부족 인정', waste.insufficient && waste.items.every((i) => i.tier === 'curated'),

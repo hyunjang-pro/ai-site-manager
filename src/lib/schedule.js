@@ -14,7 +14,10 @@ export function estimateWorkDays(c, calc, designDays = 0) {
       days = Math.max(1, Math.ceil((pyung || 15) / 6));
       break;
     case 'wallpaper':
-      days = (pyung || 24) >= 30 ? 3 : 2;
+      // 풀공정은 연인원이 많아 25평도 3일 — calc.workDays와 같은 기준
+      days = c?.wallpaper?.baseTier === 'full'
+        ? Math.max(3, Math.ceil(((pyung || 24) / 6.25 + 1) / 2))
+        : (pyung || 24) >= 30 ? 3 : 2;
       break;
     case 'bathroom':
       days = 4 + (c?.bathroom?.method === 'overlay' ? 0 : 1);

@@ -309,7 +309,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
 
   return (
     <div className="space-y-4">
-      <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc) || aiSignalOf(c.aiAnalysis, calc) || finalSignal(calc, c)} caption="금액 판단은 여기서 합니다. 아래 ± 버튼으로 바로 바꿔 보세요." />
+      <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc, c) || aiSignalOf(c.aiAnalysis, calc, c) || finalSignal(calc, c)} caption="금액 판단은 여기서 합니다. 아래 ± 버튼으로 바로 바꿔 보세요." />
       {/* ① 최종 금액 — 4단계의 기준 금액. 바꾸면 순익·수금·홈 카드·견적서가 같이 바뀐다 */}
       <Card className="overflow-hidden p-0 ring-2 ring-brand/30">
         <div className="flex items-center justify-between gap-2 bg-brand-soft px-4 pb-2 pt-3">

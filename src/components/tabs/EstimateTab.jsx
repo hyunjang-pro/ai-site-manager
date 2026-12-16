@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Camera, Check, Copy, Info, Landmark, Plus, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { TRADES, hasInteriorStyle } from '../../lib/constants.js';
 import { DESIGN_PRESETS } from '../../lib/design.js';
@@ -14,6 +14,8 @@ import { subsidyInfo, SUBSIDY_CHECKS, SUBSIDY_DOCS, SUBSIDY_AGENCY, subsidyLimit
 import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate, coherenceIssues, coherenceSignature, restoreAckSignature } from '../../lib/docs.js';
 import { computeEstimate } from '../../lib/pricing.js';
 import { identifyGate } from '../../lib/place.js';
+import { pickActiveQuestion } from '../../lib/identifyFlow.js';
+import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyGuardedText, copyVendorText } from '../../lib/clipboard.js';
@@ -118,7 +120,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       {/* 판단 배너는 4단계에만 둔다 (라운드9) — 2단계는 금액 정해 보내기, 4단계는 판단하기 */}
 
       {calc.trade === 'waste' ? <WasteVehicleSwitch c={c} update={update} showToast={showToast} /> : null}
-      <CheckCard c={c} calc={calc} update={update} onGoInfo={onGoInfo} />
+      <CheckCard c={c} calc={calc} update={update} onGoInfo={onGoInfo} showToast={showToast} />
 
       {/* ① 가견적 (답사 전) — 진한 히어로 + 넉넉히 잡은 원가 */}
       <div className="flex items-center justify-between gap-2 px-1">
@@ -838,177 +840,466 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
   );
 }
 
-// 구간 추정 카드 — 큰 숫자 + 막대. 보통 범위(열 곳 중 다섯)·넓은 범위(열 곳 중 여덟)·신뢰도.
+// 구간 추정 카드 — 큰 숫자 + 막대. 자주 나오는 범위·드문 경우까지 넓힌 범위·신뢰도.
+// 숫자 약속(몇 곳 중 몇 곳)은 하지 않는다 — 상태 연동 문구(iv.notes)로 대신한다 (라운드34).
 // 확인 질문에 답하면 구간이 좁아지는 것을 같은 자리에서 보여준다. 손님 문서에는 넣지 않는다.
 
 // 보내기 전 확인할 것 — 미답을 한 카드에 모으고 각 항목에 답/이동 버튼 (라운드13, 게이트는 그대로)
-function CheckCard({ c, calc, update, onGoInfo }) {
+function CheckCard({ c, calc, update, onGoInfo, showToast }) {
   const iv = calc.interval;
   const demo = calc.trade === 'demolition';
-  const answerScope = (scopeKind) =>
-    update && update({ demolition: { ...(c.demolition || {}), scopeKind, scopeConfirmed: true, scope: scopeKind === 'restore' ? 'restore' : 'partial' } });
-  const answerBreaking = (breaking) => update && update({ demolition: { ...(c.demolition || {}), breaking } });
+  const demoPatch = (patch) => update && update({ demolition: { ...(c.demolition || {}), ...patch } });
+  const surveyPatch = (patch) => update && update({ survey: { ...(c.survey || {}), ...patch } });
+  const answerScope = (scopeKind) => demoPatch(scopeKind === 'unknown'
+    ? { scopeKind: 'unknown', scopeConfirmed: false }
+    : { scopeKind, scopeConfirmed: true, scope: scopeKind === 'restore' ? 'restore' : 'partial' });
+  const answerBreaking = (breaking) => demoPatch({ breaking });
   const answerDuration = (durationKind) =>
     update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
-  const answerWaste = (included) =>
-    update && update({ survey: { ...(c.survey || {}), wasteIncluded: included, wasteExcluded: !included } });
-  const answerSubsidy = (subsidyBasis) => update && update({ survey: { ...(c.survey || {}), subsidyBasis } });
-  const answerBaseline = (restoreBaseline) =>
-    update && update({ demolition: { ...(c.demolition || {}), restoreBaseline, restoreScopeChecked: true, scopeKind: 'restore', scopeConfirmed: true, scope: 'restore' } });
-  // 식별 게이트 표시는 docGate와 같은 단일 판정(place.js)을 본다 (라운드32).
-  // 옛 저장값 c.place가 답인 경우(c.place !== 'residential' 등)도 resolvePlace가 읽는다.
+  const answerWaste = (basis) => surveyPatch({
+    wasteBasis: basis,
+    wasteIncluded: basis === 'included',
+    wasteExcluded: basis === 'excluded',
+    wasteAutoFilled: false,
+  });
+  const answerSubsidy = (subsidyBasis) => surveyPatch({ subsidyBasis });
+  const answerBaseline = (restoreBaseline) => (restoreBaseline === 'unknown'
+    ? demoPatch({ restoreBaseline: 'unknown' })
+    : demoPatch({ restoreBaseline, restoreScopeChecked: true, scopeKind: 'restore', scopeConfirmed: true, scope: 'restore' }));
+  // 식별 게이트 표시는 docGate·신호등과 같은 단일 판정(place.js)을 본다 (라운드32~33).
   const idGate = identifyGate(c, calc.trade, calc);
-  const placeGate = idGate.placeGate;
-  const wasteGate = idGate.wasteGate;
-  const subsidyGate = idGate.subsidyGate;
-  const answerPlace = (place) => update && update({ place, placeAnswer: place });
+  const { placeGate, wasteGate, subsidyGate, baselineGate, unknown } = idGate;
+  const answerPlace = (place) => update && update(place === 'unknown' ? { place: '', placeAnswer: 'unknown' } : { place, placeAnswer: place });
   const restoreGate =
     demo && /원상복구|원복/.test(`${c.notes || ''} ${c.rawInput || ''}`) && /가벽|텍스|샷시/.test(`${c.notes || ''} ${c.rawInput || ''}`)
     && c.demolition?.scopeConfirmed !== true && c.demolition?.restoreScopeChecked !== true;
-  const baselineGate = demo && /원상복구|원복/.test(`${c.notes || ''} ${c.rawInput || ''}`)
-    && !(c.demolition?.scopeConfirmed === true && ['fixture', 'finish', 'strip', 'partial'].includes(c.demolition?.scopeKind))
-    && !['fixture', 'finish'].includes(c.demolition?.restoreBaseline)
-    && c.demolition?.restoreBaselineAck !== restoreAckSignature(c, calc);
+  // 질문 순서 고정 (라운드33): 장소→범위→기준선→폐기물→지원금→기간→파쇄.
+  // 꼭 축(게이트)은 따로 블록으로, 참고 질문은 interval 목록에서 같은 순서로 온다.
   const questions = (iv?.questions || []).filter((q) => !(placeGate && q.id === 'place') && !(wasteGate && q.id === 'waste') && !(subsidyGate && q.id === 'subsidy') && !(baselineGate && q.id === 'restoreBaseline'));
+  const qById = Object.fromEntries(questions.map((q) => [q.id, q]));
   const coherence = c.coherenceAck === coherenceSignature(c, calc) ? [] : coherenceIssues(c, calc);
-  // 질문 개수 산정 (라운드31 P2): 꼭 답해야 보낼 수 있는 것만 '남음'으로 세고,
-  // 구간을 좁히는 참고 질문은 따로 센다.
   const mustCount = (c.scopeCheck?.question ? 1 : 0) + (c.scaleWarning ? 1 : 0) + (placeGate ? 1 : 0) + (wasteGate ? 1 : 0) + (subsidyGate ? 1 : 0) + (restoreGate ? 1 : 0) + (baselineGate ? 1 : 0) + coherence.length + (calc.sizeUnknown ? 1 : 0);
-  const refCount = questions.filter((q) => q.id !== 'size').length;
+  // 시공 질문도 개수·배지에 센다 (라운드34 교차검수 P1) — 예전에는 도배 바탕·
+  // 욕실 방식 질문이 떠 있어도 '확인 끝' 배지가 떴다.
+  const constructionQ = constructionQuestions(c, calc.trade);
+  const refCount = questions.filter((q) => q.id !== 'size').length + constructionQ.unansweredCount;
   const count = mustCount + refCount;
-  if (!count && !demo && !c.scaleWarning) return null;
+  const constructionActions = [
+    'wpTier:basic', 'wpTier:mid', 'wpTier:full', 'wpMold',
+    'bathMethod:full', 'bathMethod:overlay', 'bathMethod:tileOnly', 'bathMethod:fixtureOnly',
+    'bathPremium', 'bathPartialWaterproof',
+    'bathInclude:demolition', 'bathInclude:waterproof', 'bathInclude:waste',
+    'sharedDemolition:included', 'sharedDemolition:separate',
+    'sharedKitchenDemolition:included', 'sharedKitchenDemolition:separate',
+  ];
+  // 큰 금액 변동 버튼의 답별 금액 미리보기 — 부른 금액·직접 입력가가 있으면 숨긴다.
+  const constructionPreview = useMemo(() => {
+    if (!constructionQ.hasConstructionQ) return null;
+    if (c.calledPrice !== null && c.calledPrice !== undefined && String(c.calledPrice).trim() !== '') return null;
+    if (c.customClientPrice !== null && c.customClientPrice !== undefined && String(c.customClientPrice).trim() !== '') return null;
+    return constructionPricePreview(c, computeEstimate, constructionActions);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c, constructionQ.hasConstructionQ]);
+  // 폐기물 답별 금액 미리보기 — 답의 무게를 보이게 한다 (라운드33 문구 명세).
+  // 내가 부른 금액이 있으면 미리보기가 실제 금액과 어긋나므로 숨긴다.
+  const wastePreview = useMemo(() => {
+    if (!demo || !(wasteGate || qById.waste)) return null;
+    if (c.calledPrice !== null && c.calledPrice !== undefined && String(c.calledPrice).trim() !== '') return null;
+    if (c.customClientPrice !== null && c.customClientPrice !== undefined && String(c.customClientPrice).trim() !== '') return null;
+    try {
+      const variant = (basis) => Math.round(computeEstimate({
+        ...c,
+        survey: { ...(c.survey || {}), wasteBasis: basis, wasteIncluded: basis === 'included', wasteExcluded: basis === 'excluded' },
+      }).suggestedPrice);
+      return { included: variant('included'), excluded: variant('excluded') };
+    } catch (e) {
+      return null;
+    }
+  }, [c, demo, wasteGate, qById.waste]);
+  // 한 번에 하나씩 펼치기 (라운드38) — 바꾸기로 다시 연 질문·시공 토글 그룹을 붙잡는다.
+  const [openId, setOpenId] = useState('');
+  // 기간 답별 금액 미리보기 (라운드11에서 구간 카드에 있던 것을 질문 카드로 이동 —
+  // 기간 질문이 활성일 때만 보이게 해 한 번에 하나 원칙을 지킨다).
+  const durationPreview = useMemo(() => {
+    if (!qById.duration) return null;
+    if (c.calledPrice !== null && c.calledPrice !== undefined && String(c.calledPrice).trim() !== '') return null;
+    if (c.customClientPrice !== null && c.customClientPrice !== undefined && String(c.customClientPrice).trim() !== '') return null;
+    try {
+      const out = {};
+      for (const kind of ['oneDay', 'twoDay', 'multiDay']) {
+        const variant = { ...c, calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: kind } };
+        out[kind] = Math.round(computeEstimate(variant).suggestedPrice);
+      }
+      return out;
+    } catch (e) {
+      return null;
+    }
+  }, [c, qById.duration]);
+  // 답한 것 목록 (라운드33 P2-9) — 잘못 누른 답을 되돌릴 수 있게 축별 현재 답+바꾸기.
+  const answered = [];
+  if (demo) {
+    if (c.placeAnswer === 'commercial') answered.push(['장소', '가게(상가)예요', () => answerPlace(''), 'place']);
+    else if (c.placeAnswer === 'residential') answered.push(['장소', '집이에요', () => answerPlace(''), 'place']);
+    else if (unknown.place) answered.push(['장소', '아직 몰라요', () => answerPlace(''), 'place']);
+    const scopeLabel = { fixture: '집기만 빼기', finish: '마감만 뜯기', strip: '다 뜯기만', restore: '원래대로 복구까지', structural: '건물 전체' }[c.demolition?.scopeKind];
+    if (scopeLabel && c.demolition?.scopeConfirmed) answered.push(['범위', scopeLabel, () => demoPatch({ scopeKind: '', scopeConfirmed: false }), 'scope']);
+    else if (unknown.scope) answered.push(['범위', '아직 몰라요', () => demoPatch({ scopeKind: '', scopeConfirmed: false }), 'scope']);
+    if (c.demolition?.restoreBaseline === 'fixture') answered.push(['원복 기준', '배관·전기 자리까지 원래대로', () => demoPatch({ restoreBaseline: '' }), 'restoreBaseline']);
+    else if (c.demolition?.restoreBaseline === 'finish') answered.push(['원복 기준', '벽·천장·바닥 마감만 원래대로', () => demoPatch({ restoreBaseline: '' }), 'restoreBaseline']);
+    else if (unknown.baseline) answered.push(['원복 기준', '임대인한테 물어봐야 해요', () => demoPatch({ restoreBaseline: '' }), 'restoreBaseline']);
+    if (c.survey?.wasteBasis === 'included' || c.survey?.wasteIncluded) answered.push(['폐기물', c.survey?.wasteAutoFilled ? '손님 글에서 읽었어요 — 우리가 다 치우는 걸로' : '우리가 다 치워요', () => answerWaste(''), 'waste']);
+    else if (c.survey?.wasteBasis === 'excluded' || c.survey?.wasteExcluded) answered.push(['폐기물', c.survey?.wasteAutoFilled ? '손님 글에서 읽었어요 — 손님이 따로 치우는 걸로' : '손님이 따로 치워요', () => answerWaste(''), 'waste']);
+    else if (unknown.waste) answered.push(['폐기물', '아직 몰라요 (포함으로 계산 중)', () => answerWaste(''), 'waste']);
+    const subsidyLabel = { gross: '받아요 — 견적서엔 총액으로 적어요', net: '받아요 — 지원금 뺀 금액으로 이미 말했어요', none: '안 받아요', unknown: '아직 몰라요' }[c.survey?.subsidyBasis];
+    if (subsidyLabel) answered.push(['지원금', subsidyLabel, () => answerSubsidy(''), 'subsidy']);
+    const durationLabel = { oneDay: '하루면 끝나요', twoDay: '이틀쯤 걸려요', multiDay: '며칠 걸려요', unknown: '모르겠어요' }[c.demolition?.durationKind];
+    if (durationLabel) answered.push(['기간', durationLabel, () => answerDuration(''), 'duration']);
+    if (c.demolition?.breaking === 'yes') answered.push(['파쇄', '깨야 해요', () => answerBreaking(''), 'breaking']);
+    else if (c.demolition?.breaking === 'no') answered.push(['파쇄', '안 깨요', () => answerBreaking(''), 'breaking']);
+    else if (unknown.breaking) answered.push(['파쇄', '아직 몰라요', () => answerBreaking(''), 'breaking']);
+  }
+  // 시공 답도 답한 것 목록에 올린다 — 잘못 누른 바탕·방식을 되돌릴 수 있게.
+  constructionQ.answered.forEach((entry) => {
+    answered.push([entry.axis, entry.label, () => update && update(resetConstructionAnswer(c, entry.id)), entry.id]);
+  });
+  const hasConstructionQ = constructionQ.hasConstructionQ;
+  if (!count && !answered.length && !c.scaleWarning && !hasConstructionQ) return null;
+  const askCopy = (text) => (
+    <SmallButton onClick={() => copyGuardedText(text, showToast, '물어볼 문자를 복사했습니다')}>
+      <Copy className="h-4 w-4" /> 손님한테 물어볼 문자 복사
+    </SmallButton>
+  );
+  const bigBtns = 'mt-2 grid gap-2 [&>button]:min-h-14 [&>button]:w-full [&>button]:text-base';
+  const mustBlock = (title, sub, buttons) => (
+    <div className="rounded-xl bg-amber-50 px-3 py-3">
+      <p className="text-base font-bold leading-6 text-amber-900">{title}</p>
+      {sub ? <p className="mt-0.5 text-sm font-medium leading-5 text-amber-800">{sub}</p> : null}
+      <div className={bigBtns}>{buttons}</div>
+    </div>
+  );
+  const scopeButtons = (
+    <>
+      <SmallButton onClick={() => answerScope('fixture')}>집기만 빼기 — 가구·집기만 내보내요</SmallButton>
+      <SmallButton onClick={() => answerScope('finish')}>마감만 뜯기 — 벽지·장판·천장 같은 마감재만</SmallButton>
+      <SmallButton onClick={() => answerScope('strip')}>다 뜯기만 — 전부 뜯고, 복구는 안 해요</SmallButton>
+      <SmallButton onClick={() => answerScope('restore')}>원래대로 복구까지 — 뜯고 다시 맞춰놔요</SmallButton>
+      <SmallButton onClick={() => answerScope('unknown')}>아직 몰라요</SmallButton>
+    </>
+  );
+  const wasteButtons = (
+    <>
+      <SmallButton onClick={() => answerWaste('included')}>우리가 다 치워요 — 차량비 포함{wastePreview ? ` (약 ${wastePreview.included.toLocaleString('ko-KR')}만원)` : ''}</SmallButton>
+      <SmallButton onClick={() => answerWaste('excluded')}>손님이 따로 치워요 — 차량비 뺌{wastePreview ? ` (약 ${wastePreview.excluded.toLocaleString('ko-KR')}만원)` : ''}</SmallButton>
+      <SmallButton onClick={() => answerWaste('unknown')}>아직 몰라요</SmallButton>
+    </>
+  );
+  const subsidyButtons = (
+    <>
+      <SmallButton onClick={() => answerSubsidy('gross')}>받아요 — 견적서엔 총액으로 적어요 (지원금은 따로 받아요)</SmallButton>
+      <SmallButton onClick={() => answerSubsidy('net')}>받아요 — 지원금 뺀 금액으로 이미 말했어요</SmallButton>
+      <SmallButton onClick={() => answerSubsidy('none')}>안 받아요</SmallButton>
+      <SmallButton onClick={() => answerSubsidy('unknown')}>아직 몰라요</SmallButton>
+    </>
+  );
+  const baselineButtons = (
+    <>
+      <SmallButton onClick={() => answerBaseline('fixture')}>배관·전기 자리까지 원래대로</SmallButton>
+      <SmallButton onClick={() => answerBaseline('finish')}>벽·천장·바닥 마감만 원래대로</SmallButton>
+      <SmallButton onClick={() => answerBaseline('unknown')}>임대인한테 물어봐야 해요</SmallButton>
+    </>
+  );
+  const refBlock = (title, buttons) => (
+    <div className="rounded-xl bg-slate-50 px-3 py-3">
+      <p className="text-base font-bold leading-6 text-ink">{title}</p>
+      <div className={bigBtns}>{buttons}</div>
+    </div>
+  );
+  const durationButtons = (
+    <>
+      <span className="grid grid-cols-3 gap-2">
+        {[
+          ['oneDay', '하루', '하루면 끝나요'],
+          ['twoDay', '이틀', '이틀쯤 걸려요'],
+          ['multiDay', '며칠', '며칠 걸려요'],
+        ].map(([value, label, sub]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => answerDuration(value)}
+            className="min-h-14 rounded-xl bg-white px-2 py-2 text-center ring-1 ring-slate-200 active:bg-brand-soft"
+          >
+            <span className="block text-base font-bold leading-5 text-ink">{label}</span>
+            <span className="block text-xs font-medium leading-4 text-ink-3">{sub}</span>
+            {durationPreview?.[value] > 0 ? (
+              <span className="num mt-0.5 block text-sm font-semibold leading-5 text-ink-2">약 {durationPreview[value].toLocaleString('ko-KR')}만원</span>
+            ) : null}
+          </button>
+        ))}
+      </span>
+      <SmallButton onClick={() => answerDuration('unknown')}>모르겠어요</SmallButton>
+      <span className="text-sm font-medium leading-5 text-ink-3">뜯는 범위와는 별개로, 걸리는 날수만 골라 주세요. 금액은 답에 따라 이렇게 달라져요. 모르면 ‘모르겠어요’를 눌러 주세요 — 범위를 넓게 봐요.</span>
+    </>
+  );
+  // 시공 식별 질문 블록 (라운드34 + 라운드38 한 번에 하나) — 답한 그룹은 접히고
+  // '답한 것' 목록에서 바꾸기로 다시 연다. 토글 그룹은 openId로 붙잡아 여러 번
+  // 눌러 본 뒤 '다음으로'로 넘긴다.
+  const constructionBlocks = (() => {
+    const { hasWall, hasBath, hasKitchenShared } = constructionQ;
+    if (!hasWall && !hasBath && !hasKitchenShared) return [];
+    const act = (action, groupId, keepOpen = false) => {
+      update && update(constructionPatch(c, action));
+      setOpenId(keepOpen ? groupId : '');
+    };
+    const tier = effectiveWallpaperTier(c);
+    const tierAnswered = c.wallpaper?.baseTierAnswered === true;
+    const mode = effectiveBathroomMode(c);
+    const methodAnswered = c.bathroom?.methodAnswered === true;
+    const includeAnswered = c.bathroom?.includeAnswered === true;
+    const premium = c.bathroom?.premium === 'premium600';
+    const partialWp = c.bathroom?.partialWaterproof === true;
+    const mold = c.wallpaper?.moldRemoval === true;
+    const sel = (on) => (on ? 'dark' : 'soft');
+    const price = (action) => {
+      const v = constructionPreview?.[action];
+      return v ? ` · 약 ${v.toLocaleString('ko-KR')}만원` : '';
+    };
+    const currentPrice = Math.round(calc.appClientPrice || calc.clientPrice || 0);
+    const bigSwing = constructionPreview
+      && Object.values(constructionPreview).some((v) => v && currentPrice > 0 && Math.abs(v - currentPrice) >= Math.max(50, currentPrice * 0.25));
+    const swingNote = bigSwing ? (
+      <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold leading-5 text-amber-900">
+        아래 선택에 따라 금액이 크게 바뀝니다. 버튼에 적힌 금액을 보고 골라 주세요.
+      </p>
+    ) : null;
+    const includeField = { demolition: 'includeDemolition', waterproof: 'includeWaterproof', waste: 'includeWaste' };
+    const includeLabel = { demolition: '철거', waterproof: '방수', waste: '폐기물' };
+    const shared = c.bathroom?.sharedDemolition || '';
+    const showShared = sharedDemolitionApplicable(c, calc.trade);
+    const sharedK = c.kitchen?.sharedDemolition || '';
+    const showSharedKitchen = sharedKitchenDemolitionApplicable(c, calc.trade);
+    const nextBtn = (groupId) => (
+      <SmallButton variant="brand" onClick={() => setOpenId('')}>이대로 다음 질문으로</SmallButton>
+    );
+    const blocks = [];
+    if (hasWall && (!tierAnswered || openId === 'wallpaperBase')) {
+      blocks.push({
+        id: 'wallpaperBase', label: '도배 바탕',
+        node: refBlock(`도배 바탕은 어떻게 하나요?${tierAnswered ? '' : ' (지금은 기본 바탕 계산)'}`, (
+          <>
+            {swingNote}
+            <SmallButton variant={sel(tier === 'basic')} onClick={() => act('wpTier:basic', 'wallpaperBase', true)}>기본 바탕{price('wpTier:basic')}</SmallButton>
+            <SmallButton variant={sel(tier === 'mid')} onClick={() => act('wpTier:mid', 'wallpaperBase', true)}>띄움·부직포 바탕{price('wpTier:mid')}</SmallButton>
+            <SmallButton variant={sel(tier === 'full')} onClick={() => act('wpTier:full', 'wallpaperBase', true)}>풀공정 초배 (전면 바탕){price('wpTier:full')}</SmallButton>
+            <SmallButton variant={sel(mold)} onClick={() => act('wpMold', 'wallpaperBase', true)}>{mold ? '곰팡이 제거 있음 — 끄면' : '곰팡이 제거 없음 — 켜면'}{price('wpMold')}</SmallButton>
+            {tierAnswered ? nextBtn('wallpaperBase') : null}
+          </>
+        )),
+      });
+    }
+    if (hasBath && (!methodAnswered || openId === 'bathroomMethod')) {
+      blocks.push({
+        id: 'bathroomMethod', label: '욕실 방식',
+        node: refBlock(`욕실은 어떻게 하나요?${methodAnswered ? '' : ' (지금은 올수리 계산)'}`, (
+          <>
+            {swingNote}
+            <SmallButton variant={sel(mode === 'full')} onClick={() => act('bathMethod:full', 'bathroomMethod', true)}>올수리 (타일·도기 전부){price('bathMethod:full')}</SmallButton>
+            <SmallButton variant={sel(mode === 'overlay')} onClick={() => act('bathMethod:overlay', 'bathroomMethod', true)}>덧방 (기존 타일 위){price('bathMethod:overlay')}</SmallButton>
+            <SmallButton variant={sel(mode === 'tileOnly')} onClick={() => act('bathMethod:tileOnly', 'bathroomMethod', true)}>타일만 교체 (도기 기존 사용){price('bathMethod:tileOnly')}</SmallButton>
+            <SmallButton variant={sel(mode === 'fixtureOnly')} onClick={() => act('bathMethod:fixtureOnly', 'bathroomMethod', true)}>도기만 교체 (타일 안 건드림){price('bathMethod:fixtureOnly')}</SmallButton>
+            {mode === 'fixtureOnly' ? (
+              <SmallButton variant={sel(partialWp)} onClick={() => act('bathPartialWaterproof', 'bathroomMethod', true)}>{partialWp ? '부분방수 포함 중 — 빼면' : '부분방수 없음 — 넣으면'}{price('bathPartialWaterproof')}</SmallButton>
+            ) : (
+              <SmallButton variant={sel(premium)} onClick={() => act('bathPremium', 'bathroomMethod', true)}>{premium ? '600각 프리미엄 켜짐 — 끄면' : '600각 프리미엄 꺼짐 — 켜면'}{price('bathPremium')}</SmallButton>
+            )}
+            {methodAnswered ? nextBtn('bathroomMethod') : null}
+          </>
+        )),
+      });
+    }
+    if (hasBath && (!includeAnswered || openId === 'bathroomInclude')) {
+      blocks.push({
+        id: 'bathroomInclude', label: '욕실 포함 범위',
+        node: refBlock('욕실 금액 포함 범위 (지금 상태예요. 눌러서 바꾸고, 다 되면 아래 버튼을 누르세요)', (
+          <>
+            {applicableBathroomIncludes(c).map((key) => {
+              const included = c.bathroom?.[includeField[key]] !== false;
+              const action = `bathInclude:${key}`;
+              return (
+                <SmallButton key={key} variant={sel(included)} onClick={() => act(action, 'bathroomInclude', true)}>
+                  {includeLabel[key]} {included ? '포함 중 — 제외하면' : '제외 중 — 포함하면'}{price(action)}
+                </SmallButton>
+              );
+            })}
+            <SmallButton variant="brand" onClick={() => act('bathInclude:confirm', 'bathroomInclude')}>이대로 맞아요 — 다음으로</SmallButton>
+          </>
+        )),
+      });
+    }
+    if (hasBath && showShared && (!shared || openId === 'sharedDemolition')) {
+      blocks.push({
+        id: 'sharedDemolition', label: '욕실 철거 공유',
+        node: mustBlock(
+          '철거와 욕실이 함께 있어요. 욕실 철거비가 전체 철거와 겹칠 수 있습니다.',
+          shared === 'included' ? '지금은 전체 철거에 포함된 것으로 계산합니다.'
+            : shared === 'separate' ? '지금은 욕실 철거를 별도로 계산합니다.'
+            : '지금은 별도로 계산 중이라 겹치면 금액이 부풀 수 있어요.',
+          <>
+            <SmallButton variant={sel(shared === 'included')} onClick={() => act('sharedDemolition:included', 'sharedDemolition')}>욕실 철거는 전체 철거에 포함{price('sharedDemolition:included')}</SmallButton>
+            <SmallButton variant={sel(shared === 'separate')} onClick={() => act('sharedDemolition:separate', 'sharedDemolition')}>욕실 철거는 별도예요{price('sharedDemolition:separate')}</SmallButton>
+          </>
+        ),
+      });
+    }
+    if (showSharedKitchen && (!sharedK || openId === 'sharedKitchenDemolition')) {
+      blocks.push({
+        id: 'sharedKitchenDemolition', label: '싱크대 철거 공유',
+        node: mustBlock(
+          '철거와 주방이 함께 있어요. 기존 싱크대 철거·반출비가 전체 철거와 겹칠 수 있습니다.',
+          sharedK === 'included' ? '지금은 전체 철거에 포함된 것으로 계산합니다.'
+            : sharedK === 'separate' ? '지금은 싱크대 철거를 별도로 계산합니다.'
+            : '지금은 별도로 계산 중이라 겹치면 금액이 부풀 수 있어요.',
+          <>
+            <SmallButton variant={sel(sharedK === 'included')} onClick={() => act('sharedKitchenDemolition:included', 'sharedKitchenDemolition')}>싱크대 철거는 전체 철거에 포함{price('sharedKitchenDemolition:included')}</SmallButton>
+            <SmallButton variant={sel(sharedK === 'separate')} onClick={() => act('sharedKitchenDemolition:separate', 'sharedKitchenDemolition')}>싱크대 철거는 별도예요{price('sharedKitchenDemolition:separate')}</SmallButton>
+          </>
+        ),
+      });
+    }
+    return blocks;
+  })();
+  // 질문 블록 목록 — 순서는 identifyFlow가 고정한다 (장소→범위→기준선→폐기물→
+  // 지원금→기간→파쇄, 그 뒤 시공). 활성은 첫 미답 하나만 펼친다.
+  const blocks = [];
+  if (c.scaleWarning) blocks.push({
+    id: 'scale', label: '규모 확인', must: true,
+    node: mustBlock(c.scaleWarning, '', <SmallButton onClick={() => update && update({ scaleWarning: null })}>규모 맞아요</SmallButton>),
+  });
+  if (c.scopeCheck?.question) blocks.push({
+    id: 'scopeCheck', label: '범위 확인', must: true,
+    node: mustBlock(c.scopeCheck.question, '', <SmallButton onClick={() => update && update({ scopeCheck: null })}>확인했어요</SmallButton>),
+  });
+  coherence.forEach((q, i) => blocks.push({
+    id: 'coherence', label: '제목·금액 확인', must: true, key: `coherence-${i}`,
+    node: mustBlock(q, '', <SmallButton onClick={() => update && update({ coherenceAck: coherenceSignature(c, calc) })}>제목·금액 맞아요</SmallButton>),
+  }));
+  if (calc.sizeUnknown && !qById.size) blocks.push({
+    id: 'sizeUnknown', label: '규모', must: true,
+    node: refBlock('규모가 아직 정해지지 않았습니다', <SmallButton onClick={() => onGoInfo?.()}>1단계에서 규모 넣기</SmallButton>),
+  });
+  if (placeGate) blocks.push({
+    id: 'place', label: '장소', must: true,
+    node: mustBlock(
+      '이 현장은 가게인가요, 사람이 사는 집인가요?',
+      unknown.place ? '아직 몰라요로 답했어요. 가게면 나라 지원금 안내가 붙으니, 확인한 뒤 보내세요.' : '가게면 나라 지원금 안내가 붙어요.',
+      <>
+        <SmallButton onClick={() => answerPlace('commercial')}>가게(상가)예요</SmallButton>
+        <SmallButton onClick={() => answerPlace('residential')}>집이에요</SmallButton>
+        {!unknown.place ? <SmallButton onClick={() => answerPlace('unknown')}>아직 몰라요</SmallButton> : null}
+        {unknown.place ? askCopy('사장님, 이 현장이 가게(상가)인지 사람이 사는 집인지 확인 부탁드립니다. 지원금 안내가 달라져서요.') : null}
+      </>
+    ),
+  });
+  else if (qById.place) blocks.push({
+    id: 'place', label: '장소',
+    node: refBlock(qById.place.label, (
+      <>
+        <SmallButton onClick={() => answerPlace('commercial')}>가게(상가)예요</SmallButton>
+        <SmallButton onClick={() => answerPlace('residential')}>집이에요</SmallButton>
+        <SmallButton onClick={() => answerPlace('unknown')}>아직 몰라요</SmallButton>
+      </>
+    )),
+  });
+  if (qById.scope) blocks.push({ id: 'scope', label: '범위', node: refBlock(qById.scope.label, scopeButtons) });
+  if (baselineGate) blocks.push({
+    id: 'restoreBaseline', label: '원복 기준', must: true,
+    node: mustBlock(
+      '원래대로 돌려놓을 때, 어디까지 맞춰야 하나요?',
+      unknown.baseline
+        ? '임대인한테 물어봐야 해요로 답했어요. 기준을 확인한 뒤 보내세요.'
+        : `임대인이 요구하는 기준이에요. 답에 따라 금액 범위가 달라져요.${c.demolition?.scopeConfirmed && c.demolition?.scopeKind === 'restore' ? '' : ' 답하면 복구까지 하는 일로 계산돼 금액이 오를 수 있어요.'}`,
+      <>
+        {baselineButtons}
+        {unknown.baseline ? askCopy('사장님, 원상복구 기준이 배관·전기 자리까지 원래대로인지, 벽·천장·바닥 마감까지인지 임대인분께 확인 부탁드립니다.') : null}
+        <SmallButton onClick={() => demoPatch({ restoreBaselineAck: restoreAckSignature(c, calc) })}>기준을 모른 채 이 금액으로 보내기 — 나중에 금액이 바뀔 수 있어요</SmallButton>
+      </>
+    ),
+  });
+  else if (qById.restoreBaseline) blocks.push({ id: 'restoreBaseline', label: '원복 기준', node: refBlock(qById.restoreBaseline.label, baselineButtons) });
+  if (restoreGate) blocks.push({
+    id: 'restoreGate', label: '복구 범위', must: true,
+    node: mustBlock('가벽·텍스·샷시 얘기가 있어 일부만 복구하는 현장으로 보입니다. 전부 복구하는 게 맞나요?', '', (
+      <>
+        <SmallButton onClick={() => demoPatch({ restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'restore', scope: 'restore' })}>전부 복구 맞아요</SmallButton>
+        <SmallButton onClick={() => demoPatch({ restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'finish', scope: 'partial' })}>일부만 복구예요</SmallButton>
+      </>
+    )),
+  });
+  if (wasteGate) blocks.push({
+    id: 'waste', label: '폐기물', must: true,
+    node: mustBlock(
+      '뜯은 쓰레기(폐기물)는 누가 치우나요?',
+      unknown.waste ? '아직 몰라요로 답했어요. 지금은 우리가 다 치우는 걸로 계산 중이라, 확인하면 금액이 바뀔 수 있어요.' : '',
+      <>
+        {wasteButtons}
+        {unknown.waste ? askCopy('사장님, 철거 후 폐기물은 저희가 다 치워드릴까요, 따로 처리하실까요?') : null}
+      </>
+    ),
+  });
+  else if (qById.waste) blocks.push({ id: 'waste', label: '폐기물', node: refBlock(qById.waste.label, wasteButtons) });
+  if (subsidyGate) blocks.push({
+    id: 'subsidy', label: '지원금', must: true,
+    node: mustBlock(
+      '손님이 나라 지원금(점포철거비)을 받을 예정인가요?',
+      unknown.subsidy ? '아직 몰라요로 답했어요. 견적서에 총액으로 적을지 확인한 뒤 보내세요.' : '',
+      <>
+        {subsidyButtons}
+        {unknown.subsidy ? askCopy('사장님, 점포철거비 지원금을 신청하실 예정인가요? 견적서는 총공사비 기준으로 적어 드리겠습니다.') : null}
+      </>
+    ),
+  });
+  else if (qById.subsidy) blocks.push({ id: 'subsidy', label: '지원금', node: refBlock(qById.subsidy.label, subsidyButtons) });
+  if (qById.duration) blocks.push({ id: 'duration', label: '기간', node: refBlock(qById.duration.label, durationButtons) });
+  if (qById.breaking) blocks.push({
+    id: 'breaking', label: '파쇄',
+    node: refBlock(qById.breaking.label, (
+      <>
+        <SmallButton onClick={() => answerBreaking('yes')}>깨야 해요</SmallButton>
+        <SmallButton onClick={() => answerBreaking('no')}>안 깨요</SmallButton>
+        <SmallButton onClick={() => answerBreaking('unknown')}>아직 몰라요</SmallButton>
+      </>
+    )),
+  });
+  blocks.push(...constructionBlocks);
+  if (qById.floor) blocks.push({ id: 'floor', label: '층·엘리베이터', node: refBlock(qById.floor.label, <SmallButton onClick={() => onGoInfo?.()}>1단계에서 넣기</SmallButton>) });
+  if (qById.size) blocks.push({ id: 'size', label: '규모', node: refBlock(qById.size.label, <SmallButton onClick={() => onGoInfo?.()}>1단계에서 넣기</SmallButton>) });
+  const { active, remaining } = pickActiveQuestion(blocks, openId);
   return (
     <Card className="p-4 ring-1 ring-amber-200" >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-bold text-ink">보내기 전 확인할 것</p>
         <Pill tone={mustCount ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `보낼 수 있어요 · 참고 ${refCount}개` : '확인 끝'}</Pill>
       </div>
-      <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">꼭 답해야 보낼 수 있는 질문과, 답하면 금액 범위가 좁아지는 질문이 섞여 있습니다. 금액이 바뀌는 답도 있고, 견적서 표시만 달라지는 답도 있습니다.</p>
+      <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
+        {mustCount
+          ? '아래 질문에 답해야 견적을 보낼 수 있어요. 모르면 ‘아직 몰라요’를 눌러 주세요.'
+          : '보낼 수 있어요. 아래에 답하면 금액이 더 정확해져요.'}
+        {calc.hasCalledPrice ? ' 부른 금액은 그대로예요. 답은 범위·문서 표시에만 반영돼요.' : ''}
+      </p>
       <div className="mt-2 space-y-2">
-        {c.scaleWarning ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-semibold leading-5 text-amber-900">{c.scaleWarning}</p>
-            <SmallButton className="mt-1.5" onClick={() => update && update({ scaleWarning: null })}>규모 맞아요</SmallButton>
-          </div>
+        {active ? (
+          <>
+            <p className="text-xs font-semibold text-ink-3">
+              질문 {blocks.length}개 중 지금은 ‘{active.label}’ 하나만 보여드려요. 답하면 다음 질문이 열려요.
+            </p>
+            <div key={active.key || active.id}>{active.node}</div>
+          </>
         ) : null}
-        {c.scopeCheck?.question ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-semibold leading-5 text-amber-900">{c.scopeCheck.question}</p>
-            <SmallButton className="mt-1.5" onClick={() => update && update({ scopeCheck: null })}>확인했어요</SmallButton>
-          </div>
+        {remaining.length ? (
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-ink-3">
+            다음 질문: {remaining.map((b) => b.label).join(' → ')}
+          </p>
         ) : null}
-        {coherence.map((q) => (
-          <div key={q} className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-medium leading-5 text-amber-900">{q}</p>
-            <SmallButton className="mt-1.5" onClick={() => update && update({ coherenceAck: coherenceSignature(c, calc) })}>제목·금액 맞아요</SmallButton>
-          </div>
-        ))}
-        {calc.sizeUnknown && !questions.some((q) => q.id === 'size') ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-ink-2">규모가 아직 정해지지 않았습니다</span>
-            <SmallButton onClick={() => onGoInfo?.()}>1단계에서 규모 넣기</SmallButton>
-          </div>
-        ) : null}
-        {questions.map((q) => (
-          <div key={q.id} className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-ink-2">{q.label}</span>
-            {q.id === 'duration' ? (
-              <>
-                <SmallButton onClick={() => answerDuration('oneDay')}>하루</SmallButton>
-                <SmallButton onClick={() => answerDuration('twoDay')}>이틀</SmallButton>
-                <SmallButton onClick={() => answerDuration('multiDay')}>며칠</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'scope' ? (
-              <>
-                <SmallButton onClick={() => answerScope('fixture')}>집기만</SmallButton>
-                <SmallButton onClick={() => answerScope('finish')}>마감만</SmallButton>
-                <SmallButton onClick={() => answerScope('strip')}>뜯기만</SmallButton>
-                <SmallButton onClick={() => answerScope('restore')}>복구까지</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'waste' ? (
-              <>
-                <SmallButton onClick={() => answerWaste(true)}>폐기물까지 맡아요</SmallButton>
-                <SmallButton onClick={() => answerWaste(false)}>손님이 따로 처리해요</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'subsidy' ? (
-              <>
-                <SmallButton onClick={() => answerSubsidy('gross')}>지원금 빼기 전 총액</SmallButton>
-                <SmallButton onClick={() => answerSubsidy('net')}>지원금 빼고 말한 금액</SmallButton>
-                <SmallButton onClick={() => answerSubsidy('none')}>지원금 없어요</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'restoreBaseline' ? (
-              <>
-                <SmallButton onClick={() => answerBaseline('fixture')}>설비까지 원래대로</SmallButton>
-                <SmallButton onClick={() => answerBaseline('finish')}>마감 복구까지</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'breaking' ? (
-              <>
-                <SmallButton onClick={() => answerBreaking('yes')}>깨는 작업 있어요</SmallButton>
-                <SmallButton onClick={() => answerBreaking('no')}>없어요</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'place' ? (
-              <>
-                <SmallButton onClick={() => answerPlace('commercial')}>상가예요</SmallButton>
-                <SmallButton onClick={() => answerPlace('residential')}>집이에요</SmallButton>
-              </>
-            ) : null}
-            {q.id === 'floor' || q.id === 'size' ? <SmallButton onClick={() => onGoInfo?.()}>1단계에서 넣기</SmallButton> : null}
-          </div>
-        ))}
-        {baselineGate ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-semibold leading-5 text-amber-900">원복 기준을 정해야 보낼 수 있습니다. 설비까지 원래대로인가요, 마감 복구까지인가요?</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <SmallButton onClick={() => answerBaseline('fixture')}>설비까지 원래대로</SmallButton>
-              <SmallButton onClick={() => answerBaseline('finish')}>마감 복구까지</SmallButton>
-              <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreBaselineAck: restoreAckSignature(c, calc) } })}>기준선 확인했어요, 이 금액으로 보내기</SmallButton>
-            </div>
-          </div>
-        ) : null}
-        {placeGate ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-semibold leading-5 text-amber-900">상가인가요, 집인가요? 장소에 따라 지원금 안내가 달라져서 확인이 필요합니다.</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <SmallButton onClick={() => answerPlace('commercial')}>상가예요</SmallButton>
-              <SmallButton onClick={() => answerPlace('residential')}>집이에요</SmallButton>
-            </div>
-          </div>
-        ) : null}
-        {wasteGate ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-semibold leading-5 text-amber-900">이 금액에 폐기물 반출까지 들어 있나요?</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <SmallButton onClick={() => answerWaste(true)}>폐기물까지 맡아요</SmallButton>
-              <SmallButton onClick={() => answerWaste(false)}>손님이 따로 처리해요</SmallButton>
-            </div>
-          </div>
-        ) : null}
-        {subsidyGate ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-medium leading-5 text-amber-900">지원금을 빼고 말한 금액인가요, 빼기 전 총액인가요?</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <SmallButton onClick={() => answerSubsidy('gross')}>지원금 빼기 전 총액</SmallButton>
-              <SmallButton onClick={() => answerSubsidy('net')}>지원금 빼고 말한 금액</SmallButton>
-              <SmallButton onClick={() => answerSubsidy('none')}>지원금 없어요</SmallButton>
-            </div>
-          </div>
-        ) : null}
-        {restoreGate ? (
-          <div className="rounded-xl bg-amber-50 px-3 py-2">
-            <p className="text-xs font-semibold leading-5 text-amber-900">가벽·텍스·샷시 얘기가 있어 일부만 복구하는 현장으로 보입니다. 전부 복구하는 게 맞나요?</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'restore', scope: 'restore' } })}>전부 복구 맞아요</SmallButton>
-              <SmallButton onClick={() => update && update({ demolition: { ...(c.demolition || {}), restoreScopeChecked: true, scopeConfirmed: true, scopeKind: 'finish', scope: 'partial' } })}>일부만 복구예요</SmallButton>
-            </div>
-          </div>
-        ) : null}
-        {demo ? (
+        {demo && !active ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-semibold text-ink-2">예상 일수</span>
             <input
@@ -1022,11 +1313,23 @@ function CheckCard({ c, calc, update, onGoInfo }) {
             <span className="text-2xs font-medium text-ink-3">일 — 4일 이상이면 금액에 반영됩니다 (3일 이하는 그대로)</span>
           </div>
         ) : null}
+        {answered.length ? (
+          <details className="rounded-xl bg-slate-50 px-3 py-2">
+            <summary className="cursor-pointer text-xs font-semibold text-ink-2">답한 것 {answered.length}개 — 바꾸려면 눌러서 펼치세요</summary>
+            <div className="mt-1.5 space-y-1.5">
+              {answered.map(([axis, label, reset, id]) => (
+                <div key={axis} className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-semibold text-ink-2">{axis}: {label}</span>
+                  <SmallButton onClick={() => { reset(); setOpenId(id || ''); }}>바꾸기</SmallButton>
+                </div>
+              ))}
+            </div>
+          </details>
+        ) : null}
       </div>
     </Card>
   );
 }
-
 function IntervalCard({ c, calc, update }) {
   const iv = calc.interval;
   if (!iv) return null;
@@ -1036,25 +1339,6 @@ function IntervalCard({ c, calc, update }) {
   const span = Math.max(1, hi - lo);
   const pos = (v) => Math.max(0, Math.min(100, ((v - lo) / span) * 100));
   const confTone = iv.confidence.level === 'high' ? 'ok' : iv.confidence.level === 'low' ? 'warn' : 'plain';
-  const answerDuration = (durationKind) =>
-    update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
-  // 기간 답별 금액 미리보기 (라운드11) — 답 하나로 금액이 크게 바뀌는 부담을 줄인다.
-  // 내가 부른 금액·직접 입력가가 있으면 미리보기가 실제 금액과 어긋나므로 숨긴다.
-  const durationPreview = useMemo(() => {
-    if (!iv.questions.some((q) => q.id === 'duration')) return null;
-    if (c.calledPrice !== null && c.calledPrice !== undefined && String(c.calledPrice).trim() !== '') return null;
-    if (c.customClientPrice !== null && c.customClientPrice !== undefined && String(c.customClientPrice).trim() !== '') return null;
-    try {
-      const out = {};
-      for (const kind of ['oneDay', 'twoDay', 'multiDay']) {
-        const variant = { ...c, calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: kind } };
-        out[kind] = Math.round(computeEstimate(variant).suggestedPrice);
-      }
-      return out;
-    } catch (e) {
-      return null;
-    }
-  }, [c, iv]);
   return (
     <div className="rounded-xl bg-slate-50 px-3 py-3" data-testid="interval-card">
       <div className="flex items-baseline justify-between gap-2">
@@ -1066,13 +1350,13 @@ function IntervalCard({ c, calc, update }) {
         <span className="ml-1 text-sm font-medium text-ink-3">만원</span>
       </p>
       <p className="num mt-1 text-[0.9375rem] font-semibold leading-6 text-ink-2">
-        비슷한 현장 보통 {iv.typicalLow.toLocaleString('ko-KR')}~{iv.typicalHigh.toLocaleString('ko-KR')}만원
+        자주 나오는 범위 {iv.typicalLow.toLocaleString('ko-KR')}~{iv.typicalHigh.toLocaleString('ko-KR')}만원
         <span className="ml-1 text-xs font-medium text-ink-3">(가운데 {iv.median.toLocaleString('ko-KR')}만)</span>
       </p>
       <p className="num text-sm font-medium leading-5 text-ink-3">
-        넓게 보면 {iv.wideLow.toLocaleString('ko-KR')}~{iv.wideHigh.toLocaleString('ko-KR')}만원
+        드문 경우까지 넓히면 {iv.wideLow.toLocaleString('ko-KR')}~{iv.wideHigh.toLocaleString('ko-KR')}만원
       </p>
-      {/* 막대: 회색=넓은 범위, 초록=보통 범위, 검은 표식=우리 견적, 작은 표식=가운데값 */}
+      {/* 막대: 회색=넓힌 범위, 초록=자주 나오는 범위, 검은 표식=우리 견적, 작은 표식=가운데값 */}
       <div className="relative mt-2.5 h-4" aria-hidden>
         <div className="absolute inset-x-0 top-1.5 h-1 rounded-full bg-slate-200" />
         <div className="absolute top-1.5 h-1 rounded-full bg-slate-300" style={{ left: `${pos(iv.wideLow)}%`, width: `${Math.max(2, pos(iv.wideHigh) - pos(iv.wideLow))}%` }} />
@@ -1082,43 +1366,14 @@ function IntervalCard({ c, calc, update }) {
       </div>
       <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-2">{iv.confidence.reason}</p>
       {iv.questions.length ? (
-        <div className="mt-2 space-y-1.5">
-          <p className="text-2xs font-medium text-ink-3">확인할 것은 위 '보내기 전 확인할 것' 카드에서 한 번만 답해 주세요. 여기서는 기간만 금액 미리보기와 함께 고를 수 있습니다.</p>
-          {iv.questions.filter((q) => q.id === 'duration').map((q) => (
-            <div key={q.id} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-semibold text-ink-2">
-                {q.label} <span className="text-ink-4">(범위 약 {q.shrinkPct}% 좁아짐)</span>
-              </span>
-              {q.id === 'duration' && update ? (
-                <span className="grid w-full grid-cols-3 gap-1.5">
-                  {[
-                    ['oneDay', '하루', '하루면 끝나요'],
-                    ['twoDay', '이틀', '이틀쯤 걸려요'],
-                    ['multiDay', '며칠', '며칠 걸려요'],
-                  ].map(([value, label, sub]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => answerDuration(value)}
-                      className="min-h-14 rounded-xl bg-white px-2 py-2 text-center ring-1 ring-slate-200 active:bg-brand-soft"
-                    >
-                      <span className="block text-base font-bold leading-5 text-ink">{label}</span>
-                      <span className="block text-xs font-medium leading-4 text-ink-3">{sub}</span>
-                      {durationPreview?.[value] > 0 ? (
-                        <span className="num mt-0.5 block text-sm font-semibold leading-5 text-ink-2">약 {durationPreview[value].toLocaleString('ko-KR')}만원</span>
-                      ) : null}
-                    </button>
-                  ))}
-                  <span className="col-span-3 text-xs font-medium leading-4 text-ink-3">
-                    뜯는 범위와는 별개로, 걸리는 날수만 골라 주세요. 금액은 답에 따라 이렇게 달라져요. 모르면 안 눌러도 됩니다 — 범위를 넓게 봐요.
-                  </span>
-                </span>
-              ) : null}
-            </div>
-          ))}
-        </div>
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold leading-5 text-amber-900">
+          확인할 것은 위 ‘보내기 전 확인할 것’에서 하나씩 답해 주세요. 기간도 거기서 금액을 보며 고를 수 있어요.
+        </p>
       ) : null}
-      <p className="mt-1.5 text-2xs leading-4 text-ink-4">근거: {iv.basis}. 이 범위는 우리끼리 보는 참고값이라 손님 문서에는 넣지 않습니다.</p>
+      {(iv.notes || []).map((n) => (
+        <p key={n} className="mt-1 text-xs font-medium leading-5 text-ink-3">{n}</p>
+      ))}
+      <p className="mt-1.5 text-2xs leading-4 text-ink-4">비슷한 현장 분포로 본 범위예요. 실제 금액이 이 밖에 있을 수도 있어요. 근거: {iv.basis}. 이 범위는 우리끼리 보는 참고값이라 손님 문서에는 넣지 않습니다.</p>
     </div>
   );
 }

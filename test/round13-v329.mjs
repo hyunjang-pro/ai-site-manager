@@ -36,7 +36,7 @@ for (const [text, trade] of [
   ['문 교체 견적', 'carpentry'],
   ['창문 교체', 'window'], ['전등 교체', 'electric'], ['조명등 교체', 'electric'],
   ['형광등 교체', 'electric'], ['인터폰 교체', 'electric'], ['커튼 설치', 'window'],
-  ['에어컨 설치', 'repair'], ['곰팡이 제거', 'repair'], ['샤워기 교체', 'plumbing'],
+  ['에어컨 설치', 'repair'], ['곰팡이 제거', 'repair'],
   ['욕실 문 교체', 'carpentry'], ['싱크대 문짝 교체', 'carpentry'],
 ]) {
   const { r, calc } = intake(text);
@@ -50,6 +50,8 @@ for (const text of ['방문 교체 견적', '현관문 교체']) {
   ok(`1개 함의 ${text}`, r.trade === 'carpentry' && !calc.sizeUnknown && !!r.patch.scaleWarning, `${r.trade} ${calc.sizeUnknown}`);
 }
 ok('문 3개 규모 확정', (() => { const { r, calc } = intake('문 3개 교체'); return r.trade === 'carpentry' && !calc.sizeUnknown; })());
+// 라운드39: 수전만·샤워기만 단독 교체도 1개 함의로 규모 확정+규모확인 경고 (P2 과차단 해소)
+ok('샤워기 1개 함의', (() => { const { r, calc } = intake('샤워기 교체'); return r.trade === 'plumbing' && !calc.sizeUnknown && !!r.patch.scaleWarning; })());
 ok('방문 견적은 상담', intake('방문 견적 가능할까요').r.trade === 'unclassified');
 for (const text of ['누수 점검만 해주세요', '상담 가능할까요']) {
   const { r, c, calc } = intake(text);
@@ -217,7 +219,7 @@ ok('DURATION_Q 재산출', read('src/lib/engine/interval.js').includes('oneDay: 
   const doc = read('src/components/tabs/DocTab.jsx');
   ok('글 모음 미리보기 위', doc.indexOf('손님·인부에게 보낼 글 모음') < doc.indexOf('{/* 견적서 미리보기 */}'));
   const est = read('src/components/tabs/EstimateTab.jsx');
-  ok('확인 카드', est.includes('보내기 전 확인할 것') && est.includes('예상 일수') && est.includes('지원금 빼고 말한 금액'));
+  ok('확인 카드', est.includes('보내기 전 확인할 것') && est.includes('예상 일수') && est.includes('지원금 뺀 금액으로 이미 말했어요'));
   const info = read('src/components/tabs/InfoTab.jsx');
   ok('미분류 후보 버튼', info.includes('혹시 이건가요?') && info.includes('tradeCandidates'));
 }

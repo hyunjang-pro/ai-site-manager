@@ -10,7 +10,7 @@
 //      계산되는데 범위가 좁혀진 신호도 같은 방식으로 막는다.
 // 정상 문장(일정·부가세 별도·엘베 없이·수량만 등)은 신호로 세지 않아 과차단을 줄인다.
 import { josa } from './josa.js';
-import { MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, WASTE_SELF_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC, prohibitDecisions, prohibitTargets, maskMartialHall } from './engine/text.js';
+import { MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, WASTE_SELF_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC, prohibitDecisions, prohibitTargets, maskMartialHall, maskWholeScopeOverride, normalizeNumerals } from './engine/text.js';
 // 확인 질문 조사 — '은(는)' 표기를 그대로 노출하지 않고 받침에 맞게 붙인다 (라운드18 P2)
 const jp = (word, pair) => josa(word, pair).slice(String(word).length);
 //
@@ -129,9 +129,21 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
       partialItems.forEach((i) => { if (conceptOf(i)) add(i); });
       break;
     case 'bathroom':
-      if (/타일\s*만/.test(workText)) add('bathroom', 'tile');
-      else if (/덧방/.test(workText)) add('bathroom', 'tile', 'overlay');
-      else add('bathroom', 'tile', 'toilet', 'basin', 'waterproof');
+      if (/(?:양변기|변기|세면대|세면기)[^,.]{0,14}만/.test(workText)
+        && /교체|설치|갈아|바꾸|새로/.test(workText)
+        && !/도기\s*만|타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|새로|붙이)|덧방|올수리|리모델링/.test(workText)) {
+        // 변기만·세면대만 단독 모델 (라운드37) — 말한 품목만 가격에 들어간다
+        add('bathroom');
+        if (/양변기|변기/.test(workText)) add('toilet');
+        if (/세면대|세면기/.test(workText)) add('basin');
+      } else if (/도기\s*만/.test(workText)
+        && !/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|새로|붙이)|덧방|올수리|리모델링/.test(workText)) {
+        add('bathroom', 'fixtures', 'toilet', 'basin');
+      } else if (/타일\s*만/.test(workText)) add('bathroom', 'tile');
+      else if (/덧방/.test(workText)) {
+        add('bathroom', 'tile', 'overlay');
+        ['fixtures', 'toilet', 'basin', 'faucet'].forEach((i) => { if (mentioned.has(i)) add(i); });
+      } else add('bathroom', 'tile', 'toilet', 'basin', 'fixtures', 'waterproof');
       if (mentioned.has('overlay')) add('overlay');
       if (mentioned.has('fulldemo')) add('fulldemo');
       break;
@@ -140,8 +152,28 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
       else add('kitchen', 'sink', 'counter');
       break;
     case 'combined': {
-      const map = { demolition: ['demolition', 'waste'], wallpaper: ['wallpaper'], floor: ['floor', 'wood'], bathroom: ['bathroom', 'tile'], kitchen: ['kitchen', 'sink'], window: ['window'], carpentry: ['door', 'molding'], electric: ['electric'], film: ['film'], paint: ['paint'], entrance: ['entrance'], plaster: ['floorpart'] };
-      (subScopes || []).forEach((s) => (map[s] || []).forEach((i) => inc.add(i)));
+      // 세부 범위(상판만·타일만·도기만)는 복합에서도 그 범위만 가격에 들어간다
+      // (라운드34 교차검수 P1 — 포함 목록이 전체로 잡혀 유지 신호와 충돌하던 것).
+      const fixtureOnly = /도기\s*만/.test(workText)
+        && !/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|새로|붙이)|덧방|올수리|리모델링/.test(workText);
+      const singleFixture = !fixtureOnly && /(?:양변기|변기|세면대|세면기)[^,.]{0,14}만/.test(workText)
+        && /교체|설치|갈아|바꾸|새로/.test(workText)
+        && !/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|새로|붙이)|덧방|올수리|리모델링/.test(workText);
+      const tileOnly = /타일\s*만/.test(workText) && !fixtureOnly;
+      const counterOnly = /상판\s*만/.test(workText);
+      const map = {
+        demolition: ['demolition', 'waste'], wallpaper: ['wallpaper'], floor: ['floor', 'wood'],
+        bathroom: singleFixture ? ['bathroom', 'toilet', 'basin']
+          : fixtureOnly ? ['bathroom', 'fixtures', 'toilet', 'basin']
+          : tileOnly ? ['bathroom', 'tile']
+          : /덧방/.test(workText) ? ['bathroom', 'tile', 'overlay']
+          : ['bathroom', 'tile', 'toilet', 'basin', 'fixtures', 'waterproof'],
+        kitchen: counterOnly ? ['kitchen', 'counter'] : ['kitchen', 'sink', 'counter'],
+        window: ['window'], carpentry: ['door', 'molding', 'partition'], electric: ['electric'],
+        film: ['film'], paint: ['paint'], entrance: ['entrance'], plaster: ['floorpart'],
+        tilewaterproof: ['tile', 'waterproof'],
+      };
+      (subScopes || []).forEach((sc) => (map[sc] || []).forEach((i) => inc.add(i)));
       if (!inc.size) mentioned.forEach((i) => inc.add(i));
       break;
     }
@@ -165,7 +197,7 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
 const MODELED_ONLY = {
   wallpaper: ['wallpaper', 'floor', 'wood'],
   demolition: ['demolition', 'waste', 'furniture', 'fixtureonly', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
-  bathroom: ['tile', 'overlay', 'bathroom'],
+  bathroom: ['tile', 'overlay', 'bathroom', 'fixtures', 'toilet', 'basin'], // 변기만·세면대만 단독 모델 (라운드37)
   kitchen: ['sink', 'counter', 'kitchen'],
   window: ['window'],
   carpentry: ['door', 'partition'],
@@ -176,6 +208,24 @@ const MODELED_ONLY = {
   waste: ['waste'],
   repair: ['silicone', 'mosquito', 'door', 'paint', 'film', 'toilet', 'basin', 'faucet'],
 };
+
+// 복합은 포함 공종에 따라 모델링된 'X만'이 달라진다 — 주방이 있으면 상판만,
+// 욕실이 있으면 타일만·도기만, 도배가 있으면 도배만처럼 세부 범위가 가격에
+// 그대로 반영되는 조합만 통과시킨다.
+function allowedOnlyIds(trade, subScopes = []) {
+  if (trade !== 'combined') return MODELED_ONLY[trade] || [];
+  const map = {
+    demolition: ['demolition', 'waste'], wallpaper: ['wallpaper'], floor: ['floor', 'wood'],
+    bathroom: ['bathroom', 'tile', 'fixtures', 'overlay', 'toilet', 'basin'],
+    kitchen: ['kitchen', 'sink', 'counter'], window: ['window'],
+    carpentry: ['door', 'partition', 'molding'], electric: ['electric'], film: ['film'],
+    paint: ['paint'], entrance: ['entrance'], plaster: ['floorpart'],
+    tilewaterproof: ['tile', 'waterproof'],
+  };
+  const out = new Set();
+  (subScopes || []).forEach((sc) => (map[sc] || []).forEach((i) => out.add(i)));
+  return [...out];
+}
 
 // 공종별 전체 범위(universe) — 이 안의 대상을 남기거나 빼면 전체 규모 가격·문자와
 // 어긋난다. 포함 가격 목록(includedConcepts)보다 넓다: 간판·화장실·바닥은 전체철거
@@ -253,7 +303,7 @@ const MARKERS = [
   ['negate', /말고|빼고|빼주세요|빼\s*주세요|제외|안\s*(?:해요|합니다|해|함|하고|할래요|할게요|하겠습니다|하려고)|(?<![가-힣])하지\s*(?:않|마세요|말)|싫고|싫어요|싫습니다|필요\s*없|생략|건너뛰|포함하지|포함\s*안|안\s*해도|하지\s*않아도|안\s*(?:치워도|버려도|처리해도|반출해도|가져가도|실어가도)\s*(?:돼|되|괜찮)|부담(?:돼서|되서|스러워서|이라)|비싸서|패스(?:할게요|해주세요|하고)|(?<![가-힣])(?!(?:걱정|연락|신경|부담|문의|상담|생각|늦|무리|서두르)하?지\s)[가-힣]{1,7}지\s*(?:마세요|말고|말아)/],
   ['defer', /다음에|나중에|추후|보류|미룰|미루|미뤄|다음\s*기회|다음번에|나중으로|연기(?:할게요|해주세요|하고)|(?:명절|설|추석)\s*(?:지나고|지나서|후|뒤)(?:에)?\s*(?:할게요|할래요|하려고|하겠습니다|할\s*거예요)|(?:한|두|세|몇)\s*(?:달|주)\s*(?:있다가|지나서|지나고)\s*(?:할게요|할래요|하려고|하겠습니다|할\s*거예요)|나중에\s*따로\s*(?:할게요|하겠습니다|할래요)|따로\s*(?:할게요|하겠습니다|할래요)|(?:다음\s*(?:주|달|해)|내년|(?:봄|여름|가을|겨울)(?:에|쯤)?|(?:이사|입주|계약)\s*(?:후|뒤|하고\s*나서|끝나고|끝나면)|몇\s*(?:주|달)\s*(?:뒤|후)|(?:한|두|세)\s*(?:주|달)\s*(?:뒤|후)|연말|연초|돈\s*(?:모아서|모으고|모이면|생기면)|(?:애들|아이들|애)?\s*방학(?:\s*때|에|하면|하고)?|월급\s*(?:받으면|나오면|들어오면)|보너스\s*받으면|여유\s*(?:생기면|되면)|형편\s*(?:되면|나아지면|풀리면)|시간\s*(?:되면|나면))(?:에|쯤)?\s*(?:할게요|할래요|하려고|하겠습니다|미룰게요|할\s*거예요)/],
   ['self', /(?:저희가|우리가|제가|본인이|직접|알아서|저희\s*쪽에서|우리\s*쪽에서)\s*(?:알아서\s*)?(?:치우|버리|처리|할게|하겠|준비|구매|사둘|사올|구해|정리|반출|실어|가져가|운반|떼어\s*(?:갈게요|가겠습니다|놓을게요)|빼\s*(?:놓을게요|둘게요)|빼놓을게요|치워\s*(?:놓을게요|둘게요)|옮겨\s*(?:놓을게요|둘게요|갈게요))|(?:저희\s*|우리\s*|아는\s*|지인\s*)?(?:트럭|용달|차)(?:으로|로)\s*(?:뺄게요|빼겠습니다|실어|가져갈게요|옮길게요|처리할게요|나를게요|치울게요)|실어\s*(?:갈게요|나를게요|나르겠습니다)|(?:업체|수거\s*업체|처리\s*업체)\s*(?:부르지|호출하지)\s*(?:마세요|말고)|(?:업체|수거\s*업체|처리\s*업체)?\s*(?:따로|별도로)\s*(?:업체\s*)?(?:부를게요|부르겠습니다|호출할게요|맡길게요|시킬게요)|떼어\s*(?:갈게요|가겠습니다|놓을게요|둘게요)|빼놓을게요|봉투에\s*(?:담아|담아서|넣어)|처리했어요|처리했습니다|불렀어요|불렀습니다|쌓아둘게요|쌓아뒀어요|갖다\s*놓을게요|가져가신대요|맡겼어요|계약했어요|책임(?:질게요|지겠습니다|지기로\s*했어요|져줄게요|져준대요)|알아봐(?:놨어요|놓았어요|뒀어요)|(?:구해|정해|예약해|섭외해)(?:놨어요|놓았어요|뒀어요)|(?:관리실|관리사무소|관리소)(?:에서|이|가)?\s*(?:처리해준대요|치워준대요|가져가기로\s*했어요|처리하기로\s*했어요|치워주기로\s*했어요|맡기로\s*했어요)/],
-  ['keep', new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|${PROHIBIT_SRC}|` + /그대로\s*(?:두고|사용|쓰고|유지|해\s*주세요|해주세요|예요|입니다|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?)|그대로(?=[\s,.]|$)|유지(?:하고|해\s*주세요|해주세요)|살려\s*(?:두고|주세요)|남겨\s*(?:두고|주세요)|남기고|남겨놓고|살리고|살려놓고|(?:계속|다시|그대로|기존대로)\s*(?:쓸|사용)|쓸\s*(?:거예요|거에요|겁니다|게요)|사용할\s*(?:거예요|겁니다)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|둬\s*주세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고|말아)|망가뜨리지|망가트리지|훼손(?:하지|시키지)|상하게\s*하지|흠집\s*(?:내지|나지)|보존|지켜\s*(?:주세요|줘)|보호해\s*주세요|못\s*(?:건드|뜯|손대)|기존[^,.]{0,8}(?:사용|써\s*주세요|쓸게요|쓸래요)|재사용|재활용(?:할|해서|하려고)?|다시\s*활용|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,8}\s*(?:거예요|거에요|겁니다)|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,7}(?:게요|겠습니다|어요|아요|습니다|니다)/.source)],
+  ['keep', new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|${PROHIBIT_SRC}|` + /그대로요|그대로\s*(?:두고|사용|쓰고|유지|해\s*주세요|해주세요|예요|입니다|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?)|그대로(?=[\s,.]|$)|유지(?:하고|해\s*주세요|해주세요)|살려\s*(?:두고|주세요)|남겨\s*(?:두고|주세요)|남기고|남겨놓고|살리고|살려놓고|(?:계속|다시|그대로|기존대로)\s*(?:쓸|사용)|쓸\s*(?:거예요|거에요|겁니다|게요)|사용할\s*(?:거예요|겁니다)|손대지|손\s*안\s*대|건드리지|건들지|안\s*건드려도|놔두[가-힣]*|놔둬\s*(?:주세요|줘|요)?|내버려\s*두[가-힣]*|그냥\s*(?:두세요|두고|놔두[가-힣]*|놔둬\s*(?:주세요|줘)?)|두세요|둬\s*주세요|깨지\s*마세요|깨뜨리지|부수지\s*(?:마세요|말고)|뜯지\s*(?:마세요|말고)|손보지\s*(?:마세요|말고|말아)|망가뜨리지|망가트리지|훼손(?:하지|시키지)|상하게\s*하지|흠집\s*(?:내지|나지)|보존|지켜\s*(?:주세요|줘)|보호해\s*주세요|못\s*(?:건드|뜯|손대)|기존[^,.]{0,8}(?:사용|써\s*주세요|쓸게요|쓸래요)|재사용|재활용(?:할|해서|하려고)?|다시\s*활용|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,8}\s*(?:거예요|거에요|겁니다)|안\s*(?!(?:열리|닫히|돼|되|맞|보이|들리))[가-힣]{1,7}(?:게요|겠습니다|어요|아요|습니다|니다)/.source)],
   ['separate', /별도|없이|따로\s*(?:계산|청구|해\s*주세요|해주세요|해요|할게요|하겠습니다|할래요)/],
 ];
 const MARKER_LABEL = {
@@ -295,27 +345,39 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const conflictQuestion = (kind, id) =>
     `'${label(id)}'${jp(label(id), '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 견적에는 '${label(id)}'${jp(label(id), '이/가')} 들어가 있습니다. 빼고 계산할지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
 
-  const t = String(text || '');
+  // 전체 선언이 부분·한정 부정을 뒤집는 구절은 신호로 세지 않는다 (라운드35).
+  // "싱크대만 철거하면 안 돼요 24평 전체 다"·"부분 철거 아니고 전체 철거예요"의
+  // 유지·부분 오인을 걷어내되, 다른 유지 신호(싱크대는 남겨주세요)는 그대로 막는다.
+  const t = maskWholeScopeOverride(String(text || ''));
   const universe = universeOf(trade, subScopes);
   // 모델링된 제한(X만·수량만)이 있으면 그 밖 대상의 유지·제외는 모순이 아니다.
   // 단 제한 범위 안의 부위(도배만인데 천장 그대로)는 모순이라 차단한다.
+  const allowedOnly = allowedOnlyIds(trade, subScopes);
+  // 도기만은 풀세트, 변기만·세면대만·변기+세면대만은 단독 모델로 각각 모델링된다 (라운드37).
+  const fixtureOnlyPhrase = (/도기\s*만/.test(t)
+    || (/(?:양변기|변기|세면대|세면기)[^,.]{0,14}만/.test(t) && /교체|설치|갈아|바꾸|새로/.test(t)))
+    && !/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|새로|붙이)|덧방|올수리|리모델링/.test(t);
   const modeledOnlyIds = () => {
     const ids = [];
     const re = /([가-힣]{1,6})만(?=[\s,.요]|$|하고|해|교체|시공|철거)/g;
     let mm;
     while ((mm = re.exec(t))) {
-      const found = conceptsIn(mm[1]).filter((id) => (MODELED_ONLY[trade] || []).includes(id));
+      const found = conceptsIn(mm[1]).filter((id) => allowedOnly.includes(id));
       ids.push(...found);
     }
     return ids;
   };
-  const quantityOnly = /\d+\s*(?:짝|틀)만/.test(t);
+  const quantityOnly = /\d+\s*(?:짝|틀)만/.test(normalizeNumerals(t));
   const modeledIds = modeledOnlyIds();
-  const hasQuantityRestriction = /\d+\s*(?:짝|틀|칸|개|개소)만/.test(t) || modeledIds.length > 0;
+  const hasQuantityRestriction = /\d+\s*(?:짝|틀|칸|개|개소)만/.test(normalizeNumerals(t)) || modeledIds.length > 0;
   const modeledConsistent = (id) => {
     if (partialOn && trade === 'demolition' && !partialItems.includes(id)) return true;
     if (!modeledIds.length && !quantityOnly) return false;
     if (modeledIds.includes(id)) return false;
+    // '도배만'인데 욕실이 복합 가격에 들어가 있으면 욕실 유지는 모순이다
+    // (라운드37 — 도배만+욕실 그대로가 도배+욕실 가격으로 열리던 것).
+    if (trade === 'combined' && included.has(id)
+      && ['bathroom', 'kitchen', 'wallpaper', 'demolition'].includes(id)) return false;
     return !(PART_OF[id] || []).some((parent) => modeledIds.includes(parent));
   };
   const exclusionModeled = (id) => (EXCLUSION_MODELED[trade] || []).includes(id)
@@ -387,7 +449,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     }
     return spans.sort((a, b) => a.start - b.start);
   };
-  for (const clause of splitSignalClauses(text)) {
+  for (const clause of splitSignalClauses(t)) {
     // 조건문 과차단 방지 (라운드31 P2): '돈이 더 들면 안 돼요'류 돈·일정 조건은
     // 범위 부정이 아니다 — 철거를 표적으로 잡아 막지 않는다.
     if (/(?:돈|비용|가격|금액|예산)[^,.]{0,16}(?:들면|들어가면|비싸면|넘으면|초과하면|많이\s*들)/.test(clause)) continue;
@@ -430,6 +492,10 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       const id = target.id;
       signals.push({ kind, concept: id, clause });
       const conceptKind = conceptOf(id)[2];
+      // 공유 철거 별도 선언 (라운드37) — 싱크대·욕실 철거를 별도로 계산한다는
+      // 답은 공유 질문으로 모델링되므로 범위 충돌이 아니다.
+      if (kind === 'separate' && trade === 'combined'
+        && /(?:싱크대|주방|욕실|화장실)\s*철거[^,.]{0,10}(?:별도|따로)/.test(clause)) continue;
       // 확장(범위 밖 공사) 부정, 가구·에어컨·후드·커튼 유지는 전체 가격과 충돌하지 않는다
       if (conceptKind === 'nonscope' || conceptKind === 'accessory' || ACCESSORY_IDS.includes(id)) continue;
       const stripped = negatedConcepts.has(id) && !mentionedWork.has(id);
@@ -450,7 +516,17 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     const word = m[1].replace(/(?:으로|로|에|은|는|을|를|도)$/, '');
     // 수량·기간 '만'은 범위 제한이 아니다 (1칸만, 하루만, 24평만, 하나만 단독)
     if (/\d/.test(word) || /^(하루|이틀|오늘|내일|하나|한|두|세|칸|평|개|짝|틀|명|톤|장|면|대|곳|군데|식|롤|층)$/.test(word)) continue;
+    // 한글 수량 제한('다섯짝만'·'한칸만')도 수량 제한이지 부분 범위가 아니다 (라운드35)
+    if (/^(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|스물|서른|마흔)(?:짝|틀|칸|개|개소|명|톤|장|면|대|곳|군데|식|롤|층|평)$/.test(word)) continue;
     const ids = conceptsIn(word);
+    // 공간 한정 '욕실/주방 리모델링만'은 그 공간 공사로 모델링된다 (라운드39
+    // P2 과차단 — 욕실 1칸 리모델링만이 전체 규모 오인으로 막혔다). 맨몸
+    // '리모델링만'·'전체 리모델링만'과 철거를 안 한다는 말이 섞인 경우
+    // (덧방인지 갈리는데 전체 가격)는 기존대로 막는다.
+    if (word === '리모델링'
+      && /(?:욕실|화장실|주방|부엌)[^,;]{0,14}리모델링\s*만/.test(t)
+      && ['bathroom', 'kitchen', 'combined'].includes(trade)
+      && !/철거(?:는|은)?\s*(?:안|하지|없이)|철거\s*안\s*해/.test(t)) continue;
     if (!ids.length) {
       // 사전 밖 대상의 'X만' — 한쪽만·침실만·샤워부스만처럼 범위가 좁혀졌는데
       // 전체 가격이면 기본 차단한다. 일정·결제·일반 동사 '만'은 정상이라 통과.
@@ -462,15 +538,16 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       continue;
     }
     const id = ids[0];
+    if (fixtureOnlyPhrase && ['fixtures', 'toilet', 'basin'].includes(id)) continue;
     const kind = conceptOf(id)[2];
-    if (!['space', 'part', 'sub'].includes(kind) && !(MODELED_ONLY[trade] || []).includes(id)) {
+    if (!['space', 'part', 'sub'].includes(kind) && !allowedOnly.includes(id)) {
       // 모델링 안 된 공종 범위 제한 (예: 복합인데 도배만)도 충돌
       if (kind === 'scope' || kind === 'method') {
         push('partial', id, `'${label(id)}만'으로 말씀하셨는데 지금 견적 범위가 그보다 넓습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`);
       }
       continue;
     }
-    if ((MODELED_ONLY[trade] || []).includes(id)) continue;
+    if (allowedOnly.includes(id)) continue;
     // 부분 철거 품목이 정해진 현장은 품목이 곧 범위다. 단 천장만·벽만·바닥만 같은
     // 부위 제한은 평수 전체 철거와 섞여 읽히므로 품목으로 잡혀도 확인한다 (라운드13 S7).
     if (partialOn && trade === 'demolition' && kind !== 'part') continue;
@@ -497,7 +574,8 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const SUB_ONLY = ['grout', 'silicone', 'faucet', 'toilet', 'basin', 'mosquito', 'glass', 'doorframe', 'mirror', 'showerbooth', 'bathtub', 'hood', 'upper', 'lower', 'shelf', 'island'];
   if (['bathroom', 'kitchen', 'combined', 'window'].includes(trade)) {
     const workIds = conceptsIn(t).filter((id) => !['bathroom', 'kitchen', 'material'].includes(id));
-    const subMentioned = workIds.filter((id) => SUB_ONLY.includes(id));
+    const subMentioned = workIds.filter((id) => SUB_ONLY.includes(id) && !allowedOnly.includes(id)
+      && !(fixtureOnlyPhrase && ['fixtures', 'toilet', 'basin'].includes(id)));
     const wholeMentioned = workIds.filter((id) => !SUB_ONLY.includes(id) && ['scope', 'method'].includes(conceptOf(id)[2]));
     if (subMentioned.length && !wholeMentioned.length && !/리모델링|전체|올철거|덧방/.test(t)) {
       const id = subMentioned[0];
@@ -524,7 +602,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       ['self', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:저희가|우리가|제가|직접|알아서|저희\s*쪽에서|우리\s*쪽에서|저희\s*트럭으로|트럭으로)\s*(?:알아서\s*)?(?:처리|치우|버리|준비|구매|사둘|사올|구해|정리|반출|실어|가져가|운반|떼어\s*(?:갈게요|놓을게요)|빼놓을게요|빼\s*(?:놓을게요|둘게요))/g],
       ['separate', /([가-힣]{2,8}?)(?:은|는|을|를|도)?\s*(?:별도(?:입니다|예요|로)?|없이|따로\s*(?:계산|청구|해\s*주세요|해주세요|해요|할게요|하겠습니다|할래요))/g],
     ];
-    for (const clause of splitSignalClauses(text)) {
+    for (const clause of splitSignalClauses(t)) {
       for (const [kind, re] of UNKNOWN_SIGNAL) {
         let mm;
         const rx = new RegExp(re.source, 'g');
@@ -541,6 +619,9 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
           if (kind === 'defer' && modeledIds.length
             && [...negatedConcepts].some((cid) => exclusionModeled(cid))) continue;
           if (noun === '나머지' && hasQuantityRestriction) continue; // 2짝만·1칸만 + 나머지는 그대로
+          // 공간 한정 리모델링만 + 나머지는 그대로도 같은 한정이다 (라운드39)
+          if (noun === '나머지' && /(?:욕실|화장실|주방|부엌)[^,;]{0,14}리모델링\s*만/.test(t)
+            && ['bathroom', 'kitchen', 'combined'].includes(trade)) continue;
           if (kind === 'separate' && /(?:비|값|비용|요금|료)$/.test(noun)) continue; // 운반비 별도 등 돈 구조
           if (partialOn && trade === 'demolition') continue; // 품목 철거는 품목 밖 유지가 정상
           signals.push({ kind, concept: `unknown:${noun}`, clause });
@@ -550,7 +631,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       }
     }
     // 표적 없이 신호만 있는 경우 ("24평 철거, 손대지 마세요")도 기본 차단
-    for (const clause of splitSignalClauses(text)) {
+    for (const clause of splitSignalClauses(t)) {
       if (/^(?:손대지|건드리지|건들지|손\s*안\s*대고|놔두세요|깨지\s*마세요)/.test(clause) && !conceptsIn(clause).length) {
         push('keep', 'unknown:target', '무엇을 손대지 말라는 것인지 특정되지 않았습니다. 남길 범위를 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.');
       }
@@ -625,7 +706,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   // (포함+완료처럼 뜻이 갈리는 경우 포함)은 주어 명사구·행위자와 무관하게
   // 절 단위로 잡아 확인 게이트를 닫는다. 요청형(예약해주세요)은 우리 일이다.
   if (!wasteExcluded && included.has('waste')) {
-    for (const clause of splitSignalClauses(text)) {
+    for (const clause of splitSignalClauses(t)) {
       if (!/(?:폐기물|폐자재|쓰레기|잔재)/.test(clause)) continue;
       // 요청·질문·안심 표현은 우리 일이다 ("처리해주세요·얼마예요·걱정 마세요")
       if (/주세요|부탁|가능할까요|얼마|어떻게|인가요|까요|걱정|신경\s*쓰지/.test(clause)) continue;
@@ -649,6 +730,45 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       signals.push({ kind: 'self', concept: 'waste', clause });
       push('self', 'waste', conflictQuestion('self', 'waste'));
       break;
+    }
+  }
+
+  // ── 9) 라운드39 교차검수 P1 — 섞인 품목·공간 설명이 가격과 갈리는 경우 ──
+  // (가) 수전만 설비 가격으로 읽혔는데 변기·세면대 교체까지 말한 경우:
+  // 도기값이 빠져 과소로 열린다("수전만 바꾸고 변기도 바꿔주세요" 51만).
+  // 단독 도기 모델로 잡힌 경우(trade bathroom)는 여기서 막지 않는다.
+  if (trade === 'plumbing'
+    && /(?:수전|수도꼭지|샤워기)/.test(t)
+    && /(?:양변기|변기|세면대|세면기)(?:도|만|랑|와|과)?[^,.]{0,12}(?:교체|설치|갈아|바꾸|바꿔|새로)/.test(t)
+    && !/(?:양변기|변기|세면대|세면기)(?:은|는|을|를)?\s*(?:그대로|유지|남겨|안\s*건드|기존)/.test(t)) {
+    signals.push({ kind: 'subonly', concept: 'faucet', clause: t });
+    push('subonly', 'faucet', '수전과 함께 변기·세면대 교체까지 말씀하셨는데 지금 금액은 수전만 기준입니다. 도기까지 함께 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.');
+  }
+  // (나) 욕실 칸수가 공간 설명으로만 적혔는데 복합 욕실 공사 가격으로 열린
+  // 경우("24평 도배 해주세요 욕실 1칸 있어요" 475만 과대), 반대로 욕실
+  // 공사를 말한 것 같은데 도배만 가격인 경우("욕실 1칸 도배도 해주세요"
+  // 105만 과소 의심) — 욕실 공사 동사가 없으면 어느 쪽이든 확인한다.
+  // '욕실 1칸 있는 집 도배'처럼 공간 설명이 분명하고 욕실이 가격에 안
+  // 들어간 경우는 통과한다.
+  const bathWorkVerb = /리모델링|올\s*수리|올수리|덧방|타일|도기|변기|세면대|수전|욕조|샤워|방수/.test(t)
+    || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t)
+    // 욕실+주방 복합에서 교체 동사가 주방 쪽에 붙은 경우("욕실 1칸이랑 주방
+    // 싱크대 교체" 라운드35)는 욕실 공사도 함께 말한 것으로 본다.
+    || (trade === 'combined' && (subScopes || []).includes('bathroom')
+      && (subScopes || []).includes('kitchen') && /교체|시공|새로/.test(t));
+  const bathSpaceOnly = /(?:욕실|화장실)\s*(?:\d+|한|두|세|네)?\s*칸?\s*(?:이|가)?\s*(?:있어요|있습니다|있는|있고|있음)/.test(t);
+  const explicitBathWork = /리모델링|올\s*수리|올수리|덧방|타일|도기|변기|세면대|수전|욕조|샤워|방수/.test(t)
+    || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t);
+  if (/욕실|화장실/.test(t) && (!bathWorkVerb || (bathSpaceOnly && !explicitBathWork))
+    && !/(?:욕실|화장실)(?:은|는|을|를)?\s*(?:그대로|유지|남겨|안\s*건드|기존)/.test(t)) {
+    const bathInPrice = trade === 'bathroom' || (subScopes || []).includes('bathroom');
+    if (bathInPrice) {
+      signals.push({ kind: 'partial', concept: 'bathroom', clause: t });
+      push('partial', 'bathroom', '욕실은 공간 설명으로만 적혀 있는데 지금 견적에는 욕실 공사비가 들어가 있습니다. 욕실 공사까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.');
+    } else if (trade === 'wallpaper' && !bathSpaceOnly
+      && /(?:욕실|화장실)\s*(?:\d+|한|두|세|네)\s*칸/.test(t)) {
+      signals.push({ kind: 'partial', concept: 'bathroom', clause: t });
+      push('partial', 'bathroom', '욕실 칸수를 말씀하셨는데 지금 금액은 도배만 기준입니다. 욕실 공사까지 하는지, 공간 설명인지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.');
     }
   }
 

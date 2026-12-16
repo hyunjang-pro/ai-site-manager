@@ -44,6 +44,14 @@ const MULTI_SCOPES = [
   { id: 'kitchen', label: '주방' },
   { id: 'entrance', label: '현관' },
   { id: 'plaster', label: '바닥 미장' },
+  { id: 'floor', label: '바닥(장판·마루)' },
+  { id: 'carpentry', label: '목공·문·몰딩' },
+  { id: 'electric', label: '전기·조명' },
+  { id: 'tilewaterproof', label: '타일·방수' },
+  { id: 'window', label: '창호' },
+  { id: 'film', label: '필름' },
+  { id: 'paint', label: '도장' },
+  { id: 'plumbing', label: '설비·배관' },
 ];
 
 // 1단계 — 정보: 현장 이름 · 받은 내용(정리본/원문) · 사진 OCR · 공종·규모 · 고객 정보만.
@@ -612,13 +620,15 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               <Field label="뜯기만 하면 되나요, 원래대로 복구까지 해야 하나요?" hint={c.demolition?.scopeConfirmed ? '확인한 범위로 계산 중입니다.' : '아직 범위 확인 전 금액이에요. 고르면 금액이 다시 계산됩니다.'}>
                 <Segmented
                   options={[
-                    { value: 'strip', label: '뜯기만' },
-                    { value: 'finish', label: '마감재만' },
+                    { value: 'fixture', label: '집기만 빼기' },
+                    { value: 'finish', label: '마감만 뜯기' },
+                    { value: 'strip', label: '다 뜯기만' },
                     { value: 'restore', label: '복구까지' },
                     { value: 'structural', label: '건물 전체' },
+                    { value: 'unknown', label: '아직 몰라요' },
                   ]}
                   value={c.demolition?.scopeKind || ''}
-                  onChange={(v) => update({ demolition: { ...(c.demolition || {}), scopeKind: v, scopeConfirmed: true, scope: v === 'restore' ? 'restore' : 'partial' } })}
+                  onChange={(v) => update({ demolition: { ...(c.demolition || {}), scopeKind: v, scopeConfirmed: v !== 'unknown', scope: v === 'restore' ? 'restore' : 'partial' } })}
                 />
               </Field>
               <Field
@@ -630,7 +640,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                     { value: 'oneDay', label: '하루면 끝나요' },
                     { value: 'twoDay', label: '이틀쯤 걸려요' },
                     { value: 'multiDay', label: '며칠 걸려요' },
-                    { value: '', label: '모르겠어요' },
+                    { value: 'unknown', label: '모르겠어요' },
                   ]}
                   value={c.demolition?.durationKind || ''}
                   onChange={(v) => update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: v } })}
@@ -647,14 +657,14 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               </Field>
               <Field label="폐기물 반출·처리까지 맡나요?" hint="손님이 따로 처리하면 차량·처리비를 빼고 계산합니다.">
                 <Segmented
-                  options={[{ value: 'yes', label: '폐기물까지 맡아요' }, { value: 'no', label: '손님이 따로 처리해요' }]}
-                  value={c.survey?.wasteExcluded ? 'no' : c.survey?.wasteIncluded ? 'yes' : ''}
-                  onChange={(v) => update({ survey: { ...(c.survey || {}), wasteIncluded: v === 'yes', wasteExcluded: v === 'no' } })}
+                  options={[{ value: 'yes', label: '우리가 다 치워요' }, { value: 'no', label: '손님이 따로 치워요' }, { value: 'unknown', label: '아직 몰라요' }]}
+                  value={c.survey?.wasteBasis === 'unknown' ? 'unknown' : c.survey?.wasteExcluded ? 'no' : c.survey?.wasteIncluded ? 'yes' : ''}
+                  onChange={(v) => update({ survey: { ...(c.survey || {}), wasteBasis: v === 'yes' ? 'included' : v === 'no' ? 'excluded' : 'unknown', wasteIncluded: v === 'yes', wasteExcluded: v === 'no', wasteAutoFilled: false } })}
                 />
               </Field>
               <Field label="벽이나 바닥을 깨는 작업이 있나요?" hint="깨는 작업이 있을 때만 집게차를 넣습니다.">
                 <Segmented
-                  options={[{ value: 'yes', label: '있어요' }, { value: 'no', label: '없어요' }]}
+                  options={[{ value: 'yes', label: '깨야 해요' }, { value: 'no', label: '안 깨요' }, { value: 'unknown', label: '아직 몰라요' }]}
                   value={c.demolition?.breaking || ''}
                   onChange={(v) => update({ demolition: { ...(c.demolition || {}), breaking: v } })}
                 />

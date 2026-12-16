@@ -94,17 +94,21 @@ const demoPrice = (pyung, durationKind = '') => {
   // 며칠형이 이틀형보다 비싸고, 교정 계수가 실제로 붙는다 (30평 대표)
   ok('30평 며칠 > 이틀 > 하루', demoPrice(30, 'multiDay') > demoPrice(30, 'twoDay') && demoPrice(30, 'twoDay') > demoPrice(30, 'oneDay'),
     [demoPrice(30, 'oneDay'), demoPrice(30, 'twoDay'), demoPrice(30, 'multiDay')].join('/'));
-  // 저가 라벨 구간(20평+ 하루/이틀): 폐기물 확인 여부와 무관하게 신뢰도 낮음
+  // 저가 라벨 구간(20평+ 하루/이틀): 식별 전에는 신뢰도 낮음, 폐기물 답으로
+  // 식별이 끝나면 낮음 해제 (재라벨 반영 2026-12-16 — 옛 "확인 여부 무관 낮음" 교체)
   for (const wasteKnown of [true, false]) {
     const c = mk('demolition', { sizeValue: '30', sizeUnit: '평', notes: '아파트 전체 철거' });
     c.demolition = { ...c.demolition, durationKind: 'oneDay', scopeKind: 'finish', scopeConfirmed: true, breaking: 'no' };
     c.survey = { ...(c.survey || {}), wasteIncluded: wasteKnown, wasteExcluded: false };
     c.lifting = { floor: 3, elevator: 'yes' };
     const calc = computeEstimate(c);
-    ok(`저가 구간 신뢰도 낮음 (폐기물확인=${wasteKnown})`, calc.interval?.confidence?.level === 'low',
+    ok(`저가 구간 신뢰도 (폐기물확인=${wasteKnown})`,
+      calc.interval?.confidence?.level === (wasteKnown ? 'mid' : 'low'),
       JSON.stringify(calc.interval?.confidence));
-    ok(`저가 구간 이유에 저가 사례 언급 (폐기물확인=${wasteKnown})`,
-      /저가 사례/.test(calc.interval?.confidence?.reason || ''), calc.interval?.confidence?.reason);
+    if (!wasteKnown) {
+      ok('저가 구간 이유에 저가 사례 언급 (미확인)',
+        /저가 사례/.test(calc.interval?.confidence?.reason || ''), calc.interval?.confidence?.reason);
+    }
   }
   // 며칠형 구간 중앙값이 교정 뒤 1.18→1.09 근처로 내려왔다
   const c = mk('demolition', { sizeValue: '30', sizeUnit: '평', notes: '아파트 전체 철거' });

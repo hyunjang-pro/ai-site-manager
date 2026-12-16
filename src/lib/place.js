@@ -77,30 +77,105 @@ export function resolvePlace(c, extraText = '') {
   };
 }
 
-// 식별 게이트 단일 판정 — docs(docGate)와 EstimateTab(확인 카드)이 같은 값을 본다.
-// 20평+ 철거에서 폐기물·지원금·장소 축 중 무엇을 꼭 물어야 하는지 정한다.
-// 범위를 확인한 현장(집기만·마감만·뜯기만·복구까지)은 범위 자체가 식별이라 면제.
+// 원복 기준선 미확인 서명 — 기준선 답 없이 보내려면 지금 가격·규모에 대한
+// 확인 서명이 있어야 하고, 가격·규모가 바뀌면 서명은 무효다. (docs가 재수출)
+export function restoreAckSignature(c, calc) {
+  return `restore|${Math.round(Number(calc?.clientPrice) || 0)}|${c?.sizeValue || ''}${c?.sizeUnit || ''}`;
+}
+
+// 식별 게이트 단일 판정 — docs(docGate)·EstimateTab(확인 카드)·budget(신호등)이
+// 같은 값을 본다. 20평+ 철거에서 장소·폐기물·지원금·원복 기준선 축 중 무엇을
+// 꼭 물어야 하는지 정한다.
+//
+// 라운드33 (identification-questions-2026-12-16 P1-1·3, P2-6):
+//  - 범위 답(집기만/마감만/뜯기만/복구까지)은 폐기물·지원금 게이트를 면제하지
+//    않는다. 서로 다른 축이다. 면제는 장소 축에만 남긴다(범위를 알면 장소는
+//    덜 중요 — 단 '아직 몰라요'로 답한 장소는 면제하지 않는다).
+//  - 품목만 철거(partial)는 범위 자체가 품목 한정이라 기존대로 면제한다.
+//  - '아직 몰라요'(unknown)는 답으로 저장되지만 꼭 축에서는 발송을 막는다.
+//    추측으로 눌러 금액을 확정하는 것보다 막고 물어볼 문자를 주는 쪽이 낫다.
+//  - 원복 기준선은 '원상복구' 단어가 없어도 복구 범위가 확정되면 꼭 묻는다.
 export function identifyGate(c, trade, calc = null) {
   const v = parseFloat(c?.sizeValue) || 0;
   const pyung = v > 0 ? (c?.sizeUnit === '㎡' ? v / 3.3 : c?.sizeUnit === '평' ? v : 0) : 0;
   const place = resolvePlace(c);
   const durationShort = ['oneDay', 'twoDay'].includes(c?.demolition?.durationKind);
-  const scopeIdentified = c?.demolition?.scopeConfirmed === true
-    || c?.demolition?.mode === 'partial'
-    || calc?.demolitionKind === 'partial';
-  const base = trade === 'demolition' && pyung >= 20 && !scopeIdentified;
+  const partialMode = c?.demolition?.mode === 'partial' || calc?.demolitionKind === 'partial';
+  const scopeIdentified = c?.demolition?.scopeConfirmed === true || partialMode;
+  const base = trade === 'demolition' && pyung >= 20 && !partialMode;
   const wasteAnswered = c?.survey?.wasteExcluded === true || c?.survey?.wasteIncluded === true;
   const subsidyAnswered = ['gross', 'net', 'none'].includes(c?.survey?.subsidyBasis);
+  const unknown = {
+    place: c?.placeAnswer === 'unknown',
+    scope: c?.demolition?.scopeKind === 'unknown',
+    waste: c?.survey?.wasteBasis === 'unknown',
+    subsidy: c?.survey?.subsidyBasis === 'unknown',
+    baseline: c?.demolition?.restoreBaseline === 'unknown',
+    duration: c?.demolition?.durationKind === 'unknown',
+    breaking: c?.demolition?.breaking === 'unknown',
+  };
+  // 원복 기준선 게이트 — 원복 문장이거나 복구 범위가 확정된 현장.
+  // 범위를 복구 아닌 쪽으로 확인한 현장은 기준선이 필요 없다.
+  const restoreWord = /원상복구|원복/.test(`${c?.notes || ''} ${c?.rawInput || ''}`);
+  const restoreScopeOther = c?.demolition?.scopeConfirmed === true
+    && ['fixture', 'finish', 'strip', 'partial'].includes(c?.demolition?.scopeKind);
+  const baselineAnswered = ['fixture', 'finish'].includes(c?.demolition?.restoreBaseline);
+  const baselineAcked = !baselineAnswered
+    && c?.demolition?.restoreBaselineAck === restoreAckSignature(c, calc);
+  const baselineGate = trade === 'demolition' && !partialMode && !restoreScopeOther
+    && (restoreWord || (c?.demolition?.scopeConfirmed === true && c?.demolition?.scopeKind === 'restore'))
+    && !baselineAnswered && !baselineAcked;
   return {
     pyung,
     place,
     durationShort,
     scopeIdentified,
-    // 모르는 업종·오피스텔 — 장소부터 묻는다. 답하면 상가일 때만 지원금 축이 선다.
-    placeGate: base && place.needsQuestion,
-    // 폐기물 축: 상가(답·추론)이거나 하루/이틀 저가 프로필일 때. 주거 무응답은 면제(기존).
+    partialMode,
+    unknown,
+    wasteAnswered,
+    subsidyAnswered,
+    baselineAnswered,
+    baselineAcked,
+    baselineGate,
+    // 모르는 업종·오피스텔 — 장소부터 묻는다. 범위 확인 시 면제(장소 축만),
+    // 단 '아직 몰라요' 답은 면제하지 않는다.
+    placeGate: base && (unknown.place || (place.needsQuestion && !scopeIdentified)),
+    // 폐기물 축: 상가(답·추론)이거나 하루/이틀 저가 프로필일 때. 주거 무응답은
+    // 면제(기존). 범위 답과 무관하게 유지한다.
     wasteGate: base && !wasteAnswered && (place.isCommercial || durationShort),
     // 지원금 축: 상가로 판정된 현장만. 주거·모르는 장소에는 점포철거비를 묻지 않는다.
     subsidyGate: base && !subsidyAnswered && place.isCommercial,
   };
+}
+
+// 신호등 초록 강등 사유 (라운드33 P1-2) — 꼭 축 무답/모름·범위 미확인·규모
+// 미정이면 세 신호등(2단계·4단계·AI) 모두 초록을 주지 않는다. 발송이 막힌
+// 상태에서 "이 금액으로 보내도 좋습니다"가 뜨는 모순을 없앤다.
+export function identifyBlockers(c, calc) {
+  const trade = calc?.trade || c?.trade;
+  if (trade !== 'demolition') {
+    return calc?.sizeUnknown ? ['규모가 아직 정해지지 않았어요 — 규모를 확인한 뒤 금액을 확정하세요.'] : [];
+  }
+  const g = identifyGate(c, trade, calc);
+  const reasons = [];
+  if (calc?.sizeUnknown) reasons.push('규모가 아직 정해지지 않았어요 — 몇 평인지 확인한 뒤 금액을 확정하세요.');
+  if (g.placeGate) reasons.push(g.unknown.place
+    ? '가게인지 집인지 아직 몰라요 — 장소를 확인한 뒤 보내세요.'
+    : '가게인지 집인지 아직 확인되지 않았어요 — 장소 질문에 답해 주세요.');
+  if (!g.scopeIdentified && (calc?.calibrationVersion || 1) >= 2) {
+    reasons.push(g.unknown.scope
+      ? '어디까지 해드리는 일인지 아직 몰라요 — 범위를 확인한 뒤 금액을 확정하세요.'
+      : '철거 범위 확인 전 금액이에요 — 뜯기만인지 복구까지인지 먼저 확인하세요.');
+  }
+  if (g.baselineGate) reasons.push(g.unknown.baseline
+    ? '원래대로 돌려놓을 기준을 아직 몰라요 — 임대인 기준을 확인한 뒤 보내세요.'
+    : '원복 기준이 아직 정해지지 않았어요 — 설비까지인지 마감까지인지 답해 주세요.');
+  else if (g.baselineAcked) reasons.push('원복 기준을 모른 채 이 금액으로 보내는 상태예요 — 나중에 금액이 바뀔 수 있어요.');
+  if (g.wasteGate) reasons.push(g.unknown.waste
+    ? '뜯은 쓰레기(폐기물)를 누가 치우는지 아직 몰라요 — 폐기물 포함으로 계산 중이라 확인하면 금액이 바뀔 수 있어요.'
+    : '폐기물까지 맡는지 아직 확인되지 않았어요 — 폐기물 질문에 답해 주세요.');
+  if (g.subsidyGate) reasons.push(g.unknown.subsidy
+    ? '손님이 지원금을 받는지 아직 몰라요 — 확인한 뒤 견적서 표시를 정하세요.'
+    : '지원금 표시 방식이 아직 확인되지 않았어요 — 지원금 질문에 답해 주세요.');
+  return reasons;
 }

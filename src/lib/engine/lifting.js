@@ -139,7 +139,7 @@ export function computeLifting(c, ratesIn) {
       });
     }
     if (ladderAllowed === 'no') {
-      options.push({ id: 'special', label: '특수 양중(사다리차 불가)', cost: 28, detail: '주차·소방통로·전선 문제로 대체 장비' });
+      options.push({ id: 'special', label: '특수 양중(사다리차 불가)', cost: 28, detail: '사다리차 진입 불가 — 대체 장비·인력 반출 할증' });
     }
   }
   if (carryM >= 30) {
@@ -153,6 +153,9 @@ export function computeLifting(c, ratesIn) {
     if (elevator === 'yes') return 'elevator';
     if (basement) return 'carry';
     if (floor <= 1) return 'none';
+    // 사다리차 진입 불가가 확정되고 층수·엘베 조건을 알면 특수 양중 할증을
+    // 기본으로 반영한다 — 옵션에만 두고 인력 반출을 고르면 무반영으로 열린다.
+    if (ladderAllowed === 'no') return 'special';
     if (needsLadder(c)) return floor >= 8 ? 'ladder_day' : 'ladder_half';
     return 'carry';
   })();

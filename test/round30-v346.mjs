@@ -105,11 +105,11 @@ for (const [text, minPrice] of [
   ok('net 구간 차등', net.calc.interval.median > gross.calc.interval.median, `${net.calc.interval.median}<=${gross.calc.interval.median}`);
   const grossLines = subsidyDisplayLines(gross.c, gross.calc).join(' ');
   const netLines = subsidyDisplayLines(net.c, net.calc).join(' ');
-  ok('gross 총액 분리 표시', /빼기 전 총액/.test(grossLines) && /예상 한도/.test(grossLines), grossLines);
-  ok('net 차감 분리 표시', /빼고 말씀드린 금액/.test(netLines) && /나눠 계약서/.test(netLines), netLines);
+  ok('gross 총액 분리 표시', /총공사비:/.test(grossLines) && /예상 한도/.test(grossLines), grossLines);
+  ok('net 총액 고정 표시', /^총공사비:/.test(netLines) && /나눠 적습니다/.test(netLines) && !/더해 확정/.test(netLines), netLines); // 라운드33 P1-5
   ok('none 표시', /지원금 없이 총액/.test(subsidyDisplayLines(none.c, none.calc).join(' ')));
   const doc = buildQuote(net.c, net.calc, null, null);
-  ok('견적서 지원금 분리', quoteText(doc, net.calc).includes('지원금을 빼고 말씀드린 금액'));
+  ok('견적서 지원금 분리', quoteText(doc, net.calc).includes('총공사비:'));
   const sNet = intake('40평 상가 철거 지원금 빼고 말한 금액으로 견적 주세요');
   ok('문장 net 채움', sNet.c.survey.subsidyBasis === 'net' && !sNet.gate.missing.some((m) => /지원금/.test(m)), `${sNet.c.survey.subsidyBasis} ${sNet.gate.missing.join('/')}`);
   ok('지원금 문장 범위 오인 없음', !sNet.gate.missing.some((m) => /안 하기로/.test(m)), sNet.gate.missing.join(' / '));
@@ -128,7 +128,7 @@ for (const [text, minPrice] of [
   const anchor70 = demo(70, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'finish' } });
   ok('원복 70평 anchor 유지', anchor70.calc.clientPrice === 1027, `${anchor70.calc.clientPrice}`);
   const sentence = intake('26평 상가 원상복구 설비까지 원래대로 해주세요');
-  ok('문장 기준선 채움', sentence.c.demolition.restoreBaseline === 'fixture' && sentence.gate.ok, `${sentence.c.demolition.restoreBaseline} ${sentence.gate.missing.join('/')}`);
+  ok('문장 기준선 채움(폐기물·지원금 게이트 유지)', sentence.c.demolition.restoreBaseline === 'fixture' && !sentence.gate.missing.some((m) => /원래대로 돌려놓을 기준/.test(m)), `${sentence.c.demolition.restoreBaseline} ${sentence.gate.missing.join('/')}`);
   const sentence2 = intake('26평 상가 원상복구 임대인이 설비 원위치를 요구해요');
   ok('임대인 설비 원위치 채움', sentence2.c.demolition.restoreBaseline === 'fixture');
   const unanswered = intake('26평 상가 원상복구 해주세요');
@@ -171,7 +171,7 @@ for (const text of [
 for (const text of ['24평 상가 집기만 빼주세요', '26평 상가 집기만 빼주시면 돼요', '26평 상가 가구만 반출해주세요', '26평 상가 철거 가구만 반출해주세요']) {
   const { r, calc, gate } = intake(text);
   ok(`집기만 분류 ${text}`, r.trade === 'demolition' && calc.demolitionKind === 'fixture' && calc.clientPrice <= 165, `${r.trade} ${calc.demolitionKind} ${calc.clientPrice}`);
-  ok(`집기만 열림 ${text}`, gate.ok, gate.missing.join(' / '));
+  ok(`집기만 범위 답이 폐기물·지원금 면제 안 함 ${text}`, !gate.ok && gate.missing.length === 2, gate.missing.join(' / ')); // 라운드33 P1-1
 }
 {
   const noSize = intake('집기만 빼주세요');
@@ -186,13 +186,13 @@ for (const text of ['24평 상가 집기만 빼주세요', '26평 상가 집기�
 {
   const tab = readFileSync(new URL('../src/components/tabs/EstimateTab.jsx', import.meta.url), 'utf8');
   ok('카드 과장 문구 제거', !tab.includes('답하면 금액이 바로 다시 계산됩니다'));
-  ok('카드 정직 문구', tab.includes('꼭 답해야 보낼 수 있는 질문'));
-  ok('장소 답 버튼', tab.includes("answerPlace('commercial')") && tab.includes('상가예요') && tab.includes('집이에요')); // 라운드32: 답은 placeAnswer로 기록
-  ok('질문 중복 해소 안내', tab.includes('한 번만 답해 주세요'));
-  ok('지원금 버튼 한 곳', (tab.match(/지원금 빼기 전 총액/g) || []).length === 2);
+  ok('카드 정직 문구', tab.includes('아래 질문에 답해야 견적을 보낼 수 있어요'));
+  ok('장소 답 버튼', tab.includes("answerPlace('commercial')") && tab.includes('가게(상가)예요') && tab.includes('집이에요')); // 라운드32: 답은 placeAnswer로 기록
+  ok('질문 중복 해소 안내', tab.includes('하나씩 답해 주세요')); // 라운드38: 기간 버튼을 질문 카드로 옮겨 구간 카드는 안내만
+  ok('지원금 버튼 한 곳', (tab.match(/받아요 — 견적서엔 총액으로 적어요 \(지원금은 따로 받아요\)/g) || []).length === 1);
   const docs = readFileSync(new URL('../src/lib/docs.js', import.meta.url), 'utf8');
   ok('손님문서 내부축 비노출', !/subsidyBasis|restoreBaseline|disposalWonPerTon/.test(docs.split('coherenceSignature')[0]));
-  ok('풀 유지', POOL_META.collected === 509 && POOL_META.embedded === 316, JSON.stringify(POOL_META));
+  ok('풀 유지', POOL_META.collected === 585 && POOL_META.embedded === 384, JSON.stringify(POOL_META));
 }
 
 console.log(`round30: ${count} checks, ${errors.length} errors`);

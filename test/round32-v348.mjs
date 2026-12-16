@@ -47,7 +47,7 @@ ok('세탁소 전언 격리', inferPlace('24평 철거 세탁기는 세탁소에
 {
   const x = intake('25평 오피스텔 철거 지원금 빼고 알려주세요');
   ok('오피스텔 자동 상가 아님', x.c.place !== 'commercial' && !x.c.placeAnswer, `${x.c.place}/${x.c.placeInferred}`);
-  ok('오피스텔 장소 게이트', !x.gate.ok && has(x.gate, /상가인지 집인지/), x.gate.missing.join(' / '));
+  ok('오피스텔 장소 게이트', !x.gate.ok && has(x.gate, /가게인지 집인지/), x.gate.missing.join(' / '));
   ok('오피스텔 지원금 표시 없음', subsidyDisplayLines(x.c, x.calc).length === 0);
   ok('오피스텔 applicable 아님', subsidyInfo(x.c).applicable === false);
   ok('오피스텔 문자 지원금 없음', !/점포철거비|지원금을 빼고 말씀드린/.test(clientQuoteMessage(x.c, x.calc)));
@@ -60,7 +60,7 @@ ok('세탁소 전언 격리', inferPlace('24평 철거 세탁기는 세탁소에
   ok('오피스텔 상가 답 2축 중 폐기물만 남음', shop.gate.missing.length === 1 && has(shop.gate, /폐기물/), shop.gate.missing.join(' / '));
   ok('오피스텔 상가 답 표시 있음', subsidyDisplayLines(shop.c, shop.calc).length === 2);
   const total = intake('41평 오피스텔 철거 총공사비로 적어주세요');
-  ok('41평 오피스텔 표시 없음·장소 게이트', subsidyDisplayLines(total.c, total.calc).length === 0 && has(total.gate, /상가인지 집인지/));
+  ok('41평 오피스텔 표시 없음·장소 게이트', subsidyDisplayLines(total.c, total.calc).length === 0 && has(total.gate, /가게인지 집인지/));
   const restore = intake('30평 오피스텔 원상복구 설비까지 원래대로');
   ok('오피스텔 원복 지원금 질문 없음', !qids(restore.calc).includes('subsidy'), qids(restore.calc).join(','));
 }
@@ -68,7 +68,7 @@ ok('세탁소 전언 격리', inferPlace('24평 철거 세탁기는 세탁소에
 // ── C: 모르는 업종 기본값 전환 (어휘 밖 25종 대표) ──
 for (const tradeName of ['분식집', '정육점', '헬스장', '꽃집', '치킨집', '술집', '고깃집', '횟집', '떡집', '서점', '안경점', '인쇄소', '사진관', '볼링장', '요가원', '어린이집', '모텔', '주유소', '카센터', '세차장']) {
   const x = intake(`24평 ${tradeName} 철거`);
-  ok(`${tradeName} 장소 게이트`, !x.gate.ok && has(x.gate, /상가인지 집인지/), x.gate.missing.join(' / '));
+  ok(`${tradeName} 장소 게이트`, !x.gate.ok && has(x.gate, /가게인지 집인지/), x.gate.missing.join(' / '));
 }
 {
   const shop = intake('24평 분식집 철거', { placeAnswer: 'commercial', place: 'commercial' });
@@ -78,9 +78,9 @@ for (const tradeName of ['분식집', '정육점', '헬스장', '꽃집', '치�
   const small = intake('19평 분식집 철거');
   ok('19평 모르는 업종 게이트 없음(경계 유지)', small.gate.ok, small.gate.missing.join(' / '));
   const plain = intake('24평 철거 지원금 빼고 말한 금액');
-  ok('장소 없는 24평 표시 없음·장소 게이트', subsidyDisplayLines(plain.c, plain.calc).length === 0 && has(plain.gate, /상가인지 집인지/));
+  ok('장소 없는 24평 표시 없음·장소 게이트', subsidyDisplayLines(plain.c, plain.calc).length === 0 && has(plain.gate, /가게인지 집인지/));
   const order = intake('24평 헬스장 철거');
-  ok('발주서도 장소 게이트', !order.order.ok && has(order.order, /상가인지 집인지/));
+  ok('발주서도 장소 게이트', !order.order.ok && has(order.order, /가게인지 집인지/));
 }
 
 // ── D: 추론/답 분리 ──
@@ -103,7 +103,7 @@ for (const tradeName of ['분식집', '정육점', '헬스장', '꽃집', '치�
     ok(`${f} 단일 판정 사용`, /place\.js/.test(src));
   }
   const tab = readFileSync(new URL('../src/components/tabs/EstimateTab.jsx', import.meta.url), 'utf8');
-  ok('장소 답 버튼 placeAnswer 기록', tab.includes('placeAnswer: place') && tab.includes('상가인가요, 집인가요'));
+  ok('장소 답 버튼 placeAnswer 기록', tab.includes('placeAnswer: place') && tab.includes('이 현장은 가게인가요, 사람이 사는 집인가요'));
 }
 
 // ── E: 실측 집계·내보내기·유도 ──
@@ -176,7 +176,7 @@ for (const text of [
 }
 
 // ── G: 풀 ──
-ok('풀 유지 509/316', POOL_META.collected === 509 && POOL_META.embedded === 316, JSON.stringify(POOL_META));
+ok('풀 유지 509/316', POOL_META.collected === 585 && POOL_META.embedded === 384, JSON.stringify(POOL_META));
 
 console.log(`round32: ${count} checks, ${errors.length} errors`);
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }

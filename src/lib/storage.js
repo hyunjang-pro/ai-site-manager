@@ -66,6 +66,12 @@ function baseCase(overrides = {}) {
     bufferRate: undefined, // 만들 때 단가표의 예비비를 복사
     laborDays: 1,
     tileWork: { mode: 'both' },
+    // 시공 식별 답 (라운드34) — 기본값은 현행 가격과 같고, 질문에서 고른 것만 반영한다.
+    // bathroom.mode: ''|fixtureOnly(도기만), premium: ''|premium600,
+    // includeDemolition/includeWaterproof/includeWaste: false일 때만 제외.
+    bathroom: { scope: '', method: '', mode: '', premium: '', partialWaterproof: false, methodAnswered: false, includeAnswered: false, sharedDemolition: '' },
+    kitchen: { scope: '', method: '', mode: '', sharedDemolition: '' },
+    wallpaper: { baseTier: '', baseTierAnswered: false, moldRemoval: false }, // baseTier: ''/basic(기본)|mid(띄움·부직포)|full(풀공정 초배)
     plaster: { heating: false, tile: false },
     extraWorks: [],
     excludedWorks: [],
@@ -309,7 +315,7 @@ export function sanitizeStoredCase(c, rates) {
   ['waste', 'asbestos', 'lifting', 'design', 'customPlan', 'tileWork', 'plaster', 'dispatch', 'gates', 'subsidyApplicant', 'negotiation', 'paymentPlan', 'demolition', 'lineEdits', 'actuals', 'scheduleEdit'].forEach((k) => {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
-  ['survey', 'surveyAmounts', 'orderChecks', 'subsidyCheck', 'evidence', 'preview'].forEach((k) => {
+  ['survey', 'surveyAmounts', 'orderChecks', 'subsidyCheck', 'evidence', 'preview', 'bathroom', 'kitchen', 'wallpaper'].forEach((k) => {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
   // 객체 배열 — null·문자열·숫자 원소는 버린다
@@ -326,6 +332,33 @@ export function sanitizeStoredCase(c, rates) {
   merged.design = { ...base.design, ...merged.design, details: Array.isArray(merged.design.details) ? merged.design.details.filter(isObj) : [] };
   merged.demolition = { ...base.demolition, ...merged.demolition, items: Array.isArray(merged.demolition.items) ? merged.demolition.items.filter(isObj) : [] };
   merged.waste = { ...base.waste, ...merged.waste, scopes: isObj(merged.waste.scopes) ? merged.waste.scopes : base.waste.scopes };
+  merged.bathroom = { ...base.bathroom, ...merged.bathroom };
+  merged.kitchen = { ...base.kitchen, ...merged.kitchen };
+  merged.wallpaper = { ...base.wallpaper, ...merged.wallpaper };
+  // 시공 식별 답 정규화 (라운드34 교차검수) — 깨진 값은 기본값으로 되돌리고,
+  // 도기만 모드에 남은 프리미엄처럼 죽은 상태는 저장 단계에서 정리한다.
+  if (!['', 'fixtureOnly', 'tileOnly', 'singleFixture'].includes(merged.bathroom.mode)) merged.bathroom.mode = '';
+  if (!['toilet', 'basin', 'both'].includes(merged.bathroom.fixture)) merged.bathroom.fixture = '';
+  merged.bathroom.fixtureCount = Math.max(0, Math.min(20, Math.round(Number(merged.bathroom.fixtureCount) || 0)));
+  if (merged.bathroom.mode !== 'singleFixture') { merged.bathroom.fixture = ''; merged.bathroom.fixtureCount = 0; }
+  if (!['', 'full', 'overlay', 'ubr'].includes(merged.bathroom.method)) merged.bathroom.method = '';
+  if (!['', 'premium600'].includes(merged.bathroom.premium)) merged.bathroom.premium = '';
+  if (['fixtureOnly', 'singleFixture'].includes(merged.bathroom.mode)) merged.bathroom.premium = '';
+  else merged.bathroom.partialWaterproof = false;
+  merged.bathroom.partialWaterproof = merged.bathroom.partialWaterproof === true;
+  merged.bathroom.methodAnswered = merged.bathroom.methodAnswered === true;
+  merged.bathroom.includeAnswered = merged.bathroom.includeAnswered === true;
+  if (!['', 'included', 'separate'].includes(merged.bathroom.sharedDemolition)) merged.bathroom.sharedDemolition = '';
+  ['includeDemolition', 'includeWaterproof', 'includeWaste'].forEach((k) => {
+    if (merged.bathroom[k] !== false) delete merged.bathroom[k];
+  });
+  if (!['', 'counterOnly'].includes(merged.kitchen.mode)) merged.kitchen.mode = '';
+  if (!['', 'included', 'separate'].includes(merged.kitchen.sharedDemolition)) merged.kitchen.sharedDemolition = '';
+  if (merged.kitchen.includeDemolition !== false) delete merged.kitchen.includeDemolition;
+  if (!['', 'basic', 'mid', 'full'].includes(merged.wallpaper.baseTier)) merged.wallpaper.baseTier = '';
+  merged.wallpaper.baseTierAnswered = merged.wallpaper.baseTierAnswered === true;
+  merged.wallpaper.moldRemoval = merged.wallpaper.moldRemoval === true;
+  merged.tileRemain = merged.tileRemain === true;
   // 숫자 칸 유한성 — NaN/Infinity가 판단 표시·문서에 그대로 찍히지 않게
   merged.marginRate = clampNum(merged.marginRate, 0, 90, base.marginRate);
   if (merged.bufferRate !== undefined) merged.bufferRate = clampNum(merged.bufferRate, 0, 30, undefined);
@@ -402,8 +435,12 @@ export function sanitizeStoredCase(c, rates) {
   // 보정 버전: 저장된 적 없는 현장은 옛 계산(v1) 고정 — 금액이 몰래 바뀌지 않는다
   merged.calibrationVersion = c.calibrationVersion >= 3 ? 3 : c.calibrationVersion >= 2 ? 2 : 1;
   // 기간 성격 답 정규화 — 깨진 값은 미확인으로
-  if (!['oneDay', 'twoDay', 'multiDay'].includes(merged.demolition.durationKind)) merged.demolition.durationKind = '';
-  if (!['fixture', 'finish'].includes(merged.demolition.restoreBaseline)) merged.demolition.restoreBaseline = '';
+  if (!['oneDay', 'twoDay', 'multiDay', 'unknown'].includes(merged.demolition.durationKind)) merged.demolition.durationKind = '';
+  if (!['fixture', 'finish', 'unknown'].includes(merged.demolition.restoreBaseline)) merged.demolition.restoreBaseline = '';
+  // 식별 축 '아직 몰라요' 값 허용 (라운드33) — 범위·파쇄 모름은 확인으로 치지 않는다
+  if (!['fixture', 'finish', 'strip', 'restore', 'structural', 'partial', 'unknown', ''].includes(merged.demolition.scopeKind)) merged.demolition.scopeKind = '';
+  if (merged.demolition.scopeKind === 'unknown') merged.demolition.scopeConfirmed = false;
+  if (!['yes', 'no', 'unknown', ''].includes(merged.demolition.breaking)) merged.demolition.breaking = '';
   // 실측 기록 정규화 (라운드31) — 깨진 값은 비우고, 식별 답은 yes/no만 남긴다
   merged.actuals = { ...base.actuals, ...merged.actuals };
   ['sentMan', 'settledMan', 'contractMan', 'costMan'].forEach((k) => {
@@ -422,12 +459,12 @@ export function sanitizeStoredCase(c, rates) {
     }
   });
   merged.actuals.identify = isObj(merged.actuals.identify)
-    ? Object.fromEntries(Object.entries(merged.actuals.identify).filter(([k, v]) => ['waste', 'subsidy', 'baseline', 'scope', 'duration'].includes(k) && ['yes', 'no'].includes(v)))
+    ? Object.fromEntries(Object.entries(merged.actuals.identify).filter(([k, v]) => ['waste', 'subsidy', 'baseline', 'scope', 'duration'].includes(k) && ['yes', 'no', 'unknown'].includes(v)))
     : {};
   // 장소 답/추론 분리 마이그레이션 (라운드32): 옛 c.place는 자동 추론과 답이 섞여 있었다.
   // 문장 추론과 같은 값이면 추론으로 옮기고 답은 비운다(모르는 장소는 다시 묻는다).
   // 추론과 다르면 부모님이 답한 값으로 보고 placeAnswer에 남긴다.
-  if (!['commercial', 'residential'].includes(merged.placeAnswer)) merged.placeAnswer = '';
+  if (!['commercial', 'residential', 'unknown'].includes(merged.placeAnswer)) merged.placeAnswer = '';
   if (!['commercial', 'residential'].includes(merged.placeInferred)) merged.placeInferred = '';
   if (['commercial', 'residential'].includes(merged.place) && !merged.placeAnswer) {
     const inferredNow = inferPlace(`${merged.notes || ''} ${merged.rawInput || ''} ${merged.spaceType || ''} ${merged.placeText || ''} ${merged.title || ''} ${merged.location || ''}`);
@@ -442,7 +479,17 @@ export function sanitizeStoredCase(c, rates) {
       merged.placeAnswer = merged.place;
     }
   }
-  if (merged.survey && !['gross', 'net', 'none'].includes(merged.survey.subsidyBasis)) merged.survey.subsidyBasis = '';
+  if (merged.survey && !['gross', 'net', 'none', 'unknown'].includes(merged.survey.subsidyBasis)) merged.survey.subsidyBasis = '';
+  // 폐기물 축 단일 값 동기화 (라운드33): wasteBasis가 정본, 불리언 쌍은 계산용 거울
+  if (merged.survey) {
+    if (!['included', 'excluded', 'unknown'].includes(merged.survey.wasteBasis)) {
+      merged.survey.wasteBasis = merged.survey.wasteExcluded === true ? 'excluded'
+        : merged.survey.wasteIncluded === true ? 'included' : '';
+    }
+    merged.survey.wasteIncluded = merged.survey.wasteBasis === 'included';
+    merged.survey.wasteExcluded = merged.survey.wasteBasis === 'excluded';
+    if (merged.survey.wasteBasis === 'unknown') merged.survey.wasteAutoFilled = false;
+  }
   merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
     ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
   if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;

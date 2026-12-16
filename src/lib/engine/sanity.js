@@ -74,6 +74,11 @@ export const MARKET_BANDS = {
       if (kind === 'overlay600') return { min: atLeast(260, 260, n), low: atLeast(300, 300, n), high: atLeast(380, 380, n), max: atLeast(460, 460, n), avg: atLeast(340, 340, n) };
       if (kind === 'overlay') return { min: atLeast(170, 170, n), low: atLeast(200, 200, n), high: atLeast(300, 300, n), max: atLeast(380, 380, n), avg: atLeast(245, 245, n) }; // 표준 덧방(대구 200~270)
       if (kind === 'tileOnly') return { min: atLeast(160, 160, n), low: atLeast(220, 220, n), high: atLeast(360, 360, n), max: atLeast(450, 450, n), avg: atLeast(290, 290, n) };
+      if (kind === 'fixtureOnly') return { min: atLeast(120, 120, n), low: atLeast(150, 150, n), high: atLeast(240, 240, n), max: atLeast(320, 320, n), avg: atLeast(190, 190, n) };
+      // 변기·세면대만 단독 (라운드37) — 자재 20~45만(A등급 줄단위)+설비공 반일
+      // 기준 원가에 마진을 얹은 구간. 저가 패키지 시세(변기 18~25만)보다 높다.
+      if (kind === 'singleFixture') return { min: atLeast(30, 30, n), low: atLeast(40, 40, n), high: atLeast(110, 100, n), max: atLeast(150, 140, n), avg: atLeast(70, 65, n) };
+      if (kind === 'premium600') return { min: atLeast(420, 420, n), low: atLeast(500, 500, n), high: atLeast(680, 680, n), max: atLeast(820, 820, n), avg: atLeast(580, 580, n) };
       return { min: atLeast(180, 240, n), low: atLeast(240, 300, n), high: atLeast(420, 420, n), max: atLeast(556, 556, n), avg: atLeast(330, 360, n), sample: 12 };
     },
   },
@@ -143,8 +148,11 @@ export const MARKET_BANDS = {
   // 목공 — 문·문틀·몰딩 개당 15~35만 · 가벽 4m 130~400만 · 이보드 12m 70~220만
   carpentry: {
     name: '목공',
-    basis: '문·문틀·몰딩 15~35만/개 · 가벽 4m 130~400만 · 이보드 12m 70~220만',
-    range: ({ n }) => ({ min: atLeast(18, 8, n), low: atLeast(35, 14, n), high: atLeast(100, 38, n), max: atLeast(200, 65, n), avg: atLeast(65, 24, n) }),
+    basis: '문·문틀·몰딩 15~35만/개 · 가벽 4m 130~400만 · 이보드 12m 70~220만 · 몰딩 시공 m당 1.6~2.6만(잠정)',
+    range: ({ n, kind }) => {
+      if (kind === 'molding') return { min: atLeast(25, 1.2, n), low: atLeast(40, 1.6, n), high: atLeast(80, 2.6, n), max: atLeast(120, 3.6, n), avg: atLeast(55, 2.0, n) };
+      return { min: atLeast(18, 8, n), low: atLeast(35, 14, n), high: atLeast(100, 38, n), max: atLeast(200, 65, n), avg: atLeast(65, 24, n) };
+    },
   },
   // 전기·조명 — LED 등기구 전체 교체 70~180만 · 콘센트 개소당 12~20만 · 레일조명 15개 90~160만
   electric: {
@@ -177,9 +185,43 @@ export const MARKET_BANDS = {
     range: ({ n }, ctx = {}) => {
       const notes = String(ctx.notes || '');
       const scopes = Array.isArray(ctx.subScopes) ? ctx.subScopes : [];
-      const full = /전체\s*(인테리어|리모델링|공사)|올\s*수리|전체\s*수리/.test(notes) || ctx.fullInterior === true || (scopes.includes('bathroom') && scopes.includes('kitchen') && scopes.includes('wallpaper'));
-      if (!full) return { min: atLeast(250, 18, n), low: atLeast(500, 35, n), high: atLeast(900, 75, n), max: atLeast(1400, 110, n), avg: atLeast(700, 52, n) };
-      return { min: atLeast(700, 70, n), low: atLeast(1400, 95, n), high: atLeast(2200, 150, n), max: atLeast(3000, 190, n), avg: atLeast(1800, 122, n) };
+      // 전체 인테리어 밴드는 fullInterior 확정 시에만 (라운드34) — 욕실+주방+도배
+      // 동시 선택만으로 전체 밴드가 걸려 마진이 강제 상승하던 오판을 없앤다.
+      if (ctx.fullInterior === true) {
+        return { min: atLeast(700, 70, n), low: atLeast(1400, 95, n), high: atLeast(2200, 150, n), max: atLeast(3000, 190, n), avg: atLeast(1800, 122, n) };
+      }
+      // 부분 복합은 공종 밴드 합산 (라운드34) — 단독 공종 계산기 합산 원가와 같은 기준.
+      const pyung = n > 0 ? n : 15;
+      const kans = Math.max(1, Number((notes.match(/(?:욕실|화장실)\s*(\d+)\s*칸/) || [])[1]) || 1);
+      const kitchenM = Number((notes.match(/(\d+(?:\.\d+)?)\s*m(?![2²])/) || [])[1]) || 3.2;
+      const tileSqm = Number((notes.match(/타일[^,.]{0,12}(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 12;
+      const scaleBand = (b, k) => ({ min: b.min * k, low: b.low * k, high: b.high * k, max: b.max * k, avg: (b.avg || (b.low + b.high) / 2) * k });
+      const scopeBand = (sc) => {
+        switch (sc) {
+          case 'demolition': return MARKET_BANDS.demolition.range({ n: pyung, kind: /원상복구|원복/.test(notes) ? 'restore' : '' });
+          case 'wallpaper': return MARKET_BANDS.wallpaper.range({ n: pyung, kind: /강마루|원목마루/.test(notes) ? 'hardWood' : '' });
+          case 'floor': return scaleBand(MARKET_BANDS.wallpaper.range({ n: pyung, kind: '' }), 0.45);
+          case 'bathroom': return MARKET_BANDS.bathroom.range({ n: kans, kind: ctx.bathroomMode === 'singleFixture' ? 'singleFixture' : ctx.bathroomMode === 'fixtureOnly' ? 'fixtureOnly' : ctx.bathroomMode === 'tileOnly' ? 'tileOnly' : ctx.bathroomPremium ? 'premium600' : ctx.bathroomMode === 'overlay' || /덧방/.test(notes) ? 'overlay' : '' });
+          case 'kitchen': return MARKET_BANDS.kitchen.range({ n: kitchenM, kind: ctx.kitchenMode === 'counterOnly' ? 'counterOnly' : '' });
+          case 'entrance': return MARKET_BANDS.repair.range({ n: 1, kind: 'spot' });
+          case 'plaster': return MARKET_BANDS.plaster.range({ n: pyung * 3.3 });
+          case 'groundwork': return MARKET_BANDS.groundwork.range({ n: pyung * 3.3 });
+          case 'carpentry': return /몰딩|걸레받이/.test(notes) && !/가벽|칸막이|목공/.test(notes)
+            ? MARKET_BANDS.carpentry.range({ n: Math.max(10, Math.round(pyung * 2.2)), kind: 'molding' })
+            : MARKET_BANDS.carpentry.range({ n: Number((notes.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)/) || [])[1]) || 4 });
+          case 'electric': return MARKET_BANDS.electric.range({ n: Math.max(1, Math.round(pyung * 0.25)) });
+          case 'tilewaterproof': return MARKET_BANDS.tilewaterproof.range({ n: tileSqm, kind: /방수\s*만/.test(notes) ? 'waterproof' : /타일\s*만/.test(notes) && !/방수/.test(notes) ? 'tile' : 'both' });
+          case 'window': return MARKET_BANDS.window.range({ n: Number((notes.match(/(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 6 });
+          case 'film': return MARKET_BANDS.film.range({ n: 6 });
+          case 'paint': return MARKET_BANDS.repair.range({ n: pyung * 6.3, kind: 'area' });
+          case 'plumbing': return MARKET_BANDS.plumbing.range({ n: 1 });
+          default: return null;
+        }
+      };
+      const bands = scopes.map(scopeBand).filter(Boolean);
+      if (!bands.length) return { min: atLeast(250, 18, n), low: atLeast(500, 35, n), high: atLeast(900, 75, n), max: atLeast(1400, 110, n), avg: atLeast(700, 52, n) };
+      const sum = (k) => Math.round(bands.reduce((acc, b) => acc + (Number(b[k]) || 0), 0));
+      return { min: sum('min'), low: sum('low'), high: sum('high'), max: sum('max'), avg: sum('avg') };
     },
   },
   // 기타 — 손님이 인부·자재·장비를 직접 넣는 현장. 범위를 넓게 두고 조정은 하지 않는다(사용자가 정한 값).
@@ -230,6 +272,10 @@ export function bandScale(trade, ctx = {}) {
       return { n: m, unit: 'm', label: `${trim1(m)}m` };
     }
     case 'bathroom': {
+      if (ctx.kind === 'singleFixture') {
+        const cnt = has ? Math.max(1, raw) : 1;
+        return { n: cnt, unit: '개', label: `${trim1(cnt)}개` };
+      }
       const k = has ? (unit === '칸' ? raw : Math.max(1, R(p / 1.8))) : 1;
       return { n: k, unit: '칸', label: `${k}칸` };
     }
@@ -251,6 +297,15 @@ export function bandScale(trade, ctx = {}) {
       return { n: a, unit: '㎡', label: `${R(a)}㎡` };
     }
     case 'carpentry': {
+      const notes = String(ctx.notes || '');
+      if (/몰딩|걸레받이/.test(notes) && !/문틀|현관문|중문|방문|가벽|칸막이|가구|데크|이보드|단열|결로/.test(notes)) {
+        const m = has && unit === 'm' ? raw : Math.max(10, Math.round((p || 24) * 2.2));
+        return { n: m, unit: 'm', label: `${trim1(m)}m`, kind: 'molding' };
+      }
+      if (/가벽|칸막이|경량\s*벽체/.test(notes)) {
+        const m = Number((notes.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)/) || [])[1]) || 4;
+        return { n: m, unit: 'm', label: `${trim1(m)}m` };
+      }
       const m = has ? (unit === 'm' ? raw : unit === '개' || unit === '개소' || unit === '짝' ? raw * 1.5 : p * 1.5) : 3;
       return { n: m, unit: 'm', label: `${trim1(m)}m` };
     }

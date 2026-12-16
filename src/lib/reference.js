@@ -137,22 +137,24 @@ function kitchenLengthOf(note = '') {
 }
 
 // 실사례 풀 디코딩 — 튜플 형식은 referencePool.js 머리말 참조
-const POOL_CASES = POOL_ROWS.map(([id, trade, rawScope, size, low, high, grade, rawRegion, place, waste, subsidy, detail, tags, rawTitle, note]) => {
+const POOL_CASES = POOL_ROWS.map(([id, trade, rawScope, size, low, high, grade, rawRegion, place, waste, subsidy, detail, tags, rawTitle, note, cluster]) => {
   const scope = reclassifyScope(rawScope, note);
   const region = String(rawRegion || '').includes('/') ? '여러 지역' : rawRegion;
   const title = String(rawTitle || '')
     .replace(String(rawRegion || ''), region)
     .replace(scope !== rawScope ? '전체철거' : /$^/, '부분철거');
   return {
-    id, trade, scope, size, unit: '평', low, high, grade, title, note,
+    id, trade, scope, size, unit: '평', low, high, grade, title, note, cluster: cluster || '',
     tier: detail ? 'detail' : 'nodetail',
     source: detail ? '수집 실사례 (범위 확인)' : '시공사례 수집 (범위 상세 미기록)',
     meta: {
       scope,
       place: place === 'c' ? 'commercial' : place === 'r' ? 'residential' : '',
       region,
-      waste: waste === 1 ? true : waste === 0 ? false : null,
-      subsidy: subsidy === 1 ? true : subsidy === 0 ? false : null,
+      // -2 = 저가 산술 추정(재라벨) — 확정 사실이 아니라 추정 플래그를 따로 남긴다
+      waste: waste === 1 ? true : waste === 0 || waste === -2 ? false : null,
+      wasteInferred: waste === -2,
+      subsidy: subsidy === 1 ? true : subsidy === 0 ? false : subsidy === -2 ? 'net-inferred' : null,
       detail: detail === 1,
       tags: tags ? tags.split(',') : [],
       wallpaperDetail: trade === 'wallpaper' ? wallpaperDetailOf(note, title) : '',
@@ -215,6 +217,7 @@ function caseFacts(c, calc) {
     scopeConfirmed: c?.demolition?.scopeConfirmed === true,
     partialItems,
     wallpaperDetail,
+    mentionsCeiling: /천장/.test(text),
     place,
     region: c?.region || '',
     waste: c?.survey?.wasteExcluded === true ? false : c?.survey?.wasteIncluded === true ? true : null,
@@ -232,7 +235,10 @@ function scopeCompatible(itemScope, facts) {
   if (!s) return true;
   if (s === 'partial' || s === 'finish') return itemScope === 'partial' || itemScope === 'finish';
   if (s === 'restore') return itemScope === 'restore';
-  if (s === 'full' || s === 'strip') return itemScope === 'full' || itemScope === 'finish' || itemScope === '';
+  // 재라벨 반영: 마감만(finish) 사례를 전체철거 현장에 붙이지 않는다(다른 일).
+  // 뜯기만 명시(strip) 사례는 복구 여부 미기록이라 전체·뜯기만 양쪽에 허용하되
+  // 범위 불일치 점수로 후순위에 둔다.
+  if (s === 'full' || s === 'strip') return itemScope === 'full' || itemScope === 'strip' || itemScope === '';
   if (s === 'structural') return itemScope === 'structural';
   return true;
 }
@@ -333,6 +339,13 @@ function matchScore(item, facts, value, unit, trade, price = 0) {
   if (meta.region && GYEONGBUK.test(meta.region)) score -= 0.1; // 경북·인근 우선
   if (facts.region && meta.region && meta.region.includes(facts.region)) score -= 0.15;
   if (facts.waste !== null && meta.waste !== null && meta.waste !== undefined) score += meta.waste === facts.waste ? -0.05 : 0.1;
+  // 저가 산술 추정 사례(폐기물 별도·지원금 차감 추정, 미확인)는 포함 현장·미답
+  // 현장의 비교 카드로 앞세우지 않는다 — 싼 금액만 보고 같은 일로 오독한다.
+  // 폐기물 별도로 답한 현장에서는 오히려 맞는 비교군이라 페널티를 걸지 않는다.
+  if (meta.wasteInferred && facts.waste !== false) score += facts.waste === true ? 0.35 : 0.15;
+  // 천장만 도배 같은 부분 범위 시공 사례는 전체 도배 현장의 비교 카드로 앞세우지
+  // 않는다 (라운드38 extra5 김포 천장만 92만이 24평 도배만 1순위로 뜨던 경로).
+  if (trade === 'wallpaper' && !facts.mentionsCeiling && /천장만|벽 도배 없음/.test(item.note || '')) score += 0.6;
   if (item.tier === 'nodetail') score += 0.25; // 범위 상세 미기록은 후순위
   if (item.tier === 'curated') score += 0.4; // 시세 참고(C/D 포함)는 분리 표시 후순위
   if (item.grade === 'A') score -= 0.05;
@@ -378,18 +391,25 @@ const decorate = (r, price = 0, ourSize = {}) => {
     perPyungLabel: perPyung === null ? '' : r.tier === 'nodetail' ? `평당 약 ${perPyung}만` : `평당 ${perPyung}만`,
     scopeLabel: r.trade === 'wallpaper'
       ? WALLPAPER_LABEL[r.meta?.wallpaperDetail] || '도배 범위 미기록'
-      : SCOPE_LABEL[r.meta?.scope] || '',
+      // 제목 재라벨 strip은 복구 여부 미기록이라 '뜯기만'으로 단정하지 않는다
+      : r.meta?.scope === 'strip' && r.tier === 'nodetail' ? '전체 철거(복구 미기록)'
+        : SCOPE_LABEL[r.meta?.scope] || '',
     placeLabel: r.meta?.place === 'commercial' ? '상가' : r.meta?.place === 'residential' ? '주거' : '',
     // 미기록은 등급층과 상관없이 표시한다 — 표시가 없으면 포함으로 오독된다 (라운드20 P2)
-    wasteLabel: r.meta?.waste === true ? '폐기물 포함' : r.meta?.waste === false ? '폐기물 별도' : '폐기물 미기록',
+    wasteLabel: r.meta?.wasteInferred ? '폐기물 별도 추정(미확인)'
+      : r.meta?.waste === true ? '폐기물 포함' : r.meta?.waste === false ? '폐기물 별도' : '폐기물 미기록',
     subsidyLabel: !('subsidy' in (r.meta || {})) ? ''
       : r.meta.subsidy === true ? '지원금 차감 전 총액'
-        : r.meta.subsidy === false ? '지원금 없음' : '지원금 미기록',
+        : r.meta.subsidy === 'net-inferred' ? '지원금 차감 추정(미확인)'
+          : r.meta.subsidy === false ? '지원금 없음' : '지원금 미기록',
     gradeLabel: GRADE_LABEL[r.grade] || r.grade || '',
     // 배율·비교기준 라벨 (라운드24·25 P2) — 배율이 벌어진 카드뿐 아니라,
     // 비교 기준 자체가 다른 카드(주방 길이 미기록·가구공사 합산, 창호 짝수 견적
     // 대 아파트 전체 총액)도 배율이 가까워도 카드 자체에 표시를 붙인다.
     ratioLabel: (() => {
+      if (r.meta?.wasteInferred) {
+        return '폐기물 별도·지원금 차감 추정 사례(미확인) — 폐기물 포함 견적과 직접 비교 금지';
+      }
       if (!(price > 0)) return '';
       const ratio = ((r.low + r.high) / 2) / price;
       if (ratio < 0.6 || ratio > 1.6) {
@@ -401,9 +421,14 @@ const decorate = (r, price = 0, ourSize = {}) => {
       if (r.trade === 'kitchen' && !r.meta?.kitchenLength) {
         return '싱크대 길이 미기록 — 길이 기준 비교 금지';
       }
+      if (r.trade === 'kitchen' && ourSize.unit !== 'm') {
+        // 우리 규모가 아파트 평수인데 사례 금액은 싱크대 길이 기준 공종 금액이다
+        // (extra3 집지니 소계 등, 라운드33) — 평수 견적과 직접 비교 금지 표시
+        return `싱크대 길이 ${r.meta.kitchenLength} 사례 — 아파트 평수 견적과 직접 비교 금지`;
+      }
       if (r.trade === 'kitchen' && ourSize.unit === 'm' && ourSize.value > 0) {
         const len = parseFloat(r.meta.kitchenLength) || 0;
-        if (len && Math.abs(len - ourSize.value) / ourSize.value > 0.3) {
+        if (len && Math.abs(len - ourSize.value) / ourSize.value > 0.2) { // 길이 20% 차이면 금액 기준이 다르다 (라운드33 extra3 4.14m 사례)
           return `싱크대 길이 ${r.meta.kitchenLength} — 우리 길이와 달라 직접 비교 금지`;
         }
       }
@@ -476,11 +501,26 @@ export function similarCases(c, calc, completedCases = []) {
     .sort((a, b) => a.distance - b.distance)
     .slice(0, 2);
 
-  const pool = POOL_CASES.filter((r) => r.trade === trade)
+  // 클러스터 가중 (라운드34) — 집지니 한 현장 견적서가 공종별로 쪼개진 행이
+  // 상위 카드를 독점하지 않게, 이미 뽑힌 같은 클러스터 행 수만큼 페널티를
+  // 얹어 탐욕 선택한다. 사례를 지우는 게 아니라 순서만 분산시킨다.
+  const poolRanked = POOL_CASES.filter((r) => r.trade === trade)
     .map((r) => ({ ...r, distance: matchScore(r, facts, value, unit, trade, price) }))
     .filter((r) => Number.isFinite(r.distance))
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, Math.max(3, 5 - own.length));
+    .sort((a, b) => a.distance - b.distance);
+  const pool = [];
+  const poolWant = Math.max(3, 5 - own.length);
+  const clusterPicked = {};
+  while (pool.length < poolWant && poolRanked.length) {
+    let bestIdx = 0; let bestScore = Infinity;
+    poolRanked.forEach((r, i) => {
+      const pen = r.cluster ? 0.15 * (clusterPicked[r.cluster] || 0) : 0;
+      if (r.distance + pen < bestScore) { bestScore = r.distance + pen; bestIdx = i; }
+    });
+    const [picked] = poolRanked.splice(bestIdx, 1);
+    if (picked.cluster) clusterPicked[picked.cluster] = (clusterPicked[picked.cluster] || 0) + 1;
+    pool.push(picked);
+  }
 
   // 시세 참고(C/D 포함)는 실사례가 3건 미만일 때만, 분리 표시로 채운다
   const curated = own.length + pool.length < 3
@@ -516,6 +556,8 @@ export function similarCases(c, calc, completedCases = []) {
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 품목 수량·범위 기록이 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·수량을 함께 보세요.`
     : trade === 'window' && unit === '짝' && realItems.every((r) => r.unit === '평')
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례는 아파트 전체 창호 총액이라, 짝수 견적과 금액 범위를 한데 모으지 않았습니다. 사례별 아파트 평수를 함께 보세요.`
+    : trade === 'demolition' && !facts.place
+      ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 가게인지 집인지 아직 몰라 상가·주거 사례가 섞여 있어 금액 범위를 한데 모으지 않았습니다. 사례별 장소·평수를 함께 보세요.`
     : low > 0 && high / low > 2.5
       ? `비슷한 실사례 ${realItems.length}곳을 찾았지만 사례마다 범위가 달라 금액 범위를 한데 모으지 않았습니다. 사례별 범위·평수를 함께 보세요.`
       : `비슷한 실사례 ${realItems.length}곳의 금액 범위는 ${low}~${high}만이에요. 평수·범위가 달라 사례별 평수·평당 금액을 함께 보세요.`;

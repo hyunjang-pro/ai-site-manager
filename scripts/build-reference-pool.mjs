@@ -3,7 +3,8 @@
 // 입력: ~/workspace/ai-site-manager/{interior-quote-db-2026,quote-cases-extra,
 //        quote-cases-r14,quote-cases-extra2,quote-cases-r18,quote-cases-r19,
 //        quote-cases-r20,quote-cases-r21,quote-cases-r22,quote-cases-r23,quote-cases-r24,
-//        quote-cases-r25,quote-cases-r26,quote-cases-r27,quote-cases-r28}.json (총 509건)
+//        quote-cases-r25,quote-cases-r26,quote-cases-r27,quote-cases-r28,quote-cases-r29,quote-cases-r30,
+//        quote-cases-r31,quote-cases-r32,quote-cases-extra3,quote-cases-extra4,quote-cases-extra5}.json
 // 출력: src/lib/referencePool.js (튜플 배열 — 번들 크기를 위해 필요 필드만)
 //
 // 정제 기준:
@@ -16,6 +17,11 @@
 //  - 폐기물처리 유형은 톤수가 없어 평수 매칭이 성립하지 않으므로 제외한다.
 //  - 개인정보·URL·업체명은 넣지 않는다. 지역은 시·군·구까지만, 금액은 지원금
 //    차감 전 총액(만원) 기준, 폐기물/지원금 포함 여부는 1/0/-1(미기록)로 남긴다.
+//  - 재라벨 반영 (2026-12-16, relabel-102-r29): interior 전체철거 102건은 제목 근거로
+//    범위(원복/마감/뜯기만)를 다시 매기고, 저가 산술 식별 15건(평당 6만 미만·20평+·
+//    2일 이하)은 폐기물/지원금 -2(별도·차감 추정, 미확인)로 인코딩한다. 추정 라벨을
+//    확정 사실처럼 쓰지 않으며, 매칭에서는 포함 현장과 섞이지 않게 후순위로 민다.
+//  - 부가세 포함으로 기록된 금액은 공급가(÷1.1)로 환산해 같은 기준으로 맞춘다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +43,7 @@ const TYPE_MAP = {
   설비: ['plumbing', ''],
   필름: ['film', ''],
   창호: ['window', ''],
+  '마루·바닥': ['wallpaper', 'finish'], // extra4 — 도배 trade의 장판만(floorOnly)으로 매칭
 };
 const TAG_WORDS = [
   ['lighting', /등기구|조명|전등/], ['sink', /싱크대|씽크대/], ['bathtub', /욕조/],
@@ -80,7 +87,7 @@ const drop = (reason) => { excluded[reason] = (excluded[reason] || 0) + 1; };
 let collected = 0;
 
 // ── 범위확인 실사례 (extra·r14·extra2·r18·r19·r20·r21) ──
-for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json']) {
+for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cases-extra2.json', 'quote-cases-r18.json', 'quote-cases-r19.json', 'quote-cases-r20.json', 'quote-cases-r21.json', 'quote-cases-r22.json', 'quote-cases-r23.json', 'quote-cases-r24.json', 'quote-cases-r25.json', 'quote-cases-r26.json', 'quote-cases-r27.json', 'quote-cases-r28.json', 'quote-cases-r29.json', 'quote-cases-r30.json', 'quote-cases-r31.json', 'quote-cases-r32.json', 'quote-cases-extra3.json', 'quote-cases-extra4.json', 'quote-cases-extra5.json']) {
   for (const c of read(file).cases) {
     collected += 1;
     if (!['A', 'B'].includes(c.grade)) { drop('C/D등급'); continue; }
@@ -89,7 +96,11 @@ for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cas
     const low = c.amount || c.amount_low;
     const high = c.amount || c.amount_high;
     if (!low || !high) { drop('금액 없음'); continue; }
-    if (!c.pyeong) { drop('평수 없음'); continue; }
+    // extra4 평수 미표기 부분철거 3건(X4-034/037/038)은 범위·폐기물이 확인돼
+    // 규모 0으로 임베딩한다 — 품목 태그 매칭 전용이고 평수 거리 매칭에서는
+    // reference.js가 걸러낸다 (라운드34). 다른 파일의 평수 없음은 기존대로 제외.
+    const sizeZero = !c.pyeong && file === 'quote-cases-extra4.json' && c.type === '부분철거';
+    if (!c.pyeong && !sizeZero) { drop('평수 없음'); continue; }
     if (!c.scope) { drop('scope 없음'); continue; }
     const [trade, rawScope] = TYPE_MAP[c.type] || [];
     if (!trade) { drop('공종 매핑 없음'); continue; }
@@ -98,10 +109,30 @@ for (const file of ['quote-cases-extra.json', 'quote-cases-r14.json', 'quote-cas
       ? 'partial' : rawScope;
     const typeLabel = scope !== rawScope ? '부분철거' : c.type;
     const region = regionOf(c.region, c.province);
+    // 부가세 포함 금액은 공급가로 환산 (재라벨 축: 부가세) — 안 맞추면 +10% 부풀어 비교된다
+    const vatDiv = c.vat === '포함' ? 1.1 : 1;
+    // 집지니 A등급은 마진0 구조의 공종 소계(코디비 제외) — 턴키 총액과 섞어 읽지
+    // 않게 표시를 남긴다 (extra3 수집 보고 주의사항, 라운드33).
+    const marginZero = /집지니/.test(c.source || '');
+    // extra3처럼 subsidy_applied 필드 없이 scope에만 지원금 적용이 적힌 케이스:
+    // amount는 지원금 차감 전 총공사비이므로 지원금 적용(1)으로만 인코딩한다.
+    const subsidyTri = c.subsidy_applied !== undefined && c.subsidy_applied !== null
+      ? tri(c.subsidy_applied)
+      : /폐업지원금\s*적용|폐업지원금\s*\d|지원금\s*적용/.test(c.scope || '') ? 1 : -1;
+    // 클러스터 (라운드34) — 집지니 A등급은 한 현장 견적서가 공종별로 쪼개진
+    // 행이라 같은 지역·같은 달 행은 같은 현장으로 묶는다. 안양 동안 X-025
+    // (33평 전체철거, 2026-09)와 X4-007~011(31평 5공종, 2026-09-30)은 평수
+    // 정정본 가능성이 있어 같은 클러스터로 묶되, 공종이 겹치지 않아(철거는
+    // X-025만) 금액 이중 계상은 아니므로 둘 다 유지한다. 매칭에서는 같은
+    // 클러스터가 상위 카드를 독점하지 않게 페널티를 준다(reference.js).
+    const cluster = marginZero ? `jj:${region}:${String(c.date || '').slice(0, 7)}` : '';
     rows.push([
-      c.id, trade, scope, Math.round(c.pyeong * 10) / 10, man(low), man(high), c.grade,
-      region, placeOf(`${c.scope} ${c.title || ''}`), tri(c.waste_included), tri(c.subsidy_applied),
-      1, tagsOf(c.scope), `${region ? `${region} ` : ''}${c.pyeong}평 ${typeLabel}`, cleanNote(c.scope),
+      c.id, trade, scope, sizeZero ? 0 : Math.round(c.pyeong * 10) / 10, man(low / vatDiv), man(high / vatDiv), c.grade,
+      region, placeOf(`${c.scope} ${c.title || ''}`), tri(c.waste_included), subsidyTri,
+      1, tagsOf(c.scope), sizeZero ? `${region ? `${region} ` : ''}${typeLabel} (평수 미기록)` : `${region ? `${region} ` : ''}${c.pyeong}평 ${typeLabel}`,
+      cleanNote(c.scope) + (vatDiv > 1 ? ' · 부가세 포함 금액을 공급가로 환산' : '')
+        + (marginZero ? ' · 공종 소계(마진0, 턴키 총액 아님)' : ''),
+      cluster,
     ]);
   }
 }
@@ -113,19 +144,54 @@ for (const [i, c] of (interior.case_index || []).entries()) {
   if (c.type === '폐기물처리') { drop('폐기물 톤수 없음'); continue; }
   if (!c.amount) { drop('금액 없음'); continue; }
   if (!c.pyeong) { drop('평수 없음'); continue; }
-  const [trade, scope] = TYPE_MAP[c.type] || [];
+  const [trade, rawScope] = TYPE_MAP[c.type] || [];
   if (!trade) { drop('공종 매핑 없음'); continue; }
   const sourceRegion = String(c.source || '').replace(/^moco100\s*/, '').trim();
   const region = regionOf(c.region, c.province) || (sourceRegion.includes('/') ? '여러 지역' : sourceRegion);
+  // 재라벨 (라운드29, 2026-12-16 반영) — 전체철거 제목 근거 범위 재분류.
+  // 원복/마감 제목을 전체철거로 붙이면 다른 일의 금액이 비교 카드가 된다.
+  // 전체/올철거 명시는 뜯기만(strip, 복구 여부 미기록), 주택·아파트는 장소만 주거로.
+  const title = String(c.title || '');
+  let scope = rawScope;
+  let place = placeOf(title);
+  if (c.type === '전체철거') {
+    if (/원상복구|원복/.test(title)) scope = 'restore';
+    else if (/인테리어\s*철거/.test(title)) scope = 'finish';
+    else if (/전원주택|주택\s*철거|단독주택/.test(title)) place = 'r';
+    else if (/전체|올\s*철거|전부/.test(title)) { scope = 'strip'; if (/아파트/.test(title)) place = 'r'; }
+    else if (/아파트/.test(title)) place = 'r';
+  }
+  // 저가 산술 식별 — 평당 6만 미만·20평+·2일 이하는 폐기물 포함 전체범위 원가로
+  // 산술이 안 맞아 폐기물 별도/지원금 차감 추정(-2, 미확인)으로 인코딩한다.
+  const lowPrice = c.type === '전체철거' && c.amount / 10000 / c.pyeong < 6 && c.pyeong >= 20 && (c.days || 99) <= 2;
+  const typeLabel = scope === 'restore' ? '원상복구' : scope === 'finish' ? '마감 철거' : scope === 'strip' ? '뜯기만 철거' : c.type;
   // 제목에서 지역·평수·기간·금액·지원금 꼬리를 걷어낸 품목 요약만 남긴다
-  const note = cleanNote(String(c.title || '')
+  const note = cleanNote(title
     .replace(/\s*[가-힣]+시\s*·.*$/, '')
-    .replace(/지원금.*$/, ''), 48);
+    .replace(/지원금.*$/, ''), 48)
+    + (lowPrice
+      ? (/지원금/.test(title) ? ' · 폐기물 별도 추정(저가 산술, 미확인)' : ' · 폐기물 별도·지원금 차감 추정(저가 산술, 미확인)')
+      : '');
   rows.push([
     `DB-${i + 1}`, trade, scope, Math.round(c.pyeong * 10) / 10, man(c.amount), man(c.amount), 'B',
-    region, placeOf(c.title), -1, /지원금/.test(c.title || '') ? 1 : -1,
-    0, tagsOf(c.title), `${region ? `${region} ` : ''}${c.pyeong}평 ${c.type}`, note,
+    region, place, lowPrice ? -2 : -1, /지원금/.test(title) ? 1 : lowPrice ? -2 : -1,
+    0, tagsOf(title), `${region ? `${region} ` : ''}${c.pyeong}평 ${typeLabel}`, note, '',
   ]);
+}
+
+// 범위확인 행과 같은 현장인 범위미기록 행 제거 (라운드34) — extra4 청년철거
+// B사례 6건이 interior(moco100) 수집분과 같은 현장(공종·평수·금액·지역 일치)
+// 이라, 범위·폐기물이 확인된 extra4 행만 남기고 미기록 중복을 뺀다.
+{
+  const detailKeys = new Set(rows.filter((r) => r[11] === 1).map((r) => `${r[1]}|${r[3]}|${r[4]}|${r[7]}`));
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const r = rows[i];
+    if (r[11] === 0 && detailKeys.has(`${r[1]}|${r[3]}|${r[4]}|${r[7]}`)) {
+      console.warn(`범위미기록 중복 제거: ${r[0]} (범위확인 행과 같은 현장)`);
+      rows.splice(i, 1);
+      drop('범위확인 행과 같은 현장 중복');
+    }
+  }
 }
 
 // 중복 점검 (같은 지역·평수·금액·범위) — 수집 단계에서 제거됐어야 하므로 경고만 남긴다
@@ -147,7 +213,7 @@ const meta = {
 const out = `// 자동 생성 파일 — 직접 고치지 마세요. 생성: node scripts/build-reference-pool.mjs
 // 수집 풀 ${meta.collected}건 중 A/B·총액·평수·범위 확인 ${meta.detail}건 + 범위 상세 미기록
 // 시공사례 ${meta.nodetail}건 = ${meta.embedded}건 임베딩. 제외: ${Object.entries(excluded).map(([k, v]) => `${k} ${v}`).join(' · ')}.
-// 튜플: [id, trade, scope, 평수, 총액하한(만), 총액상한(만), 등급, 지역, 장소(c/r/''), 폐기물(1/0/-1), 지원금(1/0/-1), 범위확인(1/0), 품목태그, 제목, 범위요약]
+// 튜플: [id, trade, scope, 평수, 총액하한(만), 총액상한(만), 등급, 지역, 장소(c/r/''), 폐기물(1/0/-1/-2추정별도), 지원금(1/0/-1/-2차감추정), 범위확인(1/0), 품목태그, 제목, 범위요약, 클러스터(같은 현장 공종 행 묶음, 없으면 '')]
 // 금액은 지원금 차감 전 총액 기준. 개인정보·URL·업체명 없음.
 export const POOL_META = ${JSON.stringify(meta)};
 export const POOL_ROWS = [

@@ -35,7 +35,7 @@ for (const hall of ['태권도장', '합기도장', '유도장', '검도장', '�
   ok(`${hall} 철거 공종`, x.r.trade === 'demolition', x.r.trade);
   ok(`${hall} 제목 부분 수선 아님`, !/부분 수선/.test(x.r.title), x.r.title);
   ok(`${hall} 92만 아님`, x.calc.clientPrice === 260, `${x.calc.clientPrice}`);
-  ok(`${hall} 게이트 차단(장소·원복기준)`, !x.gate.ok && has(x.gate, /상가인지 집인지/) && has(x.gate, /원복 기준/), x.gate.missing.join(' / '));
+  ok(`${hall} 게이트 차단(장소·원복기준)`, !x.gate.ok && has(x.gate, /가게인지 집인지/) && has(x.gate, /원래대로 돌려놓을 기준/), x.gate.missing.join(' / '));
   ok(`${hall} 발주도 차단`, !x.order.ok);
   ok(`${hall} 원문 보존`, x.c.notes.includes(hall), x.c.notes);
 }
@@ -55,7 +55,7 @@ for (const hall of ['태권도장', '합기도장', '유도장', '검도장', '�
   ok('손님 문서 부분 수선 없음', !/부분 수선|도장\(페인트\)/.test(doc) && !/부분 수선/.test(clientQuoteMessage(answered.c, answered.calc)));
   // 기존 철거 경로 무변경 (장소 질문 유지)
   const demo = intake('27평 태권도장 철거');
-  ok('태권도장 철거 무변경', demo.r.trade === 'demolition' && demo.calc.clientPrice === 260 && has(demo.gate, /상가인지 집인지/));
+  ok('태권도장 철거 무변경', demo.r.trade === 'demolition' && demo.calc.clientPrice === 260 && has(demo.gate, /가게인지 집인지/));
   // 도배·간판 등 다른 공종이 무도장 글자에 끌려가지 않는다
   ok('태권도장 도배', intake('27평 태권도장 도배').r.trade === 'wallpaper');
   const sign = intake('태권도장 간판 철거');
@@ -93,16 +93,16 @@ for (const [abbr, full] of [
 {
   const cafe = intake('31평 카페 원복 견적');
   ok('카페 원복 363·3축 게이트', cafe.calc.clientPrice === 363 && cafe.gate.missing.length === 3
-    && has(cafe.gate, /폐기물/) && has(cafe.gate, /지원금/) && has(cafe.gate, /원복 기준/), cafe.gate.missing.join(' / '));
-  ok('카페 원복 발주도 같은 게이트', !cafe.order.ok && has(cafe.order, /원복 기준/));
+    && has(cafe.gate, /폐기물/) && has(cafe.gate, /지원금/) && has(cafe.gate, /원래대로 돌려놓을 기준/), cafe.gate.missing.join(' / '));
+  ok('카페 원복 발주도 같은 게이트', !cafe.order.ok && has(cafe.order, /원래대로 돌려놓을 기준/));
   // 붙여 쓴 형태·비용 형태도 같은 공종
   ok('원복공사', intake('31평 카페 원복공사').r.trade === 'demolition');
   ok('원복비 포함 철거', intake('31평 카페 원복비 포함 철거').calc.clientPrice === 363);
   // 기준선 문장 답은 약어에서도 다시 묻지 않는다
   const fixture = intake('31평 카페 원복 설비까지 원래대로');
-  ok('원복 설비 기준선 답', fixture.gate.ok && fixture.calc.clientPrice === 513, `${fixture.calc.clientPrice}/${fixture.gate.missing.join(' / ')}`);
+  ok('원복 설비 기준선 답(폐기물·지원금 게이트 유지)', !fixture.gate.missing.some((m) => /원래대로 돌려놓을 기준/.test(m)) && fixture.calc.clientPrice === 513, `${fixture.calc.clientPrice}/${fixture.gate.missing.join(' / ')}`);
   const finish = intake('31평 카페 원복 마감 복구까지');
-  ok('원복 마감 기준선 답', finish.gate.ok && finish.calc.clientPrice === 513);
+  ok('원복 마감 기준선 답(폐기물·지원금 게이트 유지)', !finish.gate.missing.some((m) => /원래대로 돌려놓을 기준/.test(m)) && finish.calc.clientPrice === 513);
   // 규모 없는 원복 문의 — 공종은 잡히되 규모 미정으로 차단 (확정 견적 아님)
   const noSize = intake('원복 견적 부탁드립니다');
   ok('규모 없는 원복 차단', noSize.r.trade === 'demolition' && !noSize.gate.ok && has(noSize.gate, /규모/), noSize.gate.missing.join(' / '));

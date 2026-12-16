@@ -15,12 +15,13 @@ import { bathroomDemoOnly, kitchenDemoOnly, isDemoOnlyText } from './scope.js';
 import { estimateWorkDays } from './schedule.js';
 import { marketSanity, marketPosition, marketWhy } from './engine/sanity.js';
 import { stripConditionText } from './engine/labels.js';
-import { stripNegatedScope, wholeScopeAdditive, wholeScopeFinishAdditive } from './engine/text.js';
+import { stripNegatedScope, wholeScopeAdditive, wholeScopeFinishAdditive, normalizeNumerals } from './engine/text.js';
 import { paidOf } from './payments.js';
 import { computeLifting, needsLadder } from './engine/lifting.js';
 import { estimateInterval } from './engine/interval.js';
 import { josa } from './josa.js';
 import { resolvePlace } from './place.js';
+import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, effectiveBathroomMode, singleFixtureOf } from './construction.js';
 export { computeLifting, needsLadder };
 
 export const MAN = 10000; // 원 → 만원
@@ -165,6 +166,9 @@ export function computeEstimate(c, opts = {}) {
   // 시공값(도배·타일·싱크대)이 붙어 1,000만원이 넘는다. 계산 단계에서 한 번 더 막는다.
   const removalOnly =
     !c?.fullInterior &&
+    // 복합 세부 공종에 시공이 있으면 철거만으로 내리지 않는다 (라운드34:
+    // '철거하고 몰딩까지'가 철거만으로 뒤집히던 것)
+    !(Array.isArray(c?.subScopes) && c.subScopes.some((sc) => sc !== 'demolition' && !String(sc).startsWith('x:'))) &&
     ['combined', 'wallpaper', 'window', 'tilewaterproof'].includes(rawTrade) &&
     isDemoOnlyText(String(c?.notes || '').trim() || notes) &&
     // '철거 + 부지 정지'처럼 다른 공종이 같이 있는 현장은 복합 그대로 계산한다
@@ -336,6 +340,7 @@ export function computeEstimate(c, opts = {}) {
       // 모르는 업종·오피스텔은 장소를 아는 셈 치지 않는다 — 장소 질문이 뜬다 (라운드32)
       placeKnown: placeInfo.kind !== 'unknown',
       wasteKnown: c?.survey?.wasteExcluded === true || c?.survey?.wasteIncluded === true,
+      wasteExcluded: c?.survey?.wasteExcluded === true,
       subsidyKnown: ['gross', 'net', 'none'].includes(c?.survey?.subsidyBasis),
       subsidyBasis: c?.survey?.subsidyBasis || '',
       // 주거 현장에는 점포철거비 지원금 질문을 띄우지 않는다 (라운드30 오발 제거)
@@ -349,6 +354,14 @@ export function computeEstimate(c, opts = {}) {
       // 생기는 연쇄를 없앤다 (라운드30). 게이트는 복구 확정 뒤에만 건다.
       restoreBaselineNeeded: !((scopeConfirmed && ['fixture', 'finish', 'strip', 'partial'].includes(scopeKind)))
         && ((scopeKind === 'restore' && scopeConfirmed) || /원상복구|원복/.test(ownNotes)),
+      // '아직 몰라요' 답 (라운드33) — 질문은 지우되 구간 확대·초록 금지에 쓴다
+      placeUnknown: c?.placeAnswer === 'unknown',
+      scopeUnknown: c?.demolition?.scopeKind === 'unknown',
+      wasteUnknown: c?.survey?.wasteBasis === 'unknown',
+      subsidyUnknown: c?.survey?.subsidyBasis === 'unknown',
+      baselineUnknown: c?.demolition?.restoreBaseline === 'unknown',
+      durationUnknown: c?.demolition?.durationKind === 'unknown',
+      breakingUnknown: c?.demolition?.breaking === 'unknown',
       durationKnown: !!durationKind || expectedDays > 0,
       durationKind: durationKind || (expectedDays >= 4 ? 'multiDay' : ''),
       pyung,
@@ -462,30 +475,59 @@ export function computeEstimate(c, opts = {}) {
     const useFloor = bothOrNone || wantFloor;
     const wallCostUse = useWall ? wallCost : 0;
     const floorCostUse = useFloor ? floorCost : 0;
-    const subMatUse = useWall && useFloor ? subMat : Math.round(subMat * 0.6);
+    let subMatUse = useWall && useFloor ? subMat : Math.round(subMat * 0.6);
     const wallDaysUse = useWall ? wallDays : 0;
     const floorDaysUse = useFloor ? floorDays : 0;
-    const laborDaysUse = +(wallDaysUse + floorDaysUse).toFixed(1);
-    const laborCost = Math.round(wallDaysUse * wallRate + floorDaysUse * floorRate);
-    crewDays += laborDaysUse;
+    let laborDaysUse = +(wallDaysUse + floorDaysUse).toFixed(1);
+    let laborCost = Math.round(wallDaysUse * wallRate + floorDaysUse * floorRate);
+    // 도배 바탕 티어 (라운드34) — 식별 질문에서 고른 경우에만 반영하고 기본값
+    // 가격은 올리지 않는다. 중간(띄움·부직포) 바탕 0.7만/평(잠정), 풀공정
+    // (삼중지 초배·부분퍼티·각대) 바탕 1.3만/평 + 노무 평수/6.25품×28만
+    // (+20평 이상 보조 1품 15만). 근거·표본: construction-model-r34.md.
+    const baseTier = useWall && ['mid', 'full'].includes(c?.wallpaper?.baseTier) ? c.wallpaper.baseTier : '';
+    const moldRemoval = useWall && c?.wallpaper?.moldRemoval === true;
+    if (baseTier === 'mid') {
+      subMatUse = Math.round(0.7 * pyung) + (useFloor ? Math.round(subMat * 0.4) : 0);
+    } else if (baseTier === 'full') {
+      subMatUse = Math.round(1.3 * pyung) + (useFloor ? Math.round(subMat * 0.4) : 0);
+      const wallLaborFull = Math.round((pyung / 6.25) * 28 + (pyung >= 20 ? 15 : 0));
+      laborCost = wallLaborFull + Math.round(floorDaysUse * floorRate);
+      laborDaysUse = +(pyung / 6.25 + (pyung >= 20 ? 1 : 0) + floorDaysUse).toFixed(1);
+    }
+    const moldCost = moldRemoval ? 15 : 0; // 곰팡이 제거 정액 (관측 1건, 잠정)
+    crewDays += laborDaysUse + (moldRemoval ? 0.5 : 0);
+    // 작업일수(달력 일수)는 연인원(명·일)과 다르다. 풀공정은 연인원 5명·일이어도
+    // 2명이 나눠 바탕→초배→정배 순서로 가므로 25평 기준 3일로 잡는다.
+    // 예전에는 일수를 안 정해 규모 기본값 2일로 표시돼 노무 5일과 어긋났다.
+    workDays = Math.max(useWall ? 2 : 1, Math.ceil((laborDaysUse + (moldRemoval ? 0.5 : 0)) / 2));
 
     materialTotal += wallCostUse + floorCostUse + subMatUse;
-    laborTotal += laborCost;
+    laborTotal += laborCost + moldCost;
     // "장판 철거 후 새 장판" — 기존 마감을 뜯는 몫이 빠지면 그 돈은 사장님이 떠안는다.
-    if (/철거|제거|뜯|까\s*내|까내/.test(notes)) {
+    // 단 풀공정 초배 노무에는 기존 벽지 제거·전면 바탕이 이미 들어 있어, 벽지
+    // 제거를 또 얹으면 같은 노무를 두 번 받는다 (라운드34 교차검수 P1).
+    // 풀공정에서 장판 제거까지 말한 경우에만 장판 뜯기 몫을 남긴다.
+    const floorStripMention = /(?:장판|마루|바닥재|데코타일)[^,.]{0,10}(?:철거|제거|뜯|까\s*내|까내)|(?:철거|제거|뜯)[^,.]{0,10}(?:장판|마루|바닥재|데코타일)/.test(notes);
+    const stripMention = /철거|제거|뜯|까\s*내|까내/.test(notes);
+    if (stripMention && !(baseTier === 'full' && !floorStripMention)) {
       const stripDays = Math.max(0.5, Math.round((pyung / 30) * 2) / 2);
       const stripCost = Math.round(stripDays * getRate(rates, ['labor', 'helper'], 17));
       if (stripCost > 0) {
         laborTotal += stripCost;
         crewDays += stripDays;
-        items.push({ id: 'strip', category: '노무', name: `기존 마감 철거 (${stripDays}일)`, detail: '장판·벽지 뜯기 + 마대', amount: stripCost });
+        items.push({
+          id: 'strip', category: '노무',
+          name: `기존 마감 철거 (${stripDays}일)`,
+          detail: baseTier === 'full' ? '기존 장판 뜯기 + 마대 (벽지 제거는 풀공정 노무에 포함)' : '장판·벽지 뜯기 + 마대',
+          amount: stripCost,
+        });
       }
     }
 
     sanityKind = isHard ? 'hardWood' : isDeco ? 'deco' : '';
     const floorName = isDeco ? '데코타일' : isHard ? '강마루' : is45 ? '4.5T 장판' : is22 ? '2.2T 장판' : '1.8T 장판';
     targetSummary = [
-      useWall ? `${pyung}평 ${silk ? '실크' : '합지'} 도배(벽 ${wallPyung}평/${rolls}롤)` : '',
+      useWall ? `${pyung}평 ${silk ? '실크' : '합지'} 도배(벽 ${wallPyung}평/${rolls}롤)${baseTier === 'full' ? ' · 풀공정 초배' : baseTier === 'mid' ? ' · 띄움·부직포 바탕' : ''}${moldRemoval ? ' · 곰팡이 제거' : ''}` : '',
       useFloor ? `${floorName}(${floorSqm}㎡)` : '',
     ]
       .filter(Boolean)
@@ -493,7 +535,8 @@ export function computeEstimate(c, opts = {}) {
     if (useWall) items.push({ id: 'wallpaper', category: '자재', name: `${silk ? '실크' : '합지'} 벽지 (${rolls}롤)`, detail: `벽 ${wallPyung}평 ÷ 5평/롤 × 1.15(손실) × ${rollUnit}만`, amount: wallCost });
     if (useFloor) items.push({ id: 'floor', category: '자재', name: `${floorName} (${floorSqm}㎡)`, detail: `${pyung}평 × 2.3 = ${floorSqm}㎡ × ${floorUnit}만`, amount: floorCost });
     items.push({ id: 'submat', category: '자재', name: '도배·장판 부자재', detail: '친환경 풀·초배지·장판본드·실리콘', amount: subMatUse });
-    items.push({ id: 'labor', category: '노무', name: `도배·장판 노무 (${laborDaysUse}일)`, detail: `도배 ${wallDaysUse}일 × ${wallRate}만 + 장판·마루 ${floorDaysUse}일 × ${floorRate}만`, amount: laborCost });
+    items.push({ id: 'labor', category: '노무', name: `도배·장판 노무 (연인원 ${laborDaysUse}명·일)`, detail: baseTier === 'full' ? `풀공정 도배 노무 ${+(laborDaysUse - floorDaysUse).toFixed(1)}명·일 (기존 벽지 제거·전면 바탕 포함) + 장판·마루 ${floorDaysUse}일 × ${floorRate}만 · 작업 ${workDays}일` : `도배 ${wallDaysUse}일 × ${wallRate}만 + 장판·마루 ${floorDaysUse}일 × ${floorRate}만 · 작업 ${workDays}일`, amount: laborCost });
+    if (moldRemoval) items.push({ id: 'mold_removal', category: '노무', name: '곰팡이 제거', detail: '곰팡이 제거·방제 정액 (잠정)', amount: moldCost });
   } else if (trade === 'bathroom') {
     const kans = sizeUnit === '칸' && sizeVal > 0 ? sizeVal : 1;
     const is600 = /600각|포세린/.test(notes);
@@ -515,45 +558,105 @@ export function computeEstimate(c, opts = {}) {
         { id: 'demolition', category: '노무', name: `욕실 ${kans}칸 철거 (타일·도기·천장)`, detail: `${demoPer}만/칸 · 기공+보조 1일 기준`, amount: Math.round(demoPer * kans) },
         { id: 'waste', category: '폐기물', name: '욕실 폐기물 반출', detail: `${demoWastePer}만/칸 (차량·상차·운반·처리 포함)`, amount: Math.round(demoWastePer * kans) }
       );
+    } else if (effectiveBathroomMode(c) === 'singleFixture') {
+    // 변기만·세면대만·변기+세면대만 단독 교체 (라운드37) — 도기 풀세트(92만/칸)와
+    // 분리된 모델. 자재 양변기 25만·세면대 20만(A등급 줄단위 X3-002·X4-021·
+    // X2-F08 + 단가 DB BTH-TOILET/BASIN), 설치 설비공 반일×개수(일당 32만,
+    // BTH-PLUMBER·X4-003), 기존 도기 반출 5만/개(도기만 모드와 동일).
+    // 예전에는 부분 수선 일반 모델(자재 5만)로 42만이 열려 자재값도 안 나왔다.
+    const single = singleFixtureOf(ownNotes) || {};
+    const fixtureKind = ['toilet', 'basin', 'both'].includes(c?.bathroom?.fixture) ? c.bathroom.fixture : single.fixture || 'toilet';
+    const fixtureCount = Math.max(1, Math.min(20, Math.round(Number(c?.bathroom?.fixtureCount) || single.count || kans)));
+    const matPer = fixtureKind === 'both' ? 45 : fixtureKind === 'basin' ? 20 : 25;
+    const fixtureLabel = fixtureKind === 'both' ? '양변기·세면대' : fixtureKind === 'basin' ? '세면대' : '양변기';
+    const installDays = 0.5 * fixtureCount;
+    const plumberRate = getRate(rates, ['labor', 'plumber'], 32);
+    const wastePerS = c?.bathroom?.includeWaste === false ? 0 : 5;
+    smallJob = fixtureCount <= 1;
+    materialTotal += Math.round(matPer * fixtureCount);
+    laborTotal += Math.round(installDays * plumberRate);
+    wasteTotal += Math.round(wastePerS * fixtureCount);
+    crewDays += installDays;
+    workDays = Math.max(1, Math.ceil(installDays));
+    sanityKind = 'singleFixture';
+    targetSummary = `${fixtureLabel}만 교체 ${fixtureCount}개 — ${fixtureLabel} 자재 + 설치 + 기존 도기 반출 (타일·다른 도기는 안 건드림)`;
+    items.push(
+      { id: 'fixture', category: '자재', name: `${fixtureLabel} 자재 (${fixtureCount}개)`, detail: fixtureKind === 'both' ? '양변기 25만 + 세면대 20만/칸' : `${fixtureLabel} ${matPer}만/개`, amount: Math.round(matPer * fixtureCount) },
+      { id: 'labor', category: '노무', name: `${fixtureLabel} 설치 (${fixtureCount}개)`, detail: `설비공 ${installDays}일 × ${plumberRate}만`, amount: Math.round(installDays * plumberRate) },
+      ...(wastePerS > 0 ? [{ id: 'waste', category: '폐기물', name: '기존 도기 반출', detail: `${wastePerS}만/개`, amount: Math.round(wastePerS * fixtureCount) }] : [])
+    );
+    } else if (effectiveBathroomMode(c) === 'fixtureOnly') {
+    // 도기만 모드 (라운드34) — 타일·타일공 없이 도기 세트 교체만. 도기 풀세트
+    // 92만/칸 + 설치 25만/칸, 부분방수 14만/칸은 옵션. 근거: construction-model-r34.md
+    // (X3-002 2칸 도기만 소계 262.4만 — 기존 올수리 계산은 +87% 과대였다).
+    const partialWp = c?.bathroom?.partialWaterproof === true;
+    const wastePerF = c?.bathroom?.includeWaste === false ? 0 : 5;
+    materialTotal += Math.round((92 + (partialWp ? 14 : 0)) * kans);
+    laborTotal += Math.round(25 * kans);
+    wasteTotal += Math.round(wastePerF * kans);
+    crewDays += kans;
+    workDays = Math.max(1, kans);
+    sanityKind = 'fixtureOnly';
+    targetSummary = `욕실 ${kans}칸 도기만 교체 — 양변기·세면대·수전 풀세트 + 설치 (타일 시공 없음)${partialWp ? ' · 부분방수 포함' : ''}`;
+    items.push(
+      { id: 'fixture', category: '자재', name: '도기 풀세트', detail: `양변기·세면대·수전·장 (92만/칸)`, amount: Math.round(92 * kans) },
+      ...(partialWp ? [{ id: 'waterproof', category: '자재', name: '부분방수', detail: '14만/칸 (옵션)', amount: Math.round(14 * kans) }] : []),
+      { id: 'labor', category: '노무', name: `도기 설치 (${kans}칸)`, detail: '설치 25만/칸', amount: Math.round(25 * kans) },
+      ...(wastePerF > 0 ? [{ id: 'waste', category: '폐기물', name: '기존 도기 반출', detail: `${wastePerF}만/칸`, amount: Math.round(wastePerF * kans) }] : [])
+    );
     } else {
     const method = c?.tileRemain ? 'overlay' : ['full', 'overlay', 'ubr'].includes(c?.bathroom?.method) ? c.bathroom.method : 'full';
+    // 프리미엄(600각) 계수는 식별 질문에서 고른 경우에만 (라운드34). 글에
+    // '600각'이 있다는 이유만으로 자동 적용하지 않는다 — 기본값 가격 인상 금지.
+    // 타일 자재 85만/칸, 타일 노무 183만/칸(관측 1건 잠정), 도기 풀세트
+    // 145만/칸, 부자재 15만/칸.
+    const premium = c?.bathroom?.premium === 'premium600';
     const B = MATERIAL_RATES.bathroom;
     // "타일만 교체"는 욕실 올수리가 아니다 — 도기·수전은 그대로 두고 타일만 뜯어 새로 붙인다.
     // (예전엔 전체 철거+방수+도기까지 붙어 1칸 553만 — 시세 250~400)
     // '도기 그대로'·'기존 도기'는 도기를 새로 한다는 말이 아니다 — 뺀 문장으로 판단한다
     const keepPhrase = ownNotes.replace(/(?:도기|양변기|세면대|수전|욕조)\s*(?:는|를)?\s*(?:그대로|유지|안\s*건드|놔두|그냥)/g, ' ');
-    const tileOnly =
+    const tileOnly = c?.bathroom?.mode === 'tileOnly' || (
       !c?.tileRemain &&
-      !(/하나는[^.\n]{0,24}타일/.test(ownNotes) && /올수리|올\s*수리|전체/.test(ownNotes)) &&
-      /타일\s*(?:만|만\s*교체|교체\s*만)|타일만/.test(keepPhrase) &&
-      !/도기|양변기|세면대|수전|욕조|샤워|올수리|리모델링|전체\s*철거|전체\s*교체/.test(keepPhrase);
+      isTileOnlyText(ownNotes) &&
+      !/도기|양변기|세면대|수전|욕조|샤워|올수리|리모델링|전체\s*철거|전체\s*교체/.test(keepPhrase));
     // "하나는 타일만, 하나는 올수리" — 한 현장에서 두 가지를 같이 하는 경우
     const mixedBath = /하나는[^\n]{0,24}타일/.test(ownNotes) && /올수리|올\s*수리|전체/.test(ownNotes) && !tileOnly;
     // 도기·수전 교체는 손님이 그 말을 했을 때만 넣는다 — "타일 철거+방수"에
     // 도기·수전 50만원을 꺼워 넣으면 견적이 이유 없이 올라간다.
     const anyFinish = /타일|도기|양변기|세면대|수전|욕조|샤워|방수|덧방|포세린|600각|교체|시공|설치|올수리|리모델링|인테리어|전체/.test(notes);
-    const wantFixture = !tileOnly && (!anyFinish || /도기|양변기|세면대|수전|욕조|샤워|올수리|리모델링|인테리어|전체\s*(교체|철거)/.test(ownNotes));
-    const fixturePer = wantFixture ? B.fixturePer : 0;
+    // 질문에서 올수리를 고른 경우(methodAnswered)에는 글에 덧방만 적혀 있어도
+    // 도기·수전까지 포함한다 — 버튼 전환이 가격에 반영되지 않던 모순 제거.
+    const wantFixture = !tileOnly && ((c?.bathroom?.methodAnswered === true && method === 'full')
+      || !anyFinish || /도기|양변기|세면대|수전|욕조|샤워|올수리|리모델링|인테리어|전체\s*(교체|철거)/.test(ownNotes));
+    const fixturePer = wantFixture ? (premium ? 145 : B.fixturePer) : 0;
+    const tilePerUse = premium ? 85 : B.tilePer;
     const fullKans = mixedBath ? 1 : tileOnly ? 0 : kans;
     const tileKans = mixedBath ? Math.max(0, kans - 1) : tileOnly ? kans : 0;
-    const demolitionPer = method === 'full' ? B.demolition : method === 'ubr' ? B.demolition + B.ubrExtra : 0;
-    const waterproofPer = method === 'overlay' ? 0 : B.waterproofPer;
-    const wastePer = method === 'overlay' ? B.overlayWaste : tileOnly ? 12 : method === 'ubr' ? 25 : B.wastePer;
-    const laborDays = B.laborDays;
-    const tileLaborDays = tileOnly ? B.tileOnlyLaborDays : laborDays;
-    const laborCost =
-      Math.round(laborDays * getRate(rates, ['labor', 'bathroom'], 35) * fullKans) +
-      Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans);
+    // 철거·방수·폐기물 포함 플래그 (라운드34) — 기본값은 현행 포함 상태와 같고,
+    // 질문에서 '별도/제외'로 답한 경우에만 뺀다.
+    const demolitionPer = c?.bathroom?.includeDemolition === false ? 0
+      : method === 'full' ? B.demolition : method === 'ubr' ? B.demolition + B.ubrExtra : 0;
+    const waterproofPer = c?.bathroom?.includeWaterproof === false || method === 'overlay' ? 0 : B.waterproofPer;
+    const wastePer = c?.bathroom?.includeWaste === false ? 0 : method === 'overlay' ? B.overlayWaste : tileOnly ? 12 : method === 'ubr' ? 25 : B.wastePer;
+    const laborDays = premium ? 5.2 : B.laborDays;
+    const tileLaborDays = tileOnly ? B.tileOnlyLaborDays : B.laborDays;
+    const laborCost = premium
+      ? Math.round(183 * fullKans) + Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans)
+      : Math.round(laborDays * getRate(rates, ['labor', 'bathroom'], 35) * fullKans) +
+        Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans);
     crewDays += laborDays * fullKans + tileLaborDays * tileKans;
 
     materialTotal +=
-      Math.round((B.tilePer + fixturePer + waterproofPer) * fullKans) + Math.round(B.tilePer * tileKans);
-    laborTotal += laborCost + Math.round(demolitionPer * fullKans) + Math.round(B.tileStripPer * tileKans);
+      Math.round((tilePerUse + fixturePer + waterproofPer + (premium ? 15 : 0)) * fullKans) + Math.round(tilePerUse * tileKans);
+    // 타일만 해체도 전체 철거에 포함됐다고 답하면 뺀다 (공유 공정 이중계상 방지).
+    const tileStripPer = c?.bathroom?.includeDemolition === false ? 0 : B.tileStripPer;
+    laborTotal += laborCost + Math.round(demolitionPer * fullKans) + Math.round(tileStripPer * tileKans);
     wasteTotal += Math.round(wastePer * kans);
     // 실제 공정 일수 — 타일만 3일, 전체 철거·방수 5일(담수 굳히기(양생) 포함), 덧방 3일
     workDays = mixedBath ? 5 : tileOnly ? 3 : method === 'overlay' ? 3 : method === 'ubr' ? 4 : 5;
 
-    sanityKind = tileOnly ? 'tileOnly' : method === 'overlay' ? (is600 ? 'overlay600' : 'overlay') : 'full';
+    sanityKind = premium ? 'premium600' : tileOnly ? 'tileOnly' : method === 'overlay' ? (is600 ? 'overlay600' : 'overlay') : 'full';
     const methodLabel = mixedBath
       ? `올수리 ${fullKans}칸 + 타일만 ${tileKans}칸`
       : tileOnly
@@ -565,20 +668,23 @@ export function computeEstimate(c, opts = {}) {
       : '전체 철거';
     targetSummary = tileOnly
       ? `욕실 ${kans}칸(약 ${(kans * 1.8).toFixed(1)}평) 타일만 교체 — 기존 타일 해체 후 ${is600 ? '600각 포세린' : '300×600 국산타일'} (도기·수전은 기존 사용)`
-      : `욕실 ${kans}칸(약 ${(kans * 1.8).toFixed(1)}평) ${methodLabel} 후 ${is600 ? '600각 포세린' : '300×600 국산타일'}${wantFixture ? ` + ${american ? '아메리칸스탠다드' : '국산'} 도기·수전 교체` : ' (도기·수전은 기존 사용)'}`;
+      : `욕실 ${kans}칸(약 ${(kans * 1.8).toFixed(1)}평) ${methodLabel} 후 ${premium || is600 ? '600각 포세린' : '300×600 국산타일'}${premium ? ' 프리미엄' : ''}${wantFixture ? ` + ${american ? '아메리칸스탠다드' : '국산'} 도기·수전 교체` : ' (도기·수전은 기존 사용)'}`;
     if (fullKans > 0) {
-      items.push(
-        { id: 'demolition', category: '노무', name: `${method === 'overlay' ? '덧방' : '철거'} 및 폐기`, detail: method === 'overlay' ? '덧방은 철거·방수 제외' : `${demolitionPer}만/칸`, amount: Math.round(demolitionPer * fullKans) },
-        { id: 'waterproof', category: '자재', name: '방수(액체 2회 + 물 채움 테스트)', detail: waterproofPer ? `${waterproofPer}만/개소` : '덧방은 방수 생략', amount: Math.round(waterproofPer * fullKans) },
-        { id: 'fixture', category: '자재', name: `${american ? '아메리칸스탠다드' : '국산'} 도기·수전`, detail: `양변기·세면대·수전·장 (${B.fixturePer}만/칸)`, amount: Math.round(fixturePer * fullKans) }
-      );
+      // 0원 줄(덧방 철거·방수 생략, 도기 기존 사용)은 견적서에 남기지 않는다 —
+      // 포함된 것처럼 읽히는 표시 모순을 없앤다. 제외 사실은 요약·질문 카드가 말한다.
+      items.push(...[
+        { id: 'demolition', category: '노무', name: '철거 및 폐기', detail: `${demolitionPer}만/칸`, amount: Math.round(demolitionPer * fullKans) },
+        { id: 'waterproof', category: '자재', name: '방수(액체 2회 + 물 채움 테스트)', detail: `${waterproofPer}만/개소`, amount: Math.round(waterproofPer * fullKans) },
+        { id: 'fixture', category: '자재', name: `${american ? '아메리칸스탠다드' : '국산'} 도기·수전`, detail: `양변기·세면대·수전·장 (${fixturePer}만/칸)`, amount: Math.round(fixturePer * fullKans) },
+        ...(premium ? [{ id: 'submat', category: '자재', name: '프리미엄 부자재', detail: '15만/칸', amount: Math.round(15 * fullKans) }] : []),
+      ].filter((it) => it.amount > 0));
     }
     if (tileKans > 0) {
-      items.push({ id: 'tile_strip', category: '노무', name: `기존 타일 해체 (${tileKans}칸)`, detail: `${B.tileStripPer}만/칸 — 도기·수전은 그대로`, amount: Math.round(B.tileStripPer * tileKans) });
+      if (tileStripPer > 0) items.push({ id: 'tile_strip', category: '노무', name: `기존 타일 해체 (${tileKans}칸)`, detail: `${tileStripPer}만/칸 — 도기·수전은 그대로`, amount: Math.round(tileStripPer * tileKans) });
     }
     items.push(
-      { id: 'tile', category: '자재', name: `${is600 ? '600각 포세린' : '300×600 국산'} 타일 자재`, detail: `벽+바닥 × ${B.tilePer}만/칸 (자재·부자재·줄눈만, 시공은 타일공 줄)`, amount: Math.round(B.tilePer * kans) },
-      { id: 'labor', category: '노무', name: `타일공 ${+(laborDays * fullKans + tileLaborDays * tileKans).toFixed(1)}일`, detail: `타일공 2품 기준 (올수리 ${laborDays}일 · 타일만 ${B.tileOnlyLaborDays}일)`, amount: laborCost },
+      { id: 'tile', category: '자재', name: `${premium || is600 ? '600각 포세린' : '300×600 국산'} 타일 자재`, detail: `벽+바닥 × ${tilePerUse}만/칸 (자재·부자재·줄눈만, 시공은 타일공 줄)`, amount: Math.round(tilePerUse * kans) },
+      { id: 'labor', category: '노무', name: `타일공 ${+(laborDays * fullKans + tileLaborDays * tileKans).toFixed(1)}일`, detail: premium ? '600각 프리미엄 타일 노무 183만/칸 (잠정)' : `타일공 2품 기준 (올수리 ${laborDays}일 · 타일만 ${B.tileOnlyLaborDays}일)`, amount: laborCost },
       // 올철거는 '철거 및 폐기' 줄에 폐기가 포함돼 별도 줄을 만들지 않는다(중복 제거)
       ...(wastePer > 0 ? [{ id: 'waste', category: '폐기물', name: '욕실 폐기물 반출', detail: `타일·도기 수거 (${wastePer}만/칸)`, amount: Math.round(wastePer * kans) }] : [])
     );
@@ -606,15 +712,7 @@ export function computeEstimate(c, opts = {}) {
     // 상판만 교체 — 싱크대 상·하부장은 그대로 두고 상판값(60만/m)을 넣으면 541만이 나간다.
     // 단 '싱크대+상판 교체'처럼 싱크대도 함께 말하면 상판만으로 읽지 않는다 (라운드17 오독).
     // '싱크대+상판·싱크대랑 상판'은 둘 다, '싱크대 상판 교체'는 상판만이다
-    const sinkAndCounter = /(?:싱크대|씽크대)\s*(?:\+|랑|와|과|및|,|·)\s*(?:인조대리석\s*)?상판|상판\s*(?:\+|랑|와|과|및|,|·)\s*(?:싱크대|씽크대)/.test(ownNotes);
-    const counterOnly =
-      /상판/.test(ownNotes) &&
-      /교체|갈아|바꾸|새/.test(ownNotes) &&
-      !sinkAndCounter &&
-      !/상판까지|상판도|상판\s*포함|상부장|하부장|싱크대\s*(전체|통째)|싱크대.{0,6}전부/.test(ownNotes) &&
-      (/상판\s*만/.test(ownNotes) || !/싱크대|씽크대/.test(ownNotes)
-        || /(?:싱크대|씽크대)\s*(?:인조대리석\s*)?상판/.test(ownNotes)
-        || /싱크대[^,.]{0,8}(?:그대로|유지|재사용|기존)/.test(ownNotes));
+    const counterOnly = c?.kitchen?.mode === 'counterOnly' || isCounterOnlyText(ownNotes);
     if (counterOnly) sanityKind = 'counterOnly';
     const sink = counterOnly ? 0 : Math.round(meters * K.sinkPerM);
     const top = Math.round(meters * K.topPerM);
@@ -623,7 +721,11 @@ export function computeEstimate(c, opts = {}) {
     crewDays += laborDays;
     workDays = counterOnly ? 2 : 3;
     materialTotal += sink + top;
-    wasteTotal += counterOnly ? 10 : K.waste;
+    // 철거+주방 복합에서 싱크대 철거가 전체 철거에 포함됐다고 답하면
+    // 반출비 45만을 중복으로 더하지 않는다 (라운드37, 욕실 공유와 같은 방식).
+    const kitchenDemoShared = !counterOnly && (c?.kitchen?.sharedDemolition === 'included' || c?.kitchen?.includeDemolition === false);
+    const kitchenWaste = counterOnly ? 10 : kitchenDemoShared ? 0 : K.waste;
+    wasteTotal += kitchenWaste;
     laborTotal += laborCost;
 
     targetSummary = counterOnly
@@ -632,7 +734,7 @@ export function computeEstimate(c, opts = {}) {
     items.push(
       ...(counterOnly ? [] : [{ id: 'sink', category: '자재', name: `기본형 싱크대 (${meters}m)`, detail: `${meters}m × ${K.sinkPerM}만/m (상·하부장·설치 포함)`, amount: sink }]),
       { id: 'top', category: '자재', name: `인조대리석 상판 (${meters}m)`, detail: `${meters}m × ${K.topPerM}만/m${counterOnly ? '' : ' (싱크대 가격에 포함)'}`, amount: top },
-      { id: 'waste', category: '폐기물', name: counterOnly ? '기존 상판·싱크볼 철거·반출' : '기존 싱크대 철거·반출', detail: counterOnly ? '상판 해체·반출' : '해체 및 폐기물 처리 (실견적 45만)', amount: counterOnly ? 10 : K.waste },
+      ...(kitchenWaste > 0 ? [{ id: 'waste', category: '폐기물', name: counterOnly ? '기존 상판·싱크볼 철거·반출' : '기존 싱크대 철거·반출', detail: counterOnly ? '상판 해체·반출' : '해체 및 폐기물 처리 (실견적 45만)', amount: kitchenWaste }] : []),
       { id: 'labor', category: '노무', name: `주방 노무 (${laborDays}일)`, detail: counterOnly ? `상판 제거·설치 기공 ${laborDays}일 × ${getRate(rates, ['labor', 'kitchen'], 30)}만` : `철거·설비 보조 ${laborDays}일 × ${getRate(rates, ['labor', 'kitchen'], 30)}만 (싱크대 설치 포함)`, amount: laborCost }
     );
     }
@@ -870,13 +972,17 @@ export function computeEstimate(c, opts = {}) {
       items.push({ id: 'min_floor', category: '추가(현장)', name: '최소 출동비', detail: '이동·공구·마감', amount: gap });
       laborTotal += gap;
     }
-  } else if (trade === 'carpentry' && c?.partition) {
+  } else if (trade === 'carpentry' && (c?.partition || /가벽|칸막이|경량\s*벽체/.test(ownNotes))) {
+    // 길이·룸 수를 안 말한 가벽은 4m·문 1개 가정으로 계산하고 요약에 드러낸다
+    // (라운드34 — 예전엔 평수×1.5m 목공 일반 단가로 24평 466만이 나왔다).
+    const partitionAssumed = !c?.partition;
+    const partition = c?.partition || { meters: Number((ownNotes.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)/) || [])[1]) || 4, doors: 1, rooms: 0 };
     // 가벽·칸막이(경량벽체) — 8m 가벽으로 룸 3개를 나누는 현장.
     // '평'으로 환산하면 6평 철거·폐기물로 튀니 길이(m)와 문 개수로만 계산한다.
     const P = MATERIAL_RATES.partition;
-    const meters = Math.max(0, Number(c.partition.meters) || 0);
-    const doors = Math.max(0, Math.round(Number(c.partition.doors ?? c.partition.rooms) || 0));
-    const rooms = Math.max(0, Math.round(Number(c.partition.rooms) || 0));
+    const meters = Math.max(0, Number(partition.meters) || 0);
+    const doors = Math.max(0, Math.round(Number(partition.doors ?? partition.rooms) || 0));
+    const rooms = Math.max(0, Math.round(Number(partition.rooms) || 0));
     const skilled = getRate(rates, ['labor', 'carpenter'], 30);
     const helperRate = getRate(rates, ['labor', 'helper'], 17);
     const mealPerHead = Math.max(0, getRate(rates, ['meal', 'perWorker'], 1));
@@ -908,12 +1014,35 @@ export function computeEstimate(c, opts = {}) {
       manDays: Math.round(manDays * 10) / 10,
       why: `가벽 ${meters || '?'}m${doors ? ` + 문 ${doors}개` : ''} — 목수 ${best.crew === 1 ? '1명' : `${best.crew}명(목수+보조)`} ${days}일이 원가 최소`,
     };
-    targetSummary = `${meters ? `경량벽체 ${meters}m` : '가벽 길이 확인 필요'}${rooms ? ` · 룸 ${rooms}개` : ''}${doors ? ` · 문 ${doors}개` : ''} — 스터드·석고 2겹 + 퍼티·도장`;
+    targetSummary = `${meters ? `경량벽체 ${meters}m` : '가벽 길이 확인 필요'}${rooms ? ` · 룸 ${rooms}개` : ''}${doors ? ` · 문 ${doors}개` : ''} — 스터드·석고 2겹 + 퍼티·도장${partitionAssumed ? ' (길이 가정 — 확인 필요)' : ''}`;
     if (laborCost) items.push({ id: 'labor', category: '노무', name: `목공 인건비 (${days}일)`, detail: `목수 ${skilled}만 + 보조 ${best.crew > 1 ? `${best.crew - 1}명 ${helperRate}만` : '없음'} × ${days}일`, amount: laborCost });
     if (wallMat) items.push({ id: 'mat', category: '자재', name: `경량벽체 자재 (${meters}m)`, detail: `스터드·석고 2겹(양면)·단열·피스·테이프 · m당 ${P.wallPerM}만`, amount: wallMat });
     if (doorMat) items.push({ id: 'mat_door', category: '자재', name: `경량 도어·문틀 (${doors}개)`, detail: `도어 세트·경첩·손잡이 · 개당 ${P.doorEach}만`, amount: doorMat });
     if (wasteCost) items.push({ id: 'waste', category: '폐기물', name: '자재 자투리·포장재 반출', detail: `마대 2~3개 · ${wasteCost}만`, amount: wasteCost });
     if (consum) items.push({ id: 'equip', category: '장비', name: '소모품·공구', detail: '마대·피스·커터·보호구', amount: consum });
+  } else if (trade === 'carpentry' && /몰딩|걸레받이/.test(ownNotes)
+    && !/문틀|현관문|중문|방문|가벽|칸막이|가구|데크|이보드|단열|결로/.test(ownNotes)) {
+    // 몰딩만 시공 (라운드34) — 목공 일반 단가(m당 자재 4만+노무 5만)는 문·가구
+    // 기준이라 몰딩에 대면 몇 배가 된다. 몰딩 자재 0.5만/m + 하루 45m 시공으로
+    // 잡는다(잠정 — 완료 현장 실측으로 재보정). 길이를 안 말하면 평수×2.2m 둘레 가정.
+    const length = sizeUnit === 'm' && sizeVal > 0 ? sizeVal : Math.max(10, Math.round(toPyung(sizeVal, sizeUnit, 24) * 2.2));
+    const moldingDays = Math.max(0.5, Math.round((length / 45) * 10) / 10);
+    const laborCost = Math.round(moldingDays * getRate(rates, ['labor', 'carpenter'], 30));
+    const matCost = Math.round(length * 0.5);
+    crewDays += moldingDays;
+    workDays = Math.max(1, Math.ceil(moldingDays));
+    laborTotal += laborCost;
+    materialTotal += matCost;
+    targetSummary = `몰딩 시공 ${length}m${sizeUnit === 'm' && sizeVal > 0 ? '' : ' (둘레 가정 — 확인 필요)'} · 목수 ${moldingDays}일`;
+    items.push(
+      { id: 'labor', category: '노무', name: `몰딩 시공 (${length}m)`, detail: `목수 ${moldingDays}일 × ${getRate(rates, ['labor', 'carpenter'], 30)}만 (하루 45m)`, amount: laborCost },
+      { id: 'mat', category: '자재', name: `몰딩 자재 (${length}m)`, detail: '몰딩·걸레받이·실리콘 (m당 0.5만, 잠정)', amount: matCost }
+    );
+    if (laborCost + matCost < MATERIAL_RATES.carpentry.minimum) {
+      const gap = Math.round(MATERIAL_RATES.carpentry.minimum - (laborCost + matCost));
+      items.push({ id: 'min_floor', category: '추가(현장)', name: '최소 출동비', detail: '이동·공구·마감', amount: gap });
+      laborTotal += gap;
+    }
   } else if (trade === 'carpentry') {
     const C = MATERIAL_RATES.carpentry;
     // 이보드·결로 단열은 목공 틀·문을 만드는 일이 아니라 벽면 보강이다 — 화면 이름을 나눈다
@@ -1051,213 +1180,144 @@ export function computeEstimate(c, opts = {}) {
     );
     wasteTotal += Math.max(0, Math.round(area * 0.8));
   } else if (trade === 'combined' && Array.isArray(c?.subScopes) && c.subScopes.length) {
-    // 집 전체·복합 현장 — 포함 공종을 하나도 빠뜨리지 않고 각각 원가를 계산한다.
-    const pyung = toPyung(sizeVal, sizeUnit, 15);
+    // 복합 = 단독 공종 계산기 합산 (라운드34) — 예전 복합 전용 계산은 욕실 첫 칸
+    // 철거비 80만 누락, 도배 합지 고정, 주방 3.2m 고정처럼 단독과 어긋났다.
+    // 각 공종을 단독 현장으로 계산해 줄을 합친다. 현장 부대비용·식비·자재 세트는
+    // 바깥(복합)에서 한 번만 적용하므로 공종 계산에서는 걷어낸다.
+    const pyungFromNotes = Number((notes.match(/(\d+(?:\.\d+)?)\s*평/) || [])[1]) || 0;
+    const pyung = sizeUnit === '평' && sizeVal > 0 ? sizeVal
+      : sizeUnit === '㎡' && sizeVal > 0 ? toPyung(sizeVal, sizeUnit, 15)
+      : pyungFromNotes || toPyung(sizeVal, sizeUnit, 15);
     const scopes = c.subScopes;
-    const S = MATERIAL_RATES;
     const scopeNames = [];
-    let phaseDays = 0; // 공종은 대부분 순서대로 진행된다 — 일수를 따로 더한다
-
-    if (scopes.includes('demolition')) {
-      const demoDays = Math.max(1, Math.ceil(pyung / 8));
-      const skilled = getRate(rates, ['labor', 'demolition'], 22);
-      const helperRate = getRate(rates, ['labor', 'helper'], 17);
-      const cost = Math.round(demoDays * (skilled + helperRate));
-      crewDays += demoDays * 2;
-      phaseDays += demoDays;
-      const wasteCost = Math.max(25, Math.round(pyung * 4));
-      laborTotal += cost;
-      wasteTotal += wasteCost;
-      items.push(
-        { id: 'labor', category: '노무', name: `철거·해체 (${demoDays}일)`, detail: `${pyung}평 기준 기공+보조`, amount: cost },
-        { id: 'waste', category: '폐기물', name: '철거 폐기물 반출·처리', detail: `${pyung}평 기준 종류별 분리`, amount: wasteCost }
-      );
-      scopeNames.push('철거');
-    }
-    if (scopes.includes('wallpaper')) {
-      const wallPyung = +(pyung * 2.3).toFixed(1);
-      const rolls = Math.ceil((wallPyung / 5) * 1.15);
-      const wallCost = Math.round(rolls * S.wallpaper.paperRoll);
-      // 바닥은 'floor' 공종이 따로 계산한다 — 옛 저장 현장(도배+장판 한 칩)은 여기서 보정
-      const legacyFloor = !scopes.includes('floor') && (c?.fullInterior || /장판|마루|데코타일|바닥/.test(notes));
-      const floorSqm = Math.round(pyung * 2.3);
-      const floorCost = legacyFloor ? Math.round(floorSqm * S.wallpaper.floor18) : 0;
-      const subMat = Math.min(14, Math.max(8, Math.round(pyung * 0.42)));
-      const laborCost = 2 * getRate(rates, ['labor', 'wallpaper'], 30);
-      crewDays += 2;
-      phaseDays += 2;
-      materialTotal += wallCost + floorCost + subMat;
-      laborTotal += laborCost;
-      items.push(
-        { id: 'wallpaper', category: '자재', name: `합지 벽지 (${rolls}롤)`, detail: `벽 ${wallPyung}평`, amount: wallCost },
-        ...(legacyFloor ? [{ id: 'floor', category: '자재', name: `1.8T 장판 (${floorSqm}㎡)`, detail: `${pyung}평 기준`, amount: floorCost }] : []),
-        { id: 'submat', category: '자재', name: '도배 부자재', detail: '풀·초배지·몰딩', amount: subMat },
-        { id: 'labor_wall', category: '노무', name: '도배 노무 (2일)', detail: '기공+보조', amount: laborCost }
-      );
-      scopeNames.push('도배');
-    }
-    if (scopes.includes('floor')) {
-      // 바닥재 — 장판(1.8/2.2/4.5T)·데코타일·강마루를 구분해 계산한다
-      const deco = /데코타일/.test(finishNotes);
-      const hard = /강마루|원목마루/.test(finishNotes) || (/마루/.test(finishNotes) && !/장판/.test(finishNotes));
-      const f45 = /4\.5|4\.5t|4\.5mm/.test(finishNotes);
-      const unit = deco ? S.wallpaper.decoTile : hard ? S.wallpaper.hardWood : f45 ? S.wallpaper.floor45 : /2\.2|2\.2t/.test(finishNotes) ? S.wallpaper.floor22 : S.wallpaper.floor18;
-      const floorSqm = Math.round(pyung * 2.3);
-      const floorCost = Math.round(floorSqm * unit);
-      const floorDays = hard ? Math.max(0.5, Math.round((pyung / 12) * 2) / 2) : pyung >= 30 ? 1 : 0.5;
-      const floorRate = getRate(rates, ['labor', 'floor'], 28);
-      const floorLabor = Math.round(floorDays * floorRate);
-      crewDays += floorDays;
-      phaseDays += floorDays;
-      materialTotal += floorCost;
-      laborTotal += floorLabor;
-      const name = deco ? '데코타일' : hard ? '강마루' : f45 ? '4.5T 장판' : /2\.2/.test(finishNotes) ? '2.2T 장판' : '1.8T 장판';
-      items.push(
-        { id: 'floor', category: '자재', name: `${name} (${floorSqm}㎡)`, detail: `${floorSqm}㎡ × ${unit}만 (자재·부자재)`, amount: floorCost },
-        { id: 'labor_floor', category: '노무', name: `바닥 시공 (${floorDays}일)`, detail: `${floorDays}일 × ${floorRate}만`, amount: floorLabor }
-      );
-      scopeNames.push(name);
-    }
-    if (scopes.includes('paint')) {
-      // 도장은 바닥면적 × 벽·천장 배수(2.6)로 면적을 잡는다
-      const area = Math.round(pyung * 3.3 * 2.6);
-      const paintMat = Math.round(area * 0.37 * 0.4);
-      const paintLabor = Math.round(area * 0.37 * 0.6);
-      const paintDays = Math.max(0.5, Math.round((paintLabor / 26) * 2) / 2);
-      crewDays += paintDays;
-      phaseDays += paintDays;
-      materialTotal += paintMat;
-      laborTotal += paintLabor;
-      items.push(
-        { id: 'paint', category: '노무', name: `도장·페인트 (${area}㎡)`, detail: `도장공 ${paintDays}일`, amount: paintLabor },
-        { id: 'paint_mat', category: '자재', name: `도료·퍼티·마스킹 (${area}㎡)`, detail: `수성페인트 하도·본도 2회`, amount: paintMat }
-      );
-      scopeNames.push('도장');
-    }
-    if (scopes.includes('electric')) {
-      const E = S.electric;
-      const points = Math.max(1, Math.min(14, Math.round(pyung * 0.25) || 1));
-      const ec = crewLabor(rates, 'electrician', 28, points, 10);
-      const laborCost = ec.cost + E.trip;
-      const matCost = Math.round(points * E.matPer);
-      crewDays += ec.days;
-      phaseDays += Math.ceil(ec.days);
-      laborTotal += laborCost;
-      materialTotal += matCost;
-      items.push(
-        { id: 'elec_labor', category: '노무', name: `전기·조명 ${points}개소`, detail: `전기공 ${ec.days}일 × ${ec.rate}만 + 출장 ${E.trip}만`, amount: laborCost },
-        { id: 'elec_mat', category: '자재', name: '등기구·스위치·전선', detail: `${points}개소분`, amount: matCost }
-      );
-      scopeNames.push('전기·조명');
-    }
-    if (scopes.includes('film')) {
-      const F = S.film;
-      const doorCount = Number((notes.match(/(?:문|도어)\s*(\d+)\s*(?:짝|개|틀|곳)/) || [])[1] || 0);
-      const area = Math.max(4, doorCount > 0 ? +(doorCount * 3.6).toFixed(1) : 6);
-      const fc = crewLabor(rates, 'film', 28, area, F.perDay);
-      const matCost = Math.round(area * F.matPer);
-      crewDays += fc.days;
-      phaseDays += fc.days;
-      laborTotal += fc.cost;
-      materialTotal += matCost;
-      items.push(
-        { id: 'film_labor', category: '노무', name: `필름 시공 (${area}㎡)`, detail: `필름공 ${fc.days}일 × ${fc.rate}만`, amount: fc.cost },
-        { id: 'film_mat', category: '자재', name: `필름·시트지 (${area}㎡)`, detail: `${area}㎡ × ${F.matPer}만`, amount: matCost }
-      );
-      scopeNames.push('필름');
-    }
-    if (scopes.includes('bathroom')) {
-      const B = S.bathroom;
-      // 현장 글에 적힌 칸 수를 그대로 쓴다 ("화장실 2칸 올수리"가 1칸으로 잡히던 것)
-      const kansRaw = notes.match(/(?:욕실|화장실)\s*(\d+)\s*칸/) || notes.match(/(한|두|세|네)\s*칸/);
-      const KOR_KAN = { 한: 1, 두: 2, 세: 3, 네: 4 };
-      const kans = Math.max(1, kansRaw ? Number(kansRaw[1]) || KOR_KAN[kansRaw[1]] || 1 : 1);
-      const laborCost = Math.round(B.laborDays * getRate(rates, ['labor', 'bathroom'], 35) * kans);
-      crewDays += B.laborDays * kans;
-      phaseDays += Math.max(5, B.laborDays * kans);
-      const mat = B.demolition + B.waterproofPer + B.tilePer + B.fixturePer;
-      materialTotal += mat * (kans - 1) + Math.round(mat - B.demolition);
-      laborTotal += laborCost + Math.round(B.demolition * (kans - 1));
-      wasteTotal += B.wastePer * kans;
-      items.push(
-        { id: 'bath_mat', category: '자재', name: `욕실 ${kans}칸 철거·방수·타일·도기`, detail: `철거 ${B.demolition} + 방수 ${B.waterproofPer} + 타일 ${B.tilePer} + 도기 ${B.fixturePer}`, amount: mat * (kans - 1) + Math.round(mat - B.demolition) },
-        { id: 'bath_labor', category: '노무', name: `욕실 타일공 (${B.laborDays * kans}일)`, detail: `${kans}칸 기준`, amount: laborCost },
-        { id: 'bath_waste', category: '폐기물', name: '욕실 폐기물 반출', detail: '타일·도기', amount: B.wastePer * kans }
-      );
-      scopeNames.push(`욕실 ${kans}칸`);
-    }
-    if (scopes.includes('kitchen')) {
-      const K = S.kitchen;
-      const sink = Math.round(3.2 * K.sinkPerM);
-      const top = Math.round(3.2 * K.topPerM);
-      const laborCost = K.laborDays * getRate(rates, ['labor', 'kitchen'], 32);
-      crewDays += K.laborDays;
-      phaseDays += K.laborDays;
-      materialTotal += sink + top;
-      laborTotal += laborCost;
-      wasteTotal += K.waste;
-      items.push(
-        { id: 'sink', category: '자재', name: '기본형 싱크대 (3.2m)', detail: '상·하부장', amount: sink },
-        { id: 'top', category: '자재', name: '인조대리석 상판 (3.2m)', detail: '3.2m × 16만', amount: top },
-        { id: 'kitchen_labor', category: '노무', name: `주방 노무 (${K.laborDays}일)`, detail: '철거·설비·설치', amount: laborCost },
-        { id: 'kitchen_waste', category: '폐기물', name: '기존 싱크대 철거·반출', detail: '해체 및 처리', amount: K.waste }
-      );
-      scopeNames.push('주방');
-    }
-    if (scopes.includes('entrance')) {
-      const cost = Math.round(pyung >= 20 ? 55 : 45);
-      const laborPart = Math.round(cost * 0.6);
-      crewDays += 1;
-      phaseDays += 1;
-      laborTotal += laborPart;
-      materialTotal += cost - laborPart;
-      items.push({ id: 'entrance', category: '자재', name: '현관 중문·신발장·현관 타일', detail: '중문 1 + 신발장 + 타일', amount: cost });
-      scopeNames.push('현관');
-    }
-    if (scopes.includes('plaster')) {
-      const area = Math.max(1, +(pyung * 3.3).toFixed(1));
-      const combinedPlaster = crewLabor(rates, 'plasterer', 27, area, 25);
-      const mortar = combinedPlaster.cost;
-      const mat = Math.round(area * S.plaster.materialPer);
-      crewDays += combinedPlaster.days;
-      phaseDays += combinedPlaster.days;
-      laborTotal += mortar;
-      materialTotal += mat;
-      items.push(
-        { id: 'plaster', category: '노무', name: `바닥 미장 (${area}㎡)`, detail: `미장공 ${combinedPlaster.days}일 × ${combinedPlaster.rate}만`, amount: mortar },
-        { id: 'plaster_mat', category: '자재', name: '몰탈·메쉬·굳히기(양생)', detail: `${area}㎡ × ${S.plaster.materialPer}만`, amount: mat }
-      );
-      scopeNames.push('바닥 미장');
-    }
-    if (scopes.includes('groundwork')) {
-      const G = S.groundwork;
-      const area = Math.max(1, +(pyung * 3.3).toFixed(1));
-      const gBase = Math.max(G.minimum, Math.round(area * G.perSqm));
-      const gEquip = Math.round(gBase * G.equipRate);
-      const gLabor = Math.round((gBase - gEquip) * 0.6);
-      const gMat = gBase - gEquip - gLabor;
-      crewDays += Math.max(1, Math.round((area / 30) * 10) / 10);
-      phaseDays += Math.max(1, Math.round((area / 30) * 10) / 10);
-      laborTotal += gLabor;
-      materialTotal += gMat;
-      equipTotal += gEquip;
-      items.push(
-        { id: 'groundwork', category: '노무', name: `터파기·정지·다짐 (${area}㎡)`, detail: `기초·정지 ${G.perSqm}만/㎡ 기준`, amount: gLabor },
-        { id: 'groundwork_mat', category: '자재', name: `골재·시멘트·철근 (${area}㎡)`, detail: '기초·되메우기 자재', amount: gMat },
-        { id: 'groundwork_equip', category: '장비', name: '굴삭기·다짐 장비', detail: `${Math.round(G.equipRate * 100)}% 반영`, amount: gEquip }
-      );
-      scopeNames.push('기초·정지');
-    }
+    let phaseDays = 0;
+    // 한글 수량(욕실 두칸·싱크대 삼미터)도 복합 하위 규모로 읽는다 (라운드35)
+    const notesN = normalizeNumerals(notes);
+    const kans = Math.max(1, Number((notesN.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+)\s*칸/) || [])[1])
+      || Number((notesN.match(/(\d+)\s*칸\s*(?:욕실|화장실)/) || [])[1]) || 1);
+    const kitchenMeters = sizeUnit === 'm' && sizeVal > 0 && scopes.includes('kitchen') ? sizeVal
+      : Number((notesN.match(/(?:싱크대|주방)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1])
+      || Number((notesN.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1]) || 3.2;
+    const tileSqm = Number((notes.match(/타일[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 12;
+    const windowSqm = Number((notes.match(/(?:창호|샷시)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 6;
+    const silk = /실크/.test(finishNotes);
+    const floorKind = /데코타일/.test(finishNotes) ? '데코타일' : /강마루|원목마루/.test(finishNotes) || (/마루/.test(finishNotes) && !/장판/.test(finishNotes)) ? '강마루'
+      : /4\.5/.test(finishNotes) ? '4.5T 장판' : /2\.2/.test(finishNotes) ? '2.2T 장판' : '장판';
+    // 세부 범위 보존 (라운드34 교차검수 P1) — 복합 경로가 '상판만·타일만·도기만'을
+    // 전체 공종으로 강제하던 것을 없앤다. 단독 계산기에 세부 범위를 그대로 넘긴다.
+    const bathMode = effectiveBathroomMode(c);
+    const counterOnly = c?.kitchen?.mode === 'counterOnly' || isCounterOnlyText(notes);
+    const tileWorkMode = /방수\s*만/.test(notes) && !/타일\s*(?:시공|교체)/.test(notes) ? 'waterproof'
+      : /타일\s*만/.test(notes) && !/방수/.test(notes) ? 'tile' : 'both';
+    if (counterOnly) sanityKind = 'counterOnly';
+    const SCOPE_DEFS = {
+      demolition: { trade: 'demolition', size: [pyung, '평'], notes: `${pyung}평 ${/원상복구|원복/.test(notes) ? '원상복구' : '철거'}`, label: '철거', extra: { demolition: c.demolition } },
+      wallpaper: { trade: 'wallpaper', size: [pyung, '평'], notes: `${pyung}평 ${silk ? '실크 ' : ''}도배만`, label: '도배', extra: { wallpaper: c.wallpaper } },
+      floor: { trade: 'wallpaper', size: [pyung, '평'], notes: `${pyung}평 ${floorKind}만`, label: floorKind },
+      bathroom: {
+        trade: 'bathroom', size: [kans, '칸'],
+        notes: bathMode === 'singleFixture'
+          ? `${c?.bathroom?.fixture === 'basin' ? '세면대' : c?.bathroom?.fixture === 'both' ? '양변기 세면대' : '변기'}만 교체 ${c?.bathroom?.fixtureCount || kans}개`
+          : `욕실 ${kans}칸 ${bathMode === 'fixtureOnly' ? '도기만 교체' : bathMode === 'tileOnly' ? '타일만 교체' : bathMode === 'overlay' ? '덧방' : '올수리'}`,
+        label: bathMode === 'singleFixture' ? '변기·세면대만' : `욕실 ${kans}칸${bathMode === 'fixtureOnly' ? ' 도기만' : bathMode === 'tileOnly' ? ' 타일만' : bathMode === 'overlay' ? ' 덧방' : ''}`,
+        extra: { bathroom: c.bathroom, tileRemain: bathMode === 'overlay' },
+      },
+      kitchen: {
+        trade: 'kitchen', size: [kitchenMeters, 'm'],
+        notes: counterOnly ? `주방 상판만 ${kitchenMeters}m 교체` : `주방 싱크대 ${kitchenMeters}m 교체`,
+        label: counterOnly ? '주방 상판만' : '주방',
+        extra: { kitchen: c.kitchen },
+      },
+      carpentry: {
+        trade: 'carpentry', size: [pyung, '평'],
+        notes: c?.partition ? `가벽 ${c.partition.meters || ''}m 목공` : /몰딩|걸레받이/.test(notes) && !/목공|가벽|칸막이/.test(notes) ? `${pyung}평 몰딩` : /가벽|칸막이/.test(notes) ? '목공 가벽' : `${pyung}평 목공`,
+        label: /몰딩|걸레받이/.test(notes) && !/목공|가벽|칸막이/.test(notes) ? '몰딩' : '목공',
+        extra: { partition: c.partition },
+      },
+      electric: { trade: 'electric', size: [pyung, '평'], notes: `${pyung}평 전기 조명`, label: '전기·조명' },
+      tilewaterproof: { trade: 'tilewaterproof', size: [tileSqm, '㎡'], notes: `타일 ${tileSqm}㎡ ${tileWorkMode === 'waterproof' ? '방수만' : tileWorkMode === 'tile' ? '타일만' : '시공'}`, label: tileWorkMode === 'waterproof' ? '방수만' : tileWorkMode === 'tile' ? '타일만' : '타일·방수', extra: { tileWork: { mode: tileWorkMode } } },
+      window: { trade: 'window', size: [windowSqm, '㎡'], notes: `창호 ${windowSqm}㎡ 교체`, label: '창호' },
+      film: { trade: 'film', size: [6, '㎡'], notes: '필름 6㎡ 시공', label: '필름' },
+      paint: { trade: 'repair', size: [pyung, '평'], notes: `${pyung}평 페인트 벽 천장 도장`, label: '도장' },
+      plaster: { trade: 'plaster', size: [+(pyung * 3.3).toFixed(1), '㎡'], notes: `바닥 미장 ${+(pyung * 3.3).toFixed(1)}㎡`, label: '바닥 미장', extra: { plaster: c.plaster } },
+      groundwork: { trade: 'groundwork', size: [+(pyung * 3.3).toFixed(1), '㎡'], notes: `기초 정지 ${+(pyung * 3.3).toFixed(1)}㎡`, label: '기초·정지' },
+      plumbing: { trade: 'plumbing', size: [1, '개소'], notes: '설비 배관 1개소', label: '설비·배관' },
+    };
+    const addScopeItems = (sub) => {
+      (sub.items || []).forEach((it) => {
+        if (it.id === 'crew_cost' || it.isSurcharge || it.id === 'design_detail') return;
+        const copy = { ...it };
+        delete copy.key; delete copy.engineAmount; delete copy.edited; delete copy.excluded; delete copy.axis;
+        items.push(copy);
+        const axis = axisOf(copy);
+        if (axis === 'labor') laborTotal += Number(copy.amount) || 0;
+        else if (axis === 'material') materialTotal += Number(copy.amount) || 0;
+        else if (axis === 'waste') wasteTotal += Number(copy.amount) || 0;
+        else equipTotal += Number(copy.amount) || 0;
+      });
+      crewDays += Number(sub.crew?.days) || 0;
+      phaseDays += Number(sub.workDays) || 1;
+    };
+    scopes.forEach((sc) => {
+      if (sc === 'entrance') {
+        const cost = Math.round(pyung >= 20 ? 55 : 45);
+        const laborPart = Math.round(cost * 0.6);
+        crewDays += 1;
+        phaseDays += 1;
+        laborTotal += laborPart;
+        materialTotal += cost - laborPart;
+        items.push({ id: 'entrance', category: '자재', name: '현관 중문·신발장·현관 타일', detail: '중문 1 + 신발장 + 타일', amount: cost });
+        scopeNames.push('현관');
+        return;
+      }
+      const def = SCOPE_DEFS[sc];
+      if (!def) return;
+      const sub = computeEstimate({
+        ...c,
+        trade: def.trade,
+        subScopes: [],
+        excludedScopes: [],
+        fullInterior: false,
+        sizeValue: String(def.size[0]),
+        sizeUnit: def.size[1],
+        sizeUnknown: false,
+        sizeEstimated: false,
+        notes: def.notes,
+        rawInput: '',
+        supplement: '',
+        title: '',
+        customClientPrice: '',
+        calledPrice: '',
+        lineEdits: {},
+        extraLines: [],
+        changeLogs: [],
+        excludedItems: [],
+        customChecklist: [],
+        design: { preset: '', keywords: '', details: [] },
+        materialSet: '',
+        distanceKm: 0,
+        scheduleEdit: { days: '', mode: '' },
+        cuts: {},
+        bid: null,
+        bidBudget: 0,
+        survey: {
+          ...(c?.survey?.wasteExcluded ? { wasteExcluded: true, wasteBasis: 'excluded' } : {}),
+          ...(c?.survey?.wasteIncluded ? { wasteIncluded: true, wasteBasis: 'included' } : {}),
+        },
+        surveyAmounts: {},
+        lifting: { floor: '', elevator: 'unknown' },
+        ...(def.extra || {}),
+      }, { _combinedScope: true });
+      addScopeItems(sub);
+      scopeNames.push(def.label);
+    });
     const customScopeNames = scopes.filter((s) => typeof s === 'string' && s.startsWith('x:')).map((s) => s.slice(2));
     if (customScopeNames.length) scopeNames.push(...customScopeNames);
     const excludedText =
       Array.isArray(c?.excludedScopes) && c.excludedScopes.length
         ? ` · ${c.excludedScopes.map((x) => (x === 'window' ? '창호' : x)).join('·')} 제외`
         : '';
-    // 철거+정지처럼 마감이 없는 복합은 '인테리어'라고 부르지 않는다
     const comboLabel = interiorStyle ? '복합 인테리어' : '복합 공사';
-    // 올수리·전체 인테리어 — 눈에 안 보이는 기본 공정(문·몰딩·도장·전기·설비·조명)까지
-    // 평당 기준으로 보정한다. (15평 전체 인테리어가 400만원대로 나오던 과소 견적 방지)
     if (c?.fullInterior) {
       const floor = Math.round(pyung * 85);
       const cur = laborTotal + materialTotal + wasteTotal + equipTotal;
@@ -1276,8 +1336,7 @@ export function computeEstimate(c, opts = {}) {
         crewDays += Math.max(1, Math.round((pyung / 10) * 10) / 10);
       }
     }
-    targetSummary = `${pyung}평 ${comboLabel} — ${scopeNames.join(' + ') || '범위 확인 필요'}${excludedText}`;
-    // 복합 일수 — 공종은 순서대로 진행되므로 공종별 일수를 더한다(전체 인테리어는 굳히기(양생)·발주 대기로 2~3주가 정상).
+    targetSummary = `${sizeUnit === '평' || pyungFromNotes ? `${pyung}평 ` : ''}${comboLabel} — ${scopeNames.join(' + ') || '범위 확인 필요'}${excludedText}`;
     workDays = Math.max(2, Math.min(25, Math.ceil(phaseDays)));
     plannedCrew = {
       crew: 2,
@@ -1872,6 +1931,9 @@ export function computeEstimate(c, opts = {}) {
     sizeUnit: sanitySize[1],
     notes,
     subScopes: c?.subScopes || c?.includedScopes || [],
+    bathroomMode: effectiveBathroomMode(c),
+    kitchenMode: c?.kitchen?.mode === 'counterOnly' || isCounterOnlyText(notes) ? 'counterOnly' : '',
+    bathroomPremium: c?.bathroom?.premium === 'premium600',
     fullInterior: c?.fullInterior === true,
     tons: wasteTons,
     people: laborPeople,
@@ -1998,12 +2060,20 @@ export function computeEstimate(c, opts = {}) {
     breakingKnown: intervalFacts.breakingKnown,
     placeKnown: intervalFacts.placeKnown,
     wasteKnown: intervalFacts.wasteKnown,
+    wasteExcluded: intervalFacts.wasteExcluded,
     subsidyKnown: intervalFacts.subsidyKnown,
     subsidyNeeded: intervalFacts.subsidyNeeded,
     subsidyBasis: intervalFacts.subsidyBasis || '',
     restoreBaselineKnown: intervalFacts.restoreBaselineKnown,
     restoreBaselineNeeded: intervalFacts.restoreBaselineNeeded,
     restoreBaseline: intervalFacts.restoreBaseline || '',
+    placeUnknown: intervalFacts.placeUnknown,
+    scopeUnknown: intervalFacts.scopeUnknown,
+    wasteUnknown: intervalFacts.wasteUnknown,
+    subsidyUnknown: intervalFacts.subsidyUnknown,
+    baselineUnknown: intervalFacts.baselineUnknown,
+    durationUnknown: intervalFacts.durationUnknown,
+    breakingUnknown: intervalFacts.breakingUnknown,
     floorKnown: !!lifting.floor || /\d+층/.test(notes),
     restorePartialHint: demolitionKind === 'restore' && /가벽|텍스|샷시|천장만|바닥만/.test(ownNotes),
     bidLocked,

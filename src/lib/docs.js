@@ -15,7 +15,8 @@ import { resolveSurvey } from './site.js';
 import { josa } from './josa.js';
 import { clientDocForbidden, copyGateForText, sanitizeVendorText } from './copyGuard.js';
 import { stripNegatedScope, wholeScopeDeclaration } from './engine/text.js';
-import { identifyGate } from './place.js';
+import { identifyGate, restoreAckSignature } from './place.js';
+export { restoreAckSignature };
 
 export { clientDocForbidden, copyGateForText, sanitizeVendorText };
 
@@ -566,9 +567,6 @@ export function quoteText(doc, calc) {
 // coherenceAck 서명(제목·가격·규모·공종)으로 남겨, 값을 고치면 다시 묻는다.
 // 원복 기준선 미확인 서명 (라운드31) — 기준선 답 없이 보내려면 지금 가격·규모에 대한
 // 확인 서명이 있어야 하고, 가격·규모가 바뀌면 서명은 무효다.
-export function restoreAckSignature(c, calc) {
-  return `restore|${Math.round(Number(calc?.clientPrice) || 0)}|${c?.sizeValue || ''}${c?.sizeUnit || ''}`;
-}
 export function coherenceSignature(c, calc) {
   return `${c?.title || ''}|${Math.round(Number(calc?.clientPrice) || 0)}|${c?.sizeValue || ''}${c?.sizeUnit || ''}|${calc?.trade || c?.trade || ''}`;
 }
@@ -599,7 +597,7 @@ export function coherenceIssues(c, calc) {
   const bandMax = Number(band.max) || 0;
   const partialMode = c?.demolition?.mode === 'partial' || calc?.demolitionKind === 'partial';
   // 부정된 '만 철거'(파티션만 철거하는 게 아니에요)는 부분 제한이 아니라 전체 선언이다 (라운드29)
-  const negatedOnly = /만\s*(?:철거|해체|제거|뜯|떼)[^.!?\n]{0,12}(?:아니|아닙|말고)/.test(input)
+  const negatedOnly = /만\s*(?:철거|해체|제거|뜯|떼)[^.!?\n]{0,12}(?:아니|아닙|말고|하면\s*안|하지\s*마)/.test(input)
     || /(?:부분|일부)\s*(?:만|철거)[^.!?\n]{0,12}(?:아니|아닙)/.test(input);
   // 면제 축소 (라운드30, crossreview-r29 P1): 품목 명사·수량이 입력에 있다는 것만으로는
   // 정당한 부분철거로 보지 않는다 — "파티션 철거" 한 줄을 수동 24평 케이스에 붙이면
@@ -724,13 +722,13 @@ export function docGate(c, calc, kind, text = '') {
   // 부모님 답처럼 굳지 않는다.
   const idGate = identifyGate(c, calc?.trade || c?.trade, calc);
   if (['quote', 'estimate', 'order'].includes(kind) && idGate.placeGate) {
-    missing.push('상가인지 집인지 아직 확인되지 않았습니다. 2단계 확인할 것에서 장소 질문에 답해 주세요. 확인 전에는 이 금액으로 보낼 수 없습니다.');
+    missing.push('가게인지 집인지 아직 확인되지 않았습니다. 2단계 확인할 것에서 장소 질문에 답해 주세요. 확인 전에는 이 금액으로 보낼 수 없습니다.');
   }
   if (['quote', 'estimate', 'order'].includes(kind) && idGate.wasteGate) {
-    missing.push('폐기물 반출까지 맡는지 아직 확인되지 않았습니다. 2단계 확인할 것에서 폐기물 질문에 답해 주세요.');
+    missing.push('뜯은 쓰레기(폐기물)를 누가 치우는지 아직 확인되지 않았습니다. 2단계 확인할 것에서 폐기물 질문에 답해 주세요.');
   }
   if (['quote', 'estimate', 'order'].includes(kind) && idGate.subsidyGate) {
-    missing.push('이 금액이 지원금을 빼기 전 총액인지, 지원금을 빼고 말한 금액인지 아직 확인되지 않았습니다. 2단계 확인할 것에서 지원금 질문에 답해 주세요.');
+    missing.push('손님이 나라 지원금(점포철거비)을 받는지, 견적서에 총액으로 적을지 아직 확인되지 않았습니다. 2단계 확인할 것에서 지원금 질문에 답해 주세요.');
   }
   // 원복 부분 힌트(가벽·텍스·샷시) 범위 재확인 전 발송 차단
   if (['quote', 'estimate'].includes(kind) && (calc?.trade || c?.trade) === 'demolition'
@@ -743,14 +741,10 @@ export function docGate(c, calc, kind, text = '') {
   // 없으면 발송을 막는다. 범위 미확인 가격(29평 282만)과 범위 확인 가격(443만)의
   // 간극이 그대로 나가지 않게 한다. 기준선 답 또는 확인 서명으로 해소된다.
   // 범위를 복구 아닌 쪽(집기만·마감만·뜯기만)으로 확인한 현장은 기준선이 필요 없다.
-  const restoreScopeOther = c?.demolition?.scopeConfirmed === true
-    && ['fixture', 'finish', 'strip', 'partial'].includes(c?.demolition?.scopeKind);
-  if (['quote', 'estimate', 'order'].includes(kind) && (calc?.trade || c?.trade) === 'demolition'
-    && /원상복구|원복/.test(`${c?.notes || ''} ${c?.rawInput || ''}`)
-    && !restoreScopeOther
-    && !['fixture', 'finish'].includes(c?.demolition?.restoreBaseline)
-    && c?.demolition?.restoreBaselineAck !== restoreAckSignature(c, calc)) {
-    missing.push('원복 기준이 아직 정해지지 않았습니다. 설비까지 원래대로인지, 마감 복구까지인지 2단계 확인할 것에서 답해 주세요. 답하기 전에는 이 금액으로 보낼 수 없습니다.');
+  // 판정은 place.js identifyGate 단일 (라운드33 P2-6: 복구 범위 확정 시
+  // '원상복구' 단어가 없어도 기준선을 꼭 묻는다)
+  if (['quote', 'estimate', 'order'].includes(kind) && idGate.baselineGate) {
+    missing.push('원래대로 돌려놓을 기준이 아직 정해지지 않았습니다. 배관·전기 자리까지인지, 벽·천장·바닥 마감까지인지 2단계 확인할 것에서 답해 주세요. 답하기 전에는 이 금액으로 보낼 수 없습니다.');
   }
   // 유효기간 지난 견적 — 견적서뿐 아니라 같은 금액의 안내 문자도 막는다 (라운드10)
   if (kind === 'quote' || kind === 'estimate') {
@@ -1118,6 +1112,10 @@ export function clientScopeText(c, calc) {
     if (/덧방/.test(calc?.targetSummary || '')) return kans ? `욕실 ${kans}칸 기존 타일 위에 덧방으로 새 타일을 붙이는 작업 (도기·수전은 기존 사용)` : '욕실 기존 타일 위에 덧방으로 새 타일을 붙이는 작업 (도기·수전은 기존 사용)';
     // 타일만 교체 — 방수·도기까지 새로 한다고 말하지 않는다 (라운드15: 방수 안 하고 타일만)
     if (/타일만/.test(calc?.targetSummary || '')) return kans ? `욕실 ${kans}칸 타일만 새로 붙이는 작업 (도기·수전은 기존 사용)` : '욕실 타일만 새로 붙이는 작업 (도기·수전은 기존 사용)';
+    // 변기만·세면대만 단독 (라운드37) — 올수리처럼 말하지 않는다
+    const singleM = (calc?.targetSummary || '').match(/^(양변기·세면대|양변기|세면대)만 교체 (\d+)개/);
+    if (singleM) return `${singleM[1]}만 새것으로 교체하는 작업 (${singleM[2]}개, 타일·다른 도기는 기존 사용)`;
+    if (/도기만 교체/.test(calc?.targetSummary || '')) return kans ? `욕실 ${kans}칸 도기만 새것으로 교체하는 작업 (타일은 기존 사용)` : '욕실 도기만 새것으로 교체하는 작업 (타일은 기존 사용)';
     const hasFixture = items.some((i) => i.id === 'fixture');
     return kans
       ? `욕실 ${kans}칸을 철거하고 방수·타일${hasFixture ? '·도기' : ''}까지 새로 하는 작업`
@@ -1197,14 +1195,14 @@ export function subsidyDisplayLines(c, calc) {
   const limit = info.limit;
   if (basis === 'gross') {
     return [
-      `지원금 빼기 전 총액: ${wonFull(price)} (위 합계와 같은 금액)`,
+      `총공사비: ${wonFull(price)} (위 합계와 같은 금액, 지원금 빼기 전)`,
       `점포철거비 지원은 심사 후 별도로 지급됩니다. 예상 한도는 최대 ${limit}만원이며 공급가액 범위 안에서 정해집니다. 지원금을 받으면 실제 부담은 그만큼 줄어듭니다.`,
     ];
   }
   if (basis === 'net') {
     return [
-      `지원금을 빼고 말씀드린 금액: ${wonFull(price)}`,
-      `지원금은 심사 후 별도 지급이라 총공사비와 지원금을 나눠 계약서에 적습니다. 예상 한도는 최대 ${limit}만원이며, 총액은 차감한 지원금만큼 더해 확정합니다.`,
+      `총공사비: ${wonFull(price)} (위 합계와 같은 금액)`,
+      `이 총공사비에서 점포철거비 지원금(심사 후 별도 지급, 예상 한도 최대 ${limit}만원)을 받으면 실제 부담은 그만큼 줄어듭니다. 지원금을 뺀 금액으로 이미 말씀드린 경우에도 계약서에는 총공사비와 지원금을 나눠 적습니다.`,
     ];
   }
   return [`지원금 없이 총액 ${wonFull(price)}입니다.`];

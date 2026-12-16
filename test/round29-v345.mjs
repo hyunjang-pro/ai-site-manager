@@ -74,7 +74,7 @@ for (const [text, price] of [
 // ── C: 식별 질문 분리 — 폐기물/지원금 따로 답해야 열림 ──
 {
   const base = demo(40, '상가 철거', { demolition: { durationKind: 'oneDay' } });
-  ok('저가구간 두 축 차단', base.gate.missing.some((m) => /폐기물 반출/.test(m)) && base.gate.missing.some((m) => /지원금/.test(m)), base.gate.missing.join('/'));
+  ok('저가구간 두 축 차단', base.gate.missing.some((m) => /폐기물/.test(m)) && base.gate.missing.some((m) => /지원금/.test(m)), base.gate.missing.join('/'));
   const wasteOnly = demo(40, '상가 철거', { demolition: { durationKind: 'oneDay' }, survey: { wasteIncluded: true, wasteExcluded: false } });
   ok('폐기물만 답하면 지원금 남음', wasteOnly.gate.missing.length === 1 && /지원금/.test(wasteOnly.gate.missing[0]), wasteOnly.gate.missing.join('/'));
   const both = demo(40, '상가 철거', { demolition: { durationKind: 'oneDay' }, survey: { wasteIncluded: true, wasteExcluded: false, subsidyBasis: 'gross' } });
@@ -109,9 +109,9 @@ for (const [text, price] of [
 {
   const r = demo(24, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true } });
   ok('원복 기준선 질문', r.calc.interval.questions.some((q) => q.id === 'restoreBaseline'));
-  ok('원복 기준선 게이트', r.gate.missing.some((m) => /원복 기준/.test(m)), r.gate.missing.join('/'));
-  const answered = demo(24, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'fixture' } });
-  ok('기준선 답하면 열림', answered.gate.ok, answered.gate.missing.join('/'));
+  ok('원복 기준선 게이트', r.gate.missing.some((m) => /원래대로 돌려놓을 기준/.test(m)), r.gate.missing.join('/'));
+  const answered = demo(24, '상가 원상복구', { demolition: { scopeKind: 'restore', scopeConfirmed: true, restoreBaseline: 'fixture' }, survey: { wasteIncluded: true, subsidyBasis: 'gross' } });
+  ok('기준선+폐기물+지원금 답하면 열림', answered.gate.ok, answered.gate.missing.join('/')); // 라운드33 P1-1
   ok('기준선 답 질문 소멸', !answered.calc.interval.questions.some((q) => q.id === 'restoreBaseline'));
   const strip = demo(24, '상가 철거', { demolition: { scopeKind: 'strip', scopeConfirmed: true } });
   ok('뜯기만은 기준선 질문 없음', !strip.calc.interval.questions.some((q) => q.id === 'restoreBaseline'));
@@ -136,16 +136,16 @@ for (const [text, price] of [
 }
 
 // ── G: 풀·재라벨링·손님문서 ──
-ok('풀 509/316 유지', POOL_META.collected === 509 && POOL_META.embedded === 316, JSON.stringify(POOL_META));
+ok('풀 509/316 유지', POOL_META.collected === 585 && POOL_META.embedded === 384, JSON.stringify(POOL_META));
 const relabel = JSON.parse(readFileSync(new URL('../../ai-site-manager/relabel-102-r29.json', import.meta.url), 'utf8'));
 ok('재라벨 102건', relabel.cases.length === 102);
 ok('재라벨 근거 기록', relabel.cases.every((x) => x.basis && x.scope));
 ok('저가 식별 15건', relabel.cases.filter((x) => x.lowPrice).length === 15);
 const tab = readFileSync(new URL('../src/components/tabs/EstimateTab.jsx', import.meta.url), 'utf8');
 ok('UI 집기만 버튼', tab.includes('집기만'));
-ok('UI 지원금 분리 버튼', tab.includes('지원금 빼기 전 총액') && tab.includes('지원금 빼고 말한 금액'));
+ok('UI 지원금 분리 버튼', tab.includes('견적서엔 총액으로 적어요') && tab.includes('지원금 뺀 금액으로 이미 말했어요'));
 ok('UI 혼합 버튼 제거', !tab.includes('폐기물·지원금 별도예요'));
-ok('UI 원복 기준선 버튼', tab.includes('설비까지 원래대로'));
+ok('UI 원복 기준선 버튼', tab.includes('배관·전기 자리까지 원래대로'));
 const docs = readFileSync(new URL('../src/lib/docs.js', import.meta.url), 'utf8');
 ok('손님문서 내부축 비노출', !/subsidyBasis|restoreBaseline|disposalWonPerTon/.test(docs.split('coherenceSignature')[0]));
 
