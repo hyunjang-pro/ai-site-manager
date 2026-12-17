@@ -18,6 +18,10 @@ const FORBIDDEN = [
   ['양중', /양중/],
   ['최소 반영·출동', /최소(?:반영|출동|공사)/],
   ['하한', /하한/],
+  // 라운드108: 하한·원가의 동의어 우회 — 마지노선·바닥가·최저선·본전·손익·한자 표기.
+  // '바닥 공사'·'최저가 보장' 같은 정상 글은 막지 않는다(바닥가·최저선만).
+  ['하한 동의어', /마지노|바닥가|최저선|본전|손익|原價|損益|利益/],
+  ['영문 손익', /breakeven|netincome/],
   ['안전선·버퍼', /안전선|버퍼|목표가|적자|손해|신호등|남는금액|안전빵/],
   ['로스율', /로스/],
   ['내부 단가', /청구\d[\d,.]*만\/?일|내부단가/],
@@ -46,6 +50,12 @@ export function clientDocForbidden(text, { client = true } = {}) {
       const before = str.slice(Math.max(0, offset - 2), offset);
       if (/[만천억]원$/.test(before) && str[offset + m.length] === '가') return ',';
       return '';
+    })
+    // 라운드108: '원1가'·'마2진' 숫자 끼우기(①도 NFKC로 숫자가 된다)도 붙인다.
+    // 단 "300만원1가벽"처럼 금액 뒤 '가'는 다음 단어라 붙이지 않는다.
+    .replace(/(?<=[가-힣])[^\p{L}\p{N}\s]*\d[^\p{L}\p{N}\s]*(?=[가-힣])/gu, (m, offset, str) => {
+      const before = str.slice(Math.max(0, offset - 2), offset);
+      return /[만천억]원$/.test(before) && str[offset + m.length] === '가' ? ',' : '';
     })
     // 'cost-price'·'m-a-r-g-i-n' 영문 쪼개기도 붙인다
     .replace(/(?<=[A-Za-z])[^\p{L}\p{N}\s]+(?=[A-Za-z])/gu, '')

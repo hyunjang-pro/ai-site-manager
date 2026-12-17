@@ -99,7 +99,7 @@ function PaymentLedger({ c, update, calc, showToast }) {
           </p>
         ) : null}
         <SmallButton variant="brand" className="mt-2 w-full" onClick={add}>+ 이 입금 기록하기</SmallButton>
-        <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">금액은 만원 단위입니다. 5단계에서 입금 확인 체크를 해도 같은 기록으로 남으니, 두 번 적지 않으셔도 됩니다.</p>
+        <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">금액은 만원 단위입니다. 1억2천처럼 적어도 됩니다. 5단계에서 입금 확인 체크를 해도 같은 기록으로 남으니, 두 번 적지 않으셔도 됩니다.</p>
       </div>
       <label className="flex min-h-12 items-center gap-2 text-sm font-semibold text-ink-2">
         <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!c.taxInvoice} onChange={(e) => update({ taxInvoice: e.target.checked })} />

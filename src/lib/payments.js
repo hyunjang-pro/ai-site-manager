@@ -156,16 +156,37 @@ export function setPaidTotal(log, total, date = '') {
 
 // 금액 입력 파싱 — "1,000,000"·"100만원"·"100"을 모두 만원 숫자로 읽는다.
 // 원 단위로 적은 큰 숫자는 만원으로 나눠 읽되, 화면이 결과를 보여 주고 확인받게 한다.
+// 라운드106: 부모님이 실제로 적는 "1억2천"·"120만5천원"·"2천만원"·전각 숫자·
+// "100 만원"·₩ 표기도 읽는다. 단위 없는 숫자는 기존 규칙(만원, 5자리 이상 확인 요구) 유지.
 export function parseManwonInput(raw) {
-  const s = String(raw ?? '').replace(/,/g, '').trim();
+  const s = String(raw ?? '')
+    .normalize('NFKC')
+    .replace(/[₩,\s]/g, '')
+    .trim();
   if (!s) return { ok: false, reason: '금액을 적어주세요.' };
-  const m = s.match(/^(\d+(?:\.\d+)?)\s*(만원|만|원)?$/);
-  if (!m) return { ok: false, reason: '숫자만 적어주세요. 예: 100 (만원 단위)' };
-  let n = Number(m[1]);
+  let n = null;
+  // 억·천만·백만·만·천 복합 표기 (예: 1억2천, 1억2000만, 120만5천원, 2천만원)
+  const combo = s.match(/^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)천만)?(?:(\d+(?:\.\d+)?)백만)?(?:(\d+(?:\.\d+)?)십만)?(?:(\d+(?:\.\d+)?)만)?(?:(\d+(?:\.\d+)?)천)?(?:(\d+(?:\.\d+)?)백)?원?$/);
+  if (combo && combo.slice(1).some((v) => v !== undefined) && /[억천만]/.test(s)) {
+    // "1억2천"의 천은 천만, "120만5천"의 천은 천원이다 — 만 단위가 이미 나왔는지가 기준.
+    const manSeen = combo[2] !== undefined || combo[3] !== undefined || combo[4] !== undefined || combo[5] !== undefined;
+    const bigTail = combo[1] !== undefined && !manSeen; // 억 뒤 만 생략 표기만 천만·백만으로 읽는다
+    n = Number(combo[1] || 0) * 10000
+      + Number(combo[2] || 0) * 1000
+      + Number(combo[3] || 0) * 100
+      + Number(combo[4] || 0) * 10
+      + Number(combo[5] || 0)
+      + Number(combo[6] || 0) * (bigTail ? 1000 : 0.1)
+      + Number(combo[7] || 0) * (bigTail ? 100 : 0.01);
+  } else {
+    const m = s.match(/^(\d+(?:\.\d+)?)(만원|만|원)?$/);
+    if (!m) return { ok: false, reason: '숫자만 적어주세요. 예: 100 (만원 단위), 1억2천도 됩니다' };
+    n = Number(m[1]);
+    if (m[2] === '원' || (!m[2] && n >= 100000)) n = n / 10000; // 원 단위 입력
+    // 99999를 만원으로 읽으면 9.9억 입금이 된다 — 단위 없는 5자리 이상은 확인을 요구한다 (라운드13 QA)
+    if (!m[2] && n >= 10000) return { ok: false, reason: '금액이 큽니다. 만원 단위인지 확인해 주세요. 예: 100만원이면 100, 원 단위면 1000000원' };
+  }
   if (!Number.isFinite(n) || n <= 0) return { ok: false, reason: '0보다 큰 금액을 적어주세요.' };
-  if (m[2] === '원' || (!m[2] && n >= 100000)) n = n / 10000; // 원 단위 입력
-  // 99999를 만원으로 읽으면 9.9억 입금이 된다 — 단위 없는 5자리 이상은 확인을 요구한다 (라운드13 QA)
-  if (!m[2] && n >= 10000) return { ok: false, reason: '금액이 큽니다. 만원 단위인지 확인해 주세요. 예: 100만원이면 100, 원 단위면 1000000원' };
   if (n > 100000) return { ok: false, reason: '금액이 너무 큽니다. 만원 단위로 적어주세요. 예: 100' };
   const amount = Math.round(n * 10) / 10;
   if (!(amount > 0)) return { ok: false, reason: '금액이 너무 작습니다. 만원 단위로 적어주세요. 예: 100' };

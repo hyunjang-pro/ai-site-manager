@@ -6,7 +6,15 @@
 
 import { paidOf, normalizePaymentLog } from './payments.js';
 
+// 사진 본문(dataUrl)은 수백 KB라 지문에 그대로 넣으면 병합 비교가 무겁다.
+// 길이+전체 해시(FNV-1a)로 대신한다 — 본문이 다르면 지문도 달라진다.
+const hashText = (t) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i += 1) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `${t.length}:${(h >>> 0).toString(36)}`;
+};
 const stable = (v) => {
+  if (typeof v === 'string' && v.length > 512) return JSON.stringify(`#${hashText(v)}`);
   if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
   if (v && typeof v === 'object') {
     return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`;
@@ -137,6 +145,29 @@ export function analyzeMerge(currentCases = [], incomingCases = [], { deletedHer
   };
 }
 
+// 라운드107: 보낸 견적판과 사진은 지우는 기록이 아니라 쌓이는 기록이다.
+// 충돌에서 어느 쪽을 골라도 다른 쪽에만 있는 보낸 판·사진은 합쳐서 남긴다
+// (고른 쪽만 남기면 손님께 보낸 금액 기록이 조용히 사라질 수 있다).
+// 입금·합의는 삭제 의도가 있을 수 있어 합치지 않고 선택을 따른다.
+function unionAppendOnly(chosen, other) {
+  if (!other || chosen === other) return chosen;
+  const versionKey = (v) => v?.id || `${v?.sentAt || v?.at || ''}|${v?.label || ''}|${v?.finalPrice ?? v?.clientPrice ?? ''}`;
+  const photoKey = (ph) => ph?.id || `${ph?.name || ''}|${String(ph?.dataUrl || '').length}|${String(ph?.dataUrl || '').slice(-32)}`;
+  const union = (a, b, key) => {
+    const list = Array.isArray(a) ? [...a] : [];
+    const seen = new Set(list.map(key));
+    for (const item of Array.isArray(b) ? b : []) {
+      if (!seen.has(key(item))) { list.push(item); seen.add(key(item)); }
+    }
+    return list;
+  };
+  const quoteVersions = union(chosen.quoteVersions, other.quoteVersions, versionKey);
+  const photos = union(chosen.photos, other.photos, photoKey);
+  if (quoteVersions.length === (chosen.quoteVersions?.length || 0)
+    && photos.length === (chosen.photos?.length || 0)) return chosen;
+  return { ...chosen, quoteVersions, photos };
+}
+
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.
 // 결과 순서: 이 폰 순서 유지 + 새로 온 현장 뒤에 붙임. 어느 쪽 현장도 지우지 않는다.
 export function applyMerge(currentCases = [], incomingCases = [], choices = {}, { deletedHere = [], deletedThere = [] } = {}) {
@@ -148,8 +179,9 @@ export function applyMerge(currentCases = [], incomingCases = [], choices = {}, 
   const curIds = new Set(current.map((c) => c.id));
   const merged = current.filter((cur) => !(!inById.has(cur.id) && delThere.has(cur.id) && !hasMoney(cur))).map((cur) => {
     const inc = inById.get(cur.id);
-    if (!inc || caseFingerprint(cur) === caseFingerprint(inc)) return cur;
-    return choices?.[cur.id] === 'incoming' ? inc : cur;
+    if (!inc) return cur;
+    if (caseFingerprint(cur) === caseFingerprint(inc)) return cur;
+    return choices?.[cur.id] === 'incoming' ? unionAppendOnly(inc, cur) : unionAppendOnly(cur, inc);
   });
   for (const inc of incoming) {
     if (curIds.has(inc.id)) continue;
