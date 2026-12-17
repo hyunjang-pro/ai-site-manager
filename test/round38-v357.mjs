@@ -55,8 +55,8 @@ ok('전부 2020년 이후', cases.every((c) => c.date >= '2020-01-01'));
 
 // ── 2. 풀·임베딩 ──
 ok('풀 585/384/193/191 (extra5 +22, 미기록 중복 1 제거)',
-  POOL_META.collected === 656 && POOL_META.embedded === 455
-  && POOL_META.detail === 264 && POOL_META.nodetail === 191 && POOL_ROWS.length === 455,
+  POOL_META.collected === 679 && POOL_META.embedded === 477
+  && POOL_META.detail === 287 && POOL_META.nodetail === 190 && POOL_ROWS.length === 477,
   JSON.stringify(POOL_META));
 {
   const x5 = POOL_ROWS.filter((r) => String(r[0]).startsWith('X5-'));

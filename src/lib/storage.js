@@ -570,6 +570,9 @@ export function photoChars(state) {
   let total = 0;
   (state?.cases || []).forEach((c) => {
     (c.photos || []).forEach((p) => { total += String(p?.dataUrl || '').length; });
+    // 시공 후 미리보기 사진도 같은 저장 공간을 쓴다 (라운드66 P1-4)
+    total += String(c.preview?.before || '').length;
+    total += String(c.preview?.after || '').length;
   });
   return total;
 }
@@ -585,6 +588,7 @@ export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
     return closed(a) - closed(b) || String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''));
   });
   const stripIds = new Set();
+  const stripPreview = new Set();
   for (const c of order) {
     if (over <= 0) break;
     (c.photos || []).forEach((p, i) => {
@@ -595,33 +599,53 @@ export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
       over -= len;
       stripped += 1;
     });
+    for (const key of ['after', 'before']) {
+      if (over <= 0) break;
+      const len = String(c.preview?.[key] || '').length;
+      if (!len) continue;
+      stripPreview.add(`${c.id}:${key}`);
+      over -= len;
+      stripped += 1;
+    }
   }
   const cases = (state.cases || []).map((c) => ({
     ...c,
     photos: (c.photos || []).map((p, i) => (stripIds.has(`${c.id}:${i}`)
       ? { ...p, dataUrl: '', strippedForStorage: true }
       : p)),
+    preview: c.preview ? {
+      ...c.preview,
+      ...(stripPreview.has(`${c.id}:before`) ? { before: '', beforeStrippedForStorage: true } : {}),
+      ...(stripPreview.has(`${c.id}:after`) ? { after: '', afterStrippedForStorage: true } : {}),
+    } : c.preview,
   }));
   return { state: { ...state, cases }, stripped, total };
 }
 
-export function saveState(state) {
+// 저장 결과 상세 (라운드68) — 사진이 비워졌는지, 왜 실패했는지 화면이 안내할 수 있게.
+export function saveStateDetailed(state) {
   const attempts = [PHOTO_BUDGET_CHARS, 1_600_000, 0];
+  let lastError = null;
   for (const budget of attempts) {
     try {
-      const { state: pruned } = prunePhotosForStorage(state, budget);
+      const { state: pruned, stripped } = prunePhotosForStorage(state, budget);
       const previous = localStorage.getItem(STORAGE_KEY);
       if (previous && parseStoredState(previous)) {
         try { localStorage.setItem(BACKUP_STORAGE_KEY, previous); } catch (e) { /* 백업 실패는 본저장을 막지 않는다 */ }
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
-      return true;
+      return { ok: true, strippedPhotos: stripped, budgetUsed: budget };
     } catch (e) {
+      lastError = e;
       // 용량 초과면 사진 예산을 줄여 다시 시도한다
       if (budget === 0) console.warn('저장 실패', e);
     }
   }
-  return false;
+  return { ok: false, strippedPhotos: 0, budgetUsed: 0, errorName: lastError?.name || 'unknown' };
+}
+
+export function saveState(state) {
+  return saveStateDetailed(state).ok;
 }
 
 export function resetState() {

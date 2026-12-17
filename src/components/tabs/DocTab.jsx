@@ -10,6 +10,7 @@ import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import { getSupplier, saveSupplier } from '../../lib/supplier.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
+import { makeGateBypass, gateBypassValid } from '../../lib/gateBypass.js';
 
 const LETTERS = [
   { id: 'estimate', label: '견적 안내 문자', build: (c, calc, design, completedCases, useStrength) => estimateSms(c, calc, completedCases, useStrength) },
@@ -79,9 +80,9 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       lines: (doc.lines || []).map((l) => ({ name: l.name, desc: l.desc, amount: Math.round(l.amount) })),
       clauses: doc.clauses || [], excluded: doc.excluded || [],
       identifyComplete: calc.identifyComplete === true, identifyMissing: calc.identifyMissing || [],
-      finalQuote: c.finalQuote === true, gateBypass: c.gateBypass?.reason ? { reason: c.gateBypass.reason } : null,
+      finalQuote: c.finalQuote === true, gateBypass: gateBypassValid(c, calc) ? { reason: c.gateBypass.reason, at: c.gateBypass.at || '', signature: c.gateBypass.signature } : null,
     };
-    if (sent) recordFunnel({ type: c.gateBypass?.reason ? 'gate-bypass' : 'sent', trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
+    if (sent) recordFunnel({ type: gateBypassValid(c, calc) ? 'gate-bypass' : 'sent', trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
     update({ quoteVersions: [...versions, snap] });
     showToast?.(sent ? `${no}번째 견적을 보낸 것으로 기록했습니다` : `${no}번째 견적을 저장했습니다`);
   };
@@ -94,12 +95,15 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           <button type="button" onClick={() => update({ finalQuote: true })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>최종 견적</button>
         </div>
         {!calc.identifyComplete ? <p className="mt-2 text-sm font-semibold leading-6 text-amber-900">남은 확인: {(calc.identifyMissing || []).join(', ') || '현장 확인'} — 최종 견적은 확인을 끝내거나 아래 우회 사유를 남겨야 보낼 수 있어요.</p> : <p className="mt-2 text-sm font-semibold text-emerald-800">현장 식별이 끝나 최종 견적으로 보낼 수 있어요.</p>}
+        {c.gateBypass?.reason && !gateBypassValid(c, calc) ? (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold leading-6 text-amber-900">전에 남긴 우회 사유는 금액·범위가 바뀌어 더 이상 적용되지 않아요. 필요하면 아래에서 다시 골라 주세요.</p>
+        ) : null}
         {(!calc.identifyComplete || calc.belowFloor) ? (
           <div className="mt-3">
-            <p className="mb-1.5 text-sm font-bold text-ink">급해서 그대로 보내야 하면 사유를 골라 주세요 (기록에 남아요)</p>
+            <p className="mb-1.5 text-sm font-bold text-ink">급해서 그대로 보내야 하면 사유를 골라 주세요 (지금 금액·범위에만 적용되고, 금액을 더 깎으면 다시 골라야 해요)</p>
             <div className="flex flex-wrap gap-2">
               {['손님이 급하다고 함', '현장에서 눈으로 확인함', '금액을 다시 확인함', '기타 사유'].map((r) => (
-                <button key={r} type="button" onClick={() => update({ gateBypass: c.gateBypass?.reason === r ? null : { reason: r, at: new Date().toISOString() } })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', c.gateBypass?.reason === r ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
+                <button key={r} type="button" onClick={() => update({ gateBypass: (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? null : makeGateBypass(c, calc, r) })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
               ))}
             </div>
           </div>

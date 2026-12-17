@@ -4,6 +4,8 @@
 // 하이라이트, 도기만 모드의 죽은 포함 토글, 모드를 오갈 때 남는 프리미엄·
 // 부분방수·제외 플래그 같은 상태 이월이 생겼다.
 
+import { kitchenDemoOnly } from './scope.js';
+
 const clean = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ');
 
 // "도기만 교체, 타일은 그대로요" — 타일을 남긴다는 말은 도기만과 모순이 아니다.
@@ -211,6 +213,13 @@ export function constructionQuestions(c, trade = c?.trade) {
       else if (shared === 'separate') answered.push({ id: 'sharedDemolition', axis: '욕실 철거', label: '별도로 계산' });
     }
   }
+  const scopesAll = Array.isArray(c?.subScopes) ? c.subScopes : [];
+  const hasKitchen = (trade === 'kitchen' || scopesAll.includes('kitchen')) && !kitchenDemoOnly(c);
+  if (hasKitchen) {
+    const lenAnswered = c?.kitchen?.lengthAnswered === true && Number(c?.kitchen?.lengthM) > 0;
+    groups.push({ id: 'kitchenLength', label: '주방 길이', answered: lenAnswered });
+    if (lenAnswered) answered.push({ id: 'kitchenLength', axis: '주방 길이', label: `${c.kitchen.lengthM}m` });
+  }
   const hasKitchenShared = sharedKitchenDemolitionApplicable(c, trade);
   if (hasKitchenShared) {
     const sharedK = c?.kitchen?.sharedDemolition || '';
@@ -221,8 +230,9 @@ export function constructionQuestions(c, trade = c?.trade) {
   return {
     hasWall,
     hasBath,
+    hasKitchen,
     hasKitchenShared,
-    hasConstructionQ: hasWall || hasBath || hasKitchenShared,
+    hasConstructionQ: hasWall || hasBath || hasKitchenShared || hasKitchen,
     groups,
     unansweredCount: groups.filter((g) => !g.answered).length,
     answered,
@@ -235,6 +245,13 @@ export function constructionPatch(c, action) {
   const wp = { ...(c?.wallpaper || {}) };
   const bath = { ...(c?.bathroom || {}) };
   const kitchen = { ...(c?.kitchen || {}) };
+  if (typeof action === 'string' && action.startsWith('kitchenLength:') && action !== 'kitchenLength:unknown') {
+    const m = Number(action.slice('kitchenLength:'.length));
+    if (Number.isFinite(m) && m >= 0.5 && m <= 12) {
+      return { kitchen: { ...kitchen, lengthM: m, lengthAnswered: true, lengthUnknown: false } };
+    }
+    return {};
+  }
   switch (action) {
     case 'wpTier:basic':
     case 'wpTier:mid':
@@ -272,6 +289,37 @@ export function constructionPatch(c, action) {
       }
       return { bathroom: next, tileRemain: nextMode === 'overlay' };
     }
+    case 'bathMethod:toiletOnly':
+    case 'bathMethod:basinOnly':
+    case 'bathMethod:bothFixtures': {
+      // 단독 도기 (라운드66) — 답사 탭도 2단계와 같은 전환 규칙을 쓴다.
+      const fixture = action === 'bathMethod:toiletOnly' ? 'toilet' : action === 'bathMethod:basinOnly' ? 'basin' : 'both';
+      return {
+        bathroom: {
+          ...bath, mode: 'singleFixture', method: 'full', methodAnswered: true, methodSource: 'parent',
+          fixture, fixtureCount: bath.fixtureCount || 1,
+          partialWaterproof: false, premium: '',
+          includeDemolition: true, includeWaterproof: true, includeWaste: true,
+          includeAnswered: false, sharedDemolition: '',
+        },
+        tileRemain: false,
+      };
+    }
+    case 'bathMethod:unknown':
+      // 모름으로 돌리면 계산도 모름이어야 한다 — 덧방(tileRemain)·제외 플래그 잔존 금지 (라운드66)
+      return {
+        bathroom: {
+          ...bath, mode: '', method: 'unknown', methodAnswered: false,
+          fixture: '', fixtureCount: 0, partialWaterproof: false, premium: '',
+          includeDemolition: true, includeWaterproof: true, includeWaste: true,
+          includeAnswered: false, sharedDemolition: '',
+        },
+        tileRemain: false,
+      };
+    case 'wpTier:unknown':
+      return { wallpaper: { ...wp, baseTier: 'unknown', baseTierAnswered: false } };
+    case 'kitchenLength:unknown':
+      return { kitchen: { ...kitchen, lengthM: 0, lengthAnswered: false, lengthUnknown: true } };
     case 'bathPremium':
       if (['fixtureOnly', 'singleFixture'].includes(effectiveBathroomMode(c))) return {};
       return { bathroom: { ...bath, premium: bath.premium === 'premium600' ? '' : 'premium600' } };
@@ -352,6 +400,8 @@ export function resetConstructionAnswer(c, id) {
       return { bathroom: { ...bath, sharedDemolition: '', includeAnswered: false } };
     case 'sharedKitchenDemolition':
       return { kitchen: { ...kitchen, sharedDemolition: '' } };
+    case 'kitchenLength':
+      return { kitchen: { ...kitchen, lengthM: 0, lengthAnswered: false, lengthUnknown: false } };
     default:
       return {};
   }

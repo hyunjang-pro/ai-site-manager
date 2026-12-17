@@ -12,7 +12,9 @@ const BidsScreen = lazy(() => import('./components/BidsScreen.jsx'));
 import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
-import { loadState, saveState, newCase, composeCase, mergeCasePatch } from './lib/storage.js';
+import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch } from './lib/storage.js';
+import { detectExternalChange, storageUsage } from './lib/storageSync.js';
+import { STORAGE_KEY } from './lib/constants.js';
 import { BIDS, bidStats, bidToCase } from './lib/bids.js';
 import { setGeminiKey } from './lib/geminiKey.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
@@ -34,6 +36,9 @@ export default function App() {
   useEffect(() => { applyBigText(bigText); }, [bigText]);
   const [newCaseOpen, setNewCaseOpen] = useState(false);
   const [savedAt, setSavedAt] = useState('');
+  const [externalState, setExternalState] = useState(null); // 다른 화면이 바꾼 장부 (충돌 후보)
+  const [saveFailed, setSaveFailed] = useState(false);
+  const strippedToastRef = useRef(false);
   // 부모님·가족 폰에 보낸 #share= 링크 — 잠금을 풀 때 자동 적용한다
   const [pendingShare, setPendingShare] = useState(() => readShareHash() || readStashedShare());
   // 부모님 폰으로 보낸 AI 키 링크(#key=) — 열자마자 해시를 지우고 확인 화면만 띄운다
@@ -71,15 +76,37 @@ export default function App() {
     };
   }, []);
 
+  // 다른 탭·화면이 장부를 바꾸면 조용히 덮지 않고 고르게 한다 (라운드68)
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      const external = detectExternalChange(e.newValue, stateRef.current);
+      if (external) setExternalState(external);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     const t = setTimeout(() => {
-      const ok = saveState(state);
-      if (ok) setSavedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
-      // 저장이 막히면(iOS 사파리 사생활 보호·용량 초과) 조용히 넘기지 않고 알려 준다
-      else showToast('저장 공간이 부족해 저장하지 못했습니다 — 사진을 줄이거나 설정에서 초기화해 주세요');
+      // 충돌 후보가 떠 있는 동안은 자동저장으로 다른 화면 내용을 덮지 않는다
+      if (externalState) return;
+      const result = saveStateDetailed(state);
+      if (result.ok) {
+        setSaveFailed(false);
+        setSavedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
+        if (result.strippedPhotos > 0 && !strippedToastRef.current) {
+          strippedToastRef.current = true;
+          showToast('저장 공간이 부족해 오래된 현장 사진 본문을 비우고 저장했습니다 — 장부 숫자는 그대로입니다');
+        }
+      } else {
+        // 저장이 막히면(iOS 사파리 사생활 보호·용량 초과) 조용히 넘기지 않고 알려 준다
+        setSaveFailed(true);
+        showToast('저장하지 못했습니다 — 아래 안내를 확인해 주세요');
+      }
     }, 350);
     return () => clearTimeout(t);
-  }, [state]);
+  }, [state, externalState]);
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -259,7 +286,43 @@ export default function App() {
             </div>
             {screen === 'case' ? null : (
             <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-3">
-              {screen === 'bids' ? (
+              {externalState || saveFailed ? (
+        <div className="mx-auto max-w-3xl px-4 pt-3 no-print">
+          {externalState ? (
+            <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300" role="alert">
+              <p className="text-lg font-medium leading-7 text-ink">다른 화면에서 장부가 바뀌었어요</p>
+              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
+                이 화면 내용과 달라서 자동으로 덮지 않았습니다. 어느 쪽을 쓸지 골라 주세요. 고르기 전까지 이 화면 변경은 저장되지 않아요.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" className="min-h-14 rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
+                  onClick={() => { setState(loadState()); setExternalState(null); showToast('다른 화면 내용을 불러왔습니다'); }}>
+                  다른 화면 내용 불러오기
+                </button>
+                <button type="button" className="min-h-14 rounded-2xl bg-white px-3 text-base font-medium text-ink ring-1 ring-slate-300"
+                  onClick={() => { setExternalState(null); showToast('이 화면 내용을 저장합니다 — 다른 화면 변경은 덮입니다'); }}>
+                  이 화면 내용 쓰기
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {saveFailed ? (
+            <div className="mt-2 rounded-2xl bg-rose-50 p-4 ring-1 ring-rose-300" role="alert">
+              <p className="text-lg font-medium leading-7 text-ink">이 폰에 저장하지 못했어요</p>
+              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
+                저장 공간이 찼거나 브라우저가 저장을 막고 있어요 (지금 장부 크기 약 {storageUsage(state).pct}%).
+                앱을 닫기 전에 설정에서 장부 파일로 저장해 두고, 오래된 현장 사진을 지워 주세요. 지금 화면 내용은 아직 남아 있어요.
+              </p>
+              <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
+                onClick={() => setSettingsOpen(true)}>
+                설정 열어 장부 파일로 저장하기
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {screen === 'bids' ? (
                 <span className="truncate">안동·경북 실제 공고 · 수집일 기준</span>
               ) : (
                 <>

@@ -892,6 +892,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
     'bathInclude:demolition', 'bathInclude:waterproof', 'bathInclude:waste',
     'sharedDemolition:included', 'sharedDemolition:separate',
     'sharedKitchenDemolition:included', 'sharedKitchenDemolition:separate',
+    'kitchenLength:2.4', 'kitchenLength:3.2', 'kitchenLength:3.6', 'kitchenLength:4.2',
   ];
   // 큰 금액 변동 버튼의 답별 금액 미리보기 — 부른 금액·직접 입력가가 있으면 숨긴다.
   const constructionPreview = useMemo(() => {
@@ -1045,8 +1046,8 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
   // '답한 것' 목록에서 바꾸기로 다시 연다. 토글 그룹은 openId로 붙잡아 여러 번
   // 눌러 본 뒤 '다음으로'로 넘긴다.
   const constructionBlocks = (() => {
-    const { hasWall, hasBath, hasKitchenShared } = constructionQ;
-    if (!hasWall && !hasBath && !hasKitchenShared) return [];
+    const { hasWall, hasBath, hasKitchen, hasKitchenShared } = constructionQ;
+    if (!hasWall && !hasBath && !hasKitchen && !hasKitchenShared) return [];
     const act = (action, groupId, keepOpen = false) => {
       update && update(constructionPatch(c, action));
       setOpenId(keepOpen ? groupId : '');
@@ -1149,6 +1150,28 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
             <SmallButton variant={sel(shared === 'separate')} onClick={() => act('sharedDemolition:separate', 'sharedDemolition')}>욕실 철거는 별도예요{price('sharedDemolition:separate')}</SmallButton>
           </>
         ),
+      });
+    }
+    const kitchenLenAnswered = c.kitchen?.lengthAnswered === true && Number(c.kitchen?.lengthM) > 0;
+    if (hasKitchen && (!kitchenLenAnswered || openId === 'kitchenLength')) {
+      blocks.push({
+        id: 'kitchenLength', label: '주방 길이',
+        node: refBlock(`싱크대 길이는 몇 m예요?${kitchenLenAnswered ? '' : ' (지금은 3.2m 가정 계산)'}`, (
+          <>
+            {swingNote}
+            {[2.4, 3.2, 3.6, 4.2].map((m) => (
+              <SmallButton key={m} variant={sel(Number(c.kitchen?.lengthM) === m && kitchenLenAnswered)}
+                onClick={() => {
+                  const patch = constructionPatch(c, `kitchenLength:${m}`);
+                  update && update(calc.trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch);
+                  setOpenId('');
+                }}>
+                {m}m쯤{price(`kitchenLength:${m}`)}
+              </SmallButton>
+            ))}
+            <SmallButton variant={sel(c.kitchen?.lengthUnknown === true)} onClick={() => act('kitchenLength:unknown', 'kitchenLength')}>아직 몰라요 — 답사에서 재 볼게요</SmallButton>
+          </>
+        )),
       });
     }
     if (showSharedKitchen && (!sharedK || openId === 'sharedKitchenDemolition')) {

@@ -11,6 +11,8 @@ import { buildKeyUrl } from '../lib/keyShare.js';
 import { buildBackup, supplierFromBackup } from '../lib/backup.js';
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
+import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
+import { computeEstimate } from '../lib/pricing.js';
 import { BigButton, ConfirmSheet, Details, Field, Fold, Modal, Segmented, Select, SmallButton, TextInput, Toggle, cx } from './ui.jsx';
 
 const GROUP_ICON = {
@@ -138,6 +140,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         useAi: !!apiKey.trim(),
         agencyFeeRate: Number(agencyFeeRate) || 10,
         rates: normalizedRates,
+        ratesConfirmed: markChangedRatesConfirmed(prev.settings.ratesConfirmed, snapshotRef.current?.rates, normalizedRates),
       },
     }));
     setGeminiKey(apiKey.trim());
@@ -229,6 +232,52 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
       {/* 우리 집 기본 단가표 */}
       <div className="rounded-2xl bg-slate-50 p-3.5">
         
+        {(() => {
+          const guide = rateGuideStatus(rates, state.settings.ratesConfirmed, state.settings.rateGuideDismissedUntil);
+          if (!guide.show) return null;
+          const sample = (r) => Math.round(computeEstimate({
+            calibrationVersion: 3, trade: 'demolition', sizeValue: '24', sizeUnit: '평',
+            notes: '24평 상가 전체 철거', unitPriceSnapshot: r, survey: { protectLevel: true },
+          }).clientPrice);
+          const beforeSample = snapshotRef.current ? sample(snapshotRef.current.rates) : null;
+          const afterSample = sample(normalizeRates(rates));
+          return (
+            <div className="mb-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
+              <p className="text-lg font-medium leading-7 text-ink">우리 집 단가, 아직 안 넣은 게 {guide.pending.length}개예요</p>
+              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
+                안 넣어도 앱은 됩니다. 다만 기본값으로 계산돼서 실제와 다를 수 있어요. 아래 칸에서 우리 실제 값으로 바꾸거나, 기본값이 맞으면 그대로 두셔도 됩니다.
+              </p>
+              <ul className="mt-2 space-y-1">
+                {guide.pending.map((r) => (
+                  <li key={r.key} className="text-base font-medium leading-7 text-ink">
+                    · {r.label} — 지금 기본 {r.defaultValue}{r.unit.replace('만원', '만')} <span className="font-medium text-ink-3">({r.why})</span>
+                  </li>
+                ))}
+              </ul>
+              {beforeSample !== null && beforeSample !== afterSample ? (
+                <p className="mt-2 rounded-xl bg-white px-3 py-2 text-base font-medium leading-7 text-ink">
+                  바꾸신 단가로 예시 현장(24평 철거) 금액이 {beforeSample.toLocaleString('ko-KR')}만원 → {afterSample.toLocaleString('ko-KR')}만원으로 바로 바뀝니다. 아래 저장하기를 누르면 지금 현장에도 반영돼요.
+                </p>
+              ) : null}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" className="min-h-14 rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
+                  onClick={() => {
+                    setState((prev) => ({ ...prev, settings: { ...prev.settings, ratesConfirmed: confirmRateDefaults(prev.settings.ratesConfirmed) } }));
+                    showToast('기본값이 맞는 것으로 적었습니다 — 나중에 바꿔도 됩니다');
+                  }}>
+                  기본값이 맞아요
+                </button>
+                <button type="button" className="min-h-14 rounded-2xl bg-white px-3 text-base font-medium text-ink ring-1 ring-slate-300"
+                  onClick={() => {
+                    setState((prev) => ({ ...prev, settings: { ...prev.settings, rateGuideDismissedUntil: Date.now() + RATE_GUIDE_SNOOZE_MS } }));
+                    showToast('한 달 동안 이 안내를 안 보여드립니다');
+                  }}>
+                  나중에 할게요
+                </button>
+              </div>
+            </div>
+          );
+        })()}
         <p className="mt-1 text-sm leading-6 text-ink-2">
           우리 집 실제 단가를 넣으세요. 저장하면 <b>지금 보고 있는 현장 금액·신호등</b>에도 바로 반영됩니다.
           이미 손님에게 보낸 견적서와 합의한 금액은 바뀌지 않습니다.

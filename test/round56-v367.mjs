@@ -55,7 +55,10 @@ ok(storage.loadState().cases[0].title === '복구확인', '깨진 저장본에�
 const { docGate } = await import('../src/lib/docs.js');
 const wpFinal = computeEstimate({ ...base, trade: 'wallpaper', sizeValue: '24', sizeUnit: '평', notes: '24평 도배' });
 ok(docGate({ finalQuote: true, notes: '24평 도배' }, wpFinal, 'quote').ok === false, '최종 견적+바탕 무답 발송 차단');
-ok(docGate({ finalQuote: true, gateBypass: { reason: '손님이 급하다고 함' }, notes: '24평 도배' }, wpFinal, 'quote').missing.every((m) => !m.includes('최종 견적으로')), '우회 사유 기록 시 식별 게이트 통과');
+const { makeGateBypass } = await import('../src/lib/gateBypass.js');
+const wpCase = { finalQuote: true, notes: '24평 도배' };
+ok(docGate({ ...wpCase, gateBypass: makeGateBypass(wpCase, wpFinal, '손님이 급하다고 함') }, wpFinal, 'quote').missing.every((m) => !m.includes('최종 견적으로')), '서명 우회 사유 기록 시 식별 게이트 통과');
+ok(docGate({ ...wpCase, gateBypass: { reason: '손님이 급하다고 함' } }, wpFinal, 'quote').missing.some((m) => m.includes('최종 견적으로')), '서명 없는 옛 우회는 무효');
 const floorPlain = computeEstimate({ ...base, trade: 'wallpaper', sizeValue: '24', sizeUnit: '평', notes: '24평 강마루만' });
 const floorExtra = computeEstimate({ ...base, trade: 'wallpaper', sizeValue: '24', sizeUnit: '평', notes: '24평 강마루 걸레받이 교체 바닥 수평 보수' });
 ok(floorExtra.items.some((i) => i.id === 'skirting') && floorExtra.items.some((i) => i.id === 'floor_leveling') && floorExtra.totalDirectCost > floorPlain.totalDirectCost, '마루 걸레받이·수평보수 조건부 줄 분리');

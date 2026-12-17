@@ -21,9 +21,10 @@ import { computeLifting, needsLadder } from './engine/lifting.js';
 import { estimateInterval } from './engine/interval.js';
 import { josa } from './josa.js';
 import { resolvePlace } from './place.js';
-import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, effectiveBathroomMode, singleFixtureOf } from './construction.js';
+import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, effectiveBathroomMode, singleFixtureOf, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from './construction.js';
 import { processPlan } from './process.js';
 import { customerQuestions, siteChecklist, estimateStage } from './identifyStage.js';
+import { identifyMissingAxes } from './identifyAxes.js';
 export { computeLifting, needsLadder };
 
 export const MAN = 10000; // 원 → 만원
@@ -551,7 +552,7 @@ export function computeEstimate(c, opts = {}) {
       materialTotal += skirtCost;
       items.push({ id: 'skirting', category: '자재', name: `걸레받이 (${skirtM}m)`, detail: `${pyung}평 × 약 3m/평 × 0.65만 (자재·시공 포함 잠정)`, amount: skirtCost });
     }
-    if (useFloor && /(?:바닥\s*)?(?:수평\s*보수|면\s*고르기|수평\s*작업)/.test(ownNotes)) {
+    if (useFloor && (/(?:바닥\s*)?(?:수평\s*보수|면\s*고르기|수평\s*작업)/.test(ownNotes) || c?.survey?.floorBase === 'leveling')) {
       laborTotal += 20;
       items.push({ id: 'floor_leveling', category: '노무', name: '바닥 수평 보수', detail: '면 고르기·수평 보수 정액 (A사례 관측 20만, 잠정)', amount: 20 });
     }
@@ -724,7 +725,7 @@ export function computeEstimate(c, opts = {}) {
         { id: 'waste', category: '폐기물', name: '싱크대 폐기물 반출', detail: `해체·상차·운반·처리 포함`, amount: K.demoOnlyWaste }
       );
     } else {
-    const meters = sizeUnit === 'm' && sizeVal > 0 ? sizeVal : 3.2;
+    const meters = Number(c?.kitchen?.lengthM) > 0 ? Number(c.kitchen.lengthM) : sizeUnit === 'm' && sizeVal > 0 && c?.sizeEstimated !== true ? sizeVal : 3.2;
     const K = MATERIAL_RATES.kitchen;
     // 상판만 교체 — 싱크대 상·하부장은 그대로 두고 상판값(60만/m)을 넣으면 541만이 나간다.
     // 단 '싱크대+상판 교체'처럼 싱크대도 함께 말하면 상판만으로 읽지 않는다 (라운드17 오독).
@@ -1226,7 +1227,8 @@ export function computeEstimate(c, opts = {}) {
     const notesN = normalizeNumerals(notes);
     const kans = Math.max(1, Number((notesN.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+)\s*칸/) || [])[1])
       || Number((notesN.match(/(\d+)\s*칸\s*(?:욕실|화장실)/) || [])[1]) || 1);
-    const kitchenMeters = sizeUnit === 'm' && sizeVal > 0 && scopes.includes('kitchen') ? sizeVal
+    const kitchenMeters = Number(c?.kitchen?.lengthM) > 0 ? Number(c.kitchen.lengthM)
+      : sizeUnit === 'm' && sizeVal > 0 && scopes.includes('kitchen') && c?.sizeEstimated !== true ? sizeVal
       : Number((notesN.match(/(?:싱크대|주방)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1])
       || Number((notesN.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1]) || 3.2;
     const tileSqm = Number((notes.match(/타일[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 12;
@@ -2058,7 +2060,8 @@ export function computeEstimate(c, opts = {}) {
   // 규모 미정 판정은 한 곳에서 — 비어 있거나 '모름'이거나, 분류가 채운 가정 규모
   // (sizeEstimated, 라운드12 전 현장은 가정값이 sizeValue에 남아 있다)면 미정이다.
   // 게이트·문서·구간 추정이 전부 이 값을 본다.
-  const calcSizeUnknown = !isPartialJob && (c?.sizeEstimated === true || !sizeVal || sizeUnit === '모름');
+  const kitchenLengthKnown = trade === 'kitchen' && c?.kitchen?.lengthAnswered === true && Number(c?.kitchen?.lengthM) > 0;
+  const calcSizeUnknown = !isPartialJob && !kitchenLengthKnown && (c?.sizeEstimated === true || !sizeVal || sizeUnit === '모름');
   if (!c?.photos?.length) missingInfos.push('현장 사진');
   // 부분 철거는 품목·수량이 곧 규모다 — '공사 규모·층수'를 비었다고 보지 않는다
   if (calcSizeUnknown) missingInfos.push('공사 규모');
@@ -2132,31 +2135,30 @@ export function computeEstimate(c, opts = {}) {
   const safeBuffer = SAFE_BUFFER[trade] ?? 0.35;
   const safeFloor = Math.ceil((totalDirectCost * (1 + safeBuffer)) / 0.92);
   const floorPrice51 = Math.ceil(costWithBuffer / 0.92);
-  // 식별 완료 판정 — 공종별 핵심 질문에 답했는가 (오차율 15% 목표의 전제)
-  const identifyMissing = (() => {
-    const missing = [];
-    if (calcSizeUnknown) missing.push('규모');
-    const scopes = Array.isArray(c?.subScopes) ? c.subScopes : [];
-    const has = (t) => trade === t || scopes.includes(t);
-    if (has('demolition')) {
-      const f = intervalFacts;
-      if (!f.scopeConfirmed) missing.push('철거 범위');
-      if (!f.wasteKnown) missing.push('폐기물 책임');
-      if (!f.placeKnown) missing.push('장소');
-      // 기간은 게이트 제외(회의 결정): 모르면 구간만 넓히고 식별 완료를 막지 않는다.
-      if (f.subsidyNeeded && !f.subsidyKnown) missing.push('지원금');
-      if (f.restoreBaselineNeeded && !f.restoreBaselineKnown) missing.push('원복 기준선');
-    }
-    if (has('wallpaper') && c?.wallpaper?.baseTierAnswered !== true) missing.push('도배 바탕');
-    if (has('bathroom') && c?.bathroom?.methodAnswered !== true) missing.push('욕실 방식');
-    if (trade === 'combined' && !scopes.length) missing.push('공종 범위');
-    return [...new Set(missing)];
-  })();
+  // 식별 완료 판정 — 단일 표(identifyAxes)를 본다 (라운드66 P0-1·P0-2).
+  // 복합·부분 철거 답도 c에서 직접 읽고, 전용 축 없는 공종은 현장 조건 확인이 필요하다.
+  const identifyMissing = identifyMissingAxes(c, {
+    trade,
+    sizeUnknown: calcSizeUnknown,
+    sizeVal,
+    sizeUnit,
+    partialDemolition: demolitionKind === 'partial',
+  });
+  // 줄 편집 자기참조 하한 방지 (라운드66 P1-1): 편집으로 원가를 크게 깎으면
+  // 하한도 같이 내려가 경고가 사라졌다. 편집 전 엔진 원가 기준 하한을 따로
+  // 두고, 원가가 30% 이상 줄었으면 그 하한 아래를 적자 위험으로 본다.
+  const engineDirectCost = Math.round(items
+    .filter((i) => !i.conditional && !(Array.isArray(c?.excludedItems) && (c.excludedItems.includes(i.id) || c.excludedItems.includes(i.key))))
+    .reduce((sum, i) => sum + (Number(i.engineAmount ?? i.amount) || 0), 0));
+  const engineFloorPrice = engineDirectCost > 0 ? Math.ceil((engineDirectCost * (1 + (bufferRate || 0) / 100)) / 0.92) : floorPrice51;
+  const lineEditShrinkPct = engineDirectCost > 0
+    ? Math.max(0, Math.round(((engineDirectCost - totalDirectCost) / engineDirectCost) * 1000) / 10) : 0;
+  const effectiveFloorPrice = lineEditShrinkPct >= 30 ? Math.max(floorPrice51, engineFloorPrice) : floorPrice51;
   const identifyComplete = identifyMissing.length === 0;
-  const safetyLevel = clientPrice > 0 && clientPrice < floorPrice51 ? 'danger'
+  const safetyLevel = clientPrice > 0 && clientPrice < effectiveFloorPrice ? 'danger'
     : !identifyComplete ? 'unknown'
     : clientPrice >= safeFloor ? 'safe' : 'caution';
-  const safetyMessage = safetyLevel === 'danger' ? `이 아래로 받으면 적자 위험이에요 (하한 ${floorPrice51.toLocaleString('ko-KR')}만원)`
+  const safetyMessage = safetyLevel === 'danger' ? `이 아래로 받으면 적자 위험이에요 (하한 ${effectiveFloorPrice.toLocaleString('ko-KR')}만원${lineEditShrinkPct >= 30 ? ` · 줄 편집으로 원가가 ${lineEditShrinkPct}% 줄었어요` : ''})`
     : safetyLevel === 'unknown' ? '범위를 확인해야 안전선을 정할 수 있어요 — 확인 질문에 먼저 답해 주세요'
     : safetyLevel === 'safe' ? `이 정도 받으면 적자는 아니에요 (안전선 ${safeFloor.toLocaleString('ko-KR')}만원)`
     : `남을 수도, 모자랄 수도 있어요 — 안전선 ${safeFloor.toLocaleString('ko-KR')}만원 쪽이 안전해요`;
@@ -2275,7 +2277,11 @@ export function computeEstimate(c, opts = {}) {
     minimumDefense: Math.ceil(costWithBuffer / 0.92),
     // 하한(원가+최소마진 8%) — 이 아래로 부르면 적자 위험. 가격 인하와 분리해 고정한다(라운드46).
     floorPrice: floorPrice51,
-    belowFloor: clientPrice > 0 && clientPrice < floorPrice51,
+    belowFloor: clientPrice > 0 && clientPrice < effectiveFloorPrice,
+    engineDirectCost,
+    engineFloorPrice,
+    effectiveFloorPrice,
+    lineEditShrinkPct,
     safeFloor,
     safeBuffer,
     safetyLevel,

@@ -32,7 +32,14 @@ export function buildShowModel(c, calc, design, waste) {
     vat: Number(doc.vat) || 0,
     supplierName: doc.supplier?.name || '',
     supplierPhone: doc.supplier?.phone || '',
-    isPrelim: c?.stage === 'prelim',
+    // 게이트 (라운드66 P0-4): 단계와 무관하게 식별 미완·규모 미정·하한 아래면
+    // 가견적으로 표시한다. 확정 합계처럼 캡처되는 경로를 막는다.
+    isPrelim: c?.stage === 'prelim' || calc?.identifyComplete === false
+      || calc?.sizeUnknown === true || calc?.belowFloor === true,
+    prelimReasons: [
+      ...(calc?.identifyComplete === false ? ['현장 확인이 아직 끝나지 않았어요'] : []),
+      ...(calc?.sizeUnknown === true ? ['공사 규모가 아직 정해지지 않았어요'] : []),
+    ],
   };
 }
 

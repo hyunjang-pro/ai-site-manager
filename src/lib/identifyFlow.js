@@ -7,7 +7,7 @@ export const IDENTIFY_ORDER = [
   'scale', 'scopeCheck', 'coherence', 'sizeUnknown',
   'place', 'scope', 'restoreBaseline', 'restoreGate',
   'waste', 'subsidy', 'duration', 'breaking',
-  'wallpaperBase', 'bathroomMethod', 'bathroomInclude',
+  'wallpaperBase', 'bathroomMethod', 'bathroomInclude', 'kitchenLength', 'floorBase',
   'sharedDemolition', 'sharedKitchenDemolition',
   'floor', 'size',
 ];

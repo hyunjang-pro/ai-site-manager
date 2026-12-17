@@ -16,6 +16,8 @@ import { josa } from './josa.js';
 import { clientDocForbidden, copyGateForText, sanitizeVendorText } from './copyGuard.js';
 import { stripNegatedScope, wholeScopeDeclaration } from './engine/text.js';
 import { identifyGate, restoreAckSignature } from './place.js';
+import { gateBypassValid } from './gateBypass.js';
+import { asbestosGateBlocked } from './identifyAxes.js';
 export { restoreAckSignature };
 
 export { clientDocForbidden, copyGateForText, sanitizeVendorText };
@@ -774,13 +776,18 @@ export function docGate(c, calc, kind, text = '') {
   // 소프트 게이트 (라운드51): 가견적은 구간 표시로 허용, 최종 견적 단계에서만
   // 식별 미완을 막는다. 사유를 남긴 우회(gateBypass.reason)는 기록으로 허용한다.
   if (['quote', 'estimate'].includes(kind) && c?.finalQuote === true && calc?.identifyComplete === false
-    && !String(c?.gateBypass?.reason || '').trim()) {
+    && !gateBypassValid(c, calc)) {
     missing.push('아직 현장 식별이 끝나지 않아 최종 견적으로 보낼 수 없습니다. 답사에서 바탕·범위·폐기물을 확인하거나, 확인 전 가견적으로 보내세요. 급하면 우회 사유를 남겨 주세요.');
   }
   // 하한 아래 발송 (시뮬레이션 2축 확정): 명시 확인(우회 사유 기록) 없이는 막는다.
   if (['quote', 'estimate'].includes(kind) && calc?.belowFloor === true
-    && !String(c?.gateBypass?.reason || '').trim()) {
+    && !gateBypassValid(c, calc)) {
     missing.push(`지금 금액이 하한 ${Math.round(calc.floorPrice).toLocaleString('ko-KR')}만원 아래예요. 이대로 보내면 적자 위험이 있습니다. 금액을 올리거나, 우회 사유를 남긴 뒤 보내세요.`);
+  }
+  // 석면 기관조사 대상 (라운드66 P0-5): 조사 완료 확인 전 최종 확정 발송 금지.
+  // 우회 사유로도 열리지 않는다 — 법규·안전 축이다. 가견적은 특약과 함께 허용.
+  if (['quote', 'estimate'].includes(kind) && c?.finalQuote === true && asbestosGateBlocked(c, calc?.trade || c?.trade)) {
+    missing.push('석면 기관조사 대상 현장입니다. 조사 완료를 답사 석면 확인에서 표시하기 전에는 최종 견적으로 보낼 수 없습니다. 조사·해체 비용과 일정은 별도입니다.');
   }
   // 유효기간 지난 견적 — 견적서뿐 아니라 같은 금액의 안내 문자도 막는다 (라운드10)
   if (kind === 'quote' || kind === 'estimate') {

@@ -28,6 +28,7 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
         {model.isPrelim ? (
           <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-base font-medium leading-7 text-amber-900 ring-1 ring-amber-200">
             가견적입니다. 현장 답사 후 확정 금액을 다시 말씀드립니다.
+            {model.prelimReasons?.length ? <span className="mt-1 block">{model.prelimReasons.join(' · ')}</span> : null}
           </p>
         ) : null}
         {model.summary ? <p className="mt-4 text-base leading-7 text-ink-2">{model.summary}</p> : null}

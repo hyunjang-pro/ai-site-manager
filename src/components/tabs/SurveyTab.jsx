@@ -15,6 +15,10 @@ import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
+import { constructionPatch, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
+import { kitchenDemoOnly } from '../../lib/scope.js';
+import { SURVEY_QUICK_EXTRAS, addQuickExtra } from '../../lib/surveyQuick.js';
+import { SITE_CONDITION_TRADES } from '../../lib/identifyAxes.js';
 import {
   AlertCard,
   BigButton,
@@ -45,7 +49,7 @@ export default function SurveyTab({ c, update, calc, showToast }) {
 
   return (
     <div className="space-y-4">
-      <SiteIdentifyCard c={c} update={update} calc={calc} />
+      <SiteIdentifyCard c={c} update={update} calc={calc} showToast={showToast} />
 
       <ChangeQuick c={c} update={update} calc={calc} showToast={showToast} />
 
@@ -97,87 +101,171 @@ export default function SurveyTab({ c, update, calc, showToast }) {
 }
 
 
-// 현장 식별 카드 (라운드51) — 답사에서 한 손으로 큰 버튼만 눌러 바탕·범위·폐기물을
-// 확정한다. 누르는 즉시 최종 견적·하한·안전선이 calc로 다시 계산돼 아래에 보인다.
-function SiteIdentifyCard({ c, update, calc }) {
+// 현장 식별 카드 (라운드51, 66 단일화) — 2단계 식별 질문과 같은 전환 규칙
+// (constructionPatch)을 재사용한다. 답사 탭 자체 패치는 상태 잔존(덧방 타일
+// 남김 등)을 만들므로 금지. 미답 행을 먼저 보여주고 진행 개수를 표시한다.
+function SiteIdentifyCard({ c, update, calc, showToast }) {
   const trade = calc.trade;
   const scopes = Array.isArray(c.subScopes) ? c.subScopes : [];
   const has = (t) => trade === t || scopes.includes(t);
-  const tap = (axis, patch, value = 'answered') => { recordFunnel({ type: 'identify', axis, trade, value }); update(patch); };
+  const notesText = `${c.notes || ''} ${c.rawInput || ''}`;
+  const wallpaperReal = scopes.includes('wallpaper') || (trade === 'wallpaper' && /도배|벽지|실크|합지/.test(notesText));
+  const floorReal = scopes.includes('floor') || (trade === 'wallpaper' && /장판|마루|데코타일/.test(notesText));
+  const [lastTap, setLastTap] = useState(null);
+  const tap = (axis, patch, value = 'answered') => {
+    recordFunnel({ type: 'identify', axis, trade, value });
+    setLastTap({
+      demolition: c.demolition, survey: c.survey, place: c.place, placeAnswer: c.placeAnswer,
+      wallpaper: c.wallpaper, bathroom: c.bathroom, kitchen: c.kitchen,
+      tileRemain: c.tileRemain, lifting: c.lifting,
+      sizeValue: c.sizeValue, sizeUnit: c.sizeUnit, sizeEstimated: c.sizeEstimated, sizeUnknown: c.sizeUnknown,
+    });
+    update(patch);
+    showToast?.(value === 'unknown' ? '아직 모르는 것으로 적었습니다 — 확인 전 가견적으로 남아요' : '현장에서 확인한 것으로 적었습니다');
+  };
+  const act = (axis, action, value) => tap(axis, constructionPatch(c, action), value);
   const Btn = ({ active, onClick, children }) => (
-    <button type="button" onClick={onClick}
+    <button type="button" onClick={onClick} aria-pressed={!!active}
       className={`min-h-14 rounded-2xl px-3 py-3 text-base font-bold leading-6 ${active ? 'bg-slate-900 text-white ring-2 ring-slate-900 ring-offset-2' : 'bg-slate-100 text-ink'}`}>
       {active ? '✓ ' : ''}{children}
     </button>
   );
   const Row = ({ label, children }) => (
     <div>
-      <p className="mb-1.5 text-sm font-bold text-ink">{label}</p>
+      <p className="mb-1.5 text-base font-medium text-ink">{label}</p>
       <div className="grid grid-cols-2 gap-2">{children}</div>
     </div>
   );
+  const rows = [];
+  if (has('demolition')) {
+    rows.push({ id: 'scope', answered: c.demolition?.scopeConfirmed === true, node: (
+      <Row label="어디까지 뜯어요?">
+        <Btn active={c.demolition?.scopeKind === 'finish'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'finish', scopeConfirmed: true } })}>마감만</Btn>
+        <Btn active={c.demolition?.scopeKind === 'strip'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'strip', scopeConfirmed: true } })}>뜯기만</Btn>
+        <Btn active={c.demolition?.scopeKind === 'restore'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'restore', scopeConfirmed: true } })}>원래대로 복구</Btn>
+        <Btn active={c.demolition?.scopeKind === 'fixture'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'fixture', scopeConfirmed: true } })}>집기만 빼요</Btn>
+        <Btn active={c.demolition?.scopeKind === 'structural'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'structural', scopeConfirmed: true } })}>건물 전체</Btn>
+        <Btn active={c.demolition?.scopeKind === 'unknown'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'unknown', scopeConfirmed: false } }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+    rows.push({ id: 'place', answered: ['commercial', 'residential'].includes(c.placeAnswer), node: (
+      <Row label="여기는 가게예요, 집이에요?">
+        <Btn active={c.placeAnswer === 'commercial'} onClick={() => tap('place', { place: 'commercial', placeAnswer: 'commercial' })}>가게(상가)예요</Btn>
+        <Btn active={c.placeAnswer === 'residential'} onClick={() => tap('place', { place: 'residential', placeAnswer: 'residential' })}>집이에요</Btn>
+        <Btn active={c.placeAnswer === 'unknown'} onClick={() => tap('place', { place: '', placeAnswer: 'unknown' }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+    rows.push({ id: 'waste', answered: c.survey?.wasteIncluded === true || c.survey?.wasteExcluded === true, node: (
+      <Row label="뜯은 쓰레기는 누가 치워요?">
+        <Btn active={c.survey?.wasteIncluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteIncluded: true, wasteExcluded: false, wasteBasis: 'included' } })}>우리가 치워요</Btn>
+        <Btn active={c.survey?.wasteExcluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteExcluded: true, wasteIncluded: false, wasteBasis: 'excluded' } })}>손님이 치워요</Btn>
+        <Btn active={c.survey?.wasteBasis === 'unknown'} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteBasis: 'unknown', wasteIncluded: false, wasteExcluded: false } }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+    rows.push({ id: 'subsidy', answered: ['gross', 'none'].includes(c.survey?.subsidyBasis), node: (
+      <Row label="폐업 지원금을 받아요?">
+        <Btn active={c.survey?.subsidyBasis === 'gross'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'gross' } })}>받아요</Btn>
+        <Btn active={c.survey?.subsidyBasis === 'none'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'none' } })}>안 받아요</Btn>
+        <Btn active={c.survey?.subsidyBasis === 'unknown'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+    if (c.demolition?.scopeKind === 'restore' || /원상복구|원복/.test(notesText)) {
+      rows.push({ id: 'baseline', answered: ['fixture', 'finish'].includes(c.demolition?.restoreBaseline), node: (
+        <Row label="원래대로는 어디까지예요?">
+          <Btn active={c.demolition?.restoreBaseline === 'fixture'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'fixture' } })}>설비 자리까지</Btn>
+          <Btn active={c.demolition?.restoreBaseline === 'finish'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'finish' } })}>벽·천장·바닥 마감까지</Btn>
+          <Btn active={c.demolition?.restoreBaseline === 'unknown'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
+        </Row>) });
+    }
+  }
+  if (wallpaperReal) {
+    rows.push({ id: 'wallpaperBase', answered: c.wallpaper?.baseTierAnswered === true, node: (
+      <Row label="도배 바탕은 어떤 상태예요?">
+        <Btn active={c.wallpaper?.baseTierAnswered && ['basic', ''].includes(c.wallpaper?.baseTier || '')} onClick={() => act('wallpaperBase', 'wpTier:basic')}>기본 바탕</Btn>
+        <Btn active={c.wallpaper?.baseTier === 'mid'} onClick={() => act('wallpaperBase', 'wpTier:mid')}>띄움·부직포</Btn>
+        <Btn active={c.wallpaper?.baseTier === 'full'} onClick={() => act('wallpaperBase', 'wpTier:full')}>풀공정 초배</Btn>
+        <Btn active={c.wallpaper?.baseTier === 'unknown'} onClick={() => act('wallpaperBase', 'wpTier:unknown', 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  if (floorReal) {
+    rows.push({ id: 'floorBase', answered: c.survey?.floorBaseAnswered === true, node: (
+      <Row label="장판·마루 바닥은 어때요?">
+        <Btn active={c.survey?.floorBase === 'ok'} onClick={() => tap('floorBase', { survey: { ...(c.survey || {}), floorBase: 'ok', floorBaseAnswered: true } })}>바탕 괜찮아요</Btn>
+        <Btn active={c.survey?.floorBase === 'leveling'} onClick={() => tap('floorBase', { survey: { ...(c.survey || {}), floorBase: 'leveling', floorBaseAnswered: true } })}>수평 보수 필요</Btn>
+        <Btn active={c.survey?.floorBase === 'unknown'} onClick={() => tap('floorBase', { survey: { ...(c.survey || {}), floorBase: 'unknown', floorBaseAnswered: false } }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  if (has('bathroom')) {
+    rows.push({ id: 'bathroomMethod', answered: c.bathroom?.methodAnswered === true, node: (
+      <Row label="욕실은 어떻게 해요?">
+        <Btn active={c.bathroom?.methodAnswered && c.bathroom?.method === 'full' && !c.bathroom?.mode} onClick={() => act('bathroomMethod', 'bathMethod:full')}>올수리</Btn>
+        <Btn active={c.bathroom?.method === 'overlay'} onClick={() => act('bathroomMethod', 'bathMethod:overlay')}>덧방</Btn>
+        <Btn active={c.bathroom?.mode === 'tileOnly'} onClick={() => act('bathroomMethod', 'bathMethod:tileOnly')}>타일만</Btn>
+        <Btn active={c.bathroom?.mode === 'fixtureOnly'} onClick={() => act('bathroomMethod', 'bathMethod:fixtureOnly')}>도기만</Btn>
+        <Btn active={c.bathroom?.mode === 'singleFixture' && c.bathroom?.fixture === 'toilet'} onClick={() => act('bathroomMethod', 'bathMethod:toiletOnly')}>변기만</Btn>
+        <Btn active={c.bathroom?.mode === 'singleFixture' && c.bathroom?.fixture === 'basin'} onClick={() => act('bathroomMethod', 'bathMethod:basinOnly')}>세면대만</Btn>
+        <Btn active={c.bathroom?.method === 'unknown'} onClick={() => act('bathroomMethod', 'bathMethod:unknown', 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  if (has('kitchen') && !kitchenDemoOnly(c)) {
+    const len = Number(c.kitchen?.lengthM) || 0;
+    rows.push({ id: 'kitchenLength', answered: c.kitchen?.lengthAnswered === true && len > 0, node: (
+      <Row label="싱크대 길이는 몇 m예요? (줄자로 재 보세요)">
+        {[2.4, 3.2, 3.6, 4.2].map((m) => (
+          <Btn key={m} active={len === m && c.kitchen?.lengthAnswered} onClick={() => {
+            const patch = constructionPatch(c, `kitchenLength:${m}`);
+            tap('kitchenLength', trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch);
+          }}>{m}m쯤</Btn>
+        ))}
+        <Btn active={c.kitchen?.lengthUnknown === true} onClick={() => act('kitchenLength', 'kitchenLength:unknown', 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  if (sharedDemolitionApplicable(c, trade)) {
+    rows.push({ id: 'sharedDemolition', answered: ['included', 'separate'].includes(c.bathroom?.sharedDemolition), node: (
+      <Row label="욕실 철거는 전체 철거에 들어가요?">
+        <Btn active={c.bathroom?.sharedDemolition === 'included'} onClick={() => act('sharedDemolition', 'sharedDemolition:included')}>전체에 포함</Btn>
+        <Btn active={c.bathroom?.sharedDemolition === 'separate'} onClick={() => act('sharedDemolition', 'sharedDemolition:separate')}>따로 계산</Btn>
+      </Row>) });
+  }
+  if (sharedKitchenDemolitionApplicable(c, trade)) {
+    rows.push({ id: 'sharedKitchen', answered: ['included', 'separate'].includes(c.kitchen?.sharedDemolition), node: (
+      <Row label="싱크대 철거는 전체 철거에 들어가요?">
+        <Btn active={c.kitchen?.sharedDemolition === 'included'} onClick={() => act('sharedKitchenDemolition', 'sharedKitchenDemolition:included')}>전체에 포함</Btn>
+        <Btn active={c.kitchen?.sharedDemolition === 'separate'} onClick={() => act('sharedKitchenDemolition', 'sharedKitchenDemolition:separate')}>따로 계산</Btn>
+      </Row>) });
+  }
+  if (has('demolition')) {
+    rows.push({ id: 'lifting', answered: ['yes', 'no'].includes(c.lifting?.elevator) || Number(c.lifting?.floor) > 0, node: (
+      <Row label="엘리베이터가 있어요? (운반 조건)">
+        <Btn active={c.lifting?.elevator === 'yes'} onClick={() => tap('lifting', { lifting: { ...(c.lifting || {}), elevator: 'yes' } })}>엘베 있어요</Btn>
+        <Btn active={c.lifting?.elevator === 'no'} onClick={() => tap('lifting', { lifting: { ...(c.lifting || {}), elevator: 'no' } })}>엘베 없어요</Btn>
+        <Btn active={c.lifting?.elevator === 'unknown'} onClick={() => tap('lifting', { lifting: { ...(c.lifting || {}), elevator: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  if (SITE_CONDITION_TRADES.includes(trade) || scopes.some((x) => SITE_CONDITION_TRADES.includes(x))) {
+    rows.push({ id: 'siteCondition', answered: c.survey?.siteConditionAnswered === true, node: (
+      <Row label="현장 조건(층수·작업 공간·설비 위치)을 봤어요?">
+        <Btn active={c.survey?.siteConditionAnswered === true} onClick={() => tap('siteCondition', { survey: { ...(c.survey || {}), siteConditionAnswered: true, siteConditionUnknown: false } })}>눈으로 확인했어요</Btn>
+        <Btn active={c.survey?.siteConditionUnknown === true} onClick={() => tap('siteCondition', { survey: { ...(c.survey || {}), siteConditionAnswered: false, siteConditionUnknown: true } }, 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  const ordered = [...rows].sort((a, b) => Number(a.answered) - Number(b.answered));
+  const doneCount = rows.filter((r) => r.answered).length;
   return (
     <SectionCard title="현장 식별 — 여기서 확정해요" subtitle={calc.estimateStage?.note}>
       <div className="space-y-4">
-        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm font-semibold leading-6 text-ink-2">
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-base font-semibold leading-7 text-ink-2">
           {calc.estimateStage?.label} · 지금 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원
           {' · '}하한 {calc.floorPrice?.toLocaleString('ko-KR')}만원
           {calc.identifyComplete ? ` · 안전선 ${calc.safeFloor?.toLocaleString('ko-KR')}만원` : ` · 남은 확인: ${(calc.identifyMissing || []).join(', ') || '현장 확인'} · 안전선은 식별 끝나면 나와요`}
+          {rows.length ? <span className="block">현장 확인 {doneCount}/{rows.length}개 끝났어요{doneCount < rows.length ? ' — 안 끝난 것부터 위에 있어요' : ''}</span> : null}
         </p>
-        {(has('wallpaper') || has('floor')) ? (
-          <Row label="도배 바탕은 어떤 상태예요?">
-            <Btn active={c.wallpaper?.baseTierAnswered && !c.wallpaper?.baseTier} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: '', baseTierAnswered: true } })}>기본 바탕</Btn>
-            <Btn active={c.wallpaper?.baseTier === 'mid'} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: 'mid', baseTierAnswered: true } })}>띄움·부직포</Btn>
-            <Btn active={c.wallpaper?.baseTier === 'full'} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: 'full', baseTierAnswered: true } })}>풀공정 초배</Btn>
-            <Btn active={c.wallpaper?.baseTier === 'unknown'} onClick={() => tap('wallpaperBase', { wallpaper: { ...(c.wallpaper || {}), baseTier: 'unknown', baseTierAnswered: false } }, 'unknown')}>아직 몰라요</Btn>
-          </Row>
+        {lastTap ? (
+          <button type="button" className="min-h-14 w-full rounded-2xl bg-white px-3 text-base font-medium text-ink ring-1 ring-slate-300"
+            onClick={() => { update(lastTap); setLastTap(null); showToast?.('방금 누른 식별 답을 되돌렸습니다'); }}>
+            ↩︎ 방금 누른 것 되돌리기
+          </button>
         ) : null}
-        {has('bathroom') ? (
-          <Row label="욕실은 어떻게 해요?">
-            <Btn active={c.bathroom?.methodAnswered && c.bathroom?.method === 'full'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'full', mode: '', methodAnswered: true }, tileRemain: false })}>올수리</Btn>
-            <Btn active={c.bathroom?.method === 'overlay'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'overlay', mode: '', methodAnswered: true }, tileRemain: true })}>덧방</Btn>
-            <Btn active={c.bathroom?.mode === 'tileOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: '', mode: 'tileOnly', methodAnswered: true }, tileRemain: true })}>타일만</Btn>
-            <Btn active={c.bathroom?.mode === 'fixtureOnly'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: '', mode: 'fixtureOnly', methodAnswered: true }, tileRemain: false })}>도기만</Btn>
-            <Btn active={c.bathroom?.method === 'unknown'} onClick={() => tap('bathroomMethod', { bathroom: { ...(c.bathroom || {}), method: 'unknown', mode: '', methodAnswered: false }, tileRemain: false }, 'unknown')}>아직 몰라요</Btn>
-          </Row>
-        ) : null}
-        {has('demolition') ? (
-          <>
-            <Row label="어디까지 뜯어요?">
-              <Btn active={c.demolition?.scopeKind === 'finish'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'finish', scopeConfirmed: true } })}>마감만</Btn>
-              <Btn active={c.demolition?.scopeKind === 'strip'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'strip', scopeConfirmed: true } })}>뜯기만</Btn>
-              <Btn active={c.demolition?.scopeKind === 'restore'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'restore', scopeConfirmed: true } })}>원래대로 복구</Btn>
-              <Btn active={c.demolition?.scopeKind === 'fixture'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'fixture', scopeConfirmed: true } })}>집기만 빼요</Btn>
-              <Btn active={c.demolition?.scopeKind === 'structural'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'structural', scopeConfirmed: true } })}>건물 전체</Btn>
-              <Btn active={c.demolition?.scopeKind === 'unknown'} onClick={() => tap('scope', { demolition: { ...(c.demolition || {}), scopeKind: 'unknown', scopeConfirmed: false } }, 'unknown')}>아직 몰라요</Btn>
-            </Row>
-            <Row label="여기는 가게예요, 집이에요?">
-              <Btn active={c.placeAnswer === 'commercial'} onClick={() => tap('place', { place: 'commercial', placeAnswer: 'commercial' })}>가게(상가)예요</Btn>
-              <Btn active={c.placeAnswer === 'residential'} onClick={() => tap('place', { place: 'residential', placeAnswer: 'residential' })}>집이에요</Btn>
-              <Btn active={c.placeAnswer === 'unknown'} onClick={() => tap('place', { place: '', placeAnswer: 'unknown' }, 'unknown')}>아직 몰라요</Btn>
-            </Row>
-            <Row label="폐업 지원금을 받아요?">
-              <Btn active={c.survey?.subsidyBasis === 'gross'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'gross' } })}>받아요</Btn>
-              <Btn active={c.survey?.subsidyBasis === 'none'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'none' } })}>안 받아요</Btn>
-              <Btn active={c.survey?.subsidyBasis === 'unknown'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
-            </Row>
-            <Row label="뜯은 쓰레기는 누가 치워요?">
-              <Btn active={c.survey?.wasteIncluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteIncluded: true, wasteExcluded: false, wasteBasis: 'included' } })}>우리가 치워요</Btn>
-              <Btn active={c.survey?.wasteExcluded === true} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteExcluded: true, wasteIncluded: false, wasteBasis: 'excluded' } })}>손님이 치워요</Btn>
-              <Btn active={c.survey?.wasteBasis === 'unknown'} onClick={() => tap('waste', { survey: { ...(c.survey || {}), wasteBasis: 'unknown', wasteIncluded: false, wasteExcluded: false } }, 'unknown')}>아직 몰라요</Btn>
-            </Row>
-            {c.demolition?.scopeKind === 'restore' ? (
-              <Row label="원래대로는 어디까지예요?">
-                <Btn active={c.demolition?.restoreBaseline === 'fixture'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'fixture' } })}>설비 자리까지</Btn>
-                <Btn active={c.demolition?.restoreBaseline === 'finish'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'finish' } })}>벽·천장·바닥 마감까지</Btn>
-                <Btn active={c.demolition?.restoreBaseline === 'unknown'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
-              </Row>
-            ) : null}
-          </>
-        ) : null}
+        {ordered.map((r) => <div key={r.id}>{r.node}</div>)}
         <div>
-          <p className="mb-1.5 text-sm font-bold text-ink">현장에서 눈으로 확인할 것</p>
-          <ul className="space-y-1 text-sm leading-6 text-ink-2">
+          <p className="mb-1.5 text-base font-medium text-ink">현장에서 눈으로 확인할 것</p>
+          <ul className="space-y-1 text-base leading-7 text-ink-2">
             {(calc.siteChecklist || []).map((x) => <li key={x}>· {x}</li>)}
           </ul>
         </div>
@@ -644,6 +732,28 @@ function ChangeQuick({ c, update, calc, showToast }) {
           aria-label="현장 변동 내용"
         />
 
+        <div>
+          <p className="mb-1.5 text-base font-medium text-ink">현장에서 더 할 일 — 큰 버튼만 누르세요</p>
+          <div className="grid grid-cols-2 gap-2">
+            {SURVEY_QUICK_EXTRAS.map((preset) => {
+              const already = (c.extraLines || []).some((x) => x && x.agreed !== true && x.name === preset.name);
+              return (
+                <button key={preset.id} type="button" aria-pressed={already}
+                  className={`min-h-14 rounded-2xl px-3 py-3 text-base font-medium leading-6 ${already ? 'bg-slate-900 text-white' : 'bg-slate-100 text-ink'}`}
+                  onClick={() => {
+                    const { lines, added } = addQuickExtra(c.extraLines, preset);
+                    if (!added) { showToast('이미 적어 둔 항목입니다 — 금액은 4단계에서 정하세요'); return; }
+                    update({ extraLines: lines });
+                    showToast(`'${preset.name}' 적었습니다 — 금액은 아직 안 들어갔어요. 4단계에서 금액 넣어 합의하세요`);
+                  }}>
+                  {already ? '✓ ' : '+ '}{preset.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-sm font-medium leading-6 text-ink-3">누른 것만 기록되고 금액은 아직 안 바뀝니다. 금액을 정해 합의해야 견적에 들어갑니다.</p>
+        </div>
+
         <div className="flex gap-2">
           <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2 active:bg-slate-50">
             <Camera className="h-4 w-4" /> 현장 사진 붙이기 ({c.photos?.length || 0})
@@ -654,7 +764,13 @@ function ChangeQuick({ c, update, calc, showToast }) {
               className="hidden"
               aria-label="현장 답사 사진"
               onChange={async (e) => {
-                const files = Array.from(e.target.files || []).slice(0, 6 - (c.photos?.length || 0));
+                const room = 6 - (c.photos?.length || 0);
+                if (room <= 0) {
+                  showToast('사진은 6장까지입니다 — 아래에서 잘못 찍은 사진을 지우고 다시 붙이세요');
+                  e.target.value = '';
+                  return;
+                }
+                const files = Array.from(e.target.files || []).slice(0, room);
                 const thumbs = await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO)));
                 update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) });
                 setPhoto(true);
@@ -669,6 +785,31 @@ function ChangeQuick({ c, update, calc, showToast }) {
             </SmallButton>
           ) : null}
         </div>
+
+        {(c.photos || []).length ? (
+          <div>
+            <p className="mb-1.5 text-base font-medium text-ink">붙인 사진 {(c.photos || []).length}장</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(c.photos || []).map((photoItem, i) => (
+                <div key={`${photoItem.name || 'photo'}-${i}`} className="overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200">
+                  {photoItem.dataUrl ? (
+                    <img src={photoItem.dataUrl} alt={photoItem.name || `현장 사진 ${i + 1}`} className="h-24 w-full object-cover" />
+                  ) : (
+                    <p className="flex h-24 items-center justify-center px-2 text-center text-sm font-semibold leading-5 text-ink-3">저장 공간 때문에 사진 본문은 비웠어요</p>
+                  )}
+                  <button type="button" aria-label={`사진 ${i + 1} 지우기`}
+                    className="min-h-12 w-full bg-white text-base font-medium text-rose-700 active:bg-rose-50"
+                    onClick={() => {
+                      update({ photos: (c.photos || []).filter((_, j) => j !== i) });
+                      showToast('사진을 지웠습니다');
+                    }}>
+                    지우기
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {adj?.cancel ? (
           <WarningBox
@@ -763,7 +904,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
                     type="button"
                     aria-label={`${l.item || '변동'} 빼기`}
                     onClick={() => removeLog(l.id)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-rose-600 ring-1 ring-slate-200"
+                    className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg bg-white text-rose-600 ring-1 ring-slate-200"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1075,6 +1216,22 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
             </p>
           ) : null}
         </WarningBox>
+
+        {asbestos.suspected && asbestos.agencyRequired ? (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" aria-pressed={c.asbestos?.surveyDone === true}
+              className={`min-h-14 rounded-2xl px-3 text-base font-medium ${c.asbestos?.surveyDone === true ? 'bg-slate-900 text-white' : 'bg-slate-100 text-ink'}`}
+              onClick={() => set({ surveyDone: true })}>
+              {c.asbestos?.surveyDone === true ? '✓ ' : ''}기관조사 끝났어요
+            </button>
+            <button type="button" aria-pressed={c.asbestos?.surveyDone !== true}
+              className={`min-h-14 rounded-2xl px-3 text-base font-medium ${c.asbestos?.surveyDone !== true ? 'bg-slate-900 text-white' : 'bg-slate-100 text-ink'}`}
+              onClick={() => set({ surveyDone: false })}>
+              아직 조사 전이에요
+            </button>
+            <p className="col-span-2 text-sm font-semibold leading-6 text-rose-800">기관조사 대상이라 조사 완료를 확인하기 전에는 최종 견적으로 보낼 수 없어요.</p>
+          </div>
+        ) : null}
 
         {asbestos.suspected ? (
           <>

@@ -289,17 +289,27 @@ export function cloneRates(rates) {
   return JSON.parse(JSON.stringify(rates));
 }
 
+// 0이면 원가가 붕괴하는 칸 (라운드66 P1-2) — 0 입력은 기본값으로 되돌린다.
+// 공과잡비·폐목재·부위 평당처럼 0이 '안 넣음'인 칸은 여기 없다.
+export const ZERO_INVALID_RATE_PATHS = new Set([
+  'labor.demolition', 'labor.helper', 'labor.wallpaper', 'labor.bathroom', 'labor.kitchen',
+  'site.protect', 'waste.truckMixed', 'waste.truck25', 'waste.truck1',
+  'material.silkRoll', 'material.paperRoll', 'material.sinkPerM', 'material.fixture', 'material.bathTile',
+]);
+
 export function mergeRates(base, patch) {
   const merged = cloneRates(DEFAULT_RATES);
-  const apply = (target, source) => {
+  const apply = (target, source, prefix = '') => {
     Object.entries(source || {}).forEach(([k, v]) => {
       if (!(k in target)) return; // 단가표에 없는 키(apiKey 등 오염)는 받지 않는다
+      const path = prefix ? `${prefix}.${k}` : k;
       if (v && typeof v === 'object' && !Array.isArray(v)) {
         if (!target[k] || typeof target[k] !== 'object') return;
-        apply(target[k], v);
+        apply(target[k], v, path);
       } else if ((typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v))) {
         // 음수·과대 단가는 기본값을 유지한다 (백업 오염으로 원가가 음수가 되는 경로 차단)
         const n = Number(v);
+        if (n === 0 && ZERO_INVALID_RATE_PATHS.has(path)) return;
         if (n >= 0 && n <= 100000) target[k] = n;
       }
     });
@@ -365,10 +375,13 @@ export function diffRateFields(rates) {
 // 저장 직전 정리 — 비어 있거나 숫자가 아닌 칸은 기본 단가표 값으로 되돌린다.
 export function normalizeRates(rates) {
   // 깨진 백업의 settings.rates가 문자열·숫자여도 설정 화면이 죽지 않게
-  const next = cloneRates(rates && typeof rates === 'object' && !Array.isArray(rates) ? rates : DEFAULT_RATES);
+  let next = cloneRates(rates && typeof rates === 'object' && !Array.isArray(rates) ? rates : DEFAULT_RATES);
   const fix = (path) => {
     const raw = rateRaw(next, path);
-    if (raw === '' || !Number.isFinite(Number(raw))) setRate(next, path, getRate(DEFAULT_RATES, path, 0));
+    if (raw === '' || !Number.isFinite(Number(raw))
+      || (Number(raw) === 0 && ZERO_INVALID_RATE_PATHS.has(path.join('.')))) {
+      next = setRate(next, path, getRate(DEFAULT_RATES, path, 0));
+    }
   };
   RATE_FIELDS.forEach((group) => group.fields.forEach((f) => fix(f.path)));
   [['buffer'], ['elevator'], ['minimumJob'], ['minimumDemolitionSmall'], ['waste', 'grappleTruck']].forEach(fix);

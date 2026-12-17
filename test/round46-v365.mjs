@@ -8,8 +8,8 @@ let n = 0; const ok = (name, cond, extra = '') => { n++; assert.ok(cond, `${name
 function intake(text) { const r = classifyRequest(text); const c = composeCase({ trade: r.trade, patch: r.patch }); c.notes = text; c.rawInput = text; return { c, calc: computeEstimate(c) }; }
 
 // 풀 585→638 · 범위확인 193→246 · 임베딩 384→437 (extra6a 17 + extra6b 20 + extra6c 16)
-ok('풀 656/455/264/191', POOL_META.collected === 656 && POOL_META.embedded === 455
-  && POOL_META.detail === 264 && POOL_META.nodetail === 191 && POOL_ROWS.length === 455, JSON.stringify(POOL_META));
+ok('풀 679/477/287/190', POOL_META.collected === 679 && POOL_META.embedded === 477
+  && POOL_META.detail === 287 && POOL_META.nodetail === 190 && POOL_ROWS.length === 477, JSON.stringify(POOL_META));
 const newRows = POOL_ROWS.filter((r) => /^X6[ABC]-/.test(r[0]));
 ok('신규 53건 전부 범위확인 임베딩', newRows.length === 53 && newRows.every((r) => r[11] === 1));
 ok('경북 범위확인 신규 확보', newRows.filter((r) => /포항|구미/.test(r[7])).length >= 15,

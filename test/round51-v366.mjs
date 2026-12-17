@@ -1,6 +1,7 @@
 // 라운드51 — 인테리어 원가 쌓기 개선 회귀
 import { computeEstimate } from '../src/lib/pricing.js';
 import { docGate } from '../src/lib/docs.js';
+import { makeGateBypass } from '../src/lib/gateBypass.js';
 
 let n = 0;
 const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${label}`); process.exit(1); } console.log(`ok ${n} - ${label}`); };
@@ -79,6 +80,6 @@ const overlap = computeEstimate({ ...base, trade: 'combined', subScopes: ['demol
 ok(!overlap.items.some((i) => i.name === '철거 및 폐기'), '전체철거+욕실 겹침 철거비 중복 제거');
 const lowCase = { ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸 올수리', bathroom: { methodAnswered: true, method: 'full' }, calledPrice: '200', finalQuote: true };
 ok(docGate(lowCase, computeEstimate(lowCase), 'quote').ok === false, '하한 아래 확정 발송 차단');
-const lowBypass = { ...lowCase, gateBypass: { reason: '단골 손님이라 감수' } };
+const lowBypass = { ...lowCase, gateBypass: makeGateBypass(lowCase, computeEstimate(lowCase), '단골 손님이라 감수') };
 ok(docGate(lowBypass, computeEstimate(lowBypass), 'quote').ok === true, '우회 사유 기록 시 허용');
 console.log(`round51 sim checks passed (total ${n})`);

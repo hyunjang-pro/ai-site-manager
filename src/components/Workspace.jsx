@@ -42,6 +42,7 @@ export default function Workspace({
   const [docView, setDocView] = useState('quote');
   const [showMode, setShowMode] = useState(false);
   const [stageSheet, setStageSheet] = useState(false);
+  const [showAsk, setShowAsk] = useState(false);
   const [pendingStage, setPendingStage] = useState(null);
   const calc = useMemo(() => computeEstimate(activeCase), [activeCase]);
   const design = useMemo(() => translateDesign(activeCase), [activeCase]);
@@ -110,7 +111,10 @@ export default function Workspace({
           </p>
           <button
             type="button"
-            onClick={() => setShowMode(true)}
+            onClick={() => {
+              if (calc.belowFloor || calc.identifyComplete === false || calc.sizeUnknown) setShowAsk(true);
+              else setShowMode(true);
+            }}
             aria-label="손님께 보여주기 모드 켜기 (내부 금액 숨김)"
             className="flex min-h-12 shrink-0 items-center rounded-full bg-emerald-50 px-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 active:bg-emerald-100"
           >
@@ -155,6 +159,18 @@ export default function Workspace({
           </div>
         </nav>
       </div>
+
+      {showAsk ? (
+        <ConfirmSheet
+          open
+          title="아직 확정 금액이 아니에요"
+          body={`${calc.belowFloor ? `지금 금액이 하한 ${Math.round(calc.floorPrice).toLocaleString('ko-KR')}만원 아래예요. ` : ''}${calc.identifyComplete === false ? `남은 확인: ${(calc.identifyMissing || []).join(', ')}. ` : ''}손님 화면에는 가견적으로 표시됩니다. 그대로 보여줄까요?`}
+          confirmLabel="가견적으로 보여주기"
+          cancelLabel="아니요, 먼저 확인할게요"
+          onConfirm={() => { setShowAsk(false); setShowMode(true); }}
+          onClose={() => setShowAsk(false)}
+        />
+      ) : null}
 
       {/* 상태 바꾸기 시트 — 52px 행으로 고른다. 완료(정산)는 한 번 더 확인 */}
       {stageSheet ? (

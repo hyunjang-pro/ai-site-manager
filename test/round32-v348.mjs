@@ -176,7 +176,7 @@ for (const text of [
 }
 
 // ── G: 풀 ──
-ok('풀 유지 509/316', POOL_META.collected === 656 && POOL_META.embedded === 455, JSON.stringify(POOL_META));
+ok('풀 유지 509/316', POOL_META.collected === 679 && POOL_META.embedded === 477, JSON.stringify(POOL_META));
 
 console.log(`round32: ${count} checks, ${errors.length} errors`);
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }

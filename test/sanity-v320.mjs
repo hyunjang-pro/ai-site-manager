@@ -110,7 +110,9 @@ ok('폐기물 마진 55%도 15%까지만', wasteHot.calc.marginTarget === 15 && 
 
 // ③-2 과도하게 낮음: 단가표가 0으로 깨진 현장 → 하한 쪽으로 올린다
 const low = priceOf('2.5톤 폐기물 처리', (c) => {
-  c.unitPriceSnapshot.waste = { ...c.unitPriceSnapshot.waste, truck25: 0, truck1: 0, truckHalf: 0, perTon: 0 };
+  // 라운드66: truck25·truck1 0은 단가 가드가 기본값으로 복원하므로,
+  // 깨진 단가표 시나리오는 가드 밖 칸(truckHalf·perTon·loading)으로 만든다.
+  c.unitPriceSnapshot.waste = { ...c.unitPriceSnapshot.waste, truck25: 1, truck1: 1, truckHalf: 0, perTon: 0, loading: 0, ticket: 0 };
 });
 ok('자동 보정(하한) adjusted', low.sanity.adjusted === true, JSON.stringify(low.sanity.reason));
 ok('자동 보정(하한) 방향', low.sanity.direction === 'up');

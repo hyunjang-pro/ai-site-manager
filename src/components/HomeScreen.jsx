@@ -181,13 +181,39 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
         <div className="mb-2 rounded-2xl bg-white px-4 py-3 shadow-card ring-1 ring-slate-200/70">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-ink">끝난 현장 실측</p>
-            <button
-              type="button"
-              onClick={() => copyText(actualsExportText(cases), showToast, '실측 기록을 복사했습니다')}
-              className="min-h-11 shrink-0 rounded-xl bg-slate-100 px-3 text-xs font-bold text-ink-2 active:bg-slate-200"
-            >
-              실측 기록 복사
-            </button>
+            <div className="flex shrink-0 gap-1.5">
+              <button
+                type="button"
+                onClick={() => copyText(actualsExportText(cases), showToast, '실측 기록을 복사했습니다')}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                실측 기록 복사
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  // 동결셋 풀은 초기 화면에 싣지 않고 누를 때만 불러온다 (라운드69)
+                  const [{ POOL_ROWS }, { FROZEN_VALIDATION_IDS }, { measureFrozen }, { buildMetricsReport }] = await Promise.all([
+                    import('../lib/referencePool.js'),
+                    import('../lib/frozenValidation.js'),
+                    import('../lib/frozenMeasure.js'),
+                    import('../lib/metricsReport.js'),
+                  ]);
+                  let funnelRows = [];
+                  try { funnelRows = JSON.parse(localStorage.getItem('hyunjang-funnel-v1') || '[]'); } catch (e) { funnelRows = []; }
+                  const report = buildMetricsReport({
+                    frozen: measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS),
+                    cases,
+                    funnelRows: Array.isArray(funnelRows) ? funnelRows : [],
+                    at: new Date().toISOString().slice(0, 10),
+                  });
+                  copyText(report, showToast, '지표 3층 보고를 복사했습니다 (내부 전용)');
+                }}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                지표 보고 복사
+              </button>
+            </div>
           </div>
           <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
             기록된 현장 {actualsAcc.usableCases}건
