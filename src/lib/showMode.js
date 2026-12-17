@@ -15,7 +15,8 @@ export function buildShowModel(c, calc, design, waste) {
   const doc = buildQuote(c, calc, design, waste);
   const lines = (doc.lines || [])
     .filter((l) => l && l.name)
-    .map((l) => ({ name: String(l.name), detail: l.detail ? String(l.detail) : '', amount: Number(l.amount) || 0 }));
+    // 라운드73: 견적 줄 설명은 desc에 있는데 detail만 읽어 화면에서 사라졌다.
+    .map((l) => ({ name: String(l.name), detail: String(l.desc || l.detail || ''), amount: Number(l.amount) || 0 }));
   return {
     title: doc.title,
     client: doc.client,
@@ -26,6 +27,8 @@ export function buildShowModel(c, calc, design, waste) {
     excluded: Array.isArray(doc.excluded) ? doc.excluded.map(String) : [],
     periodText: doc.periodText,
     paymentText: doc.paymentText,
+    validUntil: doc.validUntil || '',
+    vatIncluded: !!doc.vatIncluded,
     vatNote: doc.vatNote,
     total: Number(doc.total) || 0,
     subtotal: Number(doc.subtotal) || 0,

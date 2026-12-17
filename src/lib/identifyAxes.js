@@ -65,6 +65,12 @@ export function identifyMissingAxes(c, {
   if (floorReal && c?.survey?.floorBaseAnswered !== true
     && !/걸레받이|수평\s*보수|바닥\s*수평/.test(notesText)) missing.push('장판 바탕·수평');
   if (has('bathroom') && c?.bathroom?.methodAnswered !== true) missing.push('욕실 방식');
+  // 라운드74: 방식만 답하고 포함 범위(철거·폐기/방수/폐기물 반출)를 확인하지
+  // 않으면 기본 포함 계산이 최종으로 굳는다 — 과대(안 하는 방수·철거 포함)와
+  // 과소(별도인 줄 알았는데 포함) 둘 다 돈 사고라 완료 판정에 연결한다.
+  // 방식 미답이면 방식 질문이 먼저라 포함 축은 방식 답 뒤에 뜬다.
+  if (has('bathroom') && c?.bathroom?.methodAnswered === true
+    && c?.bathroom?.includeAnswered !== true) missing.push('욕실 포함 범위');
 
   if (has('kitchen') && !kitchenDemoOnly(c)) {
     const notesN = normalizeNumerals(notesText);

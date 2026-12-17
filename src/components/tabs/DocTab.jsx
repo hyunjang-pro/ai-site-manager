@@ -287,6 +287,13 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           </div>
         </div>
 
+        {/* 라운드73 금액 위계: 합계를 맨 위에서 먼저 읽게 한다 */}
+        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-white">
+          <span className="text-base font-medium">합계 {doc.vatIncluded ? '(부가세 포함)' : '(부가세 별도)'}</span>
+          <span className="num text-3xl font-medium tabular-nums">{Math.round(doc.total).toLocaleString('ko-KR')}<span className="ml-1 text-lg">만원</span></span>
+          <span className="w-full text-sm leading-6 text-slate-200">아래 내역은 이 합계를 나눈 것입니다. {doc.validUntil}까지 유효합니다.</span>
+        </div>
+
         <p className="mt-3 text-base leading-7 text-slate-800">{doc.summary}</p>
 
         {doc.scopeLines?.length ? (

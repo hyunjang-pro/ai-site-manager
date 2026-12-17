@@ -31,7 +31,24 @@ const SCENARIOS = [
 
 async function main() {
   await new Promise((r) => server.listen(4188, '127.0.0.1', r));
-  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  // 라운드71: 패키지 기대 버전과 설치된 브라우저가 어긋나면 설치본을 찾는다.
+  let browser;
+  try {
+    browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  } catch (e) {
+    const base = path.join(process.env.HOME || '', '.cache', 'ms-playwright');
+    const dirs = fs.existsSync(base) ? fs.readdirSync(base).filter((d) => d.startsWith('chromium-')).sort().reverse() : [];
+    let exe = '';
+    for (const d of dirs) {
+      for (const rel of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
+        const cand = path.join(base, d, rel);
+        if (fs.existsSync(cand)) { exe = cand; break; }
+      }
+      if (exe) break;
+    }
+    if (!exe) throw e;
+    browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  }
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
@@ -43,7 +60,7 @@ async function main() {
 
   await page.goto('http://127.0.0.1:4188/', { waitUntil: 'networkidle' });
   for (const d of ['3', '8', '5', '5']) await page.getByLabel(`${d} 번`).click();
-  await page.getByText('오늘 장부').waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: /새 현장 만들기/ }).first().waitFor({ timeout: 15000 });
 
   const tabs = () => page.locator('nav[aria-label="현장 단계"] button');
   const openTab = async (n) => { await tabs().nth(n - 1).click(); await page.waitForTimeout(500); };
@@ -96,8 +113,8 @@ async function main() {
       const modal = await page.locator('[role=dialog]').innerText();
       fs.writeFileSync(path.join(OUT, `${sc.key}-000-분류.txt`), modal);
       await page.screenshot({ path: path.join(OUT, `${sc.key}-000-분류.png`) });
-      await page.getByRole('button', { name: /이 내용으로 현장 만들기/ }).click();
-      await page.getByLabel('받은 내용').waitFor();
+      await page.getByRole('button', { name: /이 내용으로 가견적 보기/ }).click();
+      await page.locator('nav[aria-label="현장 단계"]').waitFor();
       await page.waitForTimeout(600);
     }
     report[sc.key] = await walk(sc.key);

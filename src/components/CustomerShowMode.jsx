@@ -33,7 +33,20 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
         ) : null}
         {model.summary ? <p className="mt-4 text-base leading-7 text-ink-2">{model.summary}</p> : null}
 
-        <div className="mt-6 divide-y divide-slate-100 rounded-3xl ring-1 ring-slate-200">
+        {/* 라운드73: 합계 먼저 — 내역 줄 금액을 총액으로 읽는 오해를 막는다 */}
+        <div className="mt-5 rounded-3xl bg-slate-50 px-4 py-4 ring-1 ring-slate-200">
+          <div className="flex items-center justify-between">
+            <span className="text-base font-medium text-ink-2">합계{model.vatIncluded ? ' (부가세 포함)' : ' (부가세 별도)'}</span>
+            <span className="num text-3xl font-bold tracking-tight text-ink">{won(model.total)}</span>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-ink-3">{model.vatNote}</p>
+          <p className="mt-1 text-sm leading-6 text-ink-3">공사 기간: {model.periodText}</p>
+          <p className="mt-1 text-sm leading-6 text-ink-3">결제: {model.paymentText}</p>
+          {model.validUntil ? <p className="mt-1 text-sm leading-6 text-ink-3">이 견적은 {model.validUntil}까지 유효합니다.</p> : null}
+        </div>
+
+        <p className="mt-6 text-base font-medium text-ink">합계를 나눈 내역 <span className="text-sm font-normal text-ink-3">(따로 더하지 마세요)</span></p>
+        <div className="mt-2 divide-y divide-slate-100 rounded-3xl ring-1 ring-slate-200">
           {model.lines.map((l, i) => (
             <div key={i} className="flex items-start justify-between gap-3 px-4 py-3.5">
               <div className="min-w-0">
@@ -45,19 +58,9 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
           ))}
         </div>
 
-        <div className="mt-5 rounded-3xl bg-slate-50 px-4 py-4 ring-1 ring-slate-200">
-          <div className="flex items-center justify-between">
-            <span className="text-base font-medium text-ink-2">합계</span>
-            <span className="num text-3xl font-bold tracking-tight text-ink">{won(model.total)}</span>
-          </div>
-          <p className="mt-2 text-sm leading-6 text-ink-3">{model.vatNote}</p>
-          <p className="mt-1 text-sm leading-6 text-ink-3">공사 기간: {model.periodText}</p>
-          <p className="mt-1 text-sm leading-6 text-ink-3">결제: {model.paymentText}</p>
-        </div>
-
         {model.excluded.length ? (
           <div className="mt-5">
-            <p className="text-base font-medium text-ink">포함되지 않은 것</p>
+            <p className="text-base font-medium text-ink">합계에 포함되지 않은 것</p>
             <ul className="mt-2 space-y-1">
               {model.excluded.map((x, i) => (
                 <li key={i} className="text-base leading-7 text-ink-2">· {x}</li>

@@ -89,7 +89,7 @@ export default function Workspace({
       {/* 현장 요약 한 줄 + 상태 칩(읽기 전용) + 6탭 한 줄 — 핵심 숫자가 첫 화면에 */}
       <div className="border-b border-slate-200/70 bg-white no-print">
         {/* 라운드9: 요약 한 줄 — 공종·규모 / 견적·남는 돈 / 상태 칩을 한 행에 */}
-        <div className="flex items-center gap-2 px-4">
+        <div className="flex items-center gap-1.5 px-3">
           <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-ink-3">
             <TradeIcon trade={calc.trade} size="sm" className="h-6 w-6 shrink-0 rounded-md" />
             <span className="truncate">
@@ -116,7 +116,7 @@ export default function Workspace({
               else setShowMode(true);
             }}
             aria-label="손님께 보여주기 모드 켜기 (내부 금액 숨김)"
-            className="flex min-h-12 shrink-0 items-center rounded-full bg-emerald-50 px-3 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 active:bg-emerald-100"
+            className="flex min-h-12 shrink-0 items-center rounded-full bg-emerald-50 px-2.5 text-sm font-medium text-emerald-800 ring-1 ring-emerald-200 active:bg-emerald-100"
           >
             손님께 보여주기
           </button>
@@ -125,7 +125,7 @@ export default function Workspace({
             type="button"
             onClick={() => setStageSheet(true)}
             aria-label={`지금 상태 ${STAGE_LABEL[activeCase.stage] || ''}. 눌러서 바꾸기`}
-            className="flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-slate-100 px-3 text-sm font-semibold text-ink-2 active:bg-slate-200"
+            className="flex min-h-12 shrink-0 items-center gap-0.5 rounded-full bg-slate-100 px-2.5 text-sm font-semibold text-ink-2 active:bg-slate-200"
           >
             {STAGE_LABEL[activeCase.stage] || '상태'}
             <ChevronDown className="h-4 w-4" strokeWidth={2.6} />

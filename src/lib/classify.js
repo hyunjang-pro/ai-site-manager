@@ -755,13 +755,38 @@ export function classifyRequest(rawText = '', opts = {}) {
         if (/(?:욕실|화장실)\s*철거[^,.]{0,16}(?:전체\s*철거에\s*)?포함|전체\s*철거에[^,.]{0,16}(?:욕실|화장실)\s*철거\s*포함/.test(text)) {
           bath.sharedDemolition = 'included';
           bath.includeDemolition = false;
-          bath.includeAnswered = true;
           hints.push('욕실 철거가 전체 철거에 포함된 것으로 읽어 욕실 철거비를 따로 더하지 않았습니다.');
         } else if (/(?:욕실|화장실)\s*철거[^,.]{0,10}(?:별도|따로)/.test(text)) {
           bath.sharedDemolition = 'separate';
           bath.includeDemolition = true;
-          bath.includeAnswered = true;
         }
+      }
+      // 욕실 포함 범위 문장 채움 (라운드74) — 축마다 포함/제외를 명시했을 때만
+      // 답으로 친다. '올수리' 한마디는 방수·철거 포함 확인이 아니다.
+      if (bath.methodAnswered === true) {
+        const modeNow = bath.mode || (bath.method === 'overlay' ? 'overlay' : 'full');
+        const axes = modeNow === 'full' ? ['demolition', 'waterproof']
+          : modeNow === 'tileOnly' ? ['demolition', 'waste'] : ['waste'];
+        const said = {};
+        const allIn = /(철거|방수|폐기물)[^,.]{0,24}(전부|모두|다)\s*(포함|해서|해\s*주세요|해주세요)/.test(text)
+          || /(욕실|화장실)[^,.]{0,16}(전부|모두)\s*포함/.test(text);
+        const axisSay = (reIn, reOut) => (reOut.test(text) ? false : reIn.test(text) ? true : null);
+        said.demolition = axisSay(
+          /철거[^,.]{0,12}(포함|까지\s*(해|포함)|해\s*주세요|해주세요)/,
+          /철거[^,.]{0,12}(제외|별도|빼고|안\s*해|하지\s*않|저희가|직접\s*(할|해|뜯))|철거는\s*(저희|손님|직접)/
+        );
+        said.waterproof = axisSay(
+          /방수[^,.]{0,12}(포함|까지\s*(해|포함)|해\s*주세요|해주세요|공사|시공)/,
+          /방수[^,.]{0,12}(제외|별도|빼고|안\s*해|하지\s*않|필요\s*없)/
+        );
+        said.waste = axisSay(
+          /폐기물[^,.]{0,12}(포함|까지\s*(해|포함)|반출|치워|처리해)/,
+          /폐기물[^,.]{0,12}(제외|별도|빼고|저희가|직접\s*(치|버))/
+        );
+        if (allIn) axes.forEach((k) => { if (said[k] === null) said[k] = true; });
+        const fieldOf = { demolition: 'includeDemolition', waterproof: 'includeWaterproof', waste: 'includeWaste' };
+        axes.forEach((k) => { if (said[k] !== null && bath[fieldOf[k]] === undefined) bath[fieldOf[k]] = said[k]; });
+        if (axes.every((k) => said[k] !== null)) bath.includeAnswered = true;
       }
       patch.bathroom = bath;
     }

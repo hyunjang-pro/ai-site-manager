@@ -8,7 +8,7 @@ import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../li
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
-import { buildBackup, supplierFromBackup } from '../lib/backup.js';
+import { buildBackup, supplierFromBackup, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js';
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
@@ -85,6 +85,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
   const [rateSearch, setRateSearch] = useState('');
   const [applyToExisting, setApplyToExisting] = useState(true);
   const [pendingImport, setPendingImport] = useState(null);
+  const [exportAsk, setExportAsk] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
   const snapshotRef = useRef(null);
 
@@ -145,7 +146,12 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
     }));
     setGeminiKey(apiKey.trim());
     saveSupplier(supplierInfo);
-    showToast(applyToExisting ? '설정을 저장했습니다 — 지금 현장 금액에도 새 단가가 반영됩니다' : '설정을 저장했습니다 — 새 현장부터 적용됩니다');
+    // 라운드72: 적용 범위를 실제 동작 그대로 말한다 — 켜면 정산 안 끝난
+    // 이미 만든 현장 전부(지금 현장 포함), 끄면 새 현장부터.
+    const appliedCount = applyToExisting ? applyRatesToCases(state.cases, normalizedRates).applied : 0;
+    showToast(applyToExisting
+      ? `설정을 저장했습니다 — 정산 안 끝난 현장 ${appliedCount}곳 금액이 새 단가로 다시 계산됩니다`
+      : '설정을 저장했습니다 — 앞으로 새로 만드는 현장부터 새 단가가 적용됩니다');
     onClose();
   };
 
@@ -256,7 +262,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
               </ul>
               {beforeSample !== null && beforeSample !== afterSample ? (
                 <p className="mt-2 rounded-xl bg-white px-3 py-2 text-base font-medium leading-7 text-ink">
-                  바꾸신 단가로 예시 현장(24평 철거) 금액이 {beforeSample.toLocaleString('ko-KR')}만원 → {afterSample.toLocaleString('ko-KR')}만원으로 바로 바뀝니다. 아래 저장하기를 누르면 지금 현장에도 반영돼요.
+                  바꾸신 단가로 예시 현장(24평 철거) 금액이 {beforeSample.toLocaleString('ko-KR')}만원 → {afterSample.toLocaleString('ko-KR')}만원으로 바로 바뀝니다. 아래 저장하기를 누르면, 아래 스위치가 켜져 있을 때 정산 안 끝난 현장 전부에 반영돼요.
                 </p>
               ) : null}
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -279,15 +285,15 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           );
         })()}
         <p className="mt-1 text-sm leading-6 text-ink-2">
-          우리 집 실제 단가를 넣으세요. 저장하면 <b>지금 보고 있는 현장 금액·신호등</b>에도 바로 반영됩니다.
-          이미 손님에게 보낸 견적서와 합의한 금액은 바뀌지 않습니다.
+          우리 집 실제 단가를 넣으세요. 아래 스위치가 켜져 있으면 저장할 때 <b>정산 안 끝난 이미 만든 현장 전부</b>(지금 보고 있는 현장 포함)의 금액·신호등이 새 단가로 다시 계산됩니다.
+          이미 손님에게 보낸 견적서, 합의한 금액, 정산 끝난 현장은 어느 쪽이든 바뀌지 않습니다.
         </p>
         <div className="mt-2">
           <Toggle
             checked={applyToExisting}
             onChange={setApplyToExisting}
             label="이미 만든 현장에도 새 단가 적용"
-            hint="끄면 앞으로 새로 만드는 현장에만 적용됩니다. 정산 끝난 현장은 어느 쪽이든 그대로입니다."
+            hint="켜면 정산 안 끝난 현장 전부에, 끄면 앞으로 새로 만드는 현장에만 적용됩니다."
           />
         </div>
         {diffRateFields(rates).length ? (
@@ -444,16 +450,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
             업체 정보·단가표만 링크 하나에 담습니다. AI 키·계좌는 링크에 넣지 않으니, 그 폰 설정에서 직접 넣어 주세요. 링크를 열고 가족 비밀번호를 누르면 자동으로 적용됩니다. 링크는 가족에게만 보내세요.
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <SmallButton variant="white" onClick={() => {
-              const safe = buildBackup(state, supplier);
-              const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
-              const a = document.createElement('a');
-              a.href = URL.createObjectURL(blob);
-              a.download = `현장장부-백업-${new Date().toISOString().slice(0, 10)}.json`;
-              a.click();
-              URL.revokeObjectURL(a.href);
-              showToast?.('장부를 파일로 저장했습니다');
-            }}>장부 파일로 저장하기</SmallButton>
+            <SmallButton variant="white" onClick={() => setExportAsk(true)}>장부 파일로 저장하기</SmallButton>
             <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold">
               저장한 장부 불러오기
               <input type="file" accept="application/json" className="hidden" onChange={(e) => {
@@ -529,6 +526,24 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         </div>
       </Fold>
 
+      <ConfirmSheet
+        open={exportAsk}
+        title="장부를 파일로 저장할까요?"
+        body={BACKUP_PLAINTEXT_WARNING}
+        confirmLabel="알겠어요, 파일로 저장"
+        onClose={() => setExportAsk(false)}
+        onConfirm={() => {
+          const safe = buildBackup(state, supplier);
+          const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `현장장부-백업-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          setExportAsk(false);
+          showToast?.('장부를 파일로 저장했습니다 — 다른 사람에게 보내지 마세요');
+        }}
+      />
       <ConfirmSheet
         open={!!pendingImport}
         danger

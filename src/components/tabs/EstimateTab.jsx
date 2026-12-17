@@ -15,7 +15,7 @@ import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, c
 import { computeEstimate } from '../../lib/pricing.js';
 import { identifyGate } from '../../lib/place.js';
 import { pickActiveQuestion } from '../../lib/identifyFlow.js';
-import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
+import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyGuardedText, copyVendorText } from '../../lib/clipboard.js';
@@ -1074,7 +1074,6 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
       </p>
     ) : null;
     const includeField = { demolition: 'includeDemolition', waterproof: 'includeWaterproof', waste: 'includeWaste' };
-    const includeLabel = { demolition: '철거', waterproof: '방수', waste: '폐기물' };
     const shared = c.bathroom?.sharedDemolition || '';
     const showShared = sharedDemolitionApplicable(c, calc.trade);
     const sharedK = c.kitchen?.sharedDemolition || '';
@@ -1128,7 +1127,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
               const action = `bathInclude:${key}`;
               return (
                 <SmallButton key={key} variant={sel(included)} onClick={() => act(action, 'bathroomInclude', true)}>
-                  {includeLabel[key]} {included ? '포함 중 — 제외하면' : '제외 중 — 포함하면'}{price(action)}
+                  {bathroomIncludeLabel(c, key)} {included ? '포함 중 — 제외하면' : '제외 중 — 포함하면'}{price(action)}
                 </SmallButton>
               );
             })}
@@ -1301,12 +1300,14 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
     <Card className="p-4 ring-1 ring-amber-200" >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-bold text-ink">보내기 전 확인할 것</p>
-        <Pill tone={mustCount ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `보낼 수 있어요 · 참고 ${refCount}개` : '확인 끝'}</Pill>
+        <Pill tone={mustCount ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `${calc.identifyComplete === false ? '가견적 가능' : '보낼 수 있어요'} · 참고 ${refCount}개` : '확인 끝'}</Pill>
       </div>
       <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
         {mustCount
           ? '아래 질문에 답해야 견적을 보낼 수 있어요. 모르면 ‘아직 몰라요’를 눌러 주세요.'
-          : '보낼 수 있어요. 아래에 답하면 금액이 더 정확해져요.'}
+          : calc.identifyComplete === false
+            ? '가견적은 보낼 수 있어요. 최종 견적은 아래 확인을 끝낸 뒤에 보낼 수 있어요.'
+            : '보낼 수 있어요. 아래에 답하면 금액이 더 정확해져요.'}
         {calc.hasCalledPrice ? ' 부른 금액은 그대로예요. 답은 범위·문서 표시에만 반영돼요.' : ''}
       </p>
       <div className="mt-2 space-y-2">

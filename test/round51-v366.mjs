@@ -47,7 +47,7 @@ ok(/5\.0T/.test(floor5.targetSummary), '5.0T 장판 분기');
 
 // 안전선 3단계
 ok(bath1.safetyLevel === 'unknown' && bath1.identifyComplete === false, '식별 미완이면 안전선 초록 금지');
-const bathAnswered = computeEstimate({ ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸 올수리', bathroom: { methodAnswered: true, method: 'full' }, calledPrice: '500' });
+const bathAnswered = computeEstimate({ ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸 올수리', bathroom: { methodAnswered: true, method: 'full', includeAnswered: true }, calledPrice: '500' });
 ok(bathAnswered.safetyLevel === 'safe' && bathAnswered.safeFloor > bathAnswered.floorPrice, '식별 완료+안전선 이상이면 초록');
 const bathLow = computeEstimate({ ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸 올수리', bathroom: { methodAnswered: true, method: 'full' }, calledPrice: '200' });
 ok(bathLow.safetyLevel === 'danger' && bathLow.belowFloor, '하한 아래면 빨강');

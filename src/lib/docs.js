@@ -206,14 +206,19 @@ export function allocateClientLines(trade, calc, c) {
 
   // 폐기물 차량 대수는 실제로 계산한 대수를 쓴다 (c.waste.trucks가 비어 있어도 1대처럼 보이지 않게)
   const trucks = Math.max(1, Number(calc?.wasteTrucks) || Math.round(Number(c?.waste?.trucks) || 1));
+  const hasBaseIncluded = items.some((i) => /기본 포함 공정/.test(String(i.name || '')));
   const descOf = (key) => {
     // 연인원·일당은 적지 않는다 (인건비 ÷ 연인원으로 일당이 역산된다)
     if (key === 'labor') return '기술자·보조 인력 투입';
     if (key === 'waste') return `폐기물 상차·운반·처리 (${trucks}대 기준)`;
     if (key === 'equip') return '사다리차·집게차·자재 운반';
     if (key === 'extra') {
-      // 내부 항목명('소규모 현장 최소 반영'·'최소 출동비' 등)은 손님 문서에 적지 않는다 — 고정 문구만
-      return '현장 조건(운반·가리기·신고 등) 반영';
+      // 내부 항목명('소규모 현장 최소 반영'·'최소 출동비' 등)은 손님 문서에 적지 않는다 — 고정 문구만.
+      // 라운드73: 기본 포함 공정(문·몰딩·도장·전기·설비·조명)이 이 줄에 섞여
+      // 총액의 절반 가까이 되는데 '현장 조건'이라 적으면 손님이 오해한다.
+      return hasBaseIncluded
+        ? '문·몰딩·도장·전기·설비·조명 등 기본 포함 공정과 현장 조건'
+        : '현장 조건(운반·가리기·신고 등) 반영';
     }
     return null;
   };
@@ -225,7 +230,7 @@ export function allocateClientLines(trade, calc, c) {
   const allocated = live
     .map((g, i) => ({
       id: g.key,
-      name: g.name,
+      name: g.key === 'extra' && hasBaseIncluded ? '기본 포함 공정·현장 조건' : g.name,
       desc: descOf(g.key) || g.desc,
       amount: amounts[i],
       qty: qtyOf(g.key),
@@ -233,6 +238,18 @@ export function allocateClientLines(trade, calc, c) {
       unitPrice: Math.round((amounts[i] / qtyOf(g.key)) * 10) / 10,
     }))
     .filter((l) => l.amount !== 0);
+  // 라운드73 줄 비중: 총액의 2%도 안 되는 '현장 조건 반영' 잔줄은 손님이
+  // 그 줄만 깎아 달라는 다툼거리만 되고 공사 내용 설명이 안 된다. 가장 큰
+  // 줄에 합쳐 줄합은 그대로 둔다 (금액 자체는 바뀌지 않는다).
+  const tinyExtra = allocated.find((l) => l.id === 'extra' && allocated.length > 2
+    && l.amount > 0 && l.amount <= 5 && price > 0 && l.amount / price < 0.02);
+  if (tinyExtra) {
+    const big = allocated.filter((l) => l !== tinyExtra)
+      .reduce((a, l) => (l.amount > a.amount ? l : a));
+    big.amount += tinyExtra.amount;
+    big.unitPrice = Math.round((big.amount / (big.qty || 1)) * 10) / 10;
+    allocated.splice(allocated.indexOf(tinyExtra), 1);
+  }
   allocated.push(...extraClientLines);
   // 줄합 = 손님 가격 불변식 — 어떤 경로로든 어긋나면 가장 큰 줄에서 맞춘다
   const target = Math.round(Number(calc?.clientPrice) || 0);
@@ -305,20 +322,24 @@ export function allocateProcessLines(calc, c) {
     items.forEach((i) => {
       const text = `${i.id || ''} ${i.name || ''}`;
       let key = 'common';
-      // 운반·가리기·신고·식비·일수 조정은 특정 공정으로 지어내지 않는다.
-      if (!/^(lift|protect|deposit|crew_cost|schedule_labor|residential)$/.test(String(i.id || ''))) {
+      // 라운드73: '올수리 기본 포함 공정(문·몰딩·도장·전기·설비·조명)' 한 줄이
+      // 이름 속 '도장'에 걸려 도장 공정 44%로 보이던 왜곡 — 묶음 그대로 적는다.
+      if (/기본 포함 공정/.test(text)) {
+        key = 'baseIncluded';
+      } else if (!/^(lift|protect|deposit|crew_cost|schedule_labor|residential)$/.test(String(i.id || ''))) {
+        // 운반·가리기·신고·식비·일수 조정은 특정 공정으로 지어내지 않는다.
         const hit = PROCESS_PATTERNS.find(([, re]) => re.test(text));
         if (hit) key = hit[0];
       }
       weights.set(key, (weights.get(key) || 0) + Number(i.amount));
     });
-    const orderedKeys = [...selected, ...PROCESS_PATTERNS.map(([k]) => k).filter((k) => weights.has(k) && !selected.includes(k)), 'common'];
+    const orderedKeys = [...selected, ...PROCESS_PATTERNS.map(([k]) => k).filter((k) => weights.has(k) && !selected.includes(k)), 'baseIncluded', 'common'];
     groups = orderedKeys
       .filter((key, idx, arr) => arr.indexOf(key) === idx)
       .map((key) => ({
         key,
-        name: key === 'common' ? '공통' : SCOPE_TITLES[key][0],
-        desc: key === 'common' ? '운반·가리기·현장 관리' : SCOPE_TITLES[key][1],
+        name: key === 'common' ? '공통' : key === 'baseIncluded' ? '기본 포함 공정' : SCOPE_TITLES[key][0],
+        desc: key === 'common' ? '운반·가리기·현장 관리' : key === 'baseIncluded' ? '문·몰딩·도장·전기·설비·조명' : SCOPE_TITLES[key][1],
         weight: weights.get(key) || 0,
       }))
       .filter((g) => g.weight !== 0 || selected.includes(g.key));
@@ -523,8 +544,19 @@ export function quoteText(doc, calc) {
   lines.push(`${doc.client} / ${doc.site} / ${doc.size}`);
   lines.push(`작성일: ${doc.date} · 견적번호 ${doc.quoteNo} · 유효기간 ${doc.validUntil}까지`);
   lines.push(`공사기간: ${doc.periodText}`);
+  // 라운드73 금액 위계: 합계가 내역 아래 묻히면 손님은 공정별 금액이나
+  // 공급가를 총액으로 읽는다. 합계·부가세·유효기간·지급 조건을 맨 위에 둔다.
   lines.push('');
-  lines.push(`■ 공사 범위`);
+  lines.push(`■ 합계`);
+  lines.push(` 합계: ${wonFull(doc.total)}${doc.vatIncluded ? ' (부가세 포함)' : ' (부가세 별도)'}`);
+  lines.push(` 공급가: ${wonFull(doc.subtotal)}`);
+  if (doc.vat) lines.push(` 부가세(10%): ${wonFull(doc.vat)}`);
+  if (doc.vatNote) lines.push(` ${doc.vatNote}`);
+  (doc.subsidyLines || []).forEach((l) => lines.push(` ${l}`));
+  lines.push(` 지급 조건: ${doc.paymentText}`);
+  lines.push(` 이 견적은 ${doc.validUntil}까지 유효합니다.`);
+  lines.push('');
+  lines.push(`■ 공사 범위 (합계에 포함된 것)`);
   lines.push(doc.summary || doc.baseLines.map((b) => b.detail).filter(Boolean).join(' '));
   if (doc.scopeLines?.length) {
     lines.push('');
@@ -534,7 +566,7 @@ export function quoteText(doc, calc) {
     });
   }
   lines.push('');
-  lines.push(`■ 공사 내역`);
+  lines.push(`■ 공사 내역 (위 합계를 나눈 것입니다 — 따로 더하지 마세요)`);
   doc.lines.forEach((l) =>
     lines.push(
       ` · ${l.name} — ${l.amount}만원${l.desc ? ` (${l.desc})` : ''}${l.qty ? ` [${l.qty}${l.unit || ''} × ${l.unitPrice}만]` : ''}`
@@ -546,15 +578,7 @@ export function quoteText(doc, calc) {
     doc.materialSpecs.forEach((s) => lines.push(` · ${s}`));
   }
   lines.push('');
-  lines.push(`■ 금액`);
-  lines.push(` 공급가: ${wonFull(doc.subtotal)}`);
-  if (doc.vat) lines.push(` 부가세(10%): ${wonFull(doc.vat)}`);
-  lines.push(` 합계: ${wonFull(doc.total)}`);
-  if (doc.vatNote) lines.push(` ${doc.vatNote}`);
-  (doc.subsidyLines || []).forEach((l) => lines.push(` ${l}`));
-  lines.push(` 지급 조건: ${doc.paymentText}`);
-  lines.push('');
-  lines.push(`■ 제외 사항`);
+  lines.push(`■ 제외 사항 (합계에 포함되지 않은 것)`);
   doc.excluded.forEach((e) => lines.push(` · ${e}`));
   lines.push('');
   lines.push(`■ 특약`);

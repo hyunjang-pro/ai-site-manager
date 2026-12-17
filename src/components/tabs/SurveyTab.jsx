@@ -15,7 +15,7 @@ import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
-import { constructionPatch, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
+import { constructionPatch, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { kitchenDemoOnly } from '../../lib/scope.js';
 import { SURVEY_QUICK_EXTRAS, addQuickExtra } from '../../lib/surveyQuick.js';
 import { SITE_CONDITION_TRADES } from '../../lib/identifyAxes.js';
@@ -202,6 +202,23 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         <Btn active={c.bathroom?.mode === 'singleFixture' && c.bathroom?.fixture === 'basin'} onClick={() => act('bathroomMethod', 'bathMethod:basinOnly')}>세면대만</Btn>
         <Btn active={c.bathroom?.method === 'unknown'} onClick={() => act('bathroomMethod', 'bathMethod:unknown', 'unknown')}>아직 몰라요</Btn>
       </Row>) });
+    // 라운드74: 포함 범위도 답사에서 확정할 수 있어야 한다 — 2단계로 되돌아가야
+    // 하면 현장에서 식별이 끝나지 않는다. 토글 후 '이대로 맞아요'로 확정한다.
+    if (c.bathroom?.methodAnswered === true) {
+      const includeField = { demolition: 'includeDemolition', waterproof: 'includeWaterproof', waste: 'includeWaste' };
+      rows.push({ id: 'bathroomInclude', answered: c.bathroom?.includeAnswered === true, node: (
+        <Row label="욕실 금액에 어디까지 들어가요?">
+          {applicableBathroomIncludes(c).map((key) => {
+            const included = c.bathroom?.[includeField[key]] !== false;
+            return (
+              <Btn key={key} active={included} onClick={() => act('bathroomInclude', `bathInclude:${key}`)}>
+                {bathroomIncludeLabel(c, key)} {included ? '포함 중 — 제외하려면' : '제외 중 — 포함하려면'}
+              </Btn>
+            );
+          })}
+          <Btn active={c.bathroom?.includeAnswered === true} onClick={() => act('bathroomInclude', 'bathInclude:confirm')}>이대로 맞아요</Btn>
+        </Row>) });
+    }
   }
   if (has('kitchen') && !kitchenDemoOnly(c)) {
     const len = Number(c.kitchen?.lengthM) || 0;
@@ -1045,7 +1062,7 @@ function MissingLines({ c, update, calc }) {
                 {on ? (
                   <span className="flex shrink-0 items-center gap-1">
                     <input
-                      className="field-input h-10 w-16 min-h-0 px-1 text-center text-sm"
+                      className="field-input h-12 w-20 px-1 text-center text-base"
                       inputMode="numeric"
                       value={amountText(r)}
                       aria-label={`${r.label} 금액(만원)`}
@@ -1331,7 +1348,7 @@ function CustomChecklist({ c, update, showToast }) {
                 {on ? (
                   <span className="flex shrink-0 items-center gap-1">
                     <input
-                      className="field-input h-10 w-16 min-h-0 px-1 text-center text-sm"
+                      className="field-input h-12 w-20 px-1 text-center text-base"
                       inputMode="numeric"
                       value={c.surveyAmounts?.[key] ?? it.amount ?? ''}
                       placeholder="0"

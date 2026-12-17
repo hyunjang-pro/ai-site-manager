@@ -163,15 +163,27 @@ export function sharedKitchenDemolitionApplicable(c, trade) {
 }
 
 // 포함 토글이 실제로 가격을 바꾸는 축만 돌려준다 (죽은 토글 제거).
+// 라운드74: 올수리 폐기물은 '철거 및 폐기' 줄(80만/칸)에 이미 들어 있어
+// 폐기물 토글이 금액을 바꾸지 못했다(죽은 토글). 올수리는 철거·폐기 한 축과
+// 방수 축만 묻고, 타일만은 기존 타일 해체(45만/칸)와 폐기물(12만/칸)이
+// 따로 가격을 바꾸므로 둘 다 묻는다.
 export function applicableBathroomIncludes(c) {
   const mode = effectiveBathroomMode(c);
-  if (mode === 'full') return ['demolition', 'waterproof', 'waste'];
+  if (mode === 'full') return ['demolition', 'waterproof'];
+  if (mode === 'tileOnly') return ['demolition', 'waste'];
   return ['waste'];
+}
+
+// 포함 축 이름 — 방식마다 같은 플래그의 뜻이 다르다 (라운드74).
+export function bathroomIncludeLabel(c, key) {
+  const mode = effectiveBathroomMode(c);
+  if (key === 'demolition') return mode === 'tileOnly' ? '기존 타일 해체' : '철거·폐기물';
+  if (key === 'waterproof') return '방수';
+  return '폐기물 반출';
 }
 
 const TIER_LABEL = { basic: '기본 바탕', mid: '띄움·부직포 바탕', full: '풀공정 초배' };
 const MODE_LABEL = { full: '올수리', overlay: '덧방', tileOnly: '타일만 교체', fixtureOnly: '도기만 교체', singleFixture: '변기·세면대만 교체' };
-const INCLUDE_LABEL = { demolition: '철거', waterproof: '방수', waste: '폐기물' };
 const includeKey = { demolition: 'includeDemolition', waterproof: 'includeWaterproof', waste: 'includeWaste' };
 
 // 시공 질문 그룹(개수·배지용)과 답한 것 목록(되돌리기용)을 한곳에서 만든다.
@@ -203,7 +215,7 @@ export function constructionQuestions(c, trade = c?.trade) {
     groups.push({ id: 'bathroomInclude', label: '욕실 포함 범위', answered: includeAnswered });
     if (includeAnswered) {
       const parts = applicableBathroomIncludes(c)
-        .map((k) => `${INCLUDE_LABEL[k]} ${c?.bathroom?.[includeKey[k]] === false ? '제외' : '포함'}`);
+        .map((k) => `${bathroomIncludeLabel(c, k)} ${c?.bathroom?.[includeKey[k]] === false ? '제외' : '포함'}`);
       answered.push({ id: 'bathroomInclude', axis: '욕실 포함 범위', label: parts.join(' · ') });
     }
     if (sharedDemolitionApplicable(c, trade)) {
@@ -347,12 +359,13 @@ export function constructionPatch(c, action) {
     case 'sharedDemolition:included':
     case 'sharedDemolition:separate': {
       const value = action.slice('sharedDemolition:'.length);
+      // 라운드74: 공유 철거 답은 철거 축만 정한다. 방수 포함 여부는 포함 범위
+      // 질문에서 따로 확인해야 하므로 includeAnswered를 대신 세우지 않는다.
       return {
         bathroom: {
           ...bath,
           sharedDemolition: value,
           includeDemolition: value === 'separate',
-          includeAnswered: true,
         },
       };
     }

@@ -20,6 +20,11 @@ export function buildBackup(state, supplier = {}) {
   return safe;
 }
 
+// 라운드72 평문 경고: 백업 파일은 암호가 걸려 있지 않다. AI 키·계좌·
+// 사업자번호는 빼지만 손님 이름·전화·주소·금액은 그대로 들어 있다.
+export const BACKUP_PLAINTEXT_WARNING =
+  '이 파일에는 암호가 없습니다. 손님 이름·전화번호·주소와 현장 금액이 그대로 들어 있으니, 카톡·메일로 다른 사람에게 보내지 마세요. AI 키·입금 계좌·사업자번호는 파일에 넣지 않았습니다.';
+
 export function backupHasSecrets(backup) {
   const text = JSON.stringify(backup || {});
   return /"apiKey"\s*:\s*"[^"]+"/.test(text)
