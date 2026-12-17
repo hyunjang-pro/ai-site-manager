@@ -70,5 +70,82 @@ export function measureFrozen(poolRows, frozenIds) {
     fallbackN: results.filter((r) => r.fallback).length,
     excludedNonPyungN: excludedTrades,
     results,
+    decomposition: decomposeFrozen(results),
+  };
+}
+
+// 동결 오차 분해 (라운드86) — MAPE 한 숫자가 표본 몇 건에 끌려가는지 드러낸다.
+// 튜닝 근거가 아니라 보고용이다. 셀 기여(pp 합 = MAPE), 중앙 오차,
+// 상위 2건 제외 시 MAPE, 한 건을 빼면 MAPE가 몇 pp 움직이는지(영향도).
+export function decomposeFrozen(results) {
+  const rs = (results || []).filter((r) => r && Number.isFinite(r.err));
+  if (!rs.length) return { n: 0, cells: [], medianErrPct: null, trimmedTop2Mape: null, topInfluence: [] };
+  const mape = rs.reduce((a, r) => a + r.err, 0) / rs.length * 100;
+  const byCell = new Map();
+  rs.forEach((r) => {
+    const k = `${r.trade}|${r.scope}|${r.place}`;
+    if (!byCell.has(k)) byCell.set(k, []);
+    byCell.get(k).push(r);
+  });
+  const cells = [...byCell.entries()].map(([key, list]) => ({
+    key,
+    n: list.length,
+    cellTrainN: list[0].cellN,
+    fallback: list[0].fallback === true,
+    mape: +(list.reduce((a, r) => a + r.err, 0) / list.length * 100).toFixed(1),
+    bias: +(list.reduce((a, r) => a + r.signed, 0) / list.length * 100).toFixed(1),
+    // 이 셀이 전체 MAPE에 보태는 몫(pp). 셀들을 다 더하면 MAPE와 같다.
+    contributionPp: +(list.reduce((a, r) => a + r.err, 0) / rs.length * 100).toFixed(2),
+  })).sort((a, b) => b.contributionPp - a.contributionPp);
+  const sorted = [...rs].sort((a, b) => b.err - a.err);
+  const trimmed = sorted.slice(2);
+  const topInfluence = sorted.slice(0, 5).map((r) => {
+    const rest = rs.filter((x) => x.id !== r.id);
+    const without = rest.length ? rest.reduce((a, x) => a + x.err, 0) / rest.length * 100 : 0;
+    return { id: r.id, errPct: +(r.err * 100).toFixed(0), signedPct: +(r.signed * 100).toFixed(0), mapeDropPp: +(mape - without).toFixed(2) };
+  });
+  return {
+    n: rs.length,
+    cells,
+    medianErrPct: +(median(rs.map((r) => r.err)) * 100).toFixed(1),
+    trimmedTop2Mape: trimmed.length ? +(trimmed.reduce((a, r) => a + r.err, 0) / trimmed.length * 100).toFixed(1) : null,
+    topInfluence,
+  };
+}
+
+// 두 풀 사이의 동결 MAPE 변화 분해 (라운드86) — 어느 셀 중앙값이 움직여
+// 어느 동결 행 예측이 바뀌었는지, 신규 학습 행이 무엇인지 가른다.
+// 동결 행 자체는 안 바뀌므로 변화는 전부 학습 셀 이동에서 온다.
+export function compareFrozen(prevRows, curRows, frozenIds) {
+  const prev = measureFrozen(prevRows, frozenIds);
+  const cur = measureFrozen(curRows, frozenIds);
+  const prevById = new Map(prev.results.map((r) => [r.id, r]));
+  const changed = [];
+  const cellDeltaPp = {};
+  cur.results.forEach((r) => {
+    const o = prevById.get(r.id);
+    if (!o) return;
+    const key = `${r.trade}|${r.scope}|${r.place}`;
+    cellDeltaPp[key] = +(((cellDeltaPp[key] || 0) + (r.err - o.err) / cur.results.length * 100)).toFixed(3);
+    if (Math.abs(r.err - o.err) > 0.0001) {
+      changed.push({
+        id: r.id, cell: key, predBefore: o.pred, predAfter: r.pred,
+        errBeforePct: +(o.err * 100).toFixed(1), errAfterPct: +(r.err * 100).toFixed(1),
+        cellTrainBefore: o.cellN, cellTrainAfter: r.cellN,
+      });
+    }
+  });
+  const prevIds = new Set((prevRows || []).map((r) => r[0]));
+  const curIds = new Set((curRows || []).map((r) => r[0]));
+  return {
+    mapeBefore: prev.measured.mape,
+    mapeAfter: cur.measured.mape,
+    deltaPp: +((cur.measured.mape - prev.measured.mape)).toFixed(2),
+    trainBefore: prev.trainN,
+    trainAfter: cur.trainN,
+    cellDeltaPp,
+    changed,
+    newRows: (curRows || []).filter((r) => !prevIds.has(r[0])).map((r) => r[0]),
+    removedRows: (prevRows || []).filter((r) => !curIds.has(r[0])).map((r) => r[0]),
   };
 }

@@ -14,6 +14,8 @@ import { IDENTIFY_AXES, actualsExportText, identifyAccuracy, needsActuals } from
 import { copyText } from '../lib/clipboard.js';
 import { ensureStagePayment, parseManwonInput, setPaidTotal } from '../lib/payments.js';
 import { kstToday } from '../lib/date.js';
+import { rateGuideStatus } from '../lib/rateGuide.js';
+import { caseActivityDate, caseMatchesQuery, sortHomeCases } from '../lib/homeList.js';
 import {
   BigButton,
   Card,
@@ -50,7 +52,7 @@ function monthKey(dateStr) {
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
 }
 
-export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, savedAt, showToast, bids = { open: 0, soon: 0 }, onOpenBids }) {
+export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, savedAt, showToast, bids = { open: 0, soon: 0 }, onOpenBids, settings, onOpenSettings }) {
   const [view, setView] = useState('active');
   const [stageFilter, setStageFilter] = useState(null);
   const [region, setRegion] = useState('전체');
@@ -96,24 +98,25 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
     return out;
   }, [withCalc]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return withCalc
+  // 라운드102: 최근 손본 순 + 전화 뒷자리·지역·공사 종류 검색
+  const filtered = useMemo(() => sortHomeCases(withCalc
       .filter((c) => (view === 'active' ? c.stage !== 'closed' : c.stage === 'closed'))
       .filter((c) => (stageFilter ? c.stage === stageFilter : true))
       .filter((c) => (region === '전체' ? true : c.region === region))
       .filter((c) => (tradeF === '전체' ? true : c.trade === tradeF))
       .filter((c) => (collection === '전체' ? true : c.collection === collection))
-      .filter((c) =>
-        q ? `${c.title} ${c.clientName} ${c.location} ${c.notes}`.toLowerCase().includes(q) : true
-      )
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  }, [withCalc, view, stageFilter, region, tradeF, collection, query]);
+      .filter((c) => caseMatchesQuery(c, query, TRADES[c.trade]?.label))),
+  [withCalc, view, stageFilter, region, tradeF, collection, query]);
+  // 다른 보관함에 있는 현장을 검색하면 '없음'으로 헤매지 않게 알려 준다
+  const otherViewMatches = useMemo(() => (!query.trim() ? 0 : withCalc
+    .filter((c) => (view === 'active' ? c.stage === 'closed' : c.stage !== 'closed'))
+    .filter((c) => caseMatchesQuery(c, query, TRADES[c.trade]?.label)).length),
+  [withCalc, view, query]);
 
   const groups = useMemo(() => {
     const map = {};
     filtered.forEach((c) => {
-      const k = monthKey(c.createdAt);
+      const k = monthKey(caseActivityDate(c));
       if (!map[k]) map[k] = [];
       map[k].push(c);
     });
@@ -166,6 +169,20 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
         </div>
       </Hero>
 
+      {(() => {
+        // 가족 단가 미입력 안내 (라운드79) — 흐름을 막지 않는 한 줄, 눌러야 설정으로
+        const guide = settings ? rateGuideStatus(settings.rates, settings.ratesConfirmed, settings.rateGuideDismissedUntil) : null;
+        if (!guide?.show) return null;
+        return (
+          <button type="button" onClick={onOpenSettings}
+            className="mb-2 flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-amber-50 px-4 py-2 text-left ring-1 ring-amber-200">
+            <span className="text-base font-medium leading-6 text-amber-900">
+              우리 집 단가 {guide.pending.length}개가 아직 기본값이에요 — 안 넣어도 되지만, 넣으면 견적이 더 맞아요
+            </span>
+            <span className="shrink-0 text-base font-medium text-amber-900">넣기 ›</span>
+          </button>
+        );
+      })()}
       {receivable > 0 ? (
         <p className="mb-2 rounded-2xl bg-rose-50 px-4 py-2 text-sm font-bold leading-6 text-rose-800">
           아직 받을 돈 <b className="num text-lg">{Math.round(receivable).toLocaleString('ko-KR')}만원</b> — 잔금·시공 중 현장 합계입니다.
@@ -215,10 +232,11 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
               </button>
             </div>
           </div>
-          <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
-            기록된 현장 {actualsAcc.usableCases}건
-            {actualsAcc.settledDiffMeanPct !== null ? ` · 정산가는 보낸 금액보다 평균 ${actualsAcc.settledDiffMeanPct > 0 ? '+' : ''}${actualsAcc.settledDiffMeanPct}%` : ''}
+          <p className="mt-1 text-sm font-medium leading-6 text-ink-3">
+            완료 현장 기록 {actualsAcc.completedUsableCases}건
+            {actualsAcc.completedSettledDiff.medianPct !== null ? ` · 정산가는 보낸 금액보다 중앙값 ${actualsAcc.completedSettledDiff.medianPct > 0 ? '+' : ''}${actualsAcc.completedSettledDiff.medianPct}% (표본 ${actualsAcc.completedSettledDiff.n}건)` : ''}
             {actualsAcc.needsInput > 0 ? ` · 아직 안 적은 완료 현장 ${actualsAcc.needsInput}건` : ''}
+            {!actualsAcc.sampleEnough ? ' · 표본 20건 미만이라 아직 정확도 판단 근거는 아닙니다' : ''}
           </p>
           <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
             {IDENTIFY_AXES.map((a) => {
@@ -229,8 +247,8 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
           {needsActualsCase ? (
             <button
               type="button"
-              onClick={() => onOpen?.(needsActualsCase.id)}
-              className="mt-2 min-h-11 w-full rounded-xl bg-amber-50 px-3 text-sm font-bold text-amber-900 ring-1 ring-amber-200 active:bg-amber-100"
+              onClick={() => onOpen?.(needsActualsCase.id, 5)}
+              className="mt-2 min-h-14 w-full rounded-xl bg-amber-50 px-3 text-base font-medium text-amber-900 ring-1 ring-amber-200 active:bg-amber-100"
             >
               '{needsActualsCase.title}' 실측 적기
             </button>
@@ -313,7 +331,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="현장·손님 검색"
+            placeholder="현장·손님·전화 뒷자리 검색"
             className="field-input min-h-12 pl-10 pr-10 text-sm"
             aria-label="검색"
           />
@@ -394,8 +412,34 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
             <Wallet className="h-6 w-6" />
           </div>
-          <p className="mt-3 text-base font-bold text-ink">조건에 맞는 현장이 없습니다</p>
-          <p className="mt-1 text-sm text-ink-3">필터를 풀거나 새 현장을 만들어 보세요.</p>
+          {cases.length === 0 ? (
+            <>
+              {/* 첫 실행 (라운드87) — 빈 장부를 필터 문제처럼 보이지 않게 */}
+              <p className="mt-3 text-xl font-bold text-ink">아직 현장이 없어요</p>
+              <p className="mx-auto mt-2 max-w-sm text-base font-medium leading-7 text-ink-2">
+                아래 큰 버튼을 눌러 첫 현장을 만들어 보세요. 손님 문자를 그대로 붙여넣거나 캡처 사진을 올리면 금액까지 바로 나옵니다.
+              </p>
+              <ol className="mx-auto mt-4 max-w-sm space-y-1.5 text-left text-base font-medium leading-6 text-ink-2">
+                <li>1. 새 현장 만들기 → 문자·사진 넣기</li>
+                <li>2. 가견적 금액 확인</li>
+                <li>3. 현장 가서 확인하고 최종 견적 보내기</li>
+              </ol>
+              <BigButton className="mt-5 w-full" onClick={onNew}>
+                <Plus className="h-5 w-5" strokeWidth={2.6} /> 첫 현장 만들기
+              </BigButton>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-base font-bold text-ink">조건에 맞는 현장이 없습니다</p>
+              <p className="mt-1 text-sm text-ink-3">필터를 풀거나 새 현장을 만들어 보세요.</p>
+              {otherViewMatches > 0 ? (
+                <button type="button" onClick={() => { setView(view === 'active' ? 'closed' : 'active'); setStageFilter(null); }}
+                  className="mt-3 min-h-12 w-full rounded-xl bg-amber-50 px-3 text-base font-medium text-amber-900 ring-1 ring-amber-200">
+                  {view === 'active' ? '정산 완료 보관함' : '진행 중'}에 {otherViewMatches}곳 있어요 — 거기서 보기
+                </button>
+              ) : null}
+            </>
+          )}
           {activeFilterCount || stageFilter || query ? (
             <button
               type="button"
@@ -495,7 +539,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
             {price.toLocaleString('ko-KR')}
             <span className="ml-0.5 text-sm font-medium text-ink-3">만원</span>
           </p>
-          <p className="num pb-0.5 text-xs font-medium text-ink-3">{c.createdAt}</p>
+          <p className="num pb-0.5 text-xs font-medium text-ink-3">최근 손본 {caseActivityDate(c) || c.createdAt}</p>
         </div>
         <p className="num mt-1 text-xs font-medium text-ink-3">
           자주 나오는 범위 {min.toLocaleString('ko-KR')}~{max.toLocaleString('ko-KR')}만 · 신뢰도 {calc.interval?.confidence?.label || '보통'}
@@ -623,7 +667,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
             open={deleteAsk}
             danger
             title="이 현장을 삭제할까요?"
-            body={`"${c.title}" 장부가 지워집니다. 되돌릴 수 없습니다.`}
+            body={`"${c.title}" 장부가 지워집니다. 되돌릴 수 없습니다.${(c.paymentsLog?.length || c.quoteVersions?.length || (c.extraLines || []).some((x) => x?.agreed)) ? ` 입금 기록 ${c.paymentsLog?.length || 0}건 · 보낸 견적 ${c.quoteVersions?.length || 0}판 · 합의한 추가작업 ${(c.extraLines || []).filter((x) => x?.agreed).length}건도 함께 사라집니다.` : ''}`}
             confirmLabel="현장 삭제하기"
             onClose={() => setDeleteAsk(false)}
             onConfirm={() => { setDeleteAsk(false); onDelete(); }}

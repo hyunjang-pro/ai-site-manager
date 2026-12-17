@@ -113,7 +113,7 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
   const floorReal = scopes.includes('floor') || (trade === 'wallpaper' && /장판|마루|데코타일/.test(notesText));
   const [lastTap, setLastTap] = useState(null);
   const tap = (axis, patch, value = 'answered') => {
-    recordFunnel({ type: 'identify', axis, trade, value });
+    recordFunnel({ type: 'identify', caseId: c.id, axis, trade, value });
     setLastTap({
       demolition: c.demolition, survey: c.survey, place: c.place, placeAnswer: c.placeAnswer,
       wallpaper: c.wallpaper, bathroom: c.bathroom, kitchen: c.kitchen,
@@ -523,12 +523,24 @@ function LiftingBlock({ c, update, calc }) {
 }
 
 function ChangeQuick({ c, update, calc, showToast }) {
-  const [memo, setMemo] = useState('');
+  // 답사 메모 초안은 현장별로 이 폰에 자동 보관 — 다른 탭 갔다 와도, 앱을 닫아도 안 날아간다 (라운드77)
+  const memoKey = `hyunjang-survey-memo-${c.id}`;
+  const [memo, setMemoState] = useState(() => {
+    try { return localStorage.getItem(memoKey) || ''; } catch (e) { return ''; }
+  });
+  const setMemo = (v) => {
+    setMemoState(v);
+    try {
+      if (v) localStorage.setItem(memoKey, v);
+      else localStorage.removeItem(memoKey);
+    } catch (e) { /* 보관 실패가 입력을 막으면 안 된다 */ }
+  };
   const [amount, setAmount] = useState('');
   const [type, setType] = useState('increase');
   const [days, setDays] = useState('0');
   const [photo, setPhoto] = useState(false);
   const [reading, setReading] = useState(false);
+  const [deletedPhoto, setDeletedPhoto] = useState(null);
   const logs = Array.isArray(c.changeLogs) ? c.changeLogs : [];
   const stack = Array.isArray(c.undoStack) ? c.undoStack : [];
   const sign = type === 'decrease' ? -1 : 1;
@@ -749,6 +761,9 @@ function ChangeQuick({ c, update, calc, showToast }) {
           aria-label="현장 변동 내용"
         />
 
+        {memo.trim() ? (
+          <p className="text-sm font-medium leading-6 text-ink-3">적은 내용은 이 폰에 자동 보관 중이에요 — 다른 화면 갔다 와도 그대로 있어요.</p>
+        ) : null}
         <div>
           <p className="mb-1.5 text-base font-medium text-ink">현장에서 더 할 일 — 큰 버튼만 누르세요</p>
           <div className="grid grid-cols-2 gap-2">
@@ -758,6 +773,12 @@ function ChangeQuick({ c, update, calc, showToast }) {
                 <button key={preset.id} type="button" aria-pressed={already}
                   className={`min-h-14 rounded-2xl px-3 py-3 text-base font-medium leading-6 ${already ? 'bg-slate-900 text-white' : 'bg-slate-100 text-ink'}`}
                   onClick={() => {
+                    if (already) {
+                      // 잘못 눌렀으면 다시 눌러 지운다 (합의 전 줄만 — 합의된 돈은 여기서 못 지움)
+                      update({ extraLines: (c.extraLines || []).filter((x) => !(x && x.agreed !== true && x.name === preset.name)) });
+                      showToast(`'${preset.name}' 지웠습니다`);
+                      return;
+                    }
                     const { lines, added } = addQuickExtra(c.extraLines, preset);
                     if (!added) { showToast('이미 적어 둔 항목입니다 — 금액은 4단계에서 정하세요'); return; }
                     update({ extraLines: lines });
@@ -768,11 +789,11 @@ function ChangeQuick({ c, update, calc, showToast }) {
               );
             })}
           </div>
-          <p className="mt-1 text-sm font-medium leading-6 text-ink-3">누른 것만 기록되고 금액은 아직 안 바뀝니다. 금액을 정해 합의해야 견적에 들어갑니다.</p>
+          <p className="mt-1 text-sm font-medium leading-6 text-ink-3">누른 것만 기록되고 금액은 아직 안 바뀝니다. 잘못 눌렀으면 다시 누르면 지워져요. 금액을 정해 합의해야 견적에 들어갑니다.</p>
         </div>
 
         <div className="flex gap-2">
-          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2 active:bg-slate-50">
+          <label className="flex min-h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-base font-medium text-ink-2 active:bg-slate-50">
             <Camera className="h-4 w-4" /> 현장 사진 붙이기 ({c.photos?.length || 0})
             <input
               type="file"
@@ -817,8 +838,9 @@ function ChangeQuick({ c, update, calc, showToast }) {
                   <button type="button" aria-label={`사진 ${i + 1} 지우기`}
                     className="min-h-12 w-full bg-white text-base font-medium text-rose-700 active:bg-rose-50"
                     onClick={() => {
+                      setDeletedPhoto({ photo: photoItem, index: i });
                       update({ photos: (c.photos || []).filter((_, j) => j !== i) });
-                      showToast('사진을 지웠습니다');
+                      showToast('사진을 지웠습니다 — 아래 되돌리기로 복구할 수 있어요');
                     }}>
                     지우기
                   </button>
@@ -826,6 +848,19 @@ function ChangeQuick({ c, update, calc, showToast }) {
               ))}
             </div>
           </div>
+        ) : null}
+
+        {deletedPhoto ? (
+          <button type="button" className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
+            onClick={() => {
+              const next = [...(c.photos || [])];
+              next.splice(Math.min(deletedPhoto.index, next.length), 0, deletedPhoto.photo);
+              update({ photos: next.slice(0, 6) });
+              setDeletedPhoto(null);
+              showToast('지운 사진을 되돌렸습니다');
+            }}>
+            ↩︎ 방금 지운 사진 되돌리기
+          </button>
         ) : null}
 
         {adj?.cancel ? (

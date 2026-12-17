@@ -25,6 +25,7 @@ import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, effectiveBathroom
 import { processPlan } from './process.js';
 import { customerQuestions, siteChecklist, estimateStage } from './identifyStage.js';
 import { identifyMissingAxes } from './identifyAxes.js';
+import { baseIncludedInfo, baseIncludedLabel } from './baseIncluded.js';
 export { computeLifting, needsLadder };
 
 export const MAN = 10000; // 원 → 만원
@@ -1357,12 +1358,17 @@ export function computeEstimate(c, opts = {}) {
       if (cur < floor) {
         const gap = floor - cur;
         const laborPart = Math.round(gap * 0.6);
+        // 라운드81: 따로 켠 공종은 별도 줄로 이미 계산됐으니 묶음 목록에서 빼고,
+        // 나머지는 공정별 금액 근거가 없어 한 묶음으로 정직히 표시한다.
+        const bundle = baseIncludedInfo(scopes, gap);
         items.push({
           id: 'full_package',
           category: '추가(현장)',
-          name: '올수리 기본 포함 공정 (문·몰딩·도장·전기·설비·조명)',
-          detail: `${pyung}평 기준 — 금액·범위는 현장 확인 후 조정`,
+          name: baseIncludedLabel(bundle),
+          detail: `${pyung}평 올수리 기준 한 묶음 금액 — 공정별 금액이 아니에요. 안 하는 공정이 있으면 범위를 확인해 다시 계산하세요${bundle.separateProcesses.length ? ` (${bundle.separateProcesses.join('·')}은 따로 계산됨)` : ''}`,
           amount: gap,
+          bundleProcesses: bundle.processes,
+          separateProcesses: bundle.separateProcesses,
         });
         laborTotal += laborPart;
         materialTotal += gap - laborPart;
@@ -2289,6 +2295,10 @@ export function computeEstimate(c, opts = {}) {
     safetyExplain,
     identifyComplete,
     identifyMissing,
+    baseIncluded: (() => {
+      const it = markedItems.find((i) => i.id === 'full_package' && !i.excluded && Number(i.amount) !== 0);
+      return it ? { amount: Math.round(Number(it.amount) || 0), processes: it.bundleProcesses || baseIncludedInfo(c?.subScopes || [], it.amount).processes, separateProcesses: it.separateProcesses || [], bundled: true } : null;
+    })(),
     estimateStage: estimateStage(identifyComplete),
     customerQuestions: customerQuestions(trade, c?.subScopes),
     siteChecklist: siteChecklist(trade, c?.subScopes),

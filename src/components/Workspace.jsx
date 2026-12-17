@@ -90,7 +90,7 @@ export default function Workspace({
       <div className="border-b border-slate-200/70 bg-white no-print">
         {/* 라운드9: 요약 한 줄 — 공종·규모 / 견적·남는 돈 / 상태 칩을 한 행에 */}
         <div className="flex items-center gap-1.5 px-3">
-          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-ink-3">
+          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-ink-3">
             <TradeIcon trade={calc.trade} size="sm" className="h-6 w-6 shrink-0 rounded-md" />
             <span className="truncate">
               {tradeLabel} · {sizeText(activeCase)}
@@ -240,11 +240,11 @@ export default function Workspace({
       ) : null}
       <div className="px-4 py-3.5">
         {tab === 1 ? (
-          <InfoTab c={activeCase} update={updateCase} calc={calc} showToast={showToast} onGoEstimate={() => goTab(2)} />
+          <InfoTab key={activeCase.id} c={activeCase} update={updateCase} calc={calc} showToast={showToast} onGoEstimate={() => goTab(2)} />
         ) : null}
         {tab === 2 ? (
           <EstimateTab
-            c={activeCase}
+            key={activeCase.id} c={activeCase}
             update={updateCase}
             calc={calc}
             design={design}
@@ -260,10 +260,10 @@ export default function Workspace({
             }}
           />
         ) : null}
-        {tab === 3 ? <SurveyTab c={activeCase} update={updateCase} calc={calc} showToast={showToast} /> : null}
+        {tab === 3 ? <SurveyTab key={activeCase.id} c={activeCase} update={updateCase} calc={calc} showToast={showToast} /> : null}
         {tab === 4 ? (
           <ProfitTab
-            c={activeCase}
+            key={activeCase.id} c={activeCase}
             update={updateCase}
             calc={calc}
             design={design}
@@ -274,7 +274,7 @@ export default function Workspace({
         ) : null}
         {tab === 5 ? (
           <BuildTab
-            c={activeCase}
+            key={activeCase.id} c={activeCase}
             update={updateCase}
             calc={calc}
             gates={gates}
@@ -289,7 +289,7 @@ export default function Workspace({
         ) : null}
         {tab === 6 ? (
           <DocTab
-            c={activeCase}
+            key={activeCase.id} c={activeCase}
             update={updateCase}
             calc={calc}
             design={design}

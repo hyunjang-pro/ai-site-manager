@@ -6,7 +6,7 @@ export function gateBypassSignature(c, calc) {
   return [
     'bypass',
     Math.round(Number(calc?.clientPrice) || 0),
-    Math.round(Number(calc?.floorPrice) || 0),
+    Math.round(Number(calc?.effectiveFloorPrice || calc?.floorPrice) || 0),
     calc?.belowFloor === true ? 'below' : 'above',
     `${c?.sizeValue || ''}${c?.sizeUnit || ''}`,
     calc?.trade || c?.trade || '',

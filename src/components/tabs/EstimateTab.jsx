@@ -15,6 +15,7 @@ import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, c
 import { computeEstimate } from '../../lib/pricing.js';
 import { identifyGate } from '../../lib/place.js';
 import { pickActiveQuestion } from '../../lib/identifyFlow.js';
+import { recordFunnel } from '../../lib/identifyStage.js';
 import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
@@ -1049,6 +1050,8 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
     const { hasWall, hasBath, hasKitchen, hasKitchenShared } = constructionQ;
     if (!hasWall && !hasBath && !hasKitchen && !hasKitchenShared) return [];
     const act = (action, groupId, keepOpen = false) => {
+      // 가견적 단계 식별 답도 퍼널에 쌓는다 (라운드79 — 답사만 세면 응답률이 왜곡됨)
+      recordFunnel({ type: 'identify', caseId: c.id, axis: groupId || String(action).split(':')[0], trade: calc.trade, value: String(action).includes('unknown') ? 'unknown' : 'answered', stage: 'prelim' });
       update && update(constructionPatch(c, action));
       setOpenId(keepOpen ? groupId : '');
     };
@@ -1161,6 +1164,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
             {[2.4, 3.2, 3.6, 4.2].map((m) => (
               <SmallButton key={m} variant={sel(Number(c.kitchen?.lengthM) === m && kitchenLenAnswered)}
                 onClick={() => {
+                  recordFunnel({ type: 'identify', caseId: c.id, axis: 'kitchenLength', trade: calc.trade, value: 'answered', stage: 'prelim' });
                   const patch = constructionPatch(c, `kitchenLength:${m}`);
                   update && update(calc.trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch);
                   setOpenId('');

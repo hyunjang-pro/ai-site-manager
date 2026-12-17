@@ -51,7 +51,7 @@ export function recordFunnel(event) {
     if (typeof localStorage === 'undefined') return;
     const raw = JSON.parse(localStorage.getItem(FUNNEL_KEY) || '[]');
     const rows = Array.isArray(raw) ? raw : [];
-    rows.push({ at: new Date().toISOString(), ...event });
+    rows.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date().toISOString(), ...event });
     localStorage.setItem(FUNNEL_KEY, JSON.stringify(rows.slice(-500)));
   } catch (e) { /* 기록 실패가 견적을 막으면 안 된다 */ }
 }

@@ -9,6 +9,7 @@ import { analyzeCaseWithGemini, getGeminiKey } from '../lib/gemini.js';
 import { ocrAnalyzeWithTimeout } from '../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT } from '../lib/image.js';
 import { AlertCard, BigButton, Details, Modal, Pill, Select, SmallButton, TextArea, TradeIcon, cx } from './ui.jsx';
+import { clearNewCaseDraft, loadNewCaseDraft, saveNewCaseDraft } from '../lib/newCaseDraft.js';
 
 export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   const [step, setStep] = useState('input'); // input | result
@@ -35,9 +36,12 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   const aiOn = !!getGeminiKey();
   const info = TRADES[trade] || TRADES.unclassified;
 
+  const [draftRestored, setDraftRestored] = useState(false);
+  const draftReadyRef = useRef(false);
   useEffect(() => {
     if (!open) {
-      // 닫히면 정리
+      // 닫히면 정리 — 단, 적어 둔 글·고객 정보는 초안으로 남겨
+      // 실수로 닫아도 다시 열면 이어서 쓸 수 있게 한다 (라운드87)
       photos.forEach((p) => URL.revokeObjectURL(p.url));
       setStep('input');
       setText('');
@@ -51,9 +55,25 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       setFloor('');
       setElevator('unknown');
       setCustomer({ name: '', phone: '', location: '', km: '' });
+      setDraftRestored(false);
+      draftReadyRef.current = false;
+    } else {
+      const draft = loadNewCaseDraft();
+      if (draft) {
+        setText(draft.text);
+        setCustomer(draft.customer);
+        setDraftRestored(true);
+      }
+      draftReadyRef.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // 입력할 때마다 초안 저장 (사진 제외) — 앱이 꺼져도 글은 남는다
+  useEffect(() => {
+    // 복원 전 빈 값으로 저장 초안을 지우지 않게 ready 이후만 저장한다
+    if (open && draftReadyRef.current) saveNewCaseDraft({ text, customer });
+  }, [open, text, customer]);
 
   const busy = progress !== null;
 
@@ -310,6 +330,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   }, [step, result, trade, sizeValue, sizeUnit, floor, elevator, photos, text, settings, customer]);
 
   const create = () => {
+    clearNewCaseDraft();
     onCreate(trade, draftPatch());
     onClose();
   };
@@ -417,6 +438,18 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
     >
       {step === 'input' ? (
         <div className="space-y-3.5">
+          {draftRestored ? (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-200">
+              <p className="text-base font-medium leading-6 text-emerald-900">아까 적어 두신 글을 그대로 가져왔어요.</p>
+              <button
+                type="button"
+                className="min-h-12 shrink-0 rounded-xl bg-white px-3 text-base font-medium text-ink-2 ring-1 ring-slate-300"
+                onClick={() => { clearNewCaseDraft(); setText(''); setCustomer({ name: '', phone: '', location: '', km: '' }); setDraftRestored(false); }}
+              >
+                새로 쓰기
+              </button>
+            </div>
+          ) : null}
           {/* 1) 붙여넣기 · 사진 */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">

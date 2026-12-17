@@ -5,7 +5,7 @@ import { tradeShortOf } from '../../lib/docs.js';
 import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, changeMessage, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice } from '../../lib/docs.js';
 import { subsidyInfo, SUBSIDY_DOCS } from '../../lib/subsidy.js';
 import { BigButton, Card, ConfirmSheet, Details, Field, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, cx } from '../ui.jsx';
-import { copyGuardedText } from '../../lib/clipboard.js';
+import { copyGuardedText, shareGuardedText } from '../../lib/clipboard.js';
 import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import { getSupplier, saveSupplier } from '../../lib/supplier.js';
 import { josa } from '../../lib/josa.js';
@@ -69,7 +69,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
     if (!gate.ok) { showToast?.(`먼저 채워주세요: ${gate.missing.join(', ')}`); return; }
     if (sent && !sentAsk) { setSentAsk(true); return; }
     setSentAsk(false);
-    const no = versions.length + 1;
+    const no = versions.reduce((m, v) => Math.max(m, Number(v?.no) || 0), 0) + 1; // 라운드84: 불러온 기록 번호가 겹쳐도 새 판 번호는 겹치지 않게
     const label = c.stage === 'prelim' ? '가견적' : no === 1 ? '가견적' : '수정본';
     // 스냅샷은 손님 문서 그대로만 저장한다 — 내부 원가 줄 저장 금지
     const snap = {
@@ -82,7 +82,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       identifyComplete: calc.identifyComplete === true, identifyMissing: calc.identifyMissing || [],
       finalQuote: c.finalQuote === true, gateBypass: gateBypassValid(c, calc) ? { reason: c.gateBypass.reason, at: c.gateBypass.at || '', signature: c.gateBypass.signature } : null,
     };
-    if (sent) recordFunnel({ type: gateBypassValid(c, calc) ? 'gate-bypass' : 'sent', trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
+    if (sent) recordFunnel({ type: gateBypassValid(c, calc) ? 'gate-bypass' : 'sent', caseId: c.id, trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
     update({ quoteVersions: [...versions, snap] });
     showToast?.(sent ? `${no}번째 견적을 보낸 것으로 기록했습니다` : `${no}번째 견적을 저장했습니다`);
   };
@@ -257,13 +257,17 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           </div>
         ) : null}
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <BigButton variant="primary" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => copyGuardedText(bodyText, showToast, activeView === 'notice' ? '공사 안내문을 복사했습니다' : '문서를 복사했습니다')}>
+          {/* 공유 창(카톡)으로 바로 보내기 (라운드87) — 게이트는 복사와 동일 */}
+          <BigButton variant="primary" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => shareGuardedText(bodyText, showToast)}>
+            <Send className="h-5 w-5" /> 카톡으로 보내기
+          </BigButton>
+          <BigButton variant="ghost" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => copyGuardedText(bodyText, showToast, activeView === 'notice' ? '공사 안내문을 복사했습니다' : '문서를 복사했습니다')}>
             <Copy className="h-5 w-5" /> 복사
           </BigButton>
-          <BigButton variant="ghost" className="whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => window.print()}>
-            <Printer className="h-5 w-5" /> 인쇄·PDF
-          </BigButton>
         </div>
+        <BigButton variant="ghost" className="mt-2 w-full whitespace-nowrap text-base" disabled={!bodyGate.ok} onClick={() => { showToast?.('인쇄 창이 열립니다. 안 열리면 위 복사 버튼으로 보내 주세요'); window.print(); }}>
+          <Printer className="h-5 w-5" /> 인쇄·PDF
+        </BigButton>
       </Card>
 
 
@@ -294,7 +298,8 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           <span className="w-full text-sm leading-6 text-slate-200">아래 내역은 이 합계를 나눈 것입니다. {doc.validUntil}까지 유효합니다.</span>
         </div>
 
-        <p className="mt-3 text-base leading-7 text-slate-800">{doc.summary}</p>
+        <p className="mt-3 text-base font-medium text-ink">공사 범위 (합계에 포함된 것)</p>
+        <p className="mt-1 text-base leading-7 text-slate-800">{doc.summary}</p>
 
         {doc.scopeLines?.length ? (
           <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
@@ -371,7 +376,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           <div className="mt-2 space-y-1 rounded-xl bg-white px-3 py-2">
             {doc.paymentPlan.deposit > 0 ? (
               <div className="flex justify-between text-sm font-semibold text-slate-700">
-                <span>계약금 {doc.paymentPlan.deposit}%</span>
+                <span>계약금 {doc.paymentPlan.deposit}% (계약할 때)</span>
                 <span className="num">{Math.round(doc.payments.deposit.amount).toLocaleString('ko-KR')}만원</span>
               </div>
             ) : (
@@ -379,7 +384,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             )}
             {doc.paymentPlan.mid > 0 ? (
               <div className="flex justify-between text-sm font-semibold text-slate-700">
-                <span>중도금 {doc.paymentPlan.mid}%</span>
+                <span>중도금 {doc.paymentPlan.mid}% (공사 중간에)</span>
                 <span className="num">{Math.round(doc.payments.mid.amount).toLocaleString('ko-KR')}만원</span>
               </div>
             ) : null}
@@ -403,7 +408,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         ) : null}
 
         <div className="mt-4">
-          <p className="text-base font-bold text-slate-900">제외 사항</p>
+          <p className="text-base font-bold text-slate-900">제외 사항 (합계에 포함되지 않은 것)</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-base text-slate-700">
             {doc.excluded.map((e, i) => (
               <li key={i}>{e}</li>

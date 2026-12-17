@@ -9,7 +9,21 @@ import { BigButton, Details, Field, Pill, SectionCard, SmallButton, TextArea, Te
 
 // 시공 중 추가 공사 — 사진·사유·금액·일정 4가지를 남긴다.
 export function ChangeBlock({ c, update, showToast, num = '4' }) {
-  const [text, setText] = useState('');
+  // 추가 공사 글 초안은 현장별로 이 폰에 자동 보관 (라운드97) — 전화 받고
+  // 앱이 닫혀도, 다른 탭 갔다 와도 적던 글이 안 날아간다 (답사 메모와 동일).
+  const draftKey = `hyunjang-change-draft-${c.id}`;
+  const [text, setTextState] = useState(() => {
+    try { return localStorage.getItem(draftKey) || ''; } catch (e) { return ''; }
+  });
+  const setText = (v) => {
+    setTextState(v);
+    try {
+      if (v) localStorage.setItem(draftKey, v);
+      else localStorage.removeItem(draftKey);
+    } catch (e) { /* 보관 실패가 입력을 막으면 안 된다 */ }
+  };
+  const [deletedLog, setDeletedLog] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [reading, setReading] = useState(false);
   const logs = (Array.isArray(c.changeLogs) ? c.changeLogs : []).filter((l) => l.source !== 'quick' && l.source !== 'survey-auto');
@@ -39,6 +53,10 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
     }
     const picked = useDraft && draft ? draft : classifyChange(body);
     if (!picked) return;
+    if (!(Number(picked.amount) > 0)) {
+      showToast('금액이 0만원이에요 — 금액·일정 직접 고치기에서 금액을 넣어 주세요');
+      return;
+    }
     const log = {
       id: `cl-${Date.now()}`,
       item: picked.item,
@@ -84,10 +102,20 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
             className="hidden"
             aria-label="추가 공사 사진"
             onChange={async (e) => {
-              const files = Array.from(e.target.files || []).slice(0, 6 - (c.photos?.length || 0));
-              const thumbs = await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO)));
-              update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) });
-              showToast(`사진 ${thumbs.length}장을 붙였습니다`);
+              const room = 6 - (c.photos?.length || 0);
+              if (room <= 0) {
+                showToast('사진은 6장까지입니다 — 3단계 답사에서 잘못 찍은 사진을 지우고 다시 붙이세요');
+                e.target.value = '';
+                return;
+              }
+              const files = Array.from(e.target.files || []).slice(0, room);
+              try {
+                const thumbs = await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO)));
+                update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) });
+                showToast(`사진 ${thumbs.length}장을 붙였습니다`);
+              } catch (err) {
+                showToast('사진을 붙이지 못했습니다 — 다른 사진으로 다시 해보세요');
+              }
               e.target.value = '';
             }}
           />
@@ -162,10 +190,18 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
                       type="button"
                       aria-label={`${l.item || '추가금'} 빼기`}
                       onClick={() => {
+                        // 합의한 추가금은 한 번 잘못 눌러 사라지면 돈 사고 (라운드97)
+                        if (l.agreed && confirmDeleteId !== l.id) {
+                          setConfirmDeleteId(l.id);
+                          showToast('합의한 추가금이에요 — 정말 빼려면 휴지통을 한 번 더 누르세요');
+                          return;
+                        }
+                        setConfirmDeleteId(null);
+                        setDeletedLog(l);
                         update({ changeLogs: (Array.isArray(c.changeLogs) ? c.changeLogs : []).filter((x) => x.id !== l.id) });
-                        showToast('항목을 뺐습니다');
+                        showToast('항목을 뺐습니다 — 아래 되돌리기로 복구할 수 있어요');
                       }}
-                      className="flex h-12 w-12 items-center justify-center rounded-lg text-slate-500"
+                      className={`flex h-12 w-12 items-center justify-center rounded-lg ${confirmDeleteId === l.id ? 'bg-rose-100 text-rose-700' : 'text-slate-500'}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -187,9 +223,19 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
                 </div>
               </div>
             ))}
+            {deletedLog ? (
+              <button type="button" className="min-h-12 w-full rounded-xl bg-slate-100 px-3 text-base font-medium text-ink"
+                onClick={() => {
+                  update({ changeLogs: [...(Array.isArray(c.changeLogs) ? c.changeLogs : []), deletedLog] });
+                  setDeletedLog(null);
+                  showToast('뺀 추가금을 되돌렸습니다');
+                }}>
+                ↩︎ 방금 뺀 추가금 되돌리기 ({deletedLog.item} {Number(deletedLog.amount) || 0}만원)
+              </button>
+            ) : null}
             {logs.some((l) => !l.agreed) ? (
               <p className="rounded-xl bg-amber-50 p-3 text-sm leading-6 text-amber-900">
-                미합의 금액은 나중에 법원에서 인정되지 않을 수 있습니다. 금액이 적힌 고객 회신을 받아 캡처해 두세요.
+                미합의여도 금액은 견적에 이미 들어가 있어요. 합의가 안 되면 항목을 빼세요. 미합의 금액은 나중에 법원에서 인정되지 않을 수 있으니, 금액이 적힌 고객 회신을 받아 캡처해 두세요.
               </p>
             ) : null}
           </div>

@@ -146,7 +146,7 @@ const base = { calibrationVersion: 3 };
 // 69 동결 측정 반복 + 지표 3층 보고 (풀 현 상태 656 기준, extra8 통합 전)
 {
   const frozen = measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS);
-  ok(frozen.measured.n === 33 && frozen.measured.mape === 50.4, `동결 측정 재현 n=33 MAPE 50.4 (extra8 통합 후) (실제 ${frozen.measured.n}/${frozen.measured.mape})`);
+  ok(frozen.measured.n === 33 && frozen.measured.mape === 51.1, `동결 측정 재현 n=33 MAPE 51.1 (extra10 통합 후, 50.4에서 악화 — 셀 중앙값 이동, 튜닝 안 함) (실제 ${frozen.measured.n}/${frozen.measured.mape})`);
   const report = buildMetricsReport({ frozen, cases: [], funnelRows: [] });
   ok(report.includes('A. 식별 완료 조건부') && report.includes('B. 발송 견적 end-to-end') && report.includes('C. 비대칭 손실'), '지표 3층 보고 생성');
   ok(report.includes('15%는 목표이며 달성 선언이 아닙니다'), '조건부 15% 과장 금지 문구');

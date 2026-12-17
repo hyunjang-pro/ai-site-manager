@@ -11,9 +11,10 @@ import { buildKeyUrl } from '../lib/keyShare.js';
 import { buildBackup, supplierFromBackup, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js';
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
-import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
+import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, splitRateGuidePending, RATE_SAMPLE_CASES, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
 import { computeEstimate } from '../lib/pricing.js';
 import { BigButton, ConfirmSheet, Details, Field, Fold, Modal, Segmented, Select, SmallButton, TextInput, Toggle, cx } from './ui.jsx';
+import MergePanel from './MergePanel.jsx';
 
 const GROUP_ICON = {
   '인건비 — 철거·기본 인부': HardHat,
@@ -85,9 +86,20 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
   const [rateSearch, setRateSearch] = useState('');
   const [applyToExisting, setApplyToExisting] = useState(true);
   const [pendingImport, setPendingImport] = useState(null);
+  const downloadPreImportBackup = () => {
+    const blob = new Blob([JSON.stringify(buildBackup(state, supplier), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `현장장부-불러오기전-백업-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const [exportAsk, setExportAsk] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
   const snapshotRef = useRef(null);
+  // 빠른 입력 행은 열 때의 미확인 목록으로 고정한다 (라운드96) — 값을 바꾸는
+  // 순간 행이 사라지면 입력 칸이 눈앞에서 없어져 부모님이 당황한다.
+  const rateQuickKeysRef = useRef([]);
 
   // 다른 경로(가족 가족 폰에 보낼 링크 #share 등)로 설정이 바뀐 뒤 열면 지금 저장된 값으로 다시 채운다.
   useEffect(() => {
@@ -100,6 +112,11 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
     if (saved.name) setSupplier(saved);
     setAiTest(null);
     setRateSearch('');
+    rateQuickKeysRef.current = rateGuideStatus(
+      mergeRates(DEFAULT_RATES, state.settings.rates || {}),
+      state.settings.ratesConfirmed,
+      state.settings.rateGuideDismissedUntil,
+    ).pending.map((r) => r.key);
     snapshotRef.current = {
       region: state.settings.region || '안동',
       agencyFeeRate: String(state.settings.agencyFeeRate ?? 10),
@@ -240,38 +257,122 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         
         {(() => {
           const guide = rateGuideStatus(rates, state.settings.ratesConfirmed, state.settings.rateGuideDismissedUntil);
-          if (!guide.show) return null;
-          const sample = (r) => Math.round(computeEstimate({
-            calibrationVersion: 3, trade: 'demolition', sizeValue: '24', sizeUnit: '평',
-            notes: '24평 상가 전체 철거', unitPriceSnapshot: r, survey: { protectLevel: true },
+          // 예시 4종 미리보기 (라운드96) — 바꾼 단가가 실제로 움직이는 예시만
+          // 전→후로 보여 준다. 벽지·싱크대·도기는 철거 예시에 안 나타난다.
+          const sampleOf = (sc, r) => Math.round(computeEstimate({
+            calibrationVersion: 3, trade: sc.trade, sizeValue: '24', sizeUnit: '평',
+            notes: sc.notes, unitPriceSnapshot: r, survey: { protectLevel: true },
           }).clientPrice);
-          const beforeSample = snapshotRef.current ? sample(snapshotRef.current.rates) : null;
-          const afterSample = sample(normalizeRates(rates));
+          const samples = RATE_SAMPLE_CASES.map((sc) => ({
+            ...sc,
+            before: snapshotRef.current ? sampleOf(sc, snapshotRef.current.rates) : null,
+            after: sampleOf(sc, normalizeRates(rates)),
+          }));
+          const changedSamples = samples.filter((x) => x.before !== null && x.before !== x.after);
+          const preview = changedSamples.length ? (
+            <div className="mt-2 rounded-xl bg-white px-3 py-2">
+              {changedSamples.map((x) => (
+                <p key={x.key} className="text-base font-medium leading-7 text-ink">
+                  {x.label} {x.before.toLocaleString('ko-KR')}만원 → {x.after.toLocaleString('ko-KR')}만원
+                  ({x.after > x.before ? '+' : ''}{(x.after - x.before).toLocaleString('ko-KR')}만원)
+                </p>
+              ))}
+              <p className="text-sm font-medium leading-6 text-ink-2">아래 저장하기를 누르면, 아래 스위치가 켜져 있을 때 정산 안 끝난 현장 전부에 반영돼요. 저장 전에는 실제 현장 금액이 바뀌지 않습니다.</p>
+            </div>
+          ) : (
+            <p className="mt-2 rounded-xl bg-white px-3 py-2 text-base font-medium leading-7 text-ink">
+              {samples[0].label}은 지금 단가로 약 {samples[0].after.toLocaleString('ko-KR')}만원이에요. 단가를 바꾸면 해당 예시 금액이 바로 바뀌어 보여요 — 저장하기 전에는 실제 현장 금액이 바뀌지 않습니다.
+            </p>
+          );
+          if (!guide.show) {
+            // 확인 상태는 안내를 닫았어도 항상 보이게 (라운드89) — 끝난 건 끝났다고
+            return (
+              <div className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-200">
+                <p className="text-base font-medium leading-7 text-emerald-900">
+                  우리 집 단가 확인 {guide.doneCount}/{guide.total}개 끝났어요
+                  {(() => {
+                    const parts = [
+                      guide.changedCount ? `직접 넣음 ${guide.changedCount}개` : '',
+                      guide.confirmedDefaultCount ? `기본값 확인 ${guide.confirmedDefaultCount}개` : '',
+                      guide.pending.length ? `아직 ${guide.pending.length}개는 기본값` : '',
+                    ].filter(Boolean);
+                    return parts.length ? ` (${parts.join(' · ')})` : '';
+                  })()}
+                  {' — 아래 칸에서 언제든 바꿀 수 있어요.'}
+                </p>
+                {preview}
+              </div>
+            );
+          }
+          // 빠른 입력 행 (라운드96) — 단가표를 뒤지지 않고 여기서 바로 넣는다.
+          // 행 목록은 열 때 고정이라 값을 바꾸는 순간 행이 사라지지 않는다.
+          const quickRows = rateQuickKeysRef.current
+            .map((k) => guide.rows.find((r) => r.key === k))
+            .filter(Boolean);
+          const { first: quickFirst, rest: quickRest } = splitRateGuidePending(quickRows);
+          const quickRow = (r) => (
+            <div key={r.key} className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-amber-200">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-base font-medium leading-6 text-ink">{r.label}</p>
+                {r.done ? (
+                  <span className="shrink-0 text-sm font-medium text-emerald-700">{r.changed ? '넣었어요' : '기본값 확인했어요'}</span>
+                ) : null}
+              </div>
+              <p className="text-sm font-medium leading-5 text-ink-3">{r.why} · 지금 기본 {r.defaultValue}{r.unit.replace('만원', '만')}</p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={rateRaw(rates, r.path)}
+                  onChange={(e) => setRates((prev) => setRate(prev, r.path, e.target.value.replace(/[^\d.]/g, '')))}
+                  onBlur={(e) => {
+                    if (String(e.target.value).trim() === '') {
+                      setRates((prev) => setRate(prev, r.path, r.defaultValue));
+                    }
+                  }}
+                  aria-label={`${r.label} 빠른 입력`}
+                  className="num min-h-12 w-28 rounded-xl bg-slate-50 px-3 text-xl font-medium text-ink outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-brand"
+                />
+                <span className="text-base font-medium text-ink-2">{r.unit}</span>
+                {!r.done ? (
+                  <button type="button" className="ml-auto min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink"
+                    onClick={() => {
+                      setState((prev) => ({ ...prev, settings: { ...prev.settings, ratesConfirmed: confirmRateDefaults(prev.settings.ratesConfirmed, [r]) } }));
+                      showToast(`${r.label}은 기본값이 맞는 것으로 적었습니다`);
+                    }}>
+                    기본값 맞아요
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          );
           return (
             <div className="mb-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
               <p className="text-lg font-medium leading-7 text-ink">우리 집 단가, 아직 안 넣은 게 {guide.pending.length}개예요</p>
               <p className="mt-1 text-base font-medium leading-7 text-ink-2">
-                안 넣어도 앱은 됩니다. 다만 기본값으로 계산돼서 실제와 다를 수 있어요. 아래 칸에서 우리 실제 값으로 바꾸거나, 기본값이 맞으면 그대로 두셔도 됩니다.
+                안 넣어도 앱은 됩니다. 다만 기본값으로 계산돼서 실제와 다를 수 있어요. 먼저 자주 쓰는 {quickFirst.length}개만 넣으셔도 되고, 기본값이 맞으면 그대로 두셔도 됩니다.
               </p>
-              <ul className="mt-2 space-y-1">
-                {guide.pending.map((r) => (
-                  <li key={r.key} className="text-base font-medium leading-7 text-ink">
-                    · {r.label} — 지금 기본 {r.defaultValue}{r.unit.replace('만원', '만')} <span className="font-medium text-ink-3">({r.why})</span>
-                  </li>
-                ))}
-              </ul>
-              {beforeSample !== null && beforeSample !== afterSample ? (
-                <p className="mt-2 rounded-xl bg-white px-3 py-2 text-base font-medium leading-7 text-ink">
-                  바꾸신 단가로 예시 현장(24평 철거) 금액이 {beforeSample.toLocaleString('ko-KR')}만원 → {afterSample.toLocaleString('ko-KR')}만원으로 바로 바뀝니다. 아래 저장하기를 누르면, 아래 스위치가 켜져 있을 때 정산 안 끝난 현장 전부에 반영돼요.
+              <div className="mt-2 space-y-2">{quickFirst.map(quickRow)}</div>
+              {quickRest.length ? (
+                <div className="mt-2">
+                  <Details label={`나머지 ${quickRest.length}개는 나중에 해도 돼요 (벽지·싱크대·도기)`}>
+                    <div className="space-y-2">{quickRest.map(quickRow)}</div>
+                  </Details>
+                </div>
+              ) : null}
+              {guide.doneCount ? (
+                <p className="mt-2 text-base font-medium leading-7 text-ink-2">
+                  이미 끝난 단가 {guide.doneCount}개{guide.changedCount ? ` (직접 넣음 ${guide.changedCount}개)` : ''}{guide.confirmedDefaultCount ? ` (기본값 확인 ${guide.confirmedDefaultCount}개)` : ''}는 그대로 두셔도 됩니다.
                 </p>
               ) : null}
+              {preview}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button type="button" className="min-h-14 rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
                   onClick={() => {
                     setState((prev) => ({ ...prev, settings: { ...prev.settings, ratesConfirmed: confirmRateDefaults(prev.settings.ratesConfirmed) } }));
                     showToast('기본값이 맞는 것으로 적었습니다 — 나중에 바꿔도 됩니다');
                   }}>
-                  기본값이 맞아요
+                  전부 기본값이 맞아요
                 </button>
                 <button type="button" className="min-h-14 rounded-2xl bg-white px-3 text-base font-medium text-ink ring-1 ring-slate-300"
                   onClick={() => {
@@ -544,30 +645,54 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           showToast?.('장부를 파일로 저장했습니다 — 다른 사람에게 보내지 마세요');
         }}
       />
-      <ConfirmSheet
-        open={!!pendingImport}
-        danger
-        title="저장한 장부를 불러올까요?"
-        body={pendingImport ? `파일(${pendingImport.fileName})에서 현장 ${pendingImport.cleanCases.length}건을 불러옵니다. 지금 장부가 바뀌며, 불러오기 전 장부를 먼저 파일로 저장합니다. 파일에는 손님 이름·전화·주소가 들어 있으니 다른 사람에게 보내지 마세요.` : ''}
-        confirmLabel="불러오기"
-        onClose={() => setPendingImport(null)}
-        onConfirm={() => {
-          const { cleanCases, parsed } = pendingImport;
-          const safeNow = buildBackup(state, supplier);
-          const blob = new Blob([JSON.stringify(safeNow, null, 2)], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `현장장부-불러오기전-백업-${new Date().toISOString().slice(0, 10)}.json`;
-          a.click();
-          URL.revokeObjectURL(a.href);
-          if (parsed.settings) delete parsed.settings.apiKey;
-          const restoredSupplier = supplierFromBackup(parsed, getSupplier());
-          if (restoredSupplier) { saveSupplier(restoredSupplier); setSupplier(restoredSupplier); }
-          setState((prev) => ({ ...prev, cases: cleanCases, settings: { ...prev.settings, ...(parsed.settings || {}), apiKey: prev.settings.apiKey } }));
-          setPendingImport(null);
-          showToast?.('저장한 장부를 불러왔습니다');
-        }}
-      />
+      {pendingImport ? (
+        <div className="mt-4 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300" role="alert">
+          <p className="text-lg font-medium text-ink">다른 폰 장부와 합칠까요?</p>
+          <p className="mt-1 text-base font-medium leading-7 text-ink-2">
+            파일({pendingImport.fileName})에 현장 {pendingImport.cleanCases.length}건이 있어요. 합치기 전에 지금 장부를 파일로 먼저 저장합니다. 단가표·설정은 이 폰 것을 그대로 둡니다.
+          </p>
+          <MergePanel
+            currentCases={state.cases}
+            incomingCases={pendingImport.cleanCases}
+            incomingLabel="파일"
+            deletedHere={state.deletedCases || []}
+            deletedThere={pendingImport.parsed.deletedCases || []}
+            onCancel={() => setPendingImport(null)}
+            onApply={(mergedCases) => {
+              const { parsed } = pendingImport;
+              downloadPreImportBackup();
+              // 합치기에서는 이 폰 업체 정보를 파일 것으로 덮지 않는다 (비어 있을 때만 채움)
+              if (!getSupplier().name) {
+                const restoredSupplier = supplierFromBackup(parsed, getSupplier());
+                if (restoredSupplier) { saveSupplier(restoredSupplier); setSupplier(restoredSupplier); }
+              }
+              const alive = new Set(mergedCases.map((c) => c.id));
+              setState((prev) => ({
+                ...prev,
+                cases: mergedCases,
+                deletedCases: [...(prev.deletedCases || []), ...(parsed.deletedCases || [])]
+                  .filter((x, i, arr) => x?.id && !alive.has(x.id) && arr.findIndex((y) => y.id === x.id) === i)
+                  .slice(-200),
+              }));
+              setPendingImport(null);
+              showToast?.('두 폰 장부를 합쳤습니다');
+            }}
+          />
+          <button type="button" className="mt-3 min-h-12 w-full rounded-2xl bg-white px-3 text-sm font-medium text-rose-700 ring-1 ring-rose-200"
+            onClick={() => {
+              const { cleanCases, parsed } = pendingImport;
+              downloadPreImportBackup();
+              if (parsed.settings) delete parsed.settings.apiKey;
+              const restoredSupplier = supplierFromBackup(parsed, getSupplier());
+              if (restoredSupplier) { saveSupplier(restoredSupplier); setSupplier(restoredSupplier); }
+              setState((prev) => ({ ...prev, cases: cleanCases, deletedCases: parsed.deletedCases || [], settings: { ...prev.settings, ...(parsed.settings || {}), apiKey: prev.settings.apiKey } }));
+              setPendingImport(null);
+              showToast?.('파일 내용으로 장부를 바꿨습니다');
+            }}>
+            합치지 않고 파일 내용으로 통째로 바꾸기 (이 폰에만 있는 현장은 사라져요)
+          </button>
+        </div>
+      ) : null}
       <ConfirmSheet
         open={resetAsk}
         danger

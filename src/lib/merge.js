@@ -1,0 +1,171 @@
+// 두 폰/두 화면 병합 (라운드76) — 서버 없이 현장 단위로 합친다.
+// 원칙: 조용한 덮어쓰기 금지. 한쪽에만 있는 현장은 지우지 않고 살린다
+// (삭제인지 아직 안 옮겨온 것인지 서버 없이는 알 수 없다 — 삭제는 돈 사고).
+// 같은 현장이 양쪽에서 다르게 바뀌었으면 입금·합의·보낸 버전·부른 금액을
+// 먼저 보여 주고 사람이 고른다. 기본값은 이 폰(현재 화면) 유지.
+
+import { paidOf, normalizePaymentLog } from './payments.js';
+
+const stable = (v) => {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+};
+
+// updatedAt만 다른 건 충돌이 아니다 (열어 보기만 해도 날짜가 바뀐다)
+export function caseFingerprint(c) {
+  if (!c || typeof c !== 'object') return '';
+  const { updatedAt, ...rest } = c;
+  return stable(rest);
+}
+
+const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export function caseMoneySummary(c) {
+  // 라운드84: 깨진 입금(음수·NaN)은 세지 않고, 옛 paidAmount만 있는 현장도
+  // 돈 있는 현장으로 본다 — 안 그러면 삭제 전파로 입금 기록이 사라진다.
+  const payments = paidOf(c);
+  const agreedLines = (Array.isArray(c?.extraLines) ? c.extraLines : []).filter((x) => x?.agreed === true);
+  // 라운드99: 시공 중 합의한 추가금(changeLogs)과 계약·정산 실측도 돈 기록이다.
+  // 빼먹으면 그 기록만 있는 현장이 삭제 전파로 조용히 사라진다.
+  const agreedChanges = (Array.isArray(c?.changeLogs) ? c.changeLogs : []).filter((x) => x?.agreed === true);
+  const actualsMan = Math.max(num(c?.actuals?.contractMan), num(c?.actuals?.settledMan), 0);
+  return {
+    paymentsMan: payments,
+    paymentCount: normalizePaymentLog(c?.paymentsLog).length + (paidOf(c) > normalizePaymentLog(c?.paymentsLog).reduce((sum, p) => sum + p.amount, 0) ? 1 : 0),
+    agreedCount: agreedLines.length + agreedChanges.length,
+    agreedMan: agreedLines.reduce((s, x) => s + num(x.clientDelta ?? x.amount), 0)
+      + agreedChanges.reduce((s, x) => s + (x.type === 'decrease' ? -1 : 1) * Math.abs(num(x.amount)), 0),
+    actualsMan,
+    versionCount: Array.isArray(c?.quoteVersions) ? c.quoteVersions.length : 0,
+    calledPrice: num(c?.calledPrice) || num(c?.customClientPrice) || 0,
+    photoCount: Array.isArray(c?.photos) ? c.photos.length : 0,
+    updatedAt: c?.updatedAt || '',
+  };
+}
+
+function conflictReasons(a, b) {
+  const sa = caseMoneySummary(a);
+  const sb = caseMoneySummary(b);
+  const reasons = [];
+  if (sa.paymentsMan !== sb.paymentsMan || sa.paymentCount !== sb.paymentCount) {
+    reasons.push({ kind: 'payment', label: `입금 기록이 달라요 (이 폰 ${sa.paymentCount}건 ${sa.paymentsMan}만 · 다른 쪽 ${sb.paymentCount}건 ${sb.paymentsMan}만)` });
+  }
+  if (sa.agreedCount !== sb.agreedCount || sa.agreedMan !== sb.agreedMan) {
+    reasons.push({ kind: 'agreed', label: `합의한 추가작업이 달라요 (이 폰 ${sa.agreedCount}건 · 다른 쪽 ${sb.agreedCount}건)` });
+  }
+  if (sa.versionCount !== sb.versionCount) {
+    reasons.push({ kind: 'version', label: `손님께 보낸 견적 기록이 달라요 (이 폰 ${sa.versionCount}판 · 다른 쪽 ${sb.versionCount}판)` });
+  }
+  if (sa.actualsMan !== sb.actualsMan) {
+    reasons.push({ kind: 'actuals', label: `계약·정산 기록이 달라요 (이 폰 ${sa.actualsMan || '미입력'}만 · 다른 쪽 ${sb.actualsMan || '미입력'}만)` });
+  }
+  if (sa.calledPrice !== sb.calledPrice) {
+    reasons.push({ kind: 'called', label: `손님께 부른 금액이 달라요 (이 폰 ${sa.calledPrice || '미입력'}만 · 다른 쪽 ${sb.calledPrice || '미입력'}만)` });
+  }
+  if (!reasons.length) reasons.push({ kind: 'content', label: '메모·답사 내용 등 그 밖의 내용이 달라요' });
+  return reasons;
+}
+
+const hasMoney = (c) => {
+  const s = caseMoneySummary(c);
+  return s.paymentCount > 0 || s.agreedCount > 0 || s.versionCount > 0 || s.calledPrice > 0 || s.actualsMan > 0;
+};
+const tombstoneIds = (list) => new Set((Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : x?.id)).filter(Boolean));
+
+// deletedHere/deletedThere: 삭제 기록 [{id,at}] — 돈 기록 없는 현장은 삭제가
+// 전파되고, 입금·합의·보낸 판이 있으면 지우지 않고 충돌로 올려 확인받는다.
+
+// 같은 id가 한쪽 안에 두 번 있으면(깨진 백업·수동 편집) 돈 기록이 많은 쪽을
+// 남긴다 — 둘 다 살리면 입금이 두 번 세어지고, 아무거나 버리면 돈이 사라진다.
+function dedupeCases(list) {
+  const byId = new Map();
+  for (const c of (Array.isArray(list) ? list : []).filter((x) => x?.id)) {
+    const prev = byId.get(c.id);
+    if (!prev) { byId.set(c.id, c); continue; }
+    const score = (x) => { const m = caseMoneySummary(x); return m.paymentCount * 1000 + m.agreedCount * 100 + m.versionCount * 10 + (m.calledPrice > 0 ? 1 : 0) + (m.actualsMan > 0 ? 1 : 0); };
+    if (score(c) > score(prev) || (score(c) === score(prev) && String(c.updatedAt || '') > String(prev.updatedAt || ''))) byId.set(c.id, c);
+  }
+  return [...byId.values()];
+}
+
+export function analyzeMerge(currentCases = [], incomingCases = [], { deletedHere = [], deletedThere = [] } = {}) {
+  const delHere = tombstoneIds(deletedHere);
+  const delThere = tombstoneIds(deletedThere);
+  const current = dedupeCases(currentCases);
+  const incoming = dedupeCases(incomingCases);
+  const inById = new Map(incoming.map((c) => [c.id, c]));
+  const curIds = new Set(current.map((c) => c.id));
+  const addedAll = incoming.filter((c) => !curIds.has(c.id));
+  const added = addedAll.filter((c) => !(delHere.has(c.id) && !hasMoney(c)));
+  const suppressedDeleted = addedAll.filter((c) => delHere.has(c.id) && !hasMoney(c));
+  const onlyHereAll = current.filter((c) => !inById.has(c.id));
+  const onlyHere = onlyHereAll.filter((c) => !(delThere.has(c.id) && !hasMoney(c)));
+  const removedByDelete = onlyHereAll.filter((c) => delThere.has(c.id) && !hasMoney(c));
+  const conflicts = [];
+  let identical = 0;
+  for (const cur of current) {
+    const inc = inById.get(cur.id);
+    if (!inc) continue;
+    if (caseFingerprint(cur) === caseFingerprint(inc)) { identical += 1; continue; }
+    conflicts.push({
+      id: cur.id,
+      title: cur.title || inc.title || '현장',
+      reasons: conflictReasons(cur, inc),
+      current: caseMoneySummary(cur),
+      incoming: caseMoneySummary(inc),
+    });
+  }
+  for (const c of addedAll.filter((x) => delHere.has(x.id) && hasMoney(x))) {
+    conflicts.push({ id: c.id, title: c.title || '현장', reasons: [{ kind: 'deleted', label: '이 폰에서 지웠던 현장인데 다른 쪽에 입금·합의 기록이 있어요 — 살려 둘지 확인하세요 (합치면 살려 둡니다)' }], current: caseMoneySummary(null), incoming: caseMoneySummary(c) });
+  }
+  for (const c of onlyHereAll.filter((x) => delThere.has(x.id) && hasMoney(x))) {
+    conflicts.push({ id: c.id, title: c.title || '현장', reasons: [{ kind: 'deleted', label: '다른 쪽에서 지웠던 현장인데 이 폰에 입금·합의 기록이 있어요 — 지우지 않고 살려 둡니다' }], current: caseMoneySummary(c), incoming: caseMoneySummary(null) });
+  }
+  return {
+    added: added.map((c) => ({ id: c.id, title: c.title || '현장' })),
+    onlyHere: onlyHere.map((c) => ({ id: c.id, title: c.title || '현장' })),
+    suppressedDeleted: suppressedDeleted.map((c) => ({ id: c.id, title: c.title || '현장' })),
+    removedByDelete: removedByDelete.map((c) => ({ id: c.id, title: c.title || '현장' })),
+    identical,
+    conflicts,
+  };
+}
+
+// choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.
+// 결과 순서: 이 폰 순서 유지 + 새로 온 현장 뒤에 붙임. 어느 쪽 현장도 지우지 않는다.
+export function applyMerge(currentCases = [], incomingCases = [], choices = {}, { deletedHere = [], deletedThere = [] } = {}) {
+  const delHere = tombstoneIds(deletedHere);
+  const delThere = tombstoneIds(deletedThere);
+  const current = dedupeCases(currentCases);
+  const incoming = dedupeCases(incomingCases);
+  const inById = new Map(incoming.map((c) => [c.id, c]));
+  const curIds = new Set(current.map((c) => c.id));
+  const merged = current.filter((cur) => !(!inById.has(cur.id) && delThere.has(cur.id) && !hasMoney(cur))).map((cur) => {
+    const inc = inById.get(cur.id);
+    if (!inc || caseFingerprint(cur) === caseFingerprint(inc)) return cur;
+    return choices?.[cur.id] === 'incoming' ? inc : cur;
+  });
+  for (const inc of incoming) {
+    if (curIds.has(inc.id)) continue;
+    if (delHere.has(inc.id) && !hasMoney(inc)) continue; // 지운 현장 되살리지 않기
+    merged.push(inc);
+  }
+  return merged;
+}
+
+export function mergeSummaryText(analysis) {
+  const parts = [];
+  if (analysis.added.length) parts.push(`새로 오는 현장 ${analysis.added.length}건은 더합니다`);
+  if (analysis.onlyHere.length) parts.push(`이 폰에만 있는 현장 ${analysis.onlyHere.length}건은 지우지 않고 그대로 둡니다`);
+  if (analysis.identical) parts.push(`똑같은 현장 ${analysis.identical}건은 그대로입니다`);
+  if (analysis.suppressedDeleted?.length) parts.push(`지웠던 현장 ${analysis.suppressedDeleted.length}건은 되살리지 않습니다`);
+  if (analysis.removedByDelete?.length) parts.push(`다른 쪽에서 지운 현장 ${analysis.removedByDelete.length}건은 여기서도 지웁니다 (입금·합의 기록 없는 것만)`);
+  if (analysis.conflicts.length) parts.push(`양쪽에서 다르게 바뀐 현장 ${analysis.conflicts.length}건은 아래에서 골라 주세요`);
+  return parts.join('. ') + (parts.length ? '.' : '두 장부가 똑같아요.');
+}

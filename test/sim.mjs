@@ -308,7 +308,7 @@ async function main() {
           await page.waitForTimeout(1500);
         } else {
           // 사진만 올리는 시나리오에서만 AI 키를 켠다 (글 시나리오는 로컬 분류 그대로)
-          if (sc.photo) await page.evaluate(() => localStorage.setItem('aiSiteManager.geminiKey', 'AIzaTESTKEY123'));
+          if (sc.photo) await page.evaluate(() => localStorage.setItem('aiSiteManager.geminiKey', 'TESTKEY-TESTKEY123'));
           await goHome();
           await page.getByRole('button', { name: /새 현장 만들기/ }).click();
           await page.getByText('숨고·카톡·메모를 그대로 넣으세요').waitFor();

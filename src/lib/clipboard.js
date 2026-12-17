@@ -1,16 +1,21 @@
 import { copyGateForText, sanitizeVendorText } from './copyGuard.js';
 
 // 복사 버튼 공통 — 사파리·인앱 브라우저에서 clipboard가 막히면 textarea로 대체한다.
+// 라운드87: 복사가 실제로 실패했는데 "복사했습니다"라고 알리던 경로를 막는다.
+// 부모님이 빈 클립보드를 손님에게 붙여넣는 사고가 복사 실패보다 비싸다.
+const FAIL_MSG = '복사하지 못했어요 — 화면 글을 길게 눌러 직접 복사해 주세요';
+
 export function copyText(text, showToast, msg = '복사했습니다') {
   const done = () => showToast && showToast(msg);
+  const fail = () => showToast && showToast(FAIL_MSG);
   try {
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done).catch(() => fallback(text, done));
+      navigator.clipboard.writeText(text).then(done).catch(() => fallback(text, done, fail));
     } else {
-      fallback(text, done);
+      fallback(text, done, fail);
     }
   } catch (e) {
-    fallback(text, done);
+    fallback(text, done, fail);
   }
 }
 
@@ -29,18 +34,40 @@ export function copyVendorText(text, showToast, msg = '발주 내용을 복사�
   return copyGuardedText(sanitizeVendorText(text), showToast, msg, { client: false });
 }
 
-function fallback(text, done) {
+// 폰 공유 창(카톡 등)으로 바로 보내기 (라운드87) — 복사→붙여넣기 두 단계를
+// 줄인다. 금지어 게이트는 복사와 똑같이 적용하고, 공유 창이 없거나
+// 실패하면 복사로 떨어진다. 취소(AbortError)는 실패로 알리지 않는다.
+export function shareGuardedText(text, showToast, opts = {}) {
+  const gate = copyGateForText(text, opts);
+  if (!gate.ok) {
+    showToast?.(gate.missing[0]);
+    return false;
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    navigator.share({ text }).catch((e) => {
+      if (e && e.name === 'AbortError') return;
+      copyText(text, showToast, '공유 창이 안 열려 복사했습니다 — 카톡에 붙여넣어 주세요');
+    });
+    return true;
+  }
+  copyText(text, showToast, '복사했습니다 — 카톡에 붙여넣어 주세요');
+  return true;
+}
+
+function fallback(text, done, fail) {
   try {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.position = 'fixed';
     ta.style.left = '-9999px';
     document.body.appendChild(ta);
+    ta.focus();
     ta.select();
-    document.execCommand('copy');
+    const okCopy = document.execCommand('copy');
     document.body.removeChild(ta);
-    done();
+    if (okCopy) done();
+    else fail();
   } catch (e) {
-    // ignore
+    fail();
   }
 }

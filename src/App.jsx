@@ -4,6 +4,7 @@ import HomeScreen from './components/HomeScreen.jsx';
 // 현장 화면(탭·유사사례 풀·문서)은 홈에서 현장을 열 때만 불러온다 — 초기 청크 축소 (라운드20)
 const Workspace = lazy(() => import('./components/Workspace.jsx'));
 import LockScreen from './components/LockScreen.jsx';
+import MergePanel from './components/MergePanel.jsx';
 // 설정·새 현장 모달은 열 때만 불러온다 — 분류 엔진·OCR·AI 키 화면이 초기 청크에
 // 들어가지 않게 한다 (라운드21)
 const SettingsModal = lazy(() => import('./components/SettingsModal.jsx'));
@@ -21,6 +22,7 @@ import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
 import { getSupplier, saveSupplier } from './lib/supplier.js';
 import { clearShareHash, decodeShare, readShareHash, readStashedShare, stashShare } from './lib/share.js';
 import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
+import { navSnapshot, parseNavSnapshot } from './lib/navHistory.js';
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
@@ -34,8 +36,54 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bigText, setBigTextState] = useState(() => getBigText());
   useEffect(() => { applyBigText(bigText); }, [bigText]);
+  // 폰 뒤로가기 — 화면·단계·모달을 히스토리에 쌓아 앱 밖으로 나가지 않게 (라운드82)
+  const navRestoreRef = useRef(false);
+  const navReadyRef = useRef(false);
+  useEffect(() => {
+    const onPop = (e) => {
+      const snap = parseNavSnapshot(e.state);
+      navRestoreRef.current = true;
+      if (snap) {
+        if (snap.activeId) setActiveId(snap.activeId);
+        setTab(snap.tab);
+        setScreen(snap.screen);
+        setSettingsOpen(snap.settingsOpen);
+        setNewCaseOpen(snap.newCaseOpen);
+      } else {
+        setSettingsOpen(false);
+        setNewCaseOpen(false);
+        setScreen('home');
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [newCaseOpen, setNewCaseOpen] = useState(false);
+  useEffect(() => {
+    if (!unlocked) return;
+    const snap = navSnapshot({ screen, tab, activeId, settingsOpen, newCaseOpen });
+    const url = `${window.location.pathname}${window.location.search}`;
+    if (!navReadyRef.current) {
+      navReadyRef.current = true;
+      window.history.replaceState(snap, '', url);
+      return;
+    }
+    if (navRestoreRef.current) { navRestoreRef.current = false; return; }
+    const cur = parseNavSnapshot(window.history.state);
+    if (cur && JSON.stringify(cur) === JSON.stringify(snap)) return;
+    window.history.pushState(snap, '', url);
+  }, [unlocked, screen, tab, activeId, settingsOpen, newCaseOpen]);
   const [savedAt, setSavedAt] = useState('');
+  // 오프라인 안내 (라운드87) — 지하·시골 현장에서 인터넷이 끊겨도 장부·견적은
+  // 이 폰에서 계속 된다는 것을 먼저 알린다. AI 사진·공고만 안 된다.
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
   const [externalState, setExternalState] = useState(null); // 다른 화면이 바꾼 장부 (충돌 후보)
   const [saveFailed, setSaveFailed] = useState(false);
   const strippedToastRef = useRef(false);
@@ -194,7 +242,12 @@ export default function App() {
 
   const handleDelete = useCallback(
     (id) => {
-      setState((prev) => ({ ...prev, cases: prev.cases.filter((c) => c.id !== id) }));
+      setState((prev) => ({
+        ...prev,
+        cases: prev.cases.filter((c) => c.id !== id),
+        // 삭제 기록 — 다른 폰 백업을 합칠 때 지운 현장이 되살아나지 않게 (라운드76)
+        deletedCases: [...(prev.deletedCases || []).filter((x) => x.id !== id), { id, at: new Date().toISOString().slice(0, 10) }].slice(-200),
+      }));
       if (id === activeId) {
         setScreen('home');
         setActiveId(state.cases.find((c) => c.id !== id)?.id || '');
@@ -204,9 +257,9 @@ export default function App() {
     [activeId, state.cases, showToast]
   );
 
-  const openCase = useCallback((id) => {
+  const openCase = useCallback((id, tab = 1) => {
     setActiveId(id);
-    setTab(1);
+    setTab(tab);
     setScreen('case');
     window.scrollTo({ top: 0 });
   }, []);
@@ -214,6 +267,7 @@ export default function App() {
   if (pendingKey) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-5">
+        <Toast message={toastMsg} />
         <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-sm">
           <p className="text-2xl font-black text-ink">AI 키를 이 폰에 저장할까요?</p>
           <p className="mt-3 text-base font-medium leading-7 text-ink-2">
@@ -249,12 +303,16 @@ export default function App() {
 
   if (!unlocked) {
     return (
-      <LockScreen
-        onUnlock={() => {
-          setUnlocked(true);
-          setUnlockedState(true);
-        }}
-      />
+      <>
+        <LockScreen
+          onUnlock={() => {
+            setUnlocked(true);
+            setUnlockedState(true);
+          }}
+        />
+        {/* AI 키 저장 안내가 잠금 화면 뒤로 사라지지 않게 (라운드87) */}
+        <Toast message={toastMsg} />
+      </>
     );
   }
 
@@ -284,43 +342,8 @@ export default function App() {
             >
               {screen === 'case' ? activeCase?.title || '현장' : screen === 'bids' ? '관공서 일감' : 'AI 현장 매니저'}
             </div>
-            {screen === 'case' ? null : (
+            {(
             <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-3">
-              {externalState || saveFailed ? (
-        <div className="mx-auto max-w-3xl px-4 pt-3 no-print">
-          {externalState ? (
-            <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300" role="alert">
-              <p className="text-lg font-medium leading-7 text-ink">다른 화면에서 장부가 바뀌었어요</p>
-              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
-                이 화면 내용과 달라서 자동으로 덮지 않았습니다. 어느 쪽을 쓸지 골라 주세요. 고르기 전까지 이 화면 변경은 저장되지 않아요.
-              </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" className="min-h-14 rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
-                  onClick={() => { setState(loadState()); setExternalState(null); showToast('다른 화면 내용을 불러왔습니다'); }}>
-                  다른 화면 내용 불러오기
-                </button>
-                <button type="button" className="min-h-14 rounded-2xl bg-white px-3 text-base font-medium text-ink ring-1 ring-slate-300"
-                  onClick={() => { setExternalState(null); showToast('이 화면 내용을 저장합니다 — 다른 화면 변경은 덮입니다'); }}>
-                  이 화면 내용 쓰기
-                </button>
-              </div>
-            </div>
-          ) : null}
-          {saveFailed ? (
-            <div className="mt-2 rounded-2xl bg-rose-50 p-4 ring-1 ring-rose-300" role="alert">
-              <p className="text-lg font-medium leading-7 text-ink">이 폰에 저장하지 못했어요</p>
-              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
-                저장 공간이 찼거나 브라우저가 저장을 막고 있어요 (지금 장부 크기 약 {storageUsage(state).pct}%).
-                앱을 닫기 전에 설정에서 장부 파일로 저장해 두고, 오래된 현장 사진을 지워 주세요. 지금 화면 내용은 아직 남아 있어요.
-              </p>
-              <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
-                onClick={() => setSettingsOpen(true)}>
-                설정 열어 장부 파일로 저장하기
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
 
       {screen === 'bids' ? (
                 <span className="truncate">안동·경북 실제 공고 · 수집일 기준</span>
@@ -364,6 +387,60 @@ export default function App() {
         </div>
       </header>
 
+              {!online ? (
+        <div className="mx-auto max-w-3xl px-4 pt-3 no-print">
+          <p className="rounded-2xl bg-slate-900 px-4 py-3 text-base font-medium leading-6 text-white" role="status">
+            인터넷이 끊겼어요 — 장부·견적·문서는 이 폰에서 계속 쓸 수 있어요. AI 사진 분석과 공고 새로고침만 안 됩니다.
+          </p>
+        </div>
+      ) : null}
+              {externalState || saveFailed ? (
+        <div className="mx-auto max-w-3xl px-4 pt-3 no-print">
+          {externalState ? (
+            <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300" role="alert">
+              <p className="text-lg font-medium leading-7 text-ink">다른 화면에서 장부가 바뀌었어요</p>
+              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
+                자동으로 덮지 않았습니다. 현장별로 합칠 수 있어요. 합치기 전까지 이 화면 변경은 저장되지 않아요.
+              </p>
+              <MergePanel
+                currentCases={state.cases}
+                incomingCases={externalState.cases || []}
+                incomingLabel="다른 화면"
+                deletedHere={state.deletedCases || []}
+                deletedThere={externalState.deletedCases || []}
+                onCancel={() => showToast('아직 합치지 않았어요 — 위 안내에서 합쳐야 저장됩니다')}
+                onApply={(mergedCases) => {
+                  const alive = new Set(mergedCases.map((c) => c.id));
+                  setState((prev) => ({
+                    ...prev,
+                    cases: mergedCases,
+                    deletedCases: [...(prev.deletedCases || []), ...(externalState.deletedCases || [])]
+                      .filter((x, i, arr) => x?.id && !alive.has(x.id) && arr.findIndex((y) => y.id === x.id) === i)
+                      .slice(-200),
+                  }));
+                  setExternalState(null);
+                  showToast('두 화면 장부를 합쳤습니다');
+                }}
+              />
+            </div>
+          ) : null}
+          {saveFailed ? (
+            <div className="mt-2 rounded-2xl bg-rose-50 p-4 ring-1 ring-rose-300" role="alert">
+              <p className="text-lg font-medium leading-7 text-ink">이 폰에 저장하지 못했어요</p>
+              <p className="mt-1 text-base font-medium leading-7 text-ink-2">
+                저장 공간이 찼거나 브라우저가 저장을 막고 있어요 (지금 장부 크기 약 {storageUsage(state).pct}%).
+                앱을 닫기 전에 설정에서 장부 파일로 저장해 두고, 오래된 현장 사진을 지워 주세요. 지금 화면 내용은 아직 남아 있어요.
+              </p>
+              <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
+                onClick={() => setSettingsOpen(true)}>
+                설정 열어 장부 파일로 저장하기
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+
       {screen === 'bids' ? (
         <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-medium text-ink-3">불러오는 중…</p>}>
           <BidsScreen onImport={handleImportBid} />
@@ -379,6 +456,8 @@ export default function App() {
           savedAt={savedAt}
           bids={{ open: bidInfo.open, soon: bidInfo.soon }}
           onOpenBids={() => setScreen('bids')}
+          settings={state.settings}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       ) : (
         <Suspense fallback={<p className="px-4 py-10 text-center text-sm font-medium text-ink-3">현장 화면을 불러오는 중…</p>}>

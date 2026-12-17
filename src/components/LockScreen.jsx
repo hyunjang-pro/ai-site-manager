@@ -66,8 +66,10 @@ export default function LockScreen({ onUnlock }) {
           ))}
         </div>
 
-        <p className={cx('mt-3 h-5 text-center text-xs font-semibold', error ? 'text-rose-600' : 'invisible')} aria-live="polite">
-          {error ? '비밀번호가 맞지 않습니다' : ''}
+        <p className={cx('mt-3 min-h-6 text-center text-base font-medium leading-6', error ? 'text-rose-600' : 'invisible')} aria-live="polite">
+          {error ? (attempts >= 3
+            ? '비밀번호가 맞지 않아요. 가족 비밀번호 4자리예요 — 생각나지 않으면 아들에게 물어봐 주세요.'
+            : '비밀번호가 맞지 않습니다. 천천히 다시 눌러 주세요.') : ''}
         </p>
 
         <div className="mx-auto mt-1 grid w-[264px] grid-cols-3 gap-x-6 gap-y-4">

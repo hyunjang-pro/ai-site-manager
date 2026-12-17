@@ -530,7 +530,10 @@ function parseStoredState(raw) {
     const settings = { ...defaultState().settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
     settings.rates = mergeRates(DEFAULT_RATES, isObj(settings.rates) ? settings.rates : {});
     const cases = dedupeCaseIds(parsed.cases.map((c) => sanitizeStoredCase(c, settings.rates)).filter(Boolean));
-    return cases.length ? { ...defaultState(), ...parsed, settings, cases } : null;
+    const deletedCases = (Array.isArray(parsed.deletedCases) ? parsed.deletedCases : [])
+      .filter((x) => x && typeof x.id === 'string' && x.id)
+      .slice(-200);
+    return cases.length ? { ...defaultState(), ...parsed, settings, cases, deletedCases } : null;
   } catch (e) {
     return null;
   }

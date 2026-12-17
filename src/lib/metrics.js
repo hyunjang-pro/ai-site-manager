@@ -40,9 +40,33 @@ export function errorMetrics(rows = []) {
 export function funnelAggregate(rows = []) {
   const byAxis = {};
   let bypass = 0;
+  let sent = 0;
+  let sentFinal = 0;
+  // 라운드104 퍼널 오염 차단: 깨진 행·같은 기록 중복·같은 현장 축을
+  // 여러 번 눌러 쌓인 답은 집계에서 빼고, 뺀 건수를 그대로 돌려준다.
+  let dropped = 0;
+  let superseded = 0;
+  const seenIds = new Set();
+  const identifyRows = [];
+  const identifyByCaseAxis = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (row?.type === 'gate-bypass') bypass += 1;
-    if (row?.type !== 'identify' || !row.axis) continue;
+    if (!row || typeof row !== 'object' || !['identify', 'sent', 'gate-bypass'].includes(row.type)) { dropped += 1; continue; }
+    if (row.id) {
+      if (seenIds.has(row.id)) { dropped += 1; continue; }
+      seenIds.add(row.id);
+    }
+    if (row.type === 'gate-bypass') { bypass += 1; sent += 1; if (row.value === 'final') sentFinal += 1; continue; }
+    if (row.type === 'sent') { sent += 1; if (row.value === 'final') sentFinal += 1; continue; }
+    if (!/^[A-Za-z][\w-]*$/.test(String(row.axis || '')) || !['answered', 'unknown'].includes(row.value)) { dropped += 1; continue; }
+    if (row.caseId) {
+      const key = `${row.caseId}|${row.axis}`;
+      if (identifyByCaseAxis.has(key)) superseded += 1;
+      identifyByCaseAxis.set(key, row); // 마지막 답만 센다 (토글 반복 오염 방지)
+    } else {
+      identifyRows.push(row); // 옛 기록은 현장 구분이 없어 그대로 센다
+    }
+  }
+  for (const row of [...identifyRows, ...identifyByCaseAxis.values()]) {
     const bucket = byAxis[row.axis] || (byAxis[row.axis] = { answered: 0, unknown: 0, total: 0 });
     bucket.total += 1;
     if (row.value === 'unknown') bucket.unknown += 1;
@@ -52,5 +76,5 @@ export function funnelAggregate(rows = []) {
     bucket.answerRate = bucket.total ? bucket.answered / bucket.total * 100 : null;
     bucket.unknownRate = bucket.total ? bucket.unknown / bucket.total * 100 : null;
   }
-  return { byAxis, bypass };
+  return { byAxis, bypass, sent, sentFinal, dropped, superseded };
 }

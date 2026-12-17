@@ -35,7 +35,7 @@ await ctx.route('https://generativelanguage.googleapis.com/**', async (r) => {
 const page = await ctx.newPage();
 page.setDefaultTimeout(40000);
 await page.goto(live ? `${URL}?speed=${Date.now()}` : URL, { waitUntil: 'networkidle' });
-await page.evaluate((k) => localStorage.setItem(k, 'AIzaFAKEKEYFORTEST1234567890'), 'aiSiteManager.geminiKey');
+await page.evaluate((k) => localStorage.setItem(k, 'TESTKEY-FAKEKEYFORTEST1234567890'), 'aiSiteManager.geminiKey');
 await page.reload({ waitUntil: 'networkidle' });
 for (const d of ['3', '8', '5', '5']) await page.getByLabel(`${d} 번`).click();
 await page.getByText('오늘 장부').waitFor();

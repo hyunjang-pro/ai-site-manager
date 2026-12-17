@@ -18,6 +18,7 @@ import { stripNegatedScope, wholeScopeDeclaration } from './engine/text.js';
 import { identifyGate, restoreAckSignature } from './place.js';
 import { gateBypassValid } from './gateBypass.js';
 import { asbestosGateBlocked } from './identifyAxes.js';
+import { baseIncludedFromCalc, baseIncludedClientDesc } from './baseIncluded.js';
 export { restoreAckSignature };
 
 export { clientDocForbidden, copyGateForText, sanitizeVendorText };
@@ -206,7 +207,8 @@ export function allocateClientLines(trade, calc, c) {
 
   // 폐기물 차량 대수는 실제로 계산한 대수를 쓴다 (c.waste.trucks가 비어 있어도 1대처럼 보이지 않게)
   const trucks = Math.max(1, Number(calc?.wasteTrucks) || Math.round(Number(c?.waste?.trucks) || 1));
-  const hasBaseIncluded = items.some((i) => /기본 포함 공정/.test(String(i.name || '')));
+  const baseIncluded = baseIncludedFromCalc(calc, c);
+  const hasBaseIncluded = !!baseIncluded;
   const descOf = (key) => {
     // 연인원·일당은 적지 않는다 (인건비 ÷ 연인원으로 일당이 역산된다)
     if (key === 'labor') return '기술자·보조 인력 투입';
@@ -217,7 +219,7 @@ export function allocateClientLines(trade, calc, c) {
       // 라운드73: 기본 포함 공정(문·몰딩·도장·전기·설비·조명)이 이 줄에 섞여
       // 총액의 절반 가까이 되는데 '현장 조건'이라 적으면 손님이 오해한다.
       return hasBaseIncluded
-        ? '문·몰딩·도장·전기·설비·조명 등 기본 포함 공정과 현장 조건'
+        ? `${baseIncludedClientDesc(baseIncluded)} · 현장 조건 포함`
         : '현장 조건(운반·가리기·신고 등) 반영';
     }
     return null;
@@ -339,7 +341,7 @@ export function allocateProcessLines(calc, c) {
       .map((key) => ({
         key,
         name: key === 'common' ? '공통' : key === 'baseIncluded' ? '기본 포함 공정' : SCOPE_TITLES[key][0],
-        desc: key === 'common' ? '운반·가리기·현장 관리' : key === 'baseIncluded' ? '문·몰딩·도장·전기·설비·조명' : SCOPE_TITLES[key][1],
+        desc: key === 'common' ? '운반·가리기·현장 관리' : key === 'baseIncluded' ? baseIncludedClientDesc(baseIncludedFromCalc(calc, c)) : SCOPE_TITLES[key][1],
         weight: weights.get(key) || 0,
       }))
       .filter((g) => g.weight !== 0 || selected.includes(g.key));
@@ -384,6 +386,8 @@ export function buildQuote(c, calc, design, waste) {
 
   const clauses = [];
   if (calc?.sizeUnknown) clauses.push('현장 규모가 아직 정해지지 않아, 본 금액은 규모를 가정한 추정입니다. 규모 확인 후 확정 금액을 다시 말씀드립니다.');
+  const bundleInfo = baseIncludedFromCalc(calc, c);
+  if (bundleInfo) clauses.push(`기본 포함 공정(${bundleInfo.processes.join('·')})은 한 묶음 금액입니다. 공정마다 금액을 나눠 정한 것이 아니므로, 하지 않는 공정이 있으면 그 공정만 빼는 방식이 아니라 범위를 확인해 다시 계산합니다.`);
   clauses.push(
     c?.stage === 'prelim'
       ? '본 금액은 가견적이며, 현장 답사 후 확정됩니다(자재 수급·현장 여건에 따라 ±5% 조정 가능).'
@@ -519,16 +523,16 @@ export function buildQuote(c, calc, design, waste) {
     })(),
     paymentText: (() => {
       // 실제 단계 구성으로 문구를 만든다 — 계약금 0·중도금 50을 '완료 후 전액'이라 쓰면 안 된다 (라운드13 QA)
+      // 라운드101: 비율·금액만 적으면 손님은 언제 내는지 모른다 — 단계마다 시점을 붙인다.
       const stages = [
-        ['계약금', depositRatio, pay.deposit.amount],
-        ['중도금', midRatio, pay.mid.amount],
-        ['잔금', balanceRatio, pay.balance.amount],
+        ['계약금', depositRatio, pay.deposit.amount, '계약할 때'],
+        ['중도금', midRatio, pay.mid.amount, '공사 중간에'],
+        ['잔금', balanceRatio, pay.balance.amount, '공사 끝나고 확인한 뒤'],
       ].filter(([, ratio, amount]) => ratio > 0 && amount > 0);
       if (!stages.length) return `완료 후 전액 ${won(calc?.finalPrice || 0)} 수금 (공사 끝나고 확인한 뒤)`;
       if (stages.length === 1 && stages[0][0] === '잔금') return `선금 없음 · 완료 후 전액 ${won(stages[0][2])} 수금 (공사 끝나고 확인한 뒤)`;
-      const head = depositRatio === 0 ? '선금 없음 · ' : '';
-      const tail = stages.some(([label]) => label === '잔금') ? ' — 잔금은 공사 끝나고 확인한 뒤' : '';
-      return `${head}${stages.map(([label, ratio, amount]) => `${label} ${ratio}%(${won(amount)})`).join(' · ')}${tail}`;
+      const head = depositRatio === 0 ? '계약금 없음 · ' : '';
+      return `${head}${stages.map(([label, ratio, amount, when]) => `${label} ${ratio}%(${won(amount)}, ${when})`).join(' · ')}`;
     })(),
     wasteSummary: '',
     subsidyLines: subsidyDisplayLines(c, calc),
@@ -554,7 +558,7 @@ export function quoteText(doc, calc) {
   if (doc.vatNote) lines.push(` ${doc.vatNote}`);
   (doc.subsidyLines || []).forEach((l) => lines.push(` ${l}`));
   lines.push(` 지급 조건: ${doc.paymentText}`);
-  lines.push(` 이 견적은 ${doc.validUntil}까지 유효합니다.`);
+  lines.push(` 이 견적은 ${doc.validUntil}까지 유효합니다. 그 날짜가 지나면 금액을 다시 확인한 뒤 진행합니다.`);
   lines.push('');
   lines.push(`■ 공사 범위 (합계에 포함된 것)`);
   lines.push(doc.summary || doc.baseLines.map((b) => b.detail).filter(Boolean).join(' '));
@@ -806,7 +810,7 @@ export function docGate(c, calc, kind, text = '') {
   // 하한 아래 발송 (시뮬레이션 2축 확정): 명시 확인(우회 사유 기록) 없이는 막는다.
   if (['quote', 'estimate'].includes(kind) && calc?.belowFloor === true
     && !gateBypassValid(c, calc)) {
-    missing.push(`지금 금액이 하한 ${Math.round(calc.floorPrice).toLocaleString('ko-KR')}만원 아래예요. 이대로 보내면 적자 위험이 있습니다. 금액을 올리거나, 우회 사유를 남긴 뒤 보내세요.`);
+    missing.push(`지금 금액이 하한 ${Math.round(calc.effectiveFloorPrice || calc.floorPrice).toLocaleString('ko-KR')}만원 아래예요. 이대로 보내면 적자 위험이 있습니다. 금액을 올리거나, 우회 사유를 남긴 뒤 보내세요.`);
   }
   // 석면 기관조사 대상 (라운드66 P0-5): 조사 완료 확인 전 최종 확정 발송 금지.
   // 우회 사유로도 열리지 않는다 — 법규·안전 축이다. 가견적은 특약과 함께 허용.

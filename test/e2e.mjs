@@ -589,7 +589,7 @@ async function main() {
       });
     };
     try {
-      const res = await testGeminiKey('AIzaUNIT', { timeoutMs: 600, listTimeoutMs: 300 });
+      const res = await testGeminiKey('TESTKEY-UNIT', { timeoutMs: 600, listTimeoutMs: 300 });
       record('연결 테스트: 목록을 먼저 조회', hits[0] === 'LIST', hits.join(' → '));
       record('연결 테스트: 답만 늦으면 timeout으로 실패', res.ok === false && res.reason === 'timeout', `${res.reason} / ${res.detail}`);
       record('연결 테스트: 키 문제가 아니라고 안내', /키와 구글 연결은 정상/.test(res.hint || ''), res.hint || '');
@@ -1511,14 +1511,14 @@ async function main() {
     await page.getByLabel('설정').click();
     await page.getByText('AI 정밀 분석 (무료 Gemini API 키)').waitFor();
     record('설정: AI 키 입력칸·발급 링크', (await page.getByLabel('Gemini API 키').count()) === 1 && (await page.getByText('키 발급').count()) === 1);
-    await page.getByLabel('Gemini API 키').fill('AIzaTESTKEY123');
+    await page.getByLabel('Gemini API 키').fill('TESTKEY-TESTKEY123');
     await page.getByRole('button', { name: '연결 테스트' }).click();
     await page.waitForTimeout(900);
     record('설정: 연결 테스트 성공', (await page.getByText('연결됨', { exact: false }).count()) >= 1);
     await page.getByRole('button', { name: '저장하기' }).click();
     await page.waitForTimeout(500);
     const savedKey = await page.evaluate(() => localStorage.getItem('aiSiteManager.geminiKey'));
-    record('설정: 키가 이 기기에 저장됨', savedKey === 'AIzaTESTKEY123', String(savedKey));
+    record('설정: 키가 이 기기에 저장됨', savedKey === 'TESTKEY-TESTKEY123', String(savedKey));
   });
 
   // IMG_1545: gemini-2.5-flash 가 404를 돌려주는 키 — 목록에서 쓸 수 있는 모델을 찾아 붙는지.
@@ -1560,7 +1560,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('오늘 장부').waitFor({ timeout: 12000 });
     await openSettings();
-    await page.getByLabel('Gemini API 키').fill('AIzaTESTKEY123');
+    await page.getByLabel('Gemini API 키').fill('TESTKEY-TESTKEY123');
     await page.getByRole('button', { name: '연결 테스트' }).click();
     await page.getByText('연결됨', { exact: false }).waitFor({ timeout: 20000 });
     const said = await page.locator('[role=dialog]').innerText();
@@ -1588,7 +1588,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('오늘 장부').waitFor({ timeout: 12000 });
     await openSettings();
-    await page.getByLabel('Gemini API 키').fill('AIzaTESTKEY123');
+    await page.getByLabel('Gemini API 키').fill('TESTKEY-TESTKEY123');
     await page.getByRole('button', { name: '연결 테스트' }).click();
     await page.getByText('연결됨', { exact: false }).waitFor({ timeout: 20000 });
     const said2 = await page.locator('[role=dialog]').innerText();
@@ -1644,7 +1644,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('오늘 장부').waitFor({ timeout: 12000 });
     await openSettings();
-    await page.getByLabel('Gemini API 키').fill('AIzaTESTKEY123');
+    await page.getByLabel('Gemini API 키').fill('TESTKEY-TESTKEY123');
     await page.getByRole('button', { name: '연결 테스트' }).click();
     await page.getByText('연결됨', { exact: false }).waitFor({ timeout: 20000 });
     const said503 = await page.locator('[role=dialog]').innerText();
@@ -1729,7 +1729,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('오늘 장부').waitFor({ timeout: 12000 });
     await openSettings();
-    await page.getByLabel('Gemini API 키').fill('AIzaTESTKEY123');
+    await page.getByLabel('Gemini API 키').fill('TESTKEY-TESTKEY123');
     await page.getByRole('button', { name: '연결 테스트' }).click();
     await page.getByText('연결됨', { exact: false }).waitFor({ timeout: 20000 });
     const said = await page.locator('[role=dialog]').innerText();
@@ -1784,7 +1784,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText('오늘 장부').waitFor({ timeout: 12000 });
     await openSettings();
-    await page.getByLabel('Gemini API 키').fill('AIzaTESTKEY123');
+    await page.getByLabel('Gemini API 키').fill('TESTKEY-TESTKEY123');
     await page.getByRole('button', { name: '연결 테스트' }).click();
     await page.getByText('연결됨', { exact: false }).waitFor({ timeout: 20000 });
     const said20 = await page.locator('[role=dialog]').innerText();
@@ -2161,7 +2161,7 @@ async function main() {
     const badges = await page.locator('[aria-label="스샷 삭제"]').count();
     record('스샷 OCR: 1단계 썸네일에 「스샷」 구분', badges >= 1, `배지 ${badges}개`);
     // 뒤 테스트는 AI 키가 있는 상태를 전제한다 — 지운 키를 돌려놓는다.
-    await page.evaluate(() => localStorage.setItem('aiSiteManager.geminiKey', 'AIzaTESTKEY123'));
+    await page.evaluate(() => localStorage.setItem('aiSiteManager.geminiKey', 'TESTKEY-TESTKEY123'));
   });
 
   // ---------- 사용자 제보: 만들 때 금액 ≠ 2단계 가견적 ----------
@@ -2280,7 +2280,7 @@ async function main() {
   });
 
   await step('단위·보안: API 키가 오류 문구·문서에 남지 않는다', async () => {
-    const KEY = 'AIzaTESTKEY1234567890abcdef';
+    const KEY = 'TESTKEY-TESTKEY1234567890abcdef';
     const dirty = `failed https://generativelanguage.googleapis.com/v1beta/models/x:generateContent?key=${KEY} 400 API key not valid ${KEY}`;
     const clean = scrubSecret(dirty, KEY);
     record('보안: 오류 문구에서 키 삭제', !clean.includes(KEY) && clean.includes('[키 숨김]'), clean.slice(0, 80));
@@ -2559,10 +2559,10 @@ async function main() {
     const payload = buildSharePayload(
       { region: '포항', businessName: '가족철거', agencyFeeRate: 10, rates: { buffer: 8 } },
       { name: '가족철거', owner: '홍아빠', phone: '010-1111-2222', address: '경북 포항시', bizNo: '123-45-67890', account: '농협 111-222-333' },
-      'AIzaSHAREKEY1234567890'
+      'TESTKEY-SHAREKEY1234567890'
     );
     const code = encodeShare(payload);
-    record('세팅 링크: 인코딩 왕복', decodeShare(code)?.k === 'AIzaSHAREKEY1234567890' && decodeShare(code)?.s?.region === '포항');
+    record('세팅 링크: 인코딩 왕복', decodeShare(code)?.k === 'TESTKEY-SHAREKEY1234567890' && decodeShare(code)?.s?.region === '포항');
 
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ko-KR' });
     const p = await ctx.newPage();
@@ -2588,8 +2588,8 @@ async function main() {
           supplier: localStorage.getItem('aiSiteManager.supplier'),
         };
       });
-      record('세팅 링크: Gemini 키 저장', after.key === 'AIzaSHAREKEY1234567890', String(after.key));
-      record('세팅 링크: 설정에 키·업체명 반영', after.apiKey === 'AIzaSHAREKEY1234567890' && after.businessName === '가족철거', `${after.apiKey} / ${after.businessName}`);
+      record('세팅 링크: Gemini 키 저장', after.key === 'TESTKEY-SHAREKEY1234567890', String(after.key));
+      record('세팅 링크: 설정에 키·업체명 반영', after.apiKey === 'TESTKEY-SHAREKEY1234567890' && after.businessName === '가족철거', `${after.apiKey} / ${after.businessName}`);
       record('세팅 링크: 지역도 함께 적용', after.region === '포항', String(after.region));
       record('세팅 링크: 주소창 해시 정리', after.hash === '', `hash="${after.hash}"`);
       record('세팅 링크: 업체 정보(연락처) 적용', String(after.supplier || '').includes('010-1111-2222'), String(after.supplier || '').slice(0, 60));
@@ -2598,7 +2598,7 @@ async function main() {
       await p.waitForTimeout(300);
       const shareBtn = await p.getByLabel('가족 폰에 세팅 링크 복사').count();
       record('세팅 링크: 설정에 「가족 폰에 세팅 링크 복사」 버튼', shareBtn >= 1, String(shareBtn));
-      record('세팅 링크: 설정에 적용된 키 보임', (await p.getByLabel('Gemini API 키').inputValue()) === 'AIzaSHAREKEY1234567890');
+      record('세팅 링크: 설정에 적용된 키 보임', (await p.getByLabel('Gemini API 키').inputValue()) === 'TESTKEY-SHAREKEY1234567890');
       await p.screenshot({ path: path.join(SHOTS, '48c-family-share.png') });
     } finally {
       await ctx.close();

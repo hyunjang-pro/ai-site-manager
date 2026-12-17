@@ -10,3 +10,4 @@ screenshots/
 .github/workflows/
 
 .deploy-gh/
+*.log

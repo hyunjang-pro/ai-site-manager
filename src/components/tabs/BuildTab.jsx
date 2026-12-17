@@ -387,6 +387,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
       {/* 실측 입력 (라운드31 → 라운드32 묻힘 해소): 완료·잔금 단계에서는 접지 않고
           계약·정산 2칸을 먼저 보여준다. 나머지(수동 발송가·일수·원가)는 접어 둔다. */}
+      <div id="actuals-card">
       <SectionCard
         fold={!needsActuals(c) && !['balance', 'closed'].includes(c.stage)}
         title="실제로 든 것 기록"
@@ -395,7 +396,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           : '끝난 뒤 적어두면 다음 견적이 정확해집니다. 손님 문서에는 안 나갑니다.'}
       >
         <div className="mb-2 rounded-xl bg-slate-50 px-3 py-2">
-          <p className="text-xs font-semibold text-ink">
+          <p className="text-sm font-medium text-ink">
             보낸 견적 금액 {sentPriceOf(c).man ? `${Math.round(sentPriceOf(c).man).toLocaleString('ko-KR')}만원${sentPriceOf(c).source === 'quoteVersion' ? ' (보낸 견적 기록에서 자동)' : ''}` : '아직 기록 없음 — 아래 자세한 기록에 직접 적어 주세요'}
           </p>
           {(() => { const s = actualsSummary(c); return s.sentSuspicious ? (
@@ -407,6 +408,30 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               {s.settledDiffPct !== null ? `정산가는 ${s.settledDiffPct > 0 ? '+' : ''}${s.settledDiffPct}%` : ''}
             </p>) : null; })()}
         </div>
+        {actualsSummary(c).amountSuspicious ? (
+          <p className="mb-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium leading-6 text-rose-800" role="alert">
+            계약·정산 금액이 보낸 금액과 너무 다릅니다. 자릿수를 확인해 주세요 — 확인 전에는 집계에 넣지 않습니다.
+          </p>
+        ) : null}
+        {/* 라운드91 한 줄 기록: 대부분은 보낸 금액 그대로 계약·정산된다. 숫자 타이핑 없이 한 번 눌러 끝낸다. */}
+        {sentPriceOf(c).man > 0 && !actualsSummary(c).usable ? (
+          <button
+            type="button"
+            className="mb-2 min-h-14 w-full rounded-2xl bg-slate-900 px-4 text-base font-medium text-white active:bg-slate-700"
+            onClick={() => {
+              const man = String(Math.round(sentPriceOf(c).man));
+              update({ actuals: { ...(c.actuals || {}), contractMan: c.actuals?.contractMan || man, settledMan: c.actuals?.settledMan || man } });
+              showToast?.('보낸 금액 그대로 계약·정산으로 기록했습니다. 다르면 아래 칸에서 고쳐 주세요');
+            }}
+          >
+            보낸 금액({Math.round(sentPriceOf(c).man).toLocaleString('ko-KR')}만원) 그대로 계약했어요
+          </button>
+        ) : null}
+        {actualsSummary(c).usable ? (
+          <p className="mb-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium leading-6 text-emerald-900">
+            기록됐어요 — 이 현장은 다음 견적 정확도를 재는 표본에 들어갑니다. 금액이 다르면 아래 칸에서 고치면 됩니다.
+          </p>
+        ) : null}
         <div className="grid grid-cols-2 gap-2">
           {[['contractMan', '계약 금액(만원)'], ['settledMan', '정산 금액(만원)']].map(([k, label]) => (
             <Field key={k} label={label}>
@@ -459,6 +484,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           </div>
         ) : null}
       </SectionCard>
+      </div>
 
       {/* 날짜를 넣기 전에는 날씨 카드도 띄우지 않는다 — '날짜 미정'만 두 번 보이면 헷갈린다 */}
       {startDate ? <WeatherStrip region={c.region} startDate={startDate} days={workDays} /> : null}
@@ -894,7 +920,16 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             잔금 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인은 위 <b>계약금·중도금·잔금 받기</b> 카드에서 체크하세요. 입금 기록은 4단계와 같은 하나의 원장입니다.
             {c.gates?.balancePaid ? ' (지금은 입금 확인됨)' : ''}
           </p>
-          <BigButton variant="green" className="w-full" disabled={!gates[3].done} onClick={() => onMoveToArchive(c.id)}>
+          <BigButton variant="green" className="w-full" disabled={!gates[3].done} onClick={() => {
+            // 라운드91: 보관함으로 옮기기 전에 실측 한 줄을 먼저 받는다 (이 카드가 마지막 기회).
+            // 금액을 아예 안 적은 경우만 막는다. 식별 맞음/틀림까지 강제하면 막다른 길이 된다.
+            if (!Number(c.actuals?.contractMan) && !Number(c.actuals?.settledMan)) {
+              document.getElementById('actuals-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              showToast?.('보관하기 전에 위쪽 실측 기록에 계약 금액 한 줄만 적어 주세요');
+              return;
+            }
+            onMoveToArchive(c.id);
+          }}>
             정산 완료 → 보관함으로
           </BigButton>
           {!gates[3].done ? <p className="text-center text-sm text-slate-500">3개를 모두 체크하면 열립니다.</p> : null}
