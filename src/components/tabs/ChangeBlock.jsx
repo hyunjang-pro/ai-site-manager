@@ -5,6 +5,7 @@ import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyGuardedText } from '../../lib/clipboard.js';
 import { changeMessage } from '../../lib/docs.js';
+import { parseManwonInput } from '../../lib/payments.js';
 import { BigButton, Details, Field, Pill, SectionCard, SmallButton, TextArea, TextInput } from '../ui.jsx';
 
 // 시공 중 추가 공사 — 사진·사유·금액·일정 4가지를 남긴다.
@@ -151,7 +152,15 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
               <TextInput
                 inputMode="numeric"
                 value={parsed?.amount ?? ''}
-                onChange={(e) => setDraft({ ...(parsed || {}), amount: e.target.value.replace(/[^\d.]/g, '') })}
+                placeholder="예: 40 또는 2천만원"
+                onChange={(e) => setDraft({ ...(parsed || {}), amount: e.target.value.replace(/[^\d.억천만백원,\s]/g, '') })}
+                onBlur={(e) => {
+                  // 라운드116: "2천만원"의 글자를 지워 2만원으로 만들지 않는다
+                  const raw = e.target.value.trim();
+                  if (!raw) return;
+                  const p = parseManwonInput(raw);
+                  if (p.ok) setDraft({ ...(parsed || {}), amount: String(p.amount) });
+                }}
                 aria-label="추가금 금액"
               />
             </Field>

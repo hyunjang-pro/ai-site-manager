@@ -378,7 +378,10 @@ export function sanitizeStoredCase(c, rates) {
   if (!merged.sizeValue) merged.sizeUnknown = true;
   // surveyAmounts·paymentPlan 안의 비유한 숫자도 걷어낸다
   Object.keys(merged.surveyAmounts).forEach((k) => {
-    const n = Number(merged.surveyAmounts[k]);
+    // 라운드116: 답사 금액 "2천만원" 표기도 만원으로 읽는다
+    const rawAmt = merged.surveyAmounts[k];
+    const parsedAmt = typeof rawAmt === 'string' && /[억천만]/.test(rawAmt) ? parseManwonInput(rawAmt) : null;
+    const n = parsedAmt ? (parsedAmt.ok ? parsedAmt.amount : NaN) : Number(rawAmt);
     if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
     else merged.surveyAmounts[k] = Math.min(n, 10000);
   });

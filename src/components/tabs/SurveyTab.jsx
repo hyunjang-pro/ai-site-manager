@@ -10,6 +10,7 @@ import { assessAsbestos, ASBESTOS_CLAUSE } from '../../lib/asbestos.js';
 import { parseAdjustment, parseAdjustments, PROCESS_KEYWORDS, PROCESS_TO_SURVEY, surveyDrafts } from '../../lib/parse.js';
 import { analyzeSurveyWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { useSurveyGuide } from '../../lib/useSurveyGuide.js';
+import { parseManwonInput } from '../../lib/payments.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
@@ -1388,7 +1389,13 @@ function CustomChecklist({ c, update, showToast }) {
                       value={c.surveyAmounts?.[key] ?? it.amount ?? ''}
                       placeholder="0"
                       aria-label={`${it.label} 금액(만원)`}
-                      onChange={(e) => update({ surveyAmounts: { ...(c.surveyAmounts || {}), [key]: e.target.value.replace(/[^\d.]/g, '') } })}
+                      onChange={(e) => update({ surveyAmounts: { ...(c.surveyAmounts || {}), [key]: e.target.value.replace(/[^\d.억천만백원,\s]/g, '') } })}
+                      onBlur={(e) => {
+                        const raw = e.target.value.trim();
+                        if (!raw) return;
+                        const p = parseManwonInput(raw);
+                        if (p.ok) update({ surveyAmounts: { ...(c.surveyAmounts || {}), [key]: String(p.amount) } });
+                      }}
                     />
                     <span className="text-sm font-medium text-ink-3">만</span>
                   </span>

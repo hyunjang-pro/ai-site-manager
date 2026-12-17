@@ -4,7 +4,7 @@
 // 같은 현장이 양쪽에서 다르게 바뀌었으면 입금·합의·보낸 버전·부른 금액을
 // 먼저 보여 주고 사람이 고른다. 기본값은 이 폰(현재 화면) 유지.
 
-import { paidOf, normalizePaymentLog } from './payments.js';
+import { paidOf, normalizePaymentLog, parseManwonInput } from './payments.js';
 
 // 사진 본문(dataUrl)은 수백 KB라 지문에 그대로 넣으면 병합 비교가 무겁다.
 // 길이+전체 해시(FNV-1a)로 대신한다 — 본문이 다르면 지문도 달라진다.
@@ -30,6 +30,12 @@ export function caseFingerprint(c) {
 }
 
 const num = (v) => {
+  // 라운드117: 실측·부른 금액이 "1억2천" 문자열로 남은 옛 저장본도 돈으로 센다.
+  // 숫자로 못 읽어 0이 되면 삭제 전파로 그 현장이 조용히 사라질 수 있다.
+  if (typeof v === 'string' && /[억천만]/.test(v)) {
+    const p = parseManwonInput(v);
+    return p.ok ? p.amount : 0;
+  }
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
