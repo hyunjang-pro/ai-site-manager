@@ -17,7 +17,7 @@ import {
   constructionNotice,
   docGate,
 } from '../../lib/docs.js';
-import { ensureStagePayment } from '../../lib/payments.js';
+import { ensureStagePayment, parseManwonInput } from '../../lib/payments.js';
 import { buildOrderGroups } from '../../lib/orders.js';
 import { parseRequestSheet, sheetValue } from '../../lib/request.js';
 import { defaultCrew } from '../../lib/docs.js';
@@ -435,19 +435,37 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         <div className="grid grid-cols-2 gap-2">
           {[['contractMan', '계약 금액(만원)'], ['settledMan', '정산 금액(만원)']].map(([k, label]) => (
             <Field key={k} label={label}>
-              <TextInput inputMode="decimal" aria-label={label} value={c.actuals?.[k] ?? ''}
-                onChange={(e) => update({ actuals: { ...(c.actuals || {}), [k]: e.target.value.replace(/[^\d.]/g, '') } })} />
+              {/* 라운드111: 1억2천처럼 적어도 된다 — 글자를 지워 12로 만들지 않는다 */}
+              <TextInput inputMode="decimal" aria-label={label} value={c.actuals?.[k] ?? ''} placeholder="예: 320 또는 1억2천"
+                onChange={(e) => update({ actuals: { ...(c.actuals || {}), [k]: e.target.value.replace(/[^\d.억천만백원,\s]/g, '') } })}
+                onBlur={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) return;
+                  const parsed = parseManwonInput(raw);
+                  if (parsed.ok) update({ actuals: { ...(c.actuals || {}), [k]: String(parsed.amount) } });
+                  else showToast?.(`${label}: ${parsed.reason}`);
+                }} />
             </Field>
           ))}
         </div>
         <Details label="자세한 기록 (보낸 금액 직접 입력·일수·원가)" className="mt-2">
           <div className="grid grid-cols-2 gap-2">
-            {[['sentMan', '보낸 견적 금액(만원, 자동이면 비워두기)'], ['days', '실제 작업일수'], ['waitDays', '기다린 날'], ['crewDays', '연인원(명·일)'], ['costMan', '실제 원가(만원)']].map(([k, label]) => (
+            {[['sentMan', '보낸 견적 금액(만원, 자동이면 비워두기)'], ['days', '실제 작업일수'], ['waitDays', '기다린 날'], ['crewDays', '연인원(명·일)'], ['costMan', '실제 원가(만원)']].map(([k, label]) => {
+              const money = k === 'sentMan' || k === 'costMan';
+              return (
               <Field key={k} label={label}>
                 <TextInput inputMode="decimal" aria-label={label} value={c.actuals?.[k] ?? ''}
-                  onChange={(e) => update({ actuals: { ...(c.actuals || {}), [k]: e.target.value.replace(/[^\d.]/g, '') } })} />
+                  onChange={(e) => update({ actuals: { ...(c.actuals || {}), [k]: e.target.value.replace(money ? /[^\d.억천만백원,\s]/g : /[^\d.]/g, '') } })}
+                  onBlur={money ? (e) => {
+                    const raw = e.target.value.trim();
+                    if (!raw) return;
+                    const parsed = parseManwonInput(raw);
+                    if (parsed.ok) update({ actuals: { ...(c.actuals || {}), [k]: String(parsed.amount) } });
+                    else showToast?.(`${label}: ${parsed.reason}`);
+                  } : undefined} />
               </Field>
-            ))}
+              );
+            })}
           </div>
         </Details>
         {Number(c.actuals?.costMan) > 0 && Number(c.actuals?.contractMan) > 0 ? (

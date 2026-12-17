@@ -73,7 +73,9 @@ export function buildMetricsReport({ frozen = null, cases = [], funnelRows = [],
     '',
     'B. 발송 견적 end-to-end (완료 현장 실측: 발송가 vs 계약·정산가)',
     `- 표본 ${m.endToEnd.n}건 · MAPE ${fmt(m.endToEnd.mape)} · 중앙편향 ${fmt(m.endToEnd.medianBias)} · ±30% 적중 ${fmt(m.endToEnd.hit30)}`,
-    `- 발송 비율 ${fmt(m.endToEnd.sentRate)} · 게이트 우회율 ${fmt(m.endToEnd.bypassRate)} (우회 사유 기록 건 기준)`,
+    // 라운드114: 표본 행은 이미 발송·실측이 있는 것만이라 '발송 비율'은 늘 100%로
+    // 찍혀 거짓말이 됐다. 완료 현장 중 표본이 확보된 건수로 바꿔 적는다.
+    `- 완료 현장 ${(cases || []).filter((c) => isCompletedCase(c)).length}건 중 실측 표본 ${m.endToEnd.n}건 확보 · 게이트 우회율 ${fmt(m.endToEnd.bypassRate)} (우회 사유 기록 건 기준)`,
     `- 답한 식별 축을 전부 기록·전부 맞힌 완료 현장만: ${m.conditional.n}건 MAPE ${fmt(m.conditional.mape)} (표본 적으면 판단 근거 아님)`,
     // 라운드104: 표본이 모자라면 숫자 옆에 판단 금지를 명시한다
     ...(m.endToEnd.n < 20

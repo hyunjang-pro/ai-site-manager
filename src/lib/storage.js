@@ -3,7 +3,7 @@ import { STORAGE_KEY, TRADES, STAGE_KEYS, COLLECTION_STAGES } from './constants.
 import { autoCaseTitle } from './title.js';
 import { emptyWasteScopes } from './waste.js';
 import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
-import { migratePayments } from './payments.js';
+import { migratePayments, parseManwonInput } from './payments.js';
 import { kstToday } from './date.js';
 import { inferPlace } from './place.js';
 
@@ -446,7 +446,10 @@ export function sanitizeStoredCase(c, rates) {
   ['sentMan', 'settledMan', 'contractMan', 'costMan'].forEach((k) => {
     const v = merged.actuals[k];
     if (v !== '' && v !== null && v !== undefined) {
-      const n = Number(v);
+      // 라운드111: "1억2천"처럼 적은 실측 금액도 만원으로 읽는다.
+      // 예전엔 숫자 아닌 글자를 지워 "12"만 남아 12만원으로 오염될 수 있었다.
+      const parsed = typeof v === 'string' && /[억천만]/.test(v) ? parseManwonInput(v) : null;
+      const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(v);
       merged.actuals[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }
   });

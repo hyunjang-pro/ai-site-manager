@@ -1,4 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { parseManwonInput } from './payments.js';
+
+// 라운드112: 부른 금액 칸에 "1억2천"이라 적으면 예전엔 글자가 지워져 12만원이 됐다.
+// 억·천 표기는 만원으로 읽고, 읽을 수 없는 글은 저장값을 건드리지 않는다.
+export function parseCalledPriceDraft(v) {
+  const raw = String(v ?? '').replace(/[^\d.억천만백원,\s]/g, '').slice(0, 16);
+  if (!raw.trim()) return { draft: '', amount: null };
+  if (!/[억천만]/.test(raw)) {
+    const clean = raw.replace(/[^0-9]/g, '').slice(0, 7);
+    return { draft: clean, amount: clean === '' ? null : Number(clean) };
+  }
+  const parsed = parseManwonInput(raw);
+  return { draft: raw, amount: parsed.ok ? Math.round(parsed.amount) : null, invalid: !parsed.ok };
+}
 
 // '내가 부를/부른 금액' 입력 상태 — 2단계 가견적과 4단계 최종·수익이 같은 저장값(calledPrice)을 쓴다.
 // 저장값이 비어 있으면 앱이 계산한 최종 견적(앱 계산가)이 기본값이고, 비우면 다시 앱 계산가로 돌아간다.
@@ -28,20 +42,31 @@ export function useCalledPrice(c, calc, update) {
   }, [stored, appPrice, noCalled]);
 
   const commit = (v) => {
-    const clean = String(v ?? '').replace(/[^0-9]/g, '').slice(0, 7);
-    setDraft(clean);
-    selfCleared.current = clean === '';
-    if (update) update({ calledPrice: clean });
+    const { draft: next, amount } = parseCalledPriceDraft(v);
+    setDraft(next);
+    selfCleared.current = next === '';
+    // 억·천 표기를 아직 다 적지 않았으면(예: "1억") 읽힌 값으로 저장하되,
+    // 읽을 수 없는 상태에서는 저장값을 지우지 않는다.
+    if (update && amount !== null) update({ calledPrice: String(amount) });
+    else if (update && next === '') update({ calledPrice: '' });
   };
   // 빈칸으로 칸을 떠나면 앱 계산가를 다시 보여준다 (저장값은 비운 채 = 앱 계산가 기준)
   const settle = () => {
-    if (String(draft).trim() !== '') return;
-    selfCleared.current = false;
-    setDraft(String(appPrice));
-    if (update) update({ calledPrice: '' });
+    if (String(draft).trim() === '') {
+      selfCleared.current = false;
+      setDraft(String(appPrice));
+      if (update) update({ calledPrice: '' });
+      return;
+    }
+    // 칸을 떠날 때 억·천 표기를 만원 숫자로 바꿔 보여 준다 (1억2천 → 12000)
+    const { amount } = parseCalledPriceDraft(draft);
+    if (amount !== null) {
+      setDraft(String(amount));
+      if (update) update({ calledPrice: String(amount) });
+    }
   };
-  const num = Number(draft);
-  const effective = String(draft).trim() === '' || !Number.isFinite(num) ? appPrice : Math.max(0, Math.round(num));
+  const parsedDraft = parseCalledPriceDraft(draft);
+  const effective = parsedDraft.amount === null ? appPrice : Math.max(0, Math.round(parsedDraft.amount));
   const reset = () => {
     selfCleared.current = false;
     setDraft(String(appPrice));
