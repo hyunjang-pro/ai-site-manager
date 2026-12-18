@@ -49,10 +49,10 @@ const STAGE_DOT = {
 };
 
 function monthKey(dateStr) {
-  if (!dateStr) return '날짜 없음';
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return '날짜 없음';
-  return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+  // 라운드268: YYYY-MM-DD를 기기 시간대로 읽으면 월 경계에서 지난달 묶음이 됐다
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})/);
+  if (!m) return '날짜 없음';
+  return `${Number(m[1])}년 ${Number(m[2])}월`;
 }
 
 export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, onDuplicate, savedAt, showToast, bids = null, onOpenBids, settings, onOpenSettings }) {
@@ -152,7 +152,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
     <main className="mx-auto max-w-3xl px-4 pb-44 pt-3">
       {/* 오늘 장부 — 진한 네이비 히어로 */}
       <Hero
-        eyebrow={`${new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })} · 진행 중 견적 합계`}
+        eyebrow={`${new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' })} · 진행 중 견적 합계`}
         value={Math.round(activeValue).toLocaleString('ko-KR')}
         unit="만원"
         sub={`진행 중 ${counts.prelim + counts.survey + counts.working + counts.balance}곳 · 정산 완료 ${counts.closed}곳`}

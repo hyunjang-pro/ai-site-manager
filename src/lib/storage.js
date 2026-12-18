@@ -861,6 +861,16 @@ export function duplicateCase(c) {
   next.dispatch = { ...fresh.dispatch };
   next.negotiation = { proposal: '' };
   next.bid = null; next.archived = false;
+  // 라운드269: 전 손님 날짜·세금계산서 약속·폐기물 실비·양중 조건이 복제본에
+  // 남아 새 손님 문서·견적에 묻어갔다 — 현장 고유 사실은 비운다(공종·규모만 틀).
+  next.contractDate = ''; next.completedDate = ''; next.quoteIssuedAt = '';
+  next.taxInvoice = false; next.includeVat = false;
+  if (next.waste) { next.waste.applyActual = false; next.waste.actualCost = 0; next.waste.trucks = ''; }
+  next.lifting = { ...fresh.lifting };
+  next.asbestos = { ...fresh.asbestos };
+  next.customPlan = { ...fresh.customPlan };
+  next.extraWorks = []; next.excludedWorks = []; next.crew = [];
+  next.materialSet = ''; next.placeAnswer = ''; next.placeInferred = ''; next.place = '';
   return next;
 }
 

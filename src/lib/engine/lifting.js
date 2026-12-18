@@ -9,10 +9,12 @@ function toPyung(sizeValue, sizeUnit, fallback = 15) {
   switch (sizeUnit) {
     case '평': return Math.min(1000, v);
     case '㎡': return Math.min(1000, Math.max(1, +(v / 3.3).toFixed(1)));
-    case '칸': return +(v * 1.8).toFixed(1);
-    case 'm': return +(v * 1.5).toFixed(1);
-    case '개': return +(v * 1.2).toFixed(1);
-    case '톤': return +(v * 4).toFixed(1);
+    // 라운드261: pricing.toPyung만 상한이 있고 양중 환산은 없어 9999칸이
+    // 17,998평 톤수로 폭발했다 — 모든 단위 1000평 상한 통일.
+    case '칸': return Math.min(1000, +(v * 1.8).toFixed(1));
+    case 'm': return Math.min(1000, +(v * 1.5).toFixed(1));
+    case '개': return Math.min(1000, +(v * 1.2).toFixed(1));
+    case '톤': return Math.min(1000, +(v * 4).toFixed(1));
     default: return fallback;
   }
 }
@@ -24,7 +26,7 @@ export function needsLadder(c) {
   const lift = c?.lifting || {};
   if (lift.ladderAllowed === 'no') return false;
   if (lift.elevator === 'yes') return false;
-  const floor = Math.max(0, parseInt(lift.floor, 10) || 0);
+  const floor = Math.min(100, Math.max(0, parseInt(lift.floor, 10) || 0)); // 라운드262 층수 오타 상한
   const trade = TRADES[c?.trade] ? c.trade : 'unclassified';
   const scopes = Array.isArray(c?.subScopes) ? c.subScopes : [];
   const bulky =
@@ -41,10 +43,10 @@ export function needsLadder(c) {
 export function computeLifting(c, ratesIn) {
   const rates = ratesIn || ratesOf(c);
   const lift = c?.lifting || {};
-  const floor = Math.max(0, parseInt(lift.floor, 10) || 0);
+  const floor = Math.min(100, Math.max(0, parseInt(lift.floor, 10) || 0)); // 라운드262: 9999층 오타가 인부 5000명이 됐다
   const elevator = lift.elevator === 'yes' ? 'yes' : lift.elevator === 'no' ? 'no' : 'unknown';
   const ladderAllowed = lift.ladderAllowed === 'yes' ? 'yes' : lift.ladderAllowed === 'no' ? 'no' : 'unknown';
-  const carryM = Math.max(0, parseInt(lift.carryDistance, 10) || 0);
+  const carryM = Math.min(1000, Math.max(0, parseInt(lift.carryDistance, 10) || 0)); // 라운드262 반출 거리 상한(m)
   // 지하·반지하는 엘베가 없으면 계단으로 내리고 올린다 (층수만 보면 1층으로 읽혀 양중이 빠진다)
   const basement = lift.basement === true;
   const pyung = toPyung(c?.sizeValue, c?.sizeUnit, 15);
@@ -53,7 +55,8 @@ export function computeLifting(c, ratesIn) {
   const manual = (v) => {
     if (v === null || v === undefined || v === '') return null;
     const n = Number(v);
-    return Number.isFinite(n) && n >= 0 ? n : null;
+    // 라운드262: 직접 넣은 양중 금액도 상한(1,000만원) — 999999만 오타 방어
+    return Number.isFinite(n) && n >= 0 ? Math.min(1000, n) : null;
   };
 
   // 폐기물 단독 현장은 차량 단가에 상차·운반 인부가 들어 있다 — 인력·차량을 또 붙이지 않는다.
@@ -62,7 +65,7 @@ export function computeLifting(c, ratesIn) {
   // 폐기물 단독은 차량 단가에 상차·운반이 들어 있다 — 엘베 사용료를 따로 붙이면
   // '엘베 있음이 엘베 없음보다 비싼' 역전이 생긴다. 둘 다 양중비 0으로 통일한다.
   const noLiftCharge = wasteOnly || (TRADES[c?.trade] ? c.trade : 'unclassified') === 'labor';
-  const carryPeople = noLiftCharge ? 0 : Math.max(1, parseInt(lift.carryPeople, 10) || (basement ? 2 : Math.max(1, Math.ceil((floor || 2) / 2))));
+  const carryPeople = noLiftCharge ? 0 : Math.min(50, Math.max(1, parseInt(lift.carryPeople, 10) || (basement ? 2 : Math.max(1, Math.ceil((floor || 2) / 2))))); // 라운드262 인부 수 상한
   // 트럭은 철거재·폐기물이 실제로 나오는 현장만 — 도배·창호·필름은 사람이 들고 내린다
   const carryTrade = TRADES[c?.trade] ? c.trade : 'unclassified';
   const carryScopes = Array.isArray(c?.subScopes) ? c.subScopes : [];

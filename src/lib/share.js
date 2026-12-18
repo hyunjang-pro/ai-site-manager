@@ -103,7 +103,8 @@ export function buildShareUrl(code) {
 export function readShareHash(hash) {
   const h = String(hash ?? (typeof window !== 'undefined' ? window.location.hash : '') ?? '');
   if (!h.startsWith(SHARE_HASH_PREFIX)) return '';
-  return decodeURIComponent(h.slice(SHARE_HASH_PREFIX.length));
+  // 라운드264: 깨진 % 인코딩 링크가 앱 시작에서 예외를 던져 흰 화면이 됐다
+  try { return decodeURIComponent(h.slice(SHARE_HASH_PREFIX.length)); } catch (e) { return h.slice(SHARE_HASH_PREFIX.length); }
 }
 
 // 주소창 해시를 지운다 (적용 뒤 링크가 기록에 남지 않게)

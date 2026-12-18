@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Camera, Check, Copy, Loader2, Trash2, Wand2 } from 'lucide-react';
 import { SURVEY_GROUPS, TRADES, hasScope, scopeList } from '../../lib/constants.js';
 import { protectRateWarning } from '../../lib/benchmark.js';
-import { toPyung } from '../../lib/pricing.js';
+import { toPyung, clampCountInput, clampManInput } from '../../lib/pricing.js'; // 라운드267 입력 표시=계산 상한
 import { ratesOf } from '../../lib/rates.js';
 import { resolveSurvey, autoIncidentals, siteCostRows } from '../../lib/site.js';
 import { computeWaste, WASTE_SCOPES, vehicleRealCost } from '../../lib/waste.js';
@@ -391,7 +391,7 @@ function LiftingBlock({ c, update, calc }) {
           <TextInput
             inputMode="numeric"
             value={lift.floor ?? ''}
-            onChange={(e) => setLift({ floor: e.target.value })}
+            onChange={(e) => setLift({ floor: clampCountInput(e.target.value, 100) })}
             placeholder="예) 3"
             aria-label="층수"
           />
@@ -414,7 +414,7 @@ function LiftingBlock({ c, update, calc }) {
           <TextInput
             inputMode="numeric"
             value={lift.carryDistance ?? ''}
-            onChange={(e) => setLift({ carryDistance: e.target.value })}
+            onChange={(e) => setLift({ carryDistance: clampCountInput(e.target.value, 1000) })}
             placeholder="예) 20"
             aria-label="운반 거리"
           />
@@ -464,10 +464,10 @@ function LiftingBlock({ c, update, calc }) {
                       className="h-12 min-h-12 min-w-0 flex-1 px-1 text-center"
                       inputMode="numeric"
                       value={lift.carryPeople ?? calc.lifting.carryPeople}
-                      onChange={(e) => setLift({ carryPeople: e.target.value })}
+                      onChange={(e) => setLift({ carryPeople: clampCountInput(e.target.value, 50) })}
                       aria-label="인부 수"
                     />
-                    <button type="button" aria-label="인부 수 늘리기" onClick={() => setLift({ carryPeople: (parseInt(calc.lifting.carryPeople, 10) || 1) + 1 })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">+</button>
+                    <button type="button" aria-label="인부 수 늘리기" onClick={() => setLift({ carryPeople: Math.min(50, (parseInt(calc.lifting.carryPeople, 10) || 1) + 1) })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">+</button>
                   </div>
                 </Field>
                 <Field label="1톤차 대수">
@@ -488,7 +488,7 @@ function LiftingBlock({ c, update, calc }) {
                     className="h-12 min-h-12 min-w-0 flex-1 px-1 text-center"
                     inputMode="decimal"
                     value={lift.carryAmount ?? ''}
-                    onChange={(e) => setLift({ carryAmount: e.target.value })}
+                    onChange={(e) => setLift({ carryAmount: clampManInput(e.target.value, 1000) })}
                     placeholder={`${calc.lifting.chosen.cost}`}
                     aria-label="인력 반출 금액"
                   />
@@ -508,7 +508,7 @@ function LiftingBlock({ c, update, calc }) {
                   <TextInput
                     inputMode="decimal"
                     value={lift[`ladder_${calc.lifting.chosen.id.replace('ladder_', '')}`] ?? ''}
-                    onChange={(e) => setLift({ [`ladder_${calc.lifting.chosen.id.replace('ladder_', '')}`]: e.target.value })}
+                    onChange={(e) => setLift({ [`ladder_${calc.lifting.chosen.id.replace('ladder_', '')}`]: clampManInput(e.target.value, 1000) })}
                     placeholder={`${calc.lifting.chosen.cost}`}
                     aria-label="사다리차 실제 금액"
                   />

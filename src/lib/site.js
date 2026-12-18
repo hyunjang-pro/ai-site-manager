@@ -11,12 +11,14 @@ function pyungOf(sizeValue, sizeUnit, fallback = 15) {
   const v = parseFloat(sizeValue);
   if (!Number.isFinite(v) || v <= 0) return fallback;
   const unit = sizeUnit || '평';
-  if (unit === '평') return v;
-  if (unit === '㎡') return Math.max(1, +(v / 3.3).toFixed(1));
-  if (unit === '칸') return +(v * 1.8).toFixed(1);
-  if (unit === 'm') return +(v * 1.5).toFixed(1);
-  if (unit === '개') return +(v * 1.2).toFixed(1);
-  if (unit === '톤') return +(v * 4).toFixed(1);
+  // 라운드261: 부대비용 환산도 pricing과 같은 1000평 상한 — 평조차 없어
+  // 99999평 오타가 보양·청소비를 폭발시켰다.
+  if (unit === '평') return Math.min(1000, v);
+  if (unit === '㎡') return Math.min(1000, Math.max(1, +(v / 3.3).toFixed(1)));
+  if (unit === '칸') return Math.min(1000, +(v * 1.8).toFixed(1));
+  if (unit === 'm') return Math.min(1000, +(v * 1.5).toFixed(1));
+  if (unit === '개') return Math.min(1000, +(v * 1.2).toFixed(1));
+  if (unit === '톤') return Math.min(1000, +(v * 4).toFixed(1));
   return fallback;
 }
 

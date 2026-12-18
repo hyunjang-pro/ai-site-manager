@@ -139,6 +139,11 @@ function defaultPyungOf(c, fallback = 15) {
   return fallback;
 }
 
+// 라운드266: 평 환산을 거치지 않고 수량을 직접 곱하는 공종(창호 짝·주방 m·
+// 욕실 칸·인력 명 등)은 상한이 없어 9999짝·9999m 오타가 수십억 견적이 됐다.
+// 공종별 현실 상한으로 직접 수량을 자른다(정상 현장 값은 건드리지 않는다).
+export const capQty = (v, max) => Math.min(max, Math.max(0, Number(v) || 0));
+
 export function toPyung(sizeValue, sizeUnit, fallback = 15) {
   const v = toNum(sizeValue);
   if (!v || v <= 0) return fallback;
@@ -444,7 +449,7 @@ export function computeEstimate(c, opts = {}) {
     const tons = wasteExcluded ? 0 : comp ? comp.tons : +(pyung * (structural ? tonCoef.structural : effFinish ? (c?.demolition?.bathIncluded ? 0.17 : tonCoef.finish) : effStrip ? tonCoef.strip : tonCoef.restore)).toFixed(1);
     const bulkTons = comp ? comp.bulkTons : tons;
     const autoTrucks = tons <= 0.8 ? 1 : Math.max(1, Math.ceil(bulkTons / 2.5));
-    const truckCount = wasteExcluded ? 0 : Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks);
+    const truckCount = wasteExcluded ? 0 : Math.min(100, Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks)); // 라운드267 차량 대수 오타 상한
     const heavy = c?.waste?.heavy === true;
     // 0.8톤 이하는 반차, 그 위는 2.5톤 혼합. 차량 단가에는 상차·운반·처리 인건비가 포함이다.
     const smallLoad = !heavy && tons <= 0.8;
@@ -619,7 +624,7 @@ export function computeEstimate(c, opts = {}) {
       items.push({ id: 'floor_leveling', category: '노무', name: '바닥 수평 보수', detail: '면 고르기·수평 보수 정액 (A사례 관측 20만, 잠정)', amount: 20 });
     }
   } else if (trade === 'bathroom') {
-    const kans = sizeUnit === '칸' && sizeVal > 0 ? sizeVal : 1;
+    const kans = sizeUnit === '칸' && sizeVal > 0 ? capQty(sizeVal, 20) : 1;
     const is600 = /600각|포세린/.test(notes);
     const american = /아메리칸/.test(notes);
     // "화장실 하나 철거"는 타일·도기 교체 현장이 아니다. 자재·시공 단어가 없으면
@@ -787,7 +792,7 @@ export function computeEstimate(c, opts = {}) {
         { id: 'waste', category: '폐기물', name: '싱크대 폐기물 반출', detail: `해체·상차·운반·처리 포함`, amount: K.demoOnlyWaste }
       );
     } else {
-    const meters = Number(c?.kitchen?.lengthM) > 0 ? Number(c.kitchen.lengthM) : sizeUnit === 'm' && sizeVal > 0 && c?.sizeEstimated !== true ? sizeVal : 3.2;
+    const meters = capQty(Number(c?.kitchen?.lengthM) > 0 ? Number(c.kitchen.lengthM) : sizeUnit === 'm' && sizeVal > 0 && c?.sizeEstimated !== true ? sizeVal : 3.2, 30);
     const K = MATERIAL_RATES.kitchen;
     // 상판만 교체 — 싱크대 상·하부장은 그대로 두고 상판값(60만/m)을 넣으면 541만이 나간다.
     // 단 '싱크대+상판 교체'처럼 싱크대도 함께 말하면 상판만으로 읽지 않는다 (라운드17 오독).
@@ -825,7 +830,7 @@ export function computeEstimate(c, opts = {}) {
     const vehicle = wasteVehicle(c);
     // '5톤'처럼 탭(반차·1톤·2.5톤)보다 큰 톤수를 직접 적었으면 그 톤수로 계산한다.
     // 예전에는 모두 2.5톤으로 깎여서 5톤 폐기물이 2.5톤 금액(113만)으로 나갔다.
-    const explicitTons = c?.sizeUnit === '톤' ? Math.max(0, parseFloat(c?.sizeValue) || 0) : 0;
+    const explicitTons = c?.sizeUnit === '톤' ? capQty(parseFloat(c?.sizeValue) || 0, 500) : 0;
     const tons = Math.max(vehicle.tons, explicitTons);
     const truckLabel = explicitTons > vehicle.tons + 0.01 ? `${explicitTons}톤 차량` : vehicle.label;
     const perTon = getRate(rates, ['waste', 'perTon'], 32);
@@ -860,8 +865,8 @@ export function computeEstimate(c, opts = {}) {
       { id: 'ticket', category: '장비', name: '처리확인서·올바로 등록', detail: '행정 처리', amount: Math.round(ticket) }
     );
   } else if (trade === 'labor') {
-    const people = sizeUnit === '명' && sizeVal > 0 ? sizeVal : Math.max(1, parseInt(sizeVal, 10) || 1);
-    const days = Math.max(1, parseInt(c?.laborDays, 10) || 1);
+    const people = capQty(sizeUnit === '명' && sizeVal > 0 ? sizeVal : Math.max(1, parseInt(sizeVal, 10) || 1), 100);
+    const days = Math.min(365, Math.max(1, parseInt(c?.laborDays, 10) || 1));
     const charge = laborChargeOf(rates, notes);
     laborPeople = Math.round(people);
     laborDaysN = days;
@@ -882,7 +887,7 @@ export function computeEstimate(c, opts = {}) {
     );
   } else if (trade === 'tilewaterproof') {
     const T = MATERIAL_RATES.tile;
-    let area = sizeVal > 0 && sizeUnit === '㎡' ? Math.max(1, sizeVal) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 4) * 3.3).toFixed(1));
+    let area = sizeVal > 0 && sizeUnit === '㎡' ? Math.max(1, capQty(sizeVal, 3300)) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 4) * 3.3).toFixed(1));
     // "주방 벽타일"을 면적 없이 적으면 주방 벽 1면(약 12㎡)으로 본다 (4㎡ 욕실 기본값을 쓰지 않는다)
     if (!(sizeVal > 0) && /주방|부엌/.test(notes)) area = 12;
     const mode = ['waterproof', 'tile', 'both'].includes(c?.tileWork?.mode) ? c.tileWork.mode : 'both';
@@ -935,7 +940,7 @@ export function computeEstimate(c, opts = {}) {
     }
   } else if (trade === 'plaster') {
     const P = MATERIAL_RATES.plaster;
-    const area = sizeUnit === '㎡' ? Math.max(1, sizeVal) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 10) * 3.3).toFixed(1));
+    const area = sizeUnit === '㎡' ? Math.max(1, capQty(sizeVal, 3300)) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 10) * 3.3).toFixed(1));
     const withTile = /타일/.test(notes) || c?.plaster?.tile;
     const withHeating = /난방/.test(notes) || c?.plaster?.heating;
     const plasterCrew = crewLabor(rates, 'plasterer', 27, area, P.perDay);
@@ -975,7 +980,7 @@ export function computeEstimate(c, opts = {}) {
     const W = MATERIAL_RATES.window;
     // 창호는 '평'보다 ㎡로 말하는 현장이 많다 — 규모 미입력이면 발코니 1~2짝(6㎡) 기준
     const area =
-      sizeVal > 0 ? (sizeUnit === '㎡' ? Math.max(1, sizeVal) : sizeUnit === '짝' ? Math.max(1, sizeVal * 2) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 2) * 3.3).toFixed(1))) : 6;
+      sizeVal > 0 ? (sizeUnit === '㎡' ? Math.max(1, capQty(sizeVal, 3300)) : sizeUnit === '짝' ? Math.max(1, capQty(sizeVal, 200) * 2) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 2) * 3.3).toFixed(1))) : 6;
     const windowPerSqm = getRate(rates, ['window', 'perSqm'], W.matPerSqm);
     const product = Math.round(area * windowPerSqm);
     const removal = getRate(rates, ['window', 'removal'], W.removal);
@@ -1000,7 +1005,7 @@ export function computeEstimate(c, opts = {}) {
     }
   } else if (trade === 'repair') {
     const R = MATERIAL_RATES.repair;
-    const spots = sizeUnit === '개소' || sizeUnit === '개' ? Math.max(1, sizeVal) : 1;
+    const spots = sizeUnit === '개소' || sizeUnit === '개' ? Math.max(1, capQty(sizeVal, 500)) : 1;
     // 수선 내용에 따라 부르는 인부가 다르다 — 페인트·탄성 / 코킹·실리콘 / 일반 보수
     const isPaint = /페인트|도장|도색|탄성|발수/.test(notes);
     const isCaulk = /실리콘|코킹/.test(notes);
@@ -1034,8 +1039,8 @@ export function computeEstimate(c, opts = {}) {
       // 평이면 바닥면적 × 벽·천장 배수(벽만 1.9 / 벽+천장 2.6), ㎡면 그 면적 그대로.
       const area =
         sizeUnit === '㎡'
-          ? Math.max(1, sizeVal)
-          : Math.max(1, +(sizeVal * 3.3 * (/천장/.test(notes) ? 2.6 : /벽|벽체|전체/.test(notes) ? 1.9 : 1.9)).toFixed(1));
+          ? Math.max(1, capQty(sizeVal, 8580))
+          : Math.max(1, +(capQty(sizeVal, 1000) * 3.3 * (/천장/.test(notes) ? 2.6 : /벽|벽체|전체/.test(notes) ? 1.9 : 1.9)).toFixed(1));
       // 탄성코트·발수는 수성페인트보다 자재·공정이 비싸다 (2026 공개 단가 기준)
       const perSqm = /탄성/.test(notes) ? 0.55 : /발수/.test(notes) ? 1.2 : 0.37; // 만원/㎡ (자재+인건)
       const paintLabor = Math.round(area * perSqm * 0.6);
@@ -1119,7 +1124,7 @@ export function computeEstimate(c, opts = {}) {
     // 몰딩만 시공 (라운드34) — 목공 일반 단가(m당 자재 4만+노무 5만)는 문·가구
     // 기준이라 몰딩에 대면 몇 배가 된다. 몰딩 자재 0.5만/m + 하루 45m 시공으로
     // 잡는다(잠정 — 완료 현장 실측으로 재보정). 길이를 안 말하면 평수×2.2m 둘레 가정.
-    const length = sizeUnit === 'm' && sizeVal > 0 ? sizeVal : Math.max(10, Math.round(toPyung(sizeVal, sizeUnit, 24) * 2.2));
+    const length = sizeUnit === 'm' && sizeVal > 0 ? capQty(sizeVal, 2000) : Math.max(10, Math.round(toPyung(sizeVal, sizeUnit, 24) * 2.2));
     const moldingDays = Math.max(0.5, Math.round((length / 45) * 10) / 10);
     const laborCost = Math.round(moldingDays * getRate(rates, ['labor', 'carpenter'], 30));
     const matCost = Math.round(length * 0.5);
@@ -1143,7 +1148,7 @@ export function computeEstimate(c, opts = {}) {
     const insul = /이보드|단열|결로/.test(notes);
     const meters =
       sizeUnit === 'm' || sizeUnit === '개' || sizeUnit === '개소'
-        ? Math.max(1, sizeVal)
+        ? Math.max(1, capQty(sizeVal, 500))
         : Math.max(1, +(toPyung(sizeVal, sizeUnit, 3) * 1.5).toFixed(1));
     const carpenterCrew = crewLabor(rates, 'carpenter', 30, meters, C.perDay);
     const laborCost = carpenterCrew.cost;
@@ -1171,7 +1176,7 @@ export function computeEstimate(c, opts = {}) {
     const points =
       sizeUnit === '평' && sizeVal > 0
         ? Math.max(1, Math.min(12, Math.round(sizeVal * (lighting ? 0.25 : 0.15))))
-        : Math.max(1, sizeVal || 1);
+        : Math.max(1, capQty(sizeVal || 1, 500));
     // 등기구·레일조명 설치는 하루 10개 안팎, 배선·콘센트 증설은 6개소 기준
     const electricCrew = crewLabor(rates, 'electrician', 28, points, lighting ? 10 : E.perDay);
     const laborCost = electricCrew.cost + E.trip;
@@ -1192,7 +1197,7 @@ export function computeEstimate(c, opts = {}) {
     }
   } else if (trade === 'plumbing') {
     const P = MATERIAL_RATES.plumbing;
-    const points = Math.max(1, sizeVal || 1);
+    const points = Math.max(1, capQty(sizeVal || 1, 500));
     const plumbingCrew = crewLabor(rates, 'plumber', 28, points, P.perDay);
     const laborCost = plumbingCrew.cost + P.trip;
     const matCost = Math.round(points * P.matPer);
@@ -1214,12 +1219,12 @@ export function computeEstimate(c, opts = {}) {
     // 필름은 바닥면적(평)을 그대로 칠하는 게 아니다 — 문·창호·가구 표면만 시공한다.
     // ㎡를 적였으면 그 면적, 평만 있으면 표면적(바닥 × 1.6), "문 5짝"처럼 개수만 있으면
     // 문짝 양면+문틀 3.6㎡/짝으로 잡는다 (2026 실견적: 필름공 일당 30만·하루 10~14㎡).
-    const doorCount = Number((notes.match(/(?:문|도어)\s*(\d+)\s*(?:짝|개|틀|곳)/) || [])[1] || 0);
+    const doorCount = capQty(Number((notes.match(/(?:문|도어)\s*(\d+)\s*(?:짝|개|틀|곳)/) || [])[1] || 0), 100);
     const area =
       sizeVal > 0 && sizeUnit === '㎡'
-        ? Math.max(1, sizeVal)
+        ? Math.max(1, capQty(sizeVal, 3300))
         : sizeVal > 0 && sizeUnit === '평'
-        ? Math.max(3, +(sizeVal * 1.6).toFixed(1))
+        ? Math.max(3, +(capQty(sizeVal, 1000) * 1.6).toFixed(1))
         : doorCount > 0
         ? Math.max(3, +(doorCount * 3.6).toFixed(1))
         : 9.9;
@@ -1254,7 +1259,7 @@ export function computeEstimate(c, opts = {}) {
   } else if (trade === 'groundwork') {
     const G = MATERIAL_RATES.groundwork;
     // "미니 포크레인 1일"은 1㎡가 아니라 장비 하루 작업량(약 20㎡)으로 잡는다
-    let area = sizeUnit === '㎡' ? Math.max(1, sizeVal) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 10) * 3.3).toFixed(1));
+    let area = sizeUnit === '㎡' ? Math.max(1, capQty(sizeVal, 3300)) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 10) * 3.3).toFixed(1));
     if (area <= 5 && /포크레인|굴삭기|미니\s*굴삭/.test(notes)) area = 20;
     const base = Math.max(G.minimum, Math.round(area * G.perSqm));
     let crewDaysLocal = Math.max(1, Math.round((area / 30) * 10) / 10);
@@ -1278,8 +1283,8 @@ export function computeEstimate(c, opts = {}) {
     // 철거비 80만 누락, 도배 합지 고정, 주방 3.2m 고정처럼 단독과 어긋났다.
     // 각 공종을 단독 현장으로 계산해 줄을 합친다. 현장 부대비용·식비·자재 세트는
     // 바깥(복합)에서 한 번만 적용하므로 공종 계산에서는 걷어낸다.
-    const pyungFromNotes = Number((notes.match(/(\d+(?:\.\d+)?)\s*평/) || [])[1]) || 0;
-    const pyung = sizeUnit === '평' && sizeVal > 0 ? sizeVal
+    const pyungFromNotes = capQty(Number((notes.match(/(\d+(?:\.\d+)?)\s*평/) || [])[1]) || 0, 1000);
+    const pyung = sizeUnit === '평' && sizeVal > 0 ? capQty(sizeVal, 1000)
       : sizeUnit === '㎡' && sizeVal > 0 ? toPyung(sizeVal, sizeUnit, 15)
       : pyungFromNotes || toPyung(sizeVal, sizeUnit, 15);
     const scopes = c.subScopes;
@@ -1287,14 +1292,14 @@ export function computeEstimate(c, opts = {}) {
     let phaseDays = 0;
     // 한글 수량(욕실 두칸·싱크대 삼미터)도 복합 하위 규모로 읽는다 (라운드35)
     const notesN = normalizeNumerals(notes);
-    const kans = Math.max(1, Number((notesN.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+)\s*칸/) || [])[1])
-      || Number((notesN.match(/(\d+)\s*칸\s*(?:욕실|화장실)/) || [])[1]) || 1);
-    const kitchenMeters = Number(c?.kitchen?.lengthM) > 0 ? Number(c.kitchen.lengthM)
+    const kans = Math.min(20, Math.max(1, Number((notesN.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+)\s*칸/) || [])[1])
+      || Number((notesN.match(/(\d+)\s*칸\s*(?:욕실|화장실)/) || [])[1]) || 1));
+    const kitchenMeters = capQty(Number(c?.kitchen?.lengthM) > 0 ? Number(c.kitchen.lengthM)
       : sizeUnit === 'm' && sizeVal > 0 && scopes.includes('kitchen') && c?.sizeEstimated !== true ? sizeVal
       : Number((notesN.match(/(?:싱크대|주방)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1])
-      || Number((notesN.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1]) || 3.2;
-    const tileSqm = Number((notes.match(/타일[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 12;
-    const windowSqm = Number((notes.match(/(?:창호|샷시)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 6;
+      || Number((notesN.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1]) || 3.2, 30);
+    const tileSqm = capQty(Number((notes.match(/타일[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 12, 3300);
+    const windowSqm = capQty(Number((notes.match(/(?:창호|샷시)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*㎡/) || [])[1]) || 6, 3300);
     const silk = /실크/.test(finishNotes);
     const floorKind = /데코타일/.test(finishNotes) ? '데코타일' : /강마루|원목마루/.test(finishNotes) || (/마루/.test(finishNotes) && !/장판/.test(finishNotes)) ? '강마루'
       : /4\.5/.test(finishNotes) ? '4.5T 장판' : /2\.2/.test(finishNotes) ? '2.2T 장판' : '장판';
@@ -1996,8 +2001,8 @@ export function computeEstimate(c, opts = {}) {
   const minApplied = minJob > 0 && rawSuggested < minJob;
   let quotedLabor = null;
   if (trade === 'labor' && customPrice === null) {
-    const people = sizeUnit === '명' && sizeVal > 0 ? sizeVal : Math.max(1, parseInt(sizeVal, 10) || 1);
-    const days = Math.max(1, parseInt(c?.laborDays, 10) || 1);
+    const people = capQty(sizeUnit === '명' && sizeVal > 0 ? sizeVal : Math.max(1, parseInt(sizeVal, 10) || 1), 100);
+    const days = Math.min(365, Math.max(1, parseInt(c?.laborDays, 10) || 1));
     quotedLabor = Math.round(people * days * laborChargeOf(rates, notes));
     // 청구 단가가 원가보다 낮으면 원가 최소 금액까지 올린다(적자 확정가 금지)
     quotedLabor = Math.max(quotedLabor, Math.ceil(baseDirectCost * (1 + bufferRate / 100) / 0.92));

@@ -240,26 +240,22 @@ export const MARKET_BANDS = {
   },
 };
 
+// 라운드261: 시세 밴드 환산만 상한이 없어 9999칸 밴드가 견적을 두 배로 끌어올렸다
 const toPyeong = (v, unit) => {
+  const cap = (x) => Math.min(1000, Math.max(0, x));
   switch (unit) {
-    case '평':
-      return v;
-    case '㎡':
-      return v / 3.3;
-    case '칸':
-      return v * 1.8;
-    case 'm':
-      return v * 1.5;
+    case '평': return cap(v);
+    case '㎡': return cap(v / 3.3);
+    case '칸': return cap(v * 1.8);
+    case 'm': return cap(v * 1.5);
     case '개':
     case '짝':
-    case '개소':
-      return v * 1.2;
-    case '톤':
-      return v * 4;
-    default:
-      return v;
+    case '개소': return cap(v * 1.2);
+    case '톤': return cap(v * 4);
+    default: return cap(v);
   }
 };
+const capN = (v, max) => Math.min(max, Math.max(0, Number(v) || 0)); // 라운드266 직접 수량 상한
 
 // 손님이 말한 단위를 그 공종의 시세 단위로 바꾼다 (평·㎡·칸·m·톤·개소·명·일).
 export function bandScale(trade, ctx = {}) {
@@ -271,24 +267,24 @@ export function bandScale(trade, ctx = {}) {
 
   switch (trade) {
     case 'kitchen': {
-      const m = has && unit === 'm' ? raw : 3.2;
+      const m = has && unit === 'm' ? capN(raw, 30) : 3.2;
       return { n: m, unit: 'm', label: `${trim1(m)}m` };
     }
     case 'bathroom': {
       if (ctx.kind === 'singleFixture') {
-        const cnt = has ? Math.max(1, raw) : 1;
+        const cnt = has ? Math.max(1, capN(raw, 500)) : 1;
         return { n: cnt, unit: '개', label: `${trim1(cnt)}개` };
       }
-      const k = has ? (unit === '칸' ? raw : Math.max(1, R(p / 1.8))) : 1;
+      const k = has ? (unit === '칸' ? capN(raw, 20) : Math.max(1, R(p / 1.8))) : 1;
       return { n: k, unit: '칸', label: `${k}칸` };
     }
     case 'waste': {
-      const t = num(ctx.tons, 0) || (has && unit === '톤' ? raw : 1);
+      const t = capN(num(ctx.tons, 0) || (has && unit === '톤' ? raw : 1), 500);
       return { n: t, unit: '톤', label: `${trim1(t)}톤` };
     }
     case 'labor': {
-      const people = Math.max(1, num(ctx.people, 1));
-      const days = Math.max(1, num(ctx.days, 1));
+      const people = Math.min(100, Math.max(1, num(ctx.people, 1)));
+      const days = Math.min(365, Math.max(1, num(ctx.days, 1)));
       return { n: people * days, unit: '명·일', label: `${people}명 ${days}일` };
     }
     case 'tilewaterproof':
@@ -296,35 +292,35 @@ export function bandScale(trade, ctx = {}) {
     case 'window':
     case 'film':
     case 'groundwork': {
-      const a = has ? (unit === '㎡' ? raw : trade === 'window' && unit === '짝' ? raw * 2 : p * 3.3) : trade === 'window' ? 6 : 20;
+      const a = has ? capN(unit === '㎡' ? raw : trade === 'window' && unit === '짝' ? capN(raw, 200) * 2 : p * 3.3, 3300) : trade === 'window' ? 6 : 20;
       return { n: a, unit: '㎡', label: `${R(a)}㎡` };
     }
     case 'carpentry': {
       const notes = String(ctx.notes || '');
       if (/몰딩|걸레받이/.test(notes) && !/문틀|현관문|중문|방문|가벽|칸막이|가구|데크|이보드|단열|결로/.test(notes)) {
-        const m = has && unit === 'm' ? raw : Math.max(10, Math.round((p || 24) * 2.2));
+        const m = has && unit === 'm' ? capN(raw, 2000) : Math.max(10, Math.round((p || 24) * 2.2));
         return { n: m, unit: 'm', label: `${trim1(m)}m`, kind: 'molding' };
       }
       if (/가벽|칸막이|경량\s*벽체/.test(notes)) {
-        const m = Number((notes.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)/) || [])[1]) || 4;
+        const m = capN(Number((notes.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)/) || [])[1]) || 4, 500);
         return { n: m, unit: 'm', label: `${trim1(m)}m` };
       }
-      const m = has ? (unit === 'm' ? raw : unit === '개' || unit === '개소' || unit === '짝' ? raw * 1.5 : p * 1.5) : 3;
+      const m = has ? capN(unit === 'm' ? raw : unit === '개' || unit === '개소' || unit === '짝' ? capN(raw, 500) * 1.5 : p * 1.5, 750) : 3;
       return { n: m, unit: 'm', label: `${trim1(m)}m` };
     }
     case 'electric':
     case 'plumbing': {
-      const spots = has ? (unit === '평' ? Math.max(1, R(raw * 0.2)) : Math.max(1, raw)) : 1;
+      const spots = has ? (unit === '평' ? Math.max(1, R(capN(raw, 1000) * 0.2)) : Math.max(1, capN(raw, 500))) : 1;
       return { n: spots, unit: '개소', label: `${R(spots)}개소` };
     }
     case 'repair': {
       const paintLike = /페인트|도장|도색|탄성|발수/.test(String(ctx.notes || ''));
       if (paintLike && has && (unit === '평' || unit === '㎡')) {
         // 도장은 바닥면적이 아니라 벽·천장 면적(평당 약 6.3㎡)으로 본다
-        const a = unit === '㎡' ? raw : raw * 6.3;
+        const a = capN(unit === '㎡' ? raw : capN(raw, 1000) * 6.3, 8580);
         return { n: a, unit: '㎡', label: `${R(a)}㎡`, kind: 'area' };
       }
-      const spots = has ? Math.max(1, raw) : 1;
+      const spots = has ? Math.max(1, capN(raw, 500)) : 1;
       return { n: spots, unit: '개소', label: `${trim1(spots)}개소`, kind: 'spot' };
     }
     case 'demolition':
@@ -334,7 +330,7 @@ export function bandScale(trade, ctx = {}) {
     case 'unclassified':
     default: {
       if (!has) return missing('평');
-      const show = unit === '평' ? raw : Math.round(p * 10) / 10;
+      const show = unit === '평' ? capN(raw, 1000) : Math.round(p * 10) / 10;
       return { n: p, unit: '평', label: `${trim1(show)}평` };
     }
   }

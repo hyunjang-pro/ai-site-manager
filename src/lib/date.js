@@ -46,7 +46,10 @@ function isoFromUTC(t) {
 export function addDaysISO(iso, days = 0) {
   const t = parseISO(iso);
   if (t === null) return iso;
-  return isoFromUTC(t + Number(days || 0) * 86400000);
+  // 라운드263: 비유한·과대 일수가 'NaN-NaN-NaN'·연도 99999 종료일로 나가지 않게
+  const d = Number(days);
+  const safe = Number.isFinite(d) ? Math.min(3650, Math.max(-3650, Math.round(d))) : 0;
+  return isoFromUTC(t + safe * 86400000);
 }
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];

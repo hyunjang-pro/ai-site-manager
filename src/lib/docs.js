@@ -1618,9 +1618,9 @@ export function contentCertDraft(c, calc) {
   const remain = Math.max(0, total - paid);
   // 받을 돈이 없으면 법적 조치 문구를 만들지 않는다 (완납 현장 오발송 차단)
   if (!(remain > 0)) return '받을 돈이 0원이라 내용증명을 만들 수 없습니다. 입금 기록을 먼저 확인하세요.';
-  const today = new Date();
-  const due = new Date(today.getTime() + 14 * 864e5);
-  const fmt = (d) => `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
+  // 라운드268: 내용증명 기한은 한국 날짜 기준 — 기기 시간대가 다르면 하루 어긋났다
+  const dueISO = addDaysISO(kstToday(), 14);
+  const fmt = () => { const [y, m, d] = dueISO.split('-').map(Number); return `${y}. ${m}. ${d}.`; };
   // 계약일·완료일은 입력한 값만 쓴다. 현장 만든 날짜를 계약일로 지어내지 않는다.
   const contract = c?.contractDate ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
   const completed = c?.completedDate ? korDateLabel(c.completedDate) : '(완료일 입력 필요)';
@@ -1628,7 +1628,7 @@ export function contentCertDraft(c, calc) {
     `[내용증명 초안]`,
     `1. ${contract} 체결한 공사계약(총 ${wonFull(total)})에 따라 ${completed} 공사를 완료하였습니다.`,
     `2. 귀하는 ${wonFull(remain)}을 지급하지 않고 있습니다.`,
-    `3. ${fmt(due)}까지 입금하여 주시기 바랍니다.`,
+    `3. ${fmt()}까지 입금하여 주시기 바랍니다.`,
     `4. 미이행 시 지급명령 및 민사소송 등 법적 조치를 진행하겠습니다.`,
   ].join('\n');
 }

@@ -3,7 +3,8 @@
 import { processPlan } from './process.js';
 export function estimateWorkDays(c, calc, designDays = 0) {
   const fromCalc = Number(calc?.workDays);
-  if (Number.isFinite(fromCalc) && fromCalc > 0) return Math.max(1, Math.round((fromCalc + (Number(designDays) || 0)) * 10) / 10);
+  // 라운드263: calc 일수 경로만 365일 상한이 없어 오타·오염값이 종료일을 수십 년 뒤로 밀었다
+  if (Number.isFinite(fromCalc) && fromCalc > 0) return Math.min(365, Math.max(1, Math.round((fromCalc + Math.min(365, Math.max(0, Number(designDays) || 0))) * 10) / 10));
   const sizeRaw = parseFloat(c?.sizeValue);
   const size = Number.isFinite(sizeRaw) ? Math.min(100000, Math.max(0, sizeRaw)) : 0;
   const unit = c?.sizeUnit || '평';
@@ -71,7 +72,7 @@ export function calendarSchedule(c, calc, designDays = 0) {
     : estimateWorkDays(c, calc, designDays);
   const cureRaw = Number(calc?.cureDays);
   const cureDays = Number.isFinite(cureRaw) && cureRaw >= 0
-    ? Math.round(cureRaw)
+    ? Math.min(90, Math.round(cureRaw)) // 라운드263 양생 대기 상한
     : processPlan(c, calc).cureDays;
   const calendarDays = Math.ceil(workDays) + cureDays;
   return { workDays, cureDays, calendarDays };
