@@ -711,7 +711,7 @@ export function coherenceIssues(c, calc) {
 export function docGate(c, calc, kind, text = '') {
   const missing = [];
   // 금액이 0·음수·비유한인 견적서·문자는 보내지 않는다 (금액 지우다 0이 남는 실수 차단)
-  if (['quote', 'estimate', 'subsidy'].includes(kind)) {
+  if (['quote', 'estimate', 'subsidy', 'contract'].includes(kind)) {
     const finalPrice = Number(calc?.finalPrice);
     const clientPrice = Number(calc?.clientPrice);
     const calledSet = c?.calledPrice !== null && c?.calledPrice !== undefined && String(c.calledPrice).trim() !== '';
@@ -767,7 +767,7 @@ export function docGate(c, calc, kind, text = '') {
     missing.push('공종이 아직 정해지지 않았습니다. 1단계에서 어떤 공사인지 먼저 골라 주세요.');
   }
   // 지급 비율 합계가 100%가 아니면 견적서 지급 조건이 틀어진다
-  if (['quote', 'estimate'].includes(kind) && calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05) {
+  if (['quote', 'estimate', 'contract'].includes(kind) && calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05) {
     missing.push(`계약금·중도금·잔금 비율 합계가 ${calc.planSum}%입니다. 4단계에서 합쳐서 100%로 맞춰 주세요.`);
   }
   // 식별 질문 게이트 재설계 (라운드29 분리 → 라운드30 트리거):
@@ -856,6 +856,13 @@ export function docGate(c, calc, kind, text = '') {
     }
     if (validDate(c?.contractDate) && c.contractDate > kstToday()) missing.push('계약한 날짜가 미래입니다. 날짜를 다시 확인해 주세요.');
     if (validDate(c?.completedDate) && c.completedDate > kstToday()) missing.push('공사 끝난 날짜가 미래입니다. 날짜를 다시 확인해 주세요.');
+  }
+  // 라운드168: 계약서는 당사자·계약일이 비면 서명할 수 없는 종이가 된다
+  if (kind === 'contract') {
+    if (!String(c?.clientName || '').trim()) missing.push('손님 이름이 비어 있습니다. 1단계에서 넣어 주세요.');
+    if (!c?.contractDate) missing.push('계약한 날짜가 비어 있습니다. 아래에서 계약일을 넣어 주세요.');
+    if (!(sup.name || c?.businessName)) missing.push('우리 상호가 비어 있습니다. 설정에서 업체 정보를 넣어 주세요.');
+    if (calc?.belowFloor) missing.push('하한 아래 금액이라 계약서를 만들 수 없습니다. 금액을 먼저 확인해 주세요.');
   }
   if (kind === 'notice') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 붙이세요.');
@@ -1624,6 +1631,57 @@ export function contentCertDraft(c, calc) {
     `3. ${fmt(due)}까지 입금하여 주시기 바랍니다.`,
     `4. 미이행 시 지급명령 및 민사소송 등 법적 조치를 진행하겠습니다.`,
   ].join('\n');
+}
+
+// 공사계약서 문안 (라운드168) — 계약일 칸과 완료확인서는 있는데 정작
+// 공사계약서(범위·금액·기간·지급·변경·하자·서명란)를 만들 곳이 없었다.
+// 지원금 서류에도 공사계약서가 필수라 구두 계약으로 남으면 서류가 막힌다.
+// 견적서와 같은 줄·합계·특약을 쓰므로 금액이 서로 어긋나지 않는다.
+// 비어 있는 값은 지어내지 않고 (입력 필요)로 남긴다. 원가·마진 없음.
+export function contractText(c, calc, design, waste) {
+  const doc = buildQuote(c, calc, design, waste);
+  if (!(Number(doc?.total) >= 1)) return '[금액 확인 필요]\n금액이 비어 있어 계약서를 만들 수 없습니다. 내가 부를 금액을 만원 단위로 먼저 넣어 주세요.';
+  const sup = doc.supplier || {};
+  const contractDate = c?.contractDate ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
+  const lines = [
+    '[공사계약서]',
+    '',
+    `발주자(손님): ${c?.clientName || '(손님 이름 입력 필요)'}${c?.clientPhone ? ` · ${c.clientPhone}` : ''}`,
+    `시공자: ${sup.name || '(상호 입력 필요)'}${sup.owner ? ` · 대표 ${sup.owner}` : ''}${sup.bizNo ? ` · 사업자등록번호 ${sup.bizNo}` : ''}${sup.phone ? ` · ${sup.phone}` : ''}`,
+    `공사 장소: ${doc.site}`,
+    `공사 내용: ${doc.title.replace(/\s*(최종\s*)?견적서$/, '')} (${doc.size})`,
+    `계약일: ${contractDate}`,
+    `공사 기간: ${doc.periodText}`,
+    '',
+    '■ 공사 범위·금액',
+  ];
+  doc.lines.forEach((l) => lines.push(` · ${l.name} — ${l.amount}만원${l.desc ? ` (${l.desc})` : ''}`));
+  lines.push(
+    ` 합계: ${wonFull(doc.total)}${doc.vatIncluded ? ' (부가세 포함)' : ' (부가세 별도)'}`,
+    ` 공급가: ${wonFull(doc.subtotal)}${doc.vat ? ` · 부가세(10%): ${wonFull(doc.vat)}` : ''}`,
+    ` ${doc.vatNote}`,
+    '',
+    '■ 대금 지급',
+    ` ${doc.paymentText}`,
+    ...(sup.account ? [` 입금 계좌: ${sup.account}`] : []),
+    '',
+    '■ 제외 사항 (합계에 포함되지 않은 것)',
+  );
+  (doc.excluded || []).forEach((e) => lines.push(` · ${e}`));
+  lines.push('', '■ 특약');
+  // 가견적 안내 특약은 계약서에 넣지 않는다 — 계약 금액이 추정으로 읽힌다.
+  (doc.clauses || []).filter((cl) => !/가견적|확정 견적입니다/.test(cl))
+    .forEach((cl, i) => lines.push(` ${i + 1}. ${cl}`));
+  lines.push(
+    '',
+    '위 내용으로 공사계약을 체결하고, 계약서 2부를 만들어 각자 1부씩 보관합니다.',
+    '',
+    `${contractDate}`,
+    '',
+    `발주자: ${c?.clientName || '(손님 이름)'} (서명)`,
+    `시공자: ${sup.name || '(상호)'}${sup.owner ? ` 대표 ${sup.owner}` : ''} (서명·직인)`,
+  );
+  return lines.join('\n');
 }
 
 export function collectionLabel(c) {

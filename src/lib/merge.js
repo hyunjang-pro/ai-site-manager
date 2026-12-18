@@ -4,6 +4,7 @@
 // 같은 현장이 양쪽에서 다르게 바뀌었으면 입금·합의·보낸 버전·부른 금액을
 // 먼저 보여 주고 사람이 고른다. 기본값은 이 폰(현재 화면) 유지.
 
+import { mergeSafetyChecks } from './safetyCheck.js';
 import { paidOf, normalizePaymentLog, parseManwonInput } from './payments.js';
 
 // 사진 본문(dataUrl)은 수백 KB라 지문에 그대로 넣으면 병합 비교가 무겁다.
@@ -182,12 +183,18 @@ function unionAppendOnly(chosen, other) {
       defectById.set(k, prev && prev.done && !x.done ? { ...x, done: true, doneDate: prev.doneDate || '' } : x);
     });
   const defectLog = [...defectById.values()];
+  // 라운드166: 폐기물 반출 기록도 쌓이는 기록이라 합집합으로 남긴다.
+  const wasteLog = union(chosen.wasteLog, other.wasteLog, (x) => x?.id || `${x?.date || ''}|${x?.vehicle || ''}|${x?.trips || ''}|${x?.costMan || ''}`);
+  // 라운드167: 안전 점검은 한쪽 체크가 사라지지 않게 합친다.
+  const safetyChecks = mergeSafetyChecks(chosen.safetyChecks, other.safetyChecks);
   if (quoteVersions.length === (chosen.quoteVersions?.length || 0)
     && photos.length === (chosen.photos?.length || 0)
     && contactLog.length === (chosen.contactLog?.length || 0)
     && defectLog.length === (chosen.defectLog?.length || 0)
-    && defectLog.every((x, i) => x.done === chosen.defectLog?.[i]?.done)) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog };
+    && defectLog.every((x, i) => x.done === chosen.defectLog?.[i]?.done)
+    && wasteLog.length === (chosen.wasteLog?.length || 0)
+    && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

@@ -1,0 +1,49 @@
+// 현장 인수인계 메모 (라운드169) — 아버지가 형님에게, 형님이 아버지에게
+// 현장을 넘길 때 상태·돈·다음 할 일이 머릿속에만 있었다. 한 장으로 복사해
+// 가족끼리만 주고받는다. 원가·마진은 넣지 않는다 (받을 돈·입금만).
+// 손님에게 보내는 문서가 아니다 — 첫 줄에 가족 전용을 못 박는다.
+import { normalizeContactLog } from './contactLog.js';
+import { openDefectCount } from './defectLog.js';
+import { wasteLogSummary } from './wasteLog.js';
+import { safetyProgress } from './safetyCheck.js';
+import { korDateLabel } from './date.js';
+import { STAGE_LABEL } from './constants.js';
+
+const man = (v) => `${Math.round(Number(v) || 0).toLocaleString('ko-KR')}만원`;
+
+export function handoverText(c, calc) {
+  const lines = ['[현장 인수인계] 가족 전용 — 손님에게 보내지 마세요', ''];
+  lines.push(`현장: ${c?.title || '현장'}${c?.location ? ` (${c.location})` : ''}`);
+  if (c?.clientName || c?.clientPhone) {
+    lines.push(`손님: ${[c.clientName, c.clientPhone].filter(Boolean).join(' · ')}`);
+  }
+  lines.push(`단계: ${STAGE_LABEL[c?.stage] || c?.stage || '가견적'}`);
+  const dates = [];
+  if (c?.contractDate) dates.push(`계약 ${korDateLabel(c.contractDate)}`);
+  if (c?.startDate) dates.push(`시작 ${korDateLabel(c.startDate)}`);
+  if (c?.completedDate) dates.push(`완료 ${korDateLabel(c.completedDate)}`);
+  if (dates.length) lines.push(`일정: ${dates.join(' · ')}`);
+  const final = Number(calc?.finalPrice) || 0;
+  const paid = Number(calc?.paid) || 0;
+  const remain = Math.max(0, final - paid);
+  if (final > 0) {
+    lines.push(`돈: 최종 ${man(final)} · 받은 돈 ${man(paid)} · ${remain > 0 ? `받을 돈 ${man(remain)}` : '받을 돈 없음'}`);
+  }
+  const todo = [];
+  if (remain > 0 && c?.stage !== 'prelim') todo.push(`받을 돈 ${man(remain)} 확인`);
+  const openDefects = openDefectCount(c?.defectLog);
+  if (openDefects > 0) todo.push(`안 끝난 하자 ${openDefects}건 처리`);
+  const safety = safetyProgress(c);
+  if (c?.stage !== 'closed' && safety.open > 0) todo.push(`안전 점검 ${safety.open}개 남음`);
+  const waste = wasteLogSummary(c?.wasteLog);
+  if (waste.count > 0) lines.push(`폐기물 반출: ${waste.trips}대 기록됨${waste.costMan > 0 ? ` · 실비 ${man(waste.costMan)}` : ''}`);
+  if (todo.length) lines.push(`다음 할 일: ${todo.join(' · ')}`);
+  const contacts = normalizeContactLog(c?.contactLog).slice(-3);
+  if (contacts.length) {
+    lines.push('최근 연락:');
+    contacts.forEach((x) => lines.push(`· ${x.date ? korDateLabel(x.date) : '날짜 없음'} ${x.kind}${x.memo ? ` — ${x.memo}` : ''}`));
+  }
+  const note = String(c?.notes || '').trim();
+  if (note) lines.push(`메모: ${note.slice(0, 300)}`);
+  return lines.join('\n');
+}

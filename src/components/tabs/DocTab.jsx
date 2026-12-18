@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Copy, Landmark, Printer, Send } from 'lucide-react';
 import { TRADES, hasScope, workTypeLabel } from '../../lib/constants.js';
 import { tradeShortOf } from '../../lib/docs.js';
-import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, changeMessage, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice } from '../../lib/docs.js';
+import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, changeMessage, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice, contractText } from '../../lib/docs.js';
 import { subsidyInfo, SUBSIDY_DOCS } from '../../lib/subsidy.js';
 import { BigButton, Card, ConfirmSheet, Details, Field, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, cx } from '../ui.jsx';
 import { copyGuardedText, shareGuardedText } from '../../lib/clipboard.js';
@@ -19,6 +19,7 @@ const LETTERS = [
   { id: 'dispatch', label: '출근·현장 안내 문자', build: (c, calc) => dispatchMessage(c, calc) },
   { id: 'water', label: '방수 물 채움 안내', build: (c) => waterproofNotice(c) },
   { id: 'walk', label: '타일·줄눈 보행 금지', build: () => tileWalkNotice() },
+  { id: 'contract', label: '공사계약서 (서명용)', build: (c, calc, design, _cc, _us, waste) => contractText(c, calc, design, waste) },
   { id: 'cert', label: '미수금 내용증명 초안', build: (c, calc) => contentCertDraft(c, calc) },
   { id: 'subsidyNotice', label: '점포철거비 지원금 안내', build: (c) => subsidyNotice(c) },
   { id: 'notice', label: '공사 안내문 (엘베·현관 부착)', build: (c, calc) => constructionNoticeText(c, calc) },
@@ -58,7 +59,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
   const activeLetter = letters.find((l) => l.id === letter);
   const useStrength = c.smsStrength !== false;
   const letterText = activeLetter
-    ? activeLetter.build(c, calc, design, completedCases, useStrength)
+    ? activeLetter.build(c, calc, design, completedCases, useStrength, waste)
     : '';
   // 상태·필수 칸이 안 맞으면 복사·인쇄를 막고 무엇이 비었는지 크게 보여 준다
   const bodyGate = docGate(c, calc, activeView === 'notice' ? 'notice' : activeView === 'subsidy' ? 'subsidy' : 'quote', bodyText);
@@ -141,7 +142,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         </div>
         {activeLetter ? (
           <div className="mt-3 rounded-2xl bg-slate-50 p-3">
-            {activeLetter.id === 'cert' ? (
+            {activeLetter.id === 'cert' || activeLetter.id === 'contract' ? (
               <div className="mb-3 grid grid-cols-2 gap-2">
                 <Field label="계약한 날짜">
                   <KoreanDateInput value={c.contractDate || ''} onChange={(e) => update({ contractDate: e.target.value })} aria-label="계약한 날짜" />

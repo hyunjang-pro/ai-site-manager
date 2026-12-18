@@ -34,6 +34,8 @@ import { copyGuardedText, copyText, copyVendorText } from '../../lib/clipboard.j
 import { ChangeBlock } from './ChangeBlock.jsx';
 import WeatherStrip from '../WeatherStrip.jsx';
 import { addDefectEntry, normalizeDefectLog, openDefectCount, removeDefectEntry, toggleDefectEntry, warrantyLines } from '../../lib/defectLog.js';
+import { WASTE_VEHICLES, addWasteEntry, normalizeWasteLog, removeWasteEntry, wasteLogSummary } from '../../lib/wasteLog.js';
+import { safetyProgress, toggleSafetyCheck } from '../../lib/safetyCheck.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -169,6 +171,8 @@ function EvidenceBlock({ c, update, calc, showToast }) {
 export default function BuildTab({ c, update, calc, gates, design, showToast, onMoveToArchive, onOpenNotice }) {
   const [tick, setTick] = useState(0);
   const [defectText, setDefectText] = useState('');
+  const [wasteVehiclePick, setWasteVehiclePick] = useState('1톤');
+  const [wasteCost, setWasteCost] = useState('');
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
@@ -808,6 +812,60 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">
               엘리베이터·현관에 붙이는 A4 안내문입니다. 6단계 문서에서 인쇄·PDF로 저장하세요.
             </p>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 착공 전 안전 점검 (라운드167) — 전기·가스 차단 확인을 날짜와 함께 남긴다 */}
+      <SectionCard fold title="착공 전 안전 점검" subtitle="공사 시작 전에 한 번씩 확인하고 눌러 두세요. 확인한 날짜가 남습니다."
+        status={<Pill tone={safetyProgress(c).open ? 'warn' : 'info'}>{safetyProgress(c).done}/{safetyProgress(c).total} 확인</Pill>}>
+        <div className="space-y-2">
+          {safetyProgress(c).items.map((item) => {
+            const chk = safetyProgress(c).checks[item.id];
+            return (
+              <CheckRow key={item.id} checked={!!chk?.done}
+                onChange={() => update({ safetyChecks: toggleSafetyCheck(c.safetyChecks, item.id, kstToday()) })}
+                label={item.label} hint={chk?.done && chk.date ? `${korDateLabel(chk.date)} 확인 · ${item.hint}` : item.hint} />
+            );
+          })}
+          {c.startDate && c.startDate <= kstToday() && safetyProgress(c).open > 0 ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+              공사가 시작됐는데 안전 점검 {safetyProgress(c).open}개가 아직입니다. 전기·가스 차단부터 확인하세요.
+            </p>
+          ) : null}
+        </div>
+      </SectionCard>
+
+      {/* 폐기물 실제 반출 기록 (라운드166) — 견적 차량값과 실제 대수·실비를 대조한다 */}
+      <SectionCard fold title="폐기물 반출 기록" subtitle="차가 나갈 때마다 한 줄씩 적어 두세요. 견적 차량값과 실제가 얼마나 다른지 보입니다."
+        status={<Pill tone="info">{wasteLogSummary(c.wasteLog).trips}대 기록</Pill>}>
+        <div className="space-y-2">
+          {normalizeWasteLog(c.wasteLog).map((w) => (
+            <div key={w.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {w.vehicle} {w.trips}대{w.costMan > 0 ? ` · 실비 ${Math.round(w.costMan).toLocaleString('ko-KR')}만원` : ' · 실비 미기록'}
+                <span className="block text-xs font-medium text-ink-3">{w.date ? korDateLabel(w.date) : '날짜 없음'}{w.memo ? ` · ${w.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="반출 기록 삭제" onClick={() => update({ wasteLog: removeWasteEntry(c.wasteLog, w.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeWasteLog(c.wasteLog).length ? <p className="text-xs font-medium text-ink-3">아직 반출 기록이 없습니다. 차가 나가면 아래에서 오늘 기록을 남기세요.</p> : null}
+          {wasteLogSummary(c.wasteLog).costMan > 0 ? (
+            <p className="text-xs font-semibold leading-5 text-ink-2">실제 반출 실비 합계 {Math.round(wasteLogSummary(c.wasteLog).costMan).toLocaleString('ko-KR')}만원 · 총 {wasteLogSummary(c.wasteLog).trips}대</p>
+          ) : null}
+          <div className="flex flex-wrap gap-1.5">
+            {WASTE_VEHICLES.map((v) => (
+              <button key={v} type="button" aria-pressed={wasteVehiclePick === v} onClick={() => setWasteVehiclePick(v)}
+                className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', wasteVehiclePick === v ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{v}</button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <TextInput inputMode="decimal" value={wasteCost} onChange={(e) => setWasteCost(e.target.value)} placeholder="실비 만원 (예) 45, 모르면 비움" aria-label="반출 실비 만원" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              update({ wasteLog: addWasteEntry(c.wasteLog, { date: kstToday(), vehicle: wasteVehiclePick, trips: 1, costMan: Number(wasteCost) || 0 }) });
+              setWasteCost(''); showToast?.('반출 기록을 남겼습니다');
+            }}>오늘 1대 기록</SmallButton>
           </div>
         </div>
       </SectionCard>

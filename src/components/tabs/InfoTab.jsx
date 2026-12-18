@@ -29,6 +29,8 @@ import { josa } from '../../lib/josa.js';
 import { CONTACT_KINDS, addContactEntry, removeContactEntry, normalizeContactLog } from '../../lib/contactLog.js';
 import { kstToday, korDateLabel } from '../../lib/date.js';
 import { mapLinkFor } from '../../lib/mapLink.js';
+import { handoverText } from '../../lib/handover.js';
+import { copyText } from '../../lib/clipboard.js';
 
 // 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
 const CLASSIFY_SNAPSHOT_KEYS = [
@@ -1086,6 +1088,10 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 <button key={k} type="button" aria-pressed={contactKind === k} onClick={() => setContactKind(k)} className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', contactKind === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
               ))}
             </div>
+            {/* 현장 인수인계 (라운드169) — 가족끼리만 주고받는 한 장 */}
+            <SmallButton variant="dark" className="mt-2 w-full" onClick={() => copyText(handoverText(c, calc), showToast, '인수인계 메모를 복사했습니다 — 가족에게만 보내세요')}>
+              <Copy className="h-4 w-4" /> 가족 인수인계 메모 복사 (손님에게 보내지 마세요)
+            </SmallButton>
             <div className="mt-2 flex gap-2">
               <TextInput value={contactMemo} onChange={(e) => setContactMemo(e.target.value)} placeholder="예) 견적 보고 전화, 주말에 답 준다고 함" aria-label="연락 메모" className="min-w-0 flex-1" />
               <SmallButton variant="dark" className="shrink-0" onClick={() => { update({ contactLog: addContactEntry(c.contactLog, { date: kstToday(), kind: contactKind, memo: contactMemo }) }); setContactMemo(''); showToast('연락 기록을 남겼습니다'); }}>오늘 기록</SmallButton>

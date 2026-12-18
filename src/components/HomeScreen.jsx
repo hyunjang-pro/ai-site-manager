@@ -16,6 +16,7 @@ import { ensureStagePayment, parseManwonInput, setPaidTotal } from '../lib/payme
 import { kstToday } from '../lib/date.js';
 import { rateGuideStatus } from '../lib/rateGuide.js';
 import { caseActivityDate, caseMatchesQuery, caseMonthDate, monthlySummary, settlementReportText, sortHomeCases } from '../lib/homeList.js';
+import { yearlyTaxText } from '../lib/taxYear.js';
 import {
   BigButton,
   Card,
@@ -205,6 +206,13 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
                 className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
               >
                 정산 보고서 복사
+              </button>
+              <button
+                type="button"
+                onClick={() => copyText(yearlyTaxText(withCalc, kstToday().slice(0, 4)), showToast, '올해 세금계산서 목록을 복사했습니다')}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                세무 자료 복사
               </button>
               <button
                 type="button"

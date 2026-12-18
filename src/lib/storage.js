@@ -8,6 +8,8 @@ import { kstToday } from './date.js';
 import { inferPlace } from './place.js';
 import { normalizeContactLog } from './contactLog.js';
 import { normalizeDefectLog } from './defectLog.js';
+import { normalizeWasteLog } from './wasteLog.js';
+import { normalizeSafetyChecks } from './safetyCheck.js';
 
 const todayISO = () => kstToday();
 
@@ -88,6 +90,8 @@ function baseCase(overrides = {}) {
     paymentsLog: [], // 입금 기록 [{date,amount,memo}] — 있으면 합계가 받은 돈
     contactLog: [], // 손님 연락 기록 [{id,date,kind,memo}] — 내부 전용, 문서에 안 나감 (라운드155)
     defectLog: [], // 하자·보증 기록 [{id,date,text,done,doneDate}] — 내부 전용 (라운드164)
+    wasteLog: [], // 폐기물 실제 반출 기록 [{id,date,vehicle,trips,costMan,memo}] — 내부 전용 (라운드166)
+    safetyChecks: {}, // 착공 전 안전 점검 {id:{done,date}} — 내부 전용 (라운드167)
     paymentPlan: { deposit: 30, mid: 40, balance: 30 },
     gates: {
       deposit: false,
@@ -323,7 +327,7 @@ export function sanitizeStoredCase(c, rates) {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
   // 객체 배열 — null·문자열·숫자 원소는 버린다
-  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog'].forEach((k) => {
+  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog'].forEach((k) => {
     merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter(isObj);
   });
   // 문자열 배열
@@ -512,6 +516,8 @@ export function sanitizeStoredCase(c, rates) {
   if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
   merged.contactLog = normalizeContactLog(merged.contactLog);
   merged.defectLog = normalizeDefectLog(merged.defectLog);
+  merged.wasteLog = normalizeWasteLog(merged.wasteLog);
+  merged.safetyChecks = normalizeSafetyChecks(merged.safetyChecks);
   if (Number(merged.workDays) > 365) merged.workDays = '';
   // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
   // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
@@ -796,6 +802,7 @@ export function duplicateCase(c) {
   // 라운드154: 전 손님 할 일·줄 직접수정 금액·거리·공사기간·집결/일당 안내가
   // 복제본에 남으면 새 손님 견적·인부 문자에 그대로 묻어간다 — 함께 비운다.
   next.customChecklist = []; next.lineEdits = {}; next.contactLog = []; next.defectLog = [];
+  next.wasteLog = []; next.safetyChecks = {}; // 라운드166·167: 전 현장 반출·안전 기록이 새 현장에 묻으면 안 된다
   next.workDays = ''; next.distanceKm = ''; next.scheduleEdit = fresh.scheduleEdit;
   next.dispatch = { ...fresh.dispatch };
   next.negotiation = { proposal: '' };
