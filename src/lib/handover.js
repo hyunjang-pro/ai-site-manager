@@ -6,6 +6,8 @@ import { normalizeContactLog } from './contactLog.js';
 import { openDefectCount } from './defectLog.js';
 import { wasteLogSummary } from './wasteLog.js';
 import { safetyProgress } from './safetyCheck.js';
+import { materialReturnSummary, crewLogSummary, equipmentSummary } from './siteRecords.js';
+import { kstToday } from './date.js';
 import { korDateLabel } from './date.js';
 import { STAGE_LABEL } from './constants.js';
 
@@ -37,6 +39,12 @@ export function handoverText(c, calc) {
   if (c?.stage !== 'closed' && safety.open > 0) todo.push(`안전 점검 ${safety.open}개 남음`);
   const waste = wasteLogSummary(c?.wasteLog);
   if (waste.count > 0) lines.push(`폐기물 반출: ${waste.trips}대 기록됨${waste.costMan > 0 ? ` · 실비 ${man(waste.costMan)}` : ''}`);
+  const returns = materialReturnSummary(c?.materialReturns);
+  if (returns.open > 0) todo.push(`자재 반품·교환 ${returns.open}건 처리`);
+  const crew = crewLogSummary(c?.crewLog);
+  if (crew.unpaidMan > 0) todo.push(`인부 일당 미지급 ${man(crew.unpaidMan)}`);
+  const equip = equipmentSummary(c?.equipmentLog, kstToday());
+  if (equip.out > 0) todo.push(`장비 반납 ${equip.out}건${equip.overdue > 0 ? ` (기한 지남 ${equip.overdue}건)` : ''}`);
   if (todo.length) lines.push(`다음 할 일: ${todo.join(' · ')}`);
   const contacts = normalizeContactLog(c?.contactLog).slice(-3);
   if (contacts.length) {

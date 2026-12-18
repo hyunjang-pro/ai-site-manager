@@ -185,6 +185,26 @@ function unionAppendOnly(chosen, other) {
   const defectLog = [...defectById.values()];
   // 라운드166: 폐기물 반출 기록도 쌓이는 기록이라 합집합으로 남긴다.
   const wasteLog = union(chosen.wasteLog, other.wasteLog, (x) => x?.id || `${x?.date || ''}|${x?.vehicle || ''}|${x?.trips || ''}|${x?.costMan || ''}`);
+  // 라운드171~175: 운영 기록도 쌓이는 기록이라 합집합으로 남긴다.
+  // 완료·지급·반납·계약 표시가 한쪽에만 있으면 그 표시를 살린다.
+  const unionDone = (a, b, flag) => {
+    const byId = new Map();
+    [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])].forEach((x) => {
+      if (!x || typeof x !== 'object') return;
+      const k = x.id || JSON.stringify(x);
+      const prev = byId.get(k);
+      byId.set(k, prev && prev[flag] && !x[flag] ? { ...x, [flag]: true } : x);
+    });
+    return [...byId.values()];
+  };
+  const materialReturns = unionDone(chosen.materialReturns, other.materialReturns, 'done');
+  const crewLog = unionDone(chosen.crewLog, other.crewLog, 'paid');
+  const equipmentLog = unionDone(chosen.equipmentLog, other.equipmentLog, 'returned');
+  const referralLog = unionDone(chosen.referralLog, other.referralLog, 'converted');
+  // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
+  const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
+  const satScore = (v) => (Number(v.score) > 0 ? 2 : 0) + (v.reviewDone ? 1 : 0) + (v.reviewAskedDate ? 1 : 0);
+  const satisfaction = satScore(satOf(other)) > satScore(satOf(chosen)) ? satOf(other) : satOf(chosen);
   // 라운드167: 안전 점검은 한쪽 체크가 사라지지 않게 합친다.
   const safetyChecks = mergeSafetyChecks(chosen.safetyChecks, other.safetyChecks);
   if (quoteVersions.length === (chosen.quoteVersions?.length || 0)
@@ -193,8 +213,13 @@ function unionAppendOnly(chosen, other) {
     && defectLog.length === (chosen.defectLog?.length || 0)
     && defectLog.every((x, i) => x.done === chosen.defectLog?.[i]?.done)
     && wasteLog.length === (chosen.wasteLog?.length || 0)
+    && materialReturns.length === (chosen.materialReturns?.length || 0)
+    && crewLog.length === (chosen.crewLog?.length || 0)
+    && equipmentLog.length === (chosen.equipmentLog?.length || 0)
+    && referralLog.length === (chosen.referralLog?.length || 0)
+    && satisfaction === satOf(chosen)
     && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks };
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

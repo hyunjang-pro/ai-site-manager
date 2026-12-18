@@ -36,6 +36,11 @@ import WeatherStrip from '../WeatherStrip.jsx';
 import { addDefectEntry, normalizeDefectLog, openDefectCount, removeDefectEntry, toggleDefectEntry, warrantyLines } from '../../lib/defectLog.js';
 import { WASTE_VEHICLES, addWasteEntry, normalizeWasteLog, removeWasteEntry, wasteLogSummary } from '../../lib/wasteLog.js';
 import { safetyProgress, toggleSafetyCheck } from '../../lib/safetyCheck.js';
+import {
+  RETURN_KINDS, addMaterialReturn, toggleMaterialReturn, removeMaterialReturn, normalizeMaterialReturns, materialReturnSummary,
+  addCrewEntry, toggleCrewPaid, removeCrewEntry, normalizeCrewLog, crewLogSummary,
+  addEquipmentEntry, toggleEquipmentReturned, removeEquipmentEntry, normalizeEquipmentLog, equipmentSummary,
+} from '../../lib/siteRecords.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -173,6 +178,13 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   const [defectText, setDefectText] = useState('');
   const [wasteVehiclePick, setWasteVehiclePick] = useState('1톤');
   const [wasteCost, setWasteCost] = useState('');
+  const [returnKind, setReturnKind] = useState('반품');
+  const [returnItem, setReturnItem] = useState('');
+  const [crewRole, setCrewRole] = useState('');
+  const [crewCount, setCrewCount] = useState('1');
+  const [crewWage, setCrewWage] = useState('');
+  const [equipItem, setEquipItem] = useState('');
+  const [equipDue, setEquipDue] = useState('');
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
@@ -867,6 +879,109 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               setWasteCost(''); showToast?.('반출 기록을 남겼습니다');
             }}>오늘 1대 기록</SmallButton>
           </div>
+        </div>
+      </SectionCard>
+
+      {/* 자재 반품·교환 기록 (라운드171) */}
+      <SectionCard fold title="자재 반품·교환 기록" subtitle="남은 자재 반품·불량 교환을 적어 두세요. 처리 표시를 하면 환급이 확정됩니다."
+        status={<Pill tone={materialReturnSummary(c.materialReturns).open ? 'warn' : 'info'}>미처리 {materialReturnSummary(c.materialReturns).open}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeMaterialReturns(c.materialReturns).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <button type="button" aria-label={r.done ? '반품 처리 취소' : '반품 처리 완료'} onClick={() => update({ materialReturns: toggleMaterialReturn(c.materialReturns, r.id, kstToday()) })}
+                className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.done ? '처리됨' : '처리'}</button>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.kind} · {r.item}{r.qty ? ` ${r.qty}` : ''}{r.amountMan > 0 ? ` · ${Math.round(r.amountMan).toLocaleString('ko-KR')}만원` : ''}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.done && r.doneDate ? ` · ${korDateLabel(r.doneDate)} 처리` : ''}</span>
+              </p>
+              <button type="button" aria-label="반품 기록 삭제" onClick={() => update({ materialReturns: removeMaterialReturn(c.materialReturns, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeMaterialReturns(c.materialReturns).length ? <p className="text-xs font-medium text-ink-3">아직 반품·교환 기록이 없습니다.</p> : null}
+          {materialReturnSummary(c.materialReturns).refundMan > 0 ? (
+            <p className="text-xs font-semibold leading-5 text-ink-2">처리된 환급·차액 합계 {Math.round(materialReturnSummary(c.materialReturns).refundMan).toLocaleString('ko-KR')}만원</p>
+          ) : null}
+          <div className="flex flex-wrap gap-1.5">
+            {RETURN_KINDS.map((k) => (
+              <button key={k} type="button" aria-pressed={returnKind === k} onClick={() => setReturnKind(k)}
+                className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', returnKind === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <TextInput value={returnItem} onChange={(e) => setReturnItem(e.target.value)} placeholder="예) 타일 3박스" aria-label="반품·교환 품목" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!returnItem.trim()) { showToast?.('품목을 먼저 적어 주세요'); return; }
+              update({ materialReturns: addMaterialReturn(c.materialReturns, { date: kstToday(), kind: returnKind, item: returnItem }) });
+              setReturnItem(''); showToast?.('반품·교환 기록을 남겼습니다');
+            }}>오늘 기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 인부 출역·일당 정산 (라운드172) */}
+      <SectionCard fold title="인부 출역·일당 정산" subtitle="오늘 나온 인원과 1인 일당을 적어 두세요. 지급 표시를 하면 미지급이 줄어듭니다."
+        status={<Pill tone={crewLogSummary(c.crewLog).unpaidMan > 0 ? 'warn' : 'info'}>미지급 {Math.round(crewLogSummary(c.crewLog).unpaidMan).toLocaleString('ko-KR')}만원</Pill>}>
+        <div className="space-y-2">
+          {normalizeCrewLog(c.crewLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <button type="button" aria-label={r.paid ? '일당 지급 취소' : '일당 지급 완료'} onClick={() => update({ crewLog: toggleCrewPaid(c.crewLog, r.id, kstToday()) })}
+                className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.paid ? '지급됨' : '지급'}</button>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.role} {r.count}명{r.wageMan > 0 ? ` · 일당 ${r.wageMan}만원씩 ${Math.round(r.count * r.wageMan).toLocaleString('ko-KR')}만원` : ' · 일당 미기록'}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.paid && r.paidDate ? ` · ${korDateLabel(r.paidDate)} 지급` : ''}</span>
+              </p>
+              <button type="button" aria-label="출역 기록 삭제" onClick={() => update({ crewLog: removeCrewEntry(c.crewLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeCrewLog(c.crewLog).length ? <p className="text-xs font-medium text-ink-3">아직 출역 기록이 없습니다. 인부가 나오면 오늘 기록을 남기세요.</p> : null}
+          {crewLogSummary(c.crewLog).personDays > 0 ? (
+            <p className="text-xs font-semibold leading-5 text-ink-2">총 {crewLogSummary(c.crewLog).personDays}인일 · 일당 합계 {Math.round(crewLogSummary(c.crewLog).totalMan).toLocaleString('ko-KR')}만원</p>
+          ) : null}
+          <div className="flex gap-2">
+            <TextInput value={crewRole} onChange={(e) => setCrewRole(e.target.value)} placeholder="직종 예) 철거공" aria-label="인부 직종" className="min-w-0 flex-1" />
+            <TextInput inputMode="numeric" value={crewCount} onChange={(e) => setCrewCount(e.target.value)} placeholder="인원" aria-label="인부 인원" className="w-20 shrink-0" />
+            <TextInput inputMode="decimal" value={crewWage} onChange={(e) => setCrewWage(e.target.value)} placeholder="일당 만원" aria-label="1인 일당 만원" className="w-24 shrink-0" />
+          </div>
+          <SmallButton className="w-full" onClick={() => {
+            update({ crewLog: addCrewEntry(c.crewLog, { date: kstToday(), role: crewRole || '인부', count: Number(crewCount) || 1, wageMan: Number(crewWage) || 0 }) });
+            showToast?.('출역 기록을 남겼습니다');
+          }}>오늘 출역 기록</SmallButton>
+        </div>
+      </SectionCard>
+
+      {/* 장비 대여 기록 (라운드173) */}
+      <SectionCard fold title="장비 대여 기록" subtitle="빌린 장비와 반납 기한을 적어 두세요. 기한이 지나면 대여료가 계속 붙습니다."
+        status={<Pill tone={equipmentSummary(c.equipmentLog, kstToday()).overdue ? 'warn' : 'info'}>미반납 {equipmentSummary(c.equipmentLog, kstToday()).out}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeEquipmentLog(c.equipmentLog).map((r) => {
+            const overdue = !r.returned && r.dueDate && r.dueDate < kstToday();
+            return (
+              <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+                <button type="button" aria-label={r.returned ? '장비 반납 취소' : '장비 반납 완료'} onClick={() => update({ equipmentLog: toggleEquipmentReturned(c.equipmentLog, r.id, kstToday()) })}
+                  className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.returned ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.returned ? '반납됨' : '반납'}</button>
+                <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                  {r.item}{r.costMan > 0 ? ` · 대여료 ${Math.round(r.costMan).toLocaleString('ko-KR')}만원` : ''}
+                  <span className={cx('block text-xs font-medium', overdue ? 'font-bold text-rose-700' : 'text-ink-3')}>
+                    {r.rentDate ? `${korDateLabel(r.rentDate)} 대여` : '대여일 없음'}{r.dueDate ? ` · ${korDateLabel(r.dueDate)}까지 반납` : ''}{overdue ? ' · 기한 지남' : ''}{r.returned && r.returnedDate ? ` · ${korDateLabel(r.returnedDate)} 반납` : ''}
+                  </span>
+                </p>
+                <button type="button" aria-label="장비 기록 삭제" onClick={() => update({ equipmentLog: removeEquipmentEntry(c.equipmentLog, r.id) })}
+                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              </div>
+            );
+          })}
+          {!normalizeEquipmentLog(c.equipmentLog).length ? <p className="text-xs font-medium text-ink-3">아직 장비 대여 기록이 없습니다.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={equipItem} onChange={(e) => setEquipItem(e.target.value)} placeholder="예) 사다리차·집게차·브레이커" aria-label="대여 장비" className="min-w-0 flex-1" />
+            <KoreanDateInput value={equipDue} onChange={(e) => setEquipDue(e.target.value)} aria-label="반납 기한" />
+          </div>
+          <SmallButton className="w-full" onClick={() => {
+            if (!equipItem.trim()) { showToast?.('장비를 먼저 적어 주세요'); return; }
+            update({ equipmentLog: addEquipmentEntry(c.equipmentLog, { item: equipItem, rentDate: kstToday(), dueDate: equipDue }) });
+            setEquipItem(''); setEquipDue(''); showToast?.('장비 대여 기록을 남겼습니다');
+          }}>오늘 대여 기록</SmallButton>
         </div>
       </SectionCard>
 

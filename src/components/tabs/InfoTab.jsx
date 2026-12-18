@@ -31,6 +31,10 @@ import { kstToday, korDateLabel } from '../../lib/date.js';
 import { mapLinkFor } from '../../lib/mapLink.js';
 import { handoverText } from '../../lib/handover.js';
 import { copyText } from '../../lib/clipboard.js';
+import {
+  REFERRAL_KINDS, addReferralEntry, toggleReferralConverted, removeReferralEntry, normalizeReferralLog, referralSummary,
+  normalizeSatisfaction, reviewRequestText,
+} from '../../lib/siteRecords.js';
 
 // 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
 const CLASSIFY_SNAPSHOT_KEYS = [
@@ -65,6 +69,8 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
   const [pendingApply, setPendingApply] = useState(null);
   const [contactKind, setContactKind] = useState('전화');
   const [contactMemo, setContactMemo] = useState('');
+  const [referralKind, setReferralKind] = useState('재방문');
+  const [referralMemo, setReferralMemo] = useState('');
   const [recalcAsk, setRecalcAsk] = useState(false);
   const [ocrHint, setOcrHint] = useState('');
   const [newScope, setNewScope] = useState('');
@@ -1095,6 +1101,59 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             <div className="mt-2 flex gap-2">
               <TextInput value={contactMemo} onChange={(e) => setContactMemo(e.target.value)} placeholder="예) 견적 보고 전화, 주말에 답 준다고 함" aria-label="연락 메모" className="min-w-0 flex-1" />
               <SmallButton variant="dark" className="shrink-0" onClick={() => { update({ contactLog: addContactEntry(c.contactLog, { date: kstToday(), kind: contactKind, memo: contactMemo }) }); setContactMemo(''); showToast('연락 기록을 남겼습니다'); }}>오늘 기록</SmallButton>
+            </div>
+          </div>
+
+          {/* 손님 만족·후기 요청 (라운드174) — 후기 부탁은 공사 끝난 뒤에만 */}
+          <div className="rounded-2xl bg-slate-50 p-3">
+            <p className="text-sm font-bold text-ink">손님 만족·후기 요청</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">공사 끝나고 만족도를 물어보고, 괜찮으셨으면 후기를 부탁하세요. 끝나기 전에는 부탁 문구가 안 나갑니다.</p>
+            <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="만족도">
+              {[1, 2, 3, 4, 5].map((v) => (
+                <button key={v} type="button" aria-pressed={normalizeSatisfaction(c.satisfaction).score === v}
+                  onClick={() => update({ satisfaction: { ...normalizeSatisfaction(c.satisfaction), score: v, askedDate: kstToday() } })}
+                  className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-xl px-3 text-sm font-bold', normalizeSatisfaction(c.satisfaction).score === v ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{v}점</button>
+              ))}
+            </div>
+            {normalizeSatisfaction(c.satisfaction).score > 0 ? (
+              <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-2">만족도 {normalizeSatisfaction(c.satisfaction).score}점{normalizeSatisfaction(c.satisfaction).askedDate ? ` · ${korDateLabel(normalizeSatisfaction(c.satisfaction).askedDate)} 확인` : ''}{normalizeSatisfaction(c.satisfaction).reviewDone ? ' · 후기 남김' : normalizeSatisfaction(c.satisfaction).reviewAskedDate ? ` · ${korDateLabel(normalizeSatisfaction(c.satisfaction).reviewAskedDate)} 후기 부탁함` : ''}</p>
+            ) : null}
+            <div className="mt-2 flex gap-2">
+              <SmallButton variant="dark" className="min-w-0 flex-1" onClick={() => {
+                const r = reviewRequestText(c);
+                if (!r.ok) { showToast(r.missing[0]); return; }
+                copyText(r.text, showToast, '후기 요청 문구를 복사했습니다');
+                update({ satisfaction: { ...normalizeSatisfaction(c.satisfaction), reviewAskedDate: kstToday() } });
+              }}>후기 요청 문구 복사</SmallButton>
+              <SmallButton className="shrink-0" onClick={() => update({ satisfaction: { ...normalizeSatisfaction(c.satisfaction), reviewDone: !normalizeSatisfaction(c.satisfaction).reviewDone } })}>
+                {normalizeSatisfaction(c.satisfaction).reviewDone ? '후기 취소' : '후기 남김'}
+              </SmallButton>
+            </div>
+          </div>
+          {/* 재방문·소개 기록 (라운드175) */}
+          <div className="rounded-2xl bg-slate-50 p-3">
+            <p className="text-sm font-bold text-ink">재방문·소개 기록{referralSummary(c.referralLog).count ? ` · ${referralSummary(c.referralLog).count}건 (계약 ${referralSummary(c.referralLog).converted}건)` : ''}</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">이 손님이 다시 오거나 다른 분을 소개해 주면 적어 두세요. 손님 문서에는 안 나갑니다.</p>
+            {normalizeReferralLog(c.referralLog).slice(-5).reverse().map((x) => (
+              <div key={x.id} className="mt-1.5 flex items-center gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+                <button type="button" aria-label={x.converted ? '계약 표시 취소' : '계약으로 이어짐 표시'} onClick={() => update({ referralLog: toggleReferralConverted(c.referralLog, x.id) })}
+                  className={cx('flex min-h-12 shrink-0 items-center rounded-lg px-2 text-xs font-bold', x.converted ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-ink-2')}>{x.converted ? '계약됨' : '계약?'}</button>
+                <p className="min-w-0 flex-1 text-xs font-semibold leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind} — {x.memo}</p>
+                <button type="button" aria-label="소개 기록 지우기" onClick={() => update({ referralLog: removeReferralEntry(c.referralLog, x.id) })} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">지우기</button>
+              </div>
+            ))}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {REFERRAL_KINDS.map((k) => (
+                <button key={k} type="button" aria-pressed={referralKind === k} onClick={() => setReferralKind(k)} className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', referralKind === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <TextInput value={referralMemo} onChange={(e) => setReferralMemo(e.target.value)} placeholder="예) 옆집 사장님 소개해 주심" aria-label="재방문·소개 메모" className="min-w-0 flex-1" />
+              <SmallButton variant="dark" className="shrink-0" onClick={() => {
+                if (!referralMemo.trim()) { showToast('내용을 먼저 적어 주세요'); return; }
+                update({ referralLog: addReferralEntry(c.referralLog, { date: kstToday(), kind: referralKind, memo: referralMemo }) });
+                setReferralMemo(''); showToast('재방문·소개 기록을 남겼습니다');
+              }}>오늘 기록</SmallButton>
             </div>
           </div>
         </div>
