@@ -20,7 +20,7 @@ import { BIDS, bidStats, bidToCase } from './lib/bids.js';
 import { setGeminiKey } from './lib/geminiKey.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
 import { getSupplier, saveSupplier } from './lib/supplier.js';
-import { clearShareHash, decodeShare, readShareHash, readStashedShare, stashShare } from './lib/share.js';
+import { clearShareHash, decodeShare, normalizeAgencyFeeRate, readShareHash, readStashedShare, stashShare } from './lib/share.js';
 import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
 import { navSnapshot, parseNavSnapshot } from './lib/navHistory.js';
 
@@ -185,7 +185,7 @@ export default function App() {
         ...prev.settings,
         ...(s.region ? { region: s.region } : {}),
         ...(s.businessName ? { businessName: s.businessName } : {}),
-        ...(s.agencyFeeRate !== undefined ? { agencyFeeRate: s.agencyFeeRate } : {}),
+        ...(s.agencyFeeRate !== undefined ? { agencyFeeRate: normalizeAgencyFeeRate(s.agencyFeeRate) } : {}),
         ...(s.rates ? { rates: mergeRates(DEFAULT_RATES, s.rates) } : {}),
       },
     }));

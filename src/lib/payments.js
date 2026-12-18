@@ -125,17 +125,21 @@ export function ensureStagePayment(log, { kind, amount, cumulative, date = '', m
   const clean = normalizePaymentLog(log);
   const amt = finiteAmount(amount);
   if (!kind || !Number.isFinite(amt) || amt <= 0) return clean;
-  if (clean.some((p) => p.kind === kind)) return clean;
   const total = clean.reduce((s, p) => s + p.amount, 0);
   const target = finiteAmount(cumulative);
   if (Number.isFinite(target) && target > 0 && total >= target - 0.5) return clean;
+  // 라운드133: 같은 단계 기록이 이미 있어도, 추가금 합의로 받을 돈이 늘어
+  // 누적 예정액에 모자라면 다시 체크할 때 모자란 만큼만 보충한다.
+  // (예전에는 기록이 있다는 이유만으로 영원히 남은 금액이 안 메워졌다)
+  if (clean.some((p) => p.kind === kind) && !(Number.isFinite(target) && target > total)) return clean;
   // 일부만 받아 둔 상태면 누적 예정액까지 모자란 만큼만 넣는다 — 예정액 전액을 또 얹지 않는다.
   // 중도금·잔금을 먼저 체크하면 그 앞 단계까지 받은 것으로 보고 누적액까지 채운다(순서 무관).
   const add = Number.isFinite(target) && target > total ? target - total : amt;
   if (!(add > 0)) return clean;
+  const stageCount = clean.filter((p) => p.kind === kind).length;
   return [
     ...clean,
-    { id: `pay-stage-${kind}`, date, amount: Math.round(add * 10) / 10, memo: memo || PAYMENT_KINDS.find((k) => k.id === kind)?.label || '입금', kind },
+    { id: stageCount ? `pay-stage-${kind}-${stageCount + 1}` : `pay-stage-${kind}`, date, amount: Math.round(add * 10) / 10, memo: memo || PAYMENT_KINDS.find((k) => k.id === kind)?.label || '입금', kind },
   ];
 }
 

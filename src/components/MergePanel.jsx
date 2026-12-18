@@ -48,7 +48,10 @@ export default function MergePanel({ currentCases, incomingCases, incomingLabel 
         </button>
       </div>
       <p className="text-sm font-medium leading-6 text-ink-3">
-        합쳐도 어느 쪽 현장도 지워지지 않아요. 잘못 합쳤으면 설정에서 불러오기 전 백업 파일로 되돌릴 수 있어요.
+        {analysis.removedByDelete?.length || analysis.suppressedDeleted?.length
+          ? '입금·합의 기록 없이 지웠던 현장만 삭제가 이어지고, 돈 기록 있는 현장은 지워지지 않아요.'
+          : '합쳐도 어느 쪽 현장도 지워지지 않아요.'}{' '}
+        잘못 합쳤으면 설정에서 불러오기 전 백업 파일로 되돌릴 수 있어요.
       </p>
     </div>
   );

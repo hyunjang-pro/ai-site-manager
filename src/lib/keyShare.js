@@ -36,6 +36,8 @@ export function decodeKeyLink(code, now = Date.now()) {
     const obj = JSON.parse(fromBytes(xorBytes(fromB64Url(String(code || '').trim()), OBF)));
     if (!obj || typeof obj.k !== 'string' || !obj.k.trim()) return { error: 'invalid' };
     if (!obj.exp || now > obj.exp) return { error: 'expired' };
+    // 라운드134: 먼 미래 만료(조작된 링크)는 10분 링크로 인정하지 않는다 (시계 차이 여유 1시간)
+    if (obj.exp > now + KEY_LINK_TTL_MS + 60 * 60 * 1000) return { error: 'expired' };
     return { key: obj.k.trim() };
   } catch (e) {
     return { error: 'invalid' };

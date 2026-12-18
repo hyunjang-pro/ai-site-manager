@@ -380,7 +380,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
                 <span className="num">{Math.round(doc.payments.deposit.amount).toLocaleString('ko-KR')}만원</span>
               </div>
             ) : (
-              <p className="text-sm font-semibold text-slate-700">선금 없음 — 완료 후 전액 {Math.round(doc.payments.balance.amount).toLocaleString('ko-KR')}만원 수금</p>
+              <p className="text-sm font-semibold text-slate-700">{doc.paymentPlan.mid > 0 ? '계약금 없음 — 중도금부터 받습니다' : `계약금·중도금 없음 — 완료 후 전액 ${Math.round(doc.payments.balance.amount).toLocaleString('ko-KR')}만원 수금`}</p>
             )}
             {doc.paymentPlan.mid > 0 ? (
               <div className="flex justify-between text-sm font-semibold text-slate-700">

@@ -11,6 +11,15 @@ export const SHARE_HASH_PREFIX = '#share=';
 export const SHARE_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const SHARE_PIN = FAMILY_PIN;
 
+// 인력 소개비 상한 10% (직업안정법) — 설정 저장·공유 링크·백업 어디로 들어와도
+// 0~10으로 맞춘다. 0%도 유효한 값이라 빈칸·깨진 값만 기본 10으로 돌린다 (라운드134).
+export function normalizeAgencyFeeRate(v) {
+  if (v === '' || v === null || v === undefined) return 10;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 10;
+  return Math.min(10, Math.max(0, n));
+}
+
 const KEY = `hyunjang-site-manager:${SHARE_PIN}`;
 
 const toBytes = (str) => unescape(encodeURIComponent(str)); // UTF-8 바이트를 1글자=1바이트 문자열로
@@ -43,7 +52,7 @@ export function buildSharePayload(settings = {}, supplier = {}, _ignoredSecret =
     s: {
       region: settings?.region || '',
       businessName: settings?.businessName || supplier?.name || '',
-      agencyFeeRate: settings?.agencyFeeRate ?? 10,
+      agencyFeeRate: normalizeAgencyFeeRate(settings?.agencyFeeRate),
       ...(niceRates ? { rates: niceRates } : {}),
       supplier: {
         name: supplier?.name || '',
@@ -69,9 +78,12 @@ export function decodeShare(code) {
     const bytes = xorBytes(fromBase64Url(raw), KEY);
     const obj = JSON.parse(fromBytes(bytes));
     if (!obj || typeof obj !== 'object') return null;
-    // 만료된 링크는 적용하지 않는다 (exp 없는 옛 링크는 만든 시각 t로 판정)
+    // 만료된 링크는 적용하지 않는다 (exp 없는 옛 링크는 만든 시각 t로 판정).
+    // 라운드134: exp·t 둘 다 없는 링크는 영원히 살아 있어 거부하고,
+    // 먼 미래 exp(조작·시계 오류)도 발급+7일+여유 1일을 넘으면 거부한다.
     const exp = Number(obj.exp) || (Number(obj.t) ? Number(obj.t) + SHARE_LINK_TTL_MS : 0);
-    if (exp && Date.now() > exp) return null;
+    if (!exp || Date.now() > exp) return null;
+    if (exp > Date.now() + SHARE_LINK_TTL_MS + 24 * 60 * 60 * 1000) return null;
     return obj;
   } catch (e) {
     return null;

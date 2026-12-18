@@ -6,7 +6,7 @@ import { protectRateWarning } from '../lib/benchmark.js';
 import { resetState, sanitizeStoredCase, dedupeCaseIds, applyRatesToCases } from '../lib/storage.js';
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
 import { getSupplier, saveSupplier } from '../lib/supplier.js';
-import { buildSharePayload, buildShareUrl, encodeShare } from '../lib/share.js';
+import { buildSharePayload, buildShareUrl, encodeShare, normalizeAgencyFeeRate } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
 import { buildBackup, supplierFromBackup, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js';
 import qrcode from '../lib/vendor/qrcode.js';
@@ -50,7 +50,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         ...state.settings,
         region,
         businessName: String(supplier.name || state.settings.businessName || '').trim(),
-        agencyFeeRate: Number(agencyFeeRate) || 10,
+        agencyFeeRate: normalizeAgencyFeeRate(agencyFeeRate),
         rates: normalizeRates(rates),
       },
       supplier
@@ -156,7 +156,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
         businessName,
         apiKey: apiKey.trim(),
         useAi: !!apiKey.trim(),
-        agencyFeeRate: Number(agencyFeeRate) || 10,
+        agencyFeeRate: normalizeAgencyFeeRate(agencyFeeRate),
         rates: normalizedRates,
         ratesConfirmed: markChangedRatesConfirmed(prev.settings.ratesConfirmed, snapshotRef.current?.rates, normalizedRates),
       },

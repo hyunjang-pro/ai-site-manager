@@ -2,9 +2,26 @@
 // 백업 파일이 카톡·메일로 새면 손님 정보뿐 아니라 계좌·사업자번호·API 키까지
 // 같이 나간다. 백업에는 API 키와 공급자 계좌·사업자번호를 넣지 않는다.
 // (그 값들은 이 폰 설정에만 있고, 새 폰에서는 직접 다시 넣는다.)
+// 라운드131: 비밀값은 settings.apiKey만이 아니다 — 현장 안 지원금 신청자
+// 사업자번호(cases[].subsidyApplicant.bizNo)처럼 장부 깊숙이 들어 있는 값도
+// 백업에 그대로 실려 나갔다. 안내 문구는 "사업자번호는 넣지 않았습니다"였으므로
+// 키 이름 기준으로 재귀 제거해 문구와 실제 파일을 일치시킨다.
+const SECRET_KEYS = new Set(['apiKey', 'account', 'bizNo']);
+function stripSecrets(value) {
+  if (Array.isArray(value)) return value.map(stripSecrets);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (SECRET_KEYS.has(k)) continue;
+      out[k] = stripSecrets(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 export function buildBackup(state, supplier = {}) {
-  const safe = JSON.parse(JSON.stringify(state || {}));
-  if (safe.settings) delete safe.settings.apiKey;
+  const safe = stripSecrets(JSON.parse(JSON.stringify(state || {})));
   const sup = supplier && typeof supplier === 'object' ? supplier : {};
   safe.supplierPublic = {
     name: sup.name || '',
@@ -14,8 +31,8 @@ export function buildBackup(state, supplier = {}) {
   };
   safe.backupMeta = {
     exportedAt: new Date().toISOString(),
-    secretsExcluded: ['settings.apiKey', 'supplier.account', 'supplier.bizNo'],
-    note: 'AI 키·입금 계좌·사업자번호는 백업에 넣지 않았습니다. 새 폰 설정에서 직접 넣어 주세요.',
+    secretsExcluded: ['settings.apiKey', 'supplier.account', 'supplier.bizNo', 'cases[].subsidyApplicant.bizNo'],
+    note: 'AI 키·입금 계좌·사업자번호(지원금 신청자 포함)는 백업에 넣지 않았습니다. 새 폰에서 직접 다시 넣어 주세요.',
   };
   return safe;
 }

@@ -19,8 +19,13 @@ export function caseMatchesQuery(c, query, tradeLabel = '') {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
   const text = `${c?.title || ''} ${c?.clientName || ''} ${c?.location || ''} ${c?.region || ''} ${tradeLabel || ''} ${c?.notes || ''}`.toLowerCase();
-  if (text.includes(q)) return true;
-  // 전화번호는 하이픈 없이 뒷자리만 쳐도 찾는다 (부모님은 뒷자리로 기억한다)
-  const qDigits = digits(q);
-  return qDigits.length >= 4 && digits(c?.clientPhone).includes(qDigits);
+  // 라운드135: "안동 철거"처럼 띄어 쓴 두 낱말은 각각 들어 있으면 찾는다
+  // (한 덩어리로만 찾으면 순서·붙임이 달라 '없음'이 떴다).
+  const phoneDigits = digits(c?.clientPhone);
+  return q.split(/\s+/).every((token) => {
+    if (text.includes(token)) return true;
+    // 전화번호는 하이픈 없이 뒷자리만 쳐도 찾는다 (부모님은 뒷자리로 기억한다)
+    const tDigits = digits(token);
+    return tDigits.length >= 4 && phoneDigits.includes(tDigits);
+  });
 }

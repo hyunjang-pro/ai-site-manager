@@ -607,8 +607,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               </>
             ) : (
               <div className="rounded-xl bg-amber-50 px-3 py-2.5">
-                <p className="text-sm font-bold text-amber-900">선금 없음 — 완료 후 전액 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 수금</p>
-                <p className="mt-0.5 text-xs font-semibold leading-5 text-amber-800">계약금 0%로 잡힌 현장입니다. 자재비는 우리가 먼저 쓰고, 공사 끝난 뒤 한 번에 받습니다.</p>
+                <p className="text-sm font-bold text-amber-900">{pay.mid.ratio > 0 ? `계약금 없음 — 중도금 ${Math.round(pay.mid.amount).toLocaleString('ko-KR')}만원부터 받습니다` : `계약금·중도금 없음 — 완료 후 전액 ${Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 수금`}</p>
+                <p className="mt-0.5 text-xs font-semibold leading-5 text-amber-800">계약금 0%로 잡힌 현장입니다. 자재비는 우리가 먼저 쓰고, {pay.mid.ratio > 0 ? '공사 중간 중도금부터 받습니다.' : '공사 끝난 뒤 한 번에 받습니다.'}</p>
               </div>
             )}
             <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
@@ -639,7 +639,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             />
           </div>
           <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">
-            입금 확인 {[c.gates?.deposit, c.gates?.midPaid, c.gates?.balancePaid].filter(Boolean).length}/3 · 받은 돈{' '}
+            입금 확인 {[[pay.deposit.ratio > 0, c.gates?.deposit], [pay.mid.ratio > 0, c.gates?.midPaid], [pay.balance.ratio > 0, c.gates?.balancePaid]].filter(([on, done]) => on && done).length}/{[pay.deposit, pay.mid, pay.balance].filter((s) => s.ratio > 0).length} · 받은 돈{' '}
             {Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 금액 {Math.round(calc.remaining).toLocaleString('ko-KR')}만원
           </p>
           <p className="text-2xs font-medium leading-4 text-ink-3">

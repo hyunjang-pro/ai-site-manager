@@ -31,6 +31,10 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
   const [error, setError] = useState('');
   const shotRef = useRef(null);
   const siteRef = useRef(null);
+  // 라운드132: 뒤에서 도착하는 AI 결과가 부모님이 확인 화면에서 직접 고친
+  // 공종·규모·층·엘베·고객 정보를 조용히 되돌리던 경로 차단용 현재값 거울.
+  const fieldsRef = useRef({});
+  fieldsRef.current = { open, step, trade, sizeValue, sizeUnit, floor, elevator, customer };
   const shotCount = photos.filter((p) => p.kind === 'screenshot').length;
   const siteCount = photos.filter((p) => p.kind === 'site').length;
   const aiOn = !!getGeminiKey();
@@ -272,9 +276,38 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
       // 결과를 먼저 띄우고, AI 키가 있으면 뒤에서 한 번 더 정밀 분석해 조용히 덧붙인다.
       // (기다리지 않으므로 부모님은 누르자마자 금액을 본다. AI가 늦거나 실패해도 화면은 그대로 쓸 수 있다)
       if (key) {
+        // 분류 직후 값 스냅샷 — AI가 늦게 도착했을 때 부모님이 그 사이
+        // 직접 고친 칸이 있으면 AI 결과로 덮지 않는다 (라운드132).
+        const snap = {
+          trade: r.trade === 'unclassified' ? 'custom' : r.trade,
+          sizeValue: r.patch.sizeValue || '',
+          sizeUnit: r.patch.sizeUnit || '평',
+          floor: r.patch.lifting?.floor ? String(r.patch.lifting.floor) : '',
+          elevator: r.patch.lifting?.elevator || 'unknown',
+          // fillCustomer가 빈칸만 채운 뒤의 값과 비교해야 오탐이 없다
+          customer: {
+            name: customer.name || r.patch.clientName || '',
+            phone: customer.phone || r.patch.clientPhone || '',
+            location: customer.location || r.patch.location || '',
+            km: String(customer.km || '') || String(r.patch.distanceKm ?? ''),
+          },
+        };
         analyzeCaseWithGemini({ apiKey: key, text: typed, photos: [] })
           .then((ai) => {
-            if (ai.ok) applyAi(ai.data, typed);
+            if (!ai.ok) return;
+            const now = fieldsRef.current;
+            if (!now.open || now.step !== 'result') return; // 이미 만들었거나 닫음
+            const edited = now.trade !== snap.trade
+              || String(now.sizeValue) !== String(snap.sizeValue)
+              || now.sizeUnit !== snap.sizeUnit
+              || String(now.floor) !== String(snap.floor)
+              || now.elevator !== snap.elevator
+              || JSON.stringify(now.customer) !== JSON.stringify(snap.customer);
+            if (edited) {
+              setSceneNote('AI 정밀 분석이 뒤늦게 도착했지만, 직접 고치신 내용을 그대로 뒀습니다.');
+              return;
+            }
+            applyAi(ai.data, typed);
           })
           .catch(() => {});
       }

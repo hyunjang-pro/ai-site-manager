@@ -363,7 +363,7 @@ export function sanitizeStoredCase(c, rates) {
   merged.marginRate = clampNum(merged.marginRate, 0, 90, base.marginRate);
   if (merged.bufferRate !== undefined) merged.bufferRate = clampNum(merged.bufferRate, 0, 30, undefined);
   merged.laborDays = clampNum(merged.laborDays, 0, 365, 1);
-  merged.agencyFeeRate = clampNum(merged.agencyFeeRate, 0, 100, 10);
+  merged.agencyFeeRate = clampNum(merged.agencyFeeRate, 0, 10, 10); // 소개비 상한 10% (라운드134)
   ['customClientPrice', 'calledPrice'].forEach((k) => {
     if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
       const n = Number(merged[k]);
