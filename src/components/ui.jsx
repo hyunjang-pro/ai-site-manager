@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { toastTone } from '../lib/toastTone.js';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -416,11 +417,13 @@ export function Segmented({ options, value, onChange, className = '' }) {
           <button
             key={opt.value}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cx(
               'chip',
+              // 라운드208: 선택을 색으로만 표시하지 않는다 — 굵은 테두리+굵은 글자+aria-pressed
               active
-                ? 'border-brand/30 bg-brand-soft text-brand-strong'
+                ? 'border-2 border-brand bg-brand-soft font-extrabold text-brand-strong'
                 : 'border-slate-200 bg-white text-ink-2 active:bg-slate-50'
             )}
           >
@@ -436,6 +439,8 @@ export function CheckRow({ checked, onChange, label, hint }) {
   return (
     <button
       type="button"
+      role="checkbox"
+      aria-checked={!!checked}
       onClick={() => onChange(!checked)}
       className={cx(
         'flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition',
@@ -603,10 +608,20 @@ export function WarningBox({ tone = 'warn', title, children }) {
 /* ── 토스트 · 모달 ──────────────────────────────────────── */
 export function Toast({ message }) {
   if (!message) return null;
+  // 라운드206: 실패·차단 안내에 초록 체크를 붙이지 않는다 — 모양(삼각 경고)과
+  // 색을 함께 바꿔 색만으로 구분하지 않게 하고, 경고는 assertive로 읽어 준다.
+  // bottom은 하단 고정 바(금액 줄+버튼+safe-area) 위로 띄운다 (라운드207).
+  const warn = toastTone(message) === 'warn';
   return (
-    <div className="fixed inset-x-4 bottom-[7.75rem] z-[90] flex justify-center no-print" role="status" aria-live="polite">
+    <div
+      className="fixed inset-x-4 bottom-[calc(8.25rem+env(safe-area-inset-bottom,0px))] z-[90] flex justify-center no-print"
+      role={warn ? 'alert' : 'status'}
+      aria-live={warn ? 'assertive' : 'polite'}
+    >
       <div className="animate-rise flex max-w-md items-center gap-2.5 rounded-2xl bg-ink/95 px-4 py-3.5 text-sm font-bold text-white shadow-float backdrop-blur">
-        <Check className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={3} />
+        {warn
+          ? <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" strokeWidth={2.6} aria-hidden />
+          : <Check className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={3} aria-hidden />}
         <span>{message}</span>
       </div>
     </div>

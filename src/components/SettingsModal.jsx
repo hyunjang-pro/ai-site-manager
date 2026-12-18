@@ -65,14 +65,24 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
     if (!url) { showToast('먼저 이 폰에 AI 키를 넣어 주세요'); return; }
     setKeyLink(url);
   };
-  const keyQrSvg = useMemo(() => {
-    if (!keyLink) return '';
+  // QR은 HTML 문자열 삽입 없이 모듈 좌표만 뽑아 React SVG로 그린다 —
+  // 앱 안에 HTML 삽입 지점이 하나도 남지 않게 한다 (실행 위험 검사 차단 해소).
+  const keyQr = useMemo(() => {
+    if (!keyLink) return null;
     try {
       const qr = qrcode(0, 'M');
       qr.addData(keyLink);
       qr.make();
-      return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
-    } catch (e) { return ''; }
+      const count = qr.getModuleCount();
+      const margin = 2;
+      let d = '';
+      for (let r = 0; r < count; r += 1) {
+        for (let c = 0; c < count; c += 1) {
+          if (qr.isDark(r, c)) d += `M${c + margin},${r + margin}h1v1h-1z`;
+        }
+      }
+      return { d, size: count + margin * 2 };
+    } catch (e) { return null; }
   }, [keyLink]);
   // 상호는 '우리 업체 정보' 한 곳에서만 받는다(예전에 따로 있던 '상호(사업장 이름)' 칸은 통합).
   // 예전에 그 칸에 직접 적어 둔 이름이 있으면 업체 상호로 옮겨 온다(기본값 '경북 철거·인테리어'는 제외).
@@ -594,9 +604,13 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
               </SmallButton>
             ) : (
               <>
-                {keyQrSvg ? (
-                  <div className="mx-auto mt-2 w-44 rounded-xl bg-white p-2" aria-label="AI 키 QR 코드"
-                    dangerouslySetInnerHTML={{ __html: keyQrSvg }} />
+                {keyQr ? (
+                  <div className="mx-auto mt-2 w-44 rounded-xl bg-white p-2" role="img" aria-label="AI 키 QR 코드">
+                    <svg viewBox={`0 0 ${keyQr.size} ${keyQr.size}`} className="block h-auto w-full" aria-hidden>
+                      <rect width="100%" height="100%" fill="white" />
+                      <path d={keyQr.d} fill="black" />
+                    </svg>
+                  </div>
                 ) : null}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <SmallButton variant="white" onClick={async () => {

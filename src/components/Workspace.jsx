@@ -84,8 +84,11 @@ export default function Workspace({
     );
   }
 
+  // 라운드207: 하단 고정 바(금액 줄+버튼+safe-area 패딩)가 마지막 카드를
+  // 가리지 않게 safe-area까지 더한 아래 여백을 둔다 (pb-32는 홈 인디케이터
+  // 있는 폰에서 약 22px 모자랐다)
   return (
-    <main className="mx-auto max-w-3xl pb-32">
+    <main className="mx-auto max-w-3xl pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))]">
       {/* 현장 요약 한 줄 + 상태 칩(읽기 전용) + 6탭 한 줄 — 핵심 숫자가 첫 화면에 */}
       <div className="border-b border-slate-200/70 bg-white no-print">
         {/* 라운드9: 요약 한 줄 — 공종·규모 / 견적·남는 돈 / 상태 칩을 한 행에 */}
