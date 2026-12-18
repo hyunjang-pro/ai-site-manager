@@ -16,6 +16,7 @@ import { ensureStagePayment, parseManwonInput, setPaidTotal } from '../lib/payme
 import { kstToday } from '../lib/date.js';
 import { rateGuideStatus } from '../lib/rateGuide.js';
 import { caseActivityDate, caseMatchesQuery, caseMonthDate, monthlySummary, settlementReportText, sortHomeCases } from '../lib/homeList.js';
+import { monthlyProfitSummary } from '../lib/opsRecords.js';
 import { yearlyTaxText } from '../lib/taxYear.js';
 import {
   BigButton,
@@ -481,6 +482,14 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
                   </span>
                   <ChevronDown className={cx('h-4 w-4 text-slate-500 transition', collapsed ? '' : 'rotate-180')} />
                 </button>
+                {monthlyProfitSummary(list).hasRecords ? (
+                  <p className="mb-2 px-1 text-xs font-semibold leading-5 text-ink-2">
+                    월별 손익 요약(가족 전용) · 받은 돈 {Math.round(monthlyProfitSummary(list).receivedMan).toLocaleString('ko-KR')}만원 − 기록된 지출 {Math.round(monthlyProfitSummary(list).recordedCostMan).toLocaleString('ko-KR')}만원
+                    (일당 {Math.round(monthlyProfitSummary(list).crewMan).toLocaleString('ko-KR')} · 폐기물 {Math.round(monthlyProfitSummary(list).wasteMan).toLocaleString('ko-KR')} · 장비 {Math.round(monthlyProfitSummary(list).equipMan).toLocaleString('ko-KR')} · 차량 {Math.round(monthlyProfitSummary(list).vehicleMan).toLocaleString('ko-KR')}{monthlyProfitSummary(list).refundMan > 0 ? ` · 반품 환급 +${Math.round(monthlyProfitSummary(list).refundMan).toLocaleString('ko-KR')}` : ''})
+                    = {Math.round(monthlyProfitSummary(list).netRecordedMan).toLocaleString('ko-KR')}만원
+                    <span className="block font-medium text-ink-3">기록한 지출만 뺀 금액입니다. 자재비처럼 안 적은 지출은 빠져 있지 않으니 실제 남는 돈과 다릅니다.</span>
+                  </p>
+                ) : null}
                 {!collapsed ? (
                   <div className="space-y-2.5">
                     {list.map((c) => (

@@ -20,6 +20,7 @@ import {
   TextInput,
   WarningBox,
   cx,
+  KoreanDateInput,
 } from '../ui.jsx';
 import WasteVehicleSwitch from '../WasteVehicleSwitch.jsx';
 import { analyzeCaseWithGemini, getGeminiKey } from '../../lib/gemini.js';
@@ -35,6 +36,7 @@ import {
   REFERRAL_KINDS, addReferralEntry, toggleReferralConverted, removeReferralEntry, normalizeReferralLog, referralSummary,
   normalizeSatisfaction, reviewRequestText,
 } from '../../lib/siteRecords.js';
+import { VISIT_KINDS, addVisitEntry, toggleVisitDone, removeVisitEntry, normalizeVisitLog, visitSummary } from '../../lib/opsRecords.js';
 
 // 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
 const CLASSIFY_SNAPSHOT_KEYS = [
@@ -69,6 +71,9 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
   const [pendingApply, setPendingApply] = useState(null);
   const [contactKind, setContactKind] = useState('전화');
   const [contactMemo, setContactMemo] = useState('');
+  const [visitKind, setVisitKind] = useState('답사');
+  const [visitDate, setVisitDate] = useState('');
+  const [visitMemo, setVisitMemo] = useState('');
   const [referralKind, setReferralKind] = useState('재방문');
   const [referralMemo, setReferralMemo] = useState('');
   const [recalcAsk, setRecalcAsk] = useState(false);
@@ -1104,6 +1109,40 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             </div>
           </div>
 
+
+          {/* 현장 방문 예약 (라운드177) — 답사 약속을 적어 두면 지난 약속이 붉게 뜬다 */}
+          <div className="rounded-2xl bg-slate-50 p-3">
+            <p className="text-sm font-bold text-ink">현장 방문 예약{visitSummary(c.visitLog, kstToday()).next ? ` · 다음 ${korDateLabel(visitSummary(c.visitLog, kstToday()).next.date)} ${visitSummary(c.visitLog, kstToday()).next.kind}` : ''}</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">답사·상담 약속 날짜를 적어 두세요. 날짜가 지났는데 완료 표시가 없으면 붉게 표시됩니다.</p>
+            {normalizeVisitLog(c.visitLog).slice(-6).map((x) => {
+              const overdue = !x.done && x.date && x.date < kstToday();
+              const isToday = !x.done && x.date === kstToday();
+              return (
+                <div key={x.id} className="mt-1.5 flex items-center gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+                  <button type="button" aria-label={x.done ? '방문 완료 취소' : '방문 완료 표시'} onClick={() => update({ visitLog: toggleVisitDone(c.visitLog, x.id, kstToday()) })}
+                    className={cx('flex min-h-12 shrink-0 items-center rounded-lg px-2 text-xs font-bold', x.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{x.done ? '다녀옴' : '완료'}</button>
+                  <p className={cx('min-w-0 flex-1 text-xs font-semibold leading-5', overdue ? 'font-bold text-rose-700' : 'text-ink-2')}>
+                    {x.date ? korDateLabel(x.date) : '날짜 없음'}{x.time ? ` ${x.time}` : ''} · {x.kind}{x.memo ? ` — ${x.memo}` : ''}{overdue ? ' · 지난 약속' : isToday ? ' · 오늘' : ''}
+                  </p>
+                  <button type="button" aria-label="방문 예약 지우기" onClick={() => update({ visitLog: removeVisitEntry(c.visitLog, x.id) })} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">지우기</button>
+                </div>
+              );
+            })}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {VISIT_KINDS.map((k) => (
+                <button key={k} type="button" aria-pressed={visitKind === k} onClick={() => setVisitKind(k)} className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', visitKind === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <KoreanDateInput value={visitDate} onChange={(e) => setVisitDate(e.target.value)} aria-label="방문 날짜" />
+              <TextInput value={visitMemo} onChange={(e) => setVisitMemo(e.target.value)} placeholder="예) 오후 2시, 관리사무소 먼저" aria-label="방문 메모" className="min-w-0 flex-1" />
+            </div>
+            <SmallButton variant="dark" className="mt-2 w-full" onClick={() => {
+              if (!visitDate) { showToast('방문 날짜를 먼저 골라 주세요'); return; }
+              update({ visitLog: addVisitEntry(c.visitLog, { date: visitDate, kind: visitKind, memo: visitMemo }) });
+              setVisitDate(''); setVisitMemo(''); showToast('현장 방문 예약을 남겼습니다');
+            }}>방문 예약 기록</SmallButton>
+          </div>
           {/* 손님 만족·후기 요청 (라운드174) — 후기 부탁은 공사 끝난 뒤에만 */}
           <div className="rounded-2xl bg-slate-50 p-3">
             <p className="text-sm font-bold text-ink">손님 만족·후기 요청</p>

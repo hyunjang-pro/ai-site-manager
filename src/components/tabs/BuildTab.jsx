@@ -41,6 +41,10 @@ import {
   addCrewEntry, toggleCrewPaid, removeCrewEntry, normalizeCrewLog, crewLogSummary,
   addEquipmentEntry, toggleEquipmentReturned, removeEquipmentEntry, normalizeEquipmentLog, equipmentSummary,
 } from '../../lib/siteRecords.js';
+import {
+  STOCK_PLACES, addStockEntry, toggleStockUsed, removeStockEntry, normalizeStockLog, stockSummary,
+  VEHICLE_KINDS, addVehicleEntry, removeVehicleEntry, normalizeVehicleLog, vehicleSummary,
+} from '../../lib/opsRecords.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -185,6 +189,10 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   const [crewWage, setCrewWage] = useState('');
   const [equipItem, setEquipItem] = useState('');
   const [equipDue, setEquipDue] = useState('');
+  const [stockItem, setStockItem] = useState('');
+  const [stockPlace, setStockPlace] = useState('창고');
+  const [vehicleKind, setVehicleKind] = useState('주유');
+  const [vehicleAmount, setVehicleAmount] = useState('');
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
@@ -982,6 +990,73 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             update({ equipmentLog: addEquipmentEntry(c.equipmentLog, { item: equipItem, rentDate: kstToday(), dueDate: equipDue }) });
             setEquipItem(''); setEquipDue(''); showToast?.('장비 대여 기록을 남겼습니다');
           }}>오늘 대여 기록</SmallButton>
+        </div>
+      </SectionCard>
+
+
+      {/* 자재 재고·창고 기록 (라운드178) — 남은 자재를 어디 뒀는지 */}
+      <SectionCard fold title="자재 재고·창고 기록" subtitle="이 현장에서 남은 자재를 창고·현장·차량 어디에 뒀는지 적어 두세요. 다음 현장에 쓰면 사용 표시를 하세요."
+        status={<Pill tone="info">보관 중 {stockSummary(c.stockLog).held}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeStockLog(c.stockLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <button type="button" aria-label={r.used ? '자재 사용 취소' : '자재 사용 완료'} onClick={() => update({ stockLog: toggleStockUsed(c.stockLog, r.id, kstToday()) })}
+                className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.used ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.used ? '사용함' : '사용'}</button>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.item}{r.qty ? ` ${r.qty}` : ''} · {r.place}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.used && r.usedDate ? ` · ${korDateLabel(r.usedDate)} 사용` : ''}</span>
+              </p>
+              <button type="button" aria-label="재고 기록 삭제" onClick={() => update({ stockLog: removeStockEntry(c.stockLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeStockLog(c.stockLog).length ? <p className="text-xs font-medium text-ink-3">아직 재고 기록이 없습니다. 남은 자재를 창고에 넣으면 적어 두세요.</p> : null}
+          <div className="flex flex-wrap gap-1.5">
+            {STOCK_PLACES.map((k) => (
+              <button key={k} type="button" aria-pressed={stockPlace === k} onClick={() => setStockPlace(k)}
+                className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', stockPlace === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <TextInput value={stockItem} onChange={(e) => setStockItem(e.target.value)} placeholder="예) 도배지 2롤, 실리콘 5개" aria-label="남은 자재" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!stockItem.trim()) { showToast?.('자재를 먼저 적어 주세요'); return; }
+              update({ stockLog: addStockEntry(c.stockLog, { date: kstToday(), item: stockItem, place: stockPlace }) });
+              setStockItem(''); showToast?.('자재 재고 기록을 남겼습니다');
+            }}>오늘 기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 차량·유류 기록 (라운드179) — 주유·통행료 실비 */}
+      <SectionCard fold title="차량·유류 기록" subtitle="이 현장 다니며 쓴 주유·통행료·수리비를 적어 두세요. 월별 손익 요약에 함께 셉니다."
+        status={<Pill tone="info">합계 {Math.round(vehicleSummary(c.vehicleLog).totalMan).toLocaleString('ko-KR')}만원</Pill>}>
+        <div className="space-y-2">
+          {normalizeVehicleLog(c.vehicleLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.kind}{r.vehicle ? ` · ${r.vehicle}` : ''}{r.amountMan > 0 ? ` · ${r.amountMan.toLocaleString('ko-KR')}만원` : ' · 금액 미기록'}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="차량 기록 삭제" onClick={() => update({ vehicleLog: removeVehicleEntry(c.vehicleLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeVehicleLog(c.vehicleLog).length ? <p className="text-xs font-medium text-ink-3">아직 차량·유류 기록이 없습니다.</p> : null}
+          <div className="flex flex-wrap gap-1.5">
+            {VEHICLE_KINDS.map((k) => (
+              <button key={k} type="button" aria-pressed={vehicleKind === k} onClick={() => setVehicleKind(k)}
+                className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', vehicleKind === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <TextInput inputMode="decimal" value={vehicleAmount} onChange={(e) => setVehicleAmount(e.target.value)} placeholder="금액 만원 예) 8" aria-label="차량 비용 만원" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!(Number(vehicleAmount) > 0)) { showToast?.('금액을 먼저 적어 주세요'); return; }
+              update({ vehicleLog: addVehicleEntry(c.vehicleLog, { date: kstToday(), kind: vehicleKind, amountMan: Number(vehicleAmount) }) });
+              setVehicleAmount(''); showToast?.('차량·유류 기록을 남겼습니다');
+            }}>오늘 기록</SmallButton>
+          </div>
         </div>
       </SectionCard>
 

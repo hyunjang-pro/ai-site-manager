@@ -11,6 +11,7 @@ import { normalizeDefectLog } from './defectLog.js';
 import { normalizeWasteLog } from './wasteLog.js';
 import { normalizeSafetyChecks } from './safetyCheck.js';
 import { normalizeMaterialReturns, normalizeCrewLog, normalizeEquipmentLog, normalizeSatisfaction, normalizeReferralLog } from './siteRecords.js';
+import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normalizeVehicleLog } from './opsRecords.js';
 
 const todayISO = () => kstToday();
 
@@ -98,6 +99,10 @@ function baseCase(overrides = {}) {
     equipmentLog: [], // 장비 대여·반납 기록 — 내부 전용 (라운드173)
     satisfaction: { score: 0, askedDate: '', reviewAskedDate: '', reviewDone: false, memo: '' }, // 만족·후기 (라운드174)
     referralLog: [], // 재방문·소개 기록 — 내부 전용 (라운드175)
+    competitorQuotes: [], // 경쟁 견적 메모 — 내부 전용, 원가 복사 금지 (라운드176)
+    visitLog: [], // 현장 방문 예약 — 내부 전용 (라운드177)
+    stockLog: [], // 자재 재고·창고 기록 — 내부 전용 (라운드178)
+    vehicleLog: [], // 차량·유류 기록 — 내부 전용 (라운드179)
     paymentPlan: { deposit: 30, mid: 40, balance: 30 },
     gates: {
       deposit: false,
@@ -333,7 +338,7 @@ export function sanitizeStoredCase(c, rates) {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
   // 객체 배열 — null·문자열·숫자 원소는 버린다
-  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog', 'referralLog'].forEach((k) => {
+  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog', 'referralLog', 'competitorQuotes', 'visitLog', 'stockLog', 'vehicleLog'].forEach((k) => {
     merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter(isObj);
   });
   // 문자열 배열
@@ -529,6 +534,10 @@ export function sanitizeStoredCase(c, rates) {
   merged.equipmentLog = normalizeEquipmentLog(merged.equipmentLog);
   merged.satisfaction = normalizeSatisfaction(merged.satisfaction);
   merged.referralLog = normalizeReferralLog(merged.referralLog);
+  merged.competitorQuotes = normalizeCompetitorQuotes(merged.competitorQuotes);
+  merged.visitLog = normalizeVisitLog(merged.visitLog);
+  merged.stockLog = normalizeStockLog(merged.stockLog);
+  merged.vehicleLog = normalizeVehicleLog(merged.vehicleLog);
   if (Number(merged.workDays) > 365) merged.workDays = '';
   // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
   // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
@@ -817,6 +826,7 @@ export function duplicateCase(c) {
   next.materialReturns = []; next.crewLog = []; next.equipmentLog = [];
   next.satisfaction = { score: 0, askedDate: '', reviewAskedDate: '', reviewDone: false, memo: '' };
   next.referralLog = []; // 라운드171~175: 전 손님 운영 기록이 새 현장에 묻으면 안 된다
+  next.competitorQuotes = []; next.visitLog = []; next.stockLog = []; next.vehicleLog = []; // 라운드176~179 동일
   next.workDays = ''; next.distanceKm = ''; next.scheduleEdit = fresh.scheduleEdit;
   next.dispatch = { ...fresh.dispatch };
   next.negotiation = { proposal: '' };

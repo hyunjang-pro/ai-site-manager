@@ -17,7 +17,8 @@ import { hasInteriorStyle } from '../../lib/constants.js';
 import { changeLabel } from '../../lib/changelog.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { PAYMENT_KINDS, addPayment, normalizePaymentLog, parseManwonInput, removePayment, updatePayment } from '../../lib/payments.js';
-import { kstToday } from '../../lib/date.js';
+import { kstToday, korDateLabel } from '../../lib/date.js';
+import { addCompetitorQuote, competitorSummary, normalizeCompetitorQuotes, removeCompetitorQuote } from '../../lib/opsRecords.js';
 
 // 입금 단일 원장 — 홈·5단계 체크와 같은 기록을 여기서 보고 고치고 지운다.
 function PaymentLedger({ c, update, calc, showToast }) {
@@ -115,6 +116,51 @@ function PaymentLedger({ c, update, calc, showToast }) {
         onConfirm={() => { save(removePayment(log, deleteTarget.id), '입금 기록을 지웠습니다'); setDeleteTarget(null); }}
       />
     </div>
+  );
+}
+
+// 경쟁 견적 메모 (라운드176) — 손님이 말한 다른 업체 금액. 범위가 다르면
+// 금액 비교가 거짓이 되므로 범위 메모를 함께 적고, 차이는 참고로만 본다.
+function CompetitorCard({ c, update, calc, showToast }) {
+  const [company, setCompany] = useState('');
+  const [amount, setAmount] = useState('');
+  const [scopeMemo, setScopeMemo] = useState('');
+  const rows = normalizeCompetitorQuotes(c.competitorQuotes);
+  const sum = competitorSummary(c.competitorQuotes, calc.clientPrice);
+  return (
+    <SectionCard fold title="경쟁 견적 메모" subtitle="손님이 말한 다른 업체 금액을 적어 두세요. 폐기물·범위가 다르면 금액만 비교하면 안 됩니다. 손님 문서에는 안 나갑니다."
+      status={<Pill tone={sum.gapMan > 0 ? 'warn' : 'info'}>{sum.count ? `${sum.count}건` : '기록 없음'}</Pill>}>
+      <div className="space-y-2">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+            <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+              {r.company}{r.amountMan > 0 ? ` · ${Math.round(r.amountMan).toLocaleString('ko-KR')}만원` : ' · 금액 미기록'}
+              <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.scopeMemo ? ` · 범위: ${r.scopeMemo}` : ' · 범위 미확인 — 비교 주의'}</span>
+            </p>
+            <button type="button" aria-label="경쟁 견적 기록 삭제" onClick={() => update({ competitorQuotes: removeCompetitorQuote(c.competitorQuotes, r.id) })}
+              className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+          </div>
+        ))}
+        {!rows.length ? <p className="text-xs font-medium text-ink-3">아직 경쟁 견적 기록이 없습니다. 손님이 다른 업체 금액을 말하면 적어 두세요.</p> : null}
+        {sum.priced > 0 ? (
+          <p className="text-xs font-semibold leading-5 text-ink-2">
+            가장 낮은 다른 업체 금액 {Math.round(sum.lowestMan).toLocaleString('ko-KR')}만원 · 우리 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원
+            {sum.gapMan > 0 ? ` — 우리가 ${sum.gapMan.toLocaleString('ko-KR')}만원 비싸게 읽힙니다. 가격을 깎기 전에 범위 차이를 먼저 확인하세요.` : sum.gapMan < 0 ? ` — 우리가 ${Math.abs(sum.gapMan).toLocaleString('ko-KR')}만원 쌉니다.` : ' — 금액이 같습니다.'}
+            {sum.scopeUnknown > 0 ? ` 범위 미확인 ${sum.scopeUnknown}건은 비교에서 조심하세요.` : ''}
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          <TextInput value={company} onChange={(e) => setCompany(e.target.value)} placeholder="업체 이름" aria-label="다른 업체 이름" className="min-w-0 flex-1" />
+          <TextInput inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="금액 만원" aria-label="다른 업체 금액 만원" className="w-28 shrink-0" />
+        </div>
+        <TextInput value={scopeMemo} onChange={(e) => setScopeMemo(e.target.value)} placeholder="범위 메모 예) 폐기물 별도, 욕실 제외" aria-label="다른 업체 범위 메모" className="w-full" />
+        <SmallButton className="w-full" onClick={() => {
+          if (!company.trim() && !(Number(amount) > 0)) { showToast?.('업체 이름이나 금액을 먼저 적어 주세요'); return; }
+          update({ competitorQuotes: addCompetitorQuote(c.competitorQuotes, { date: kstToday(), company, amountMan: Number(amount) || 0, scopeMemo }) });
+          setCompany(''); setAmount(''); setScopeMemo(''); showToast?.('경쟁 견적 메모를 남겼습니다');
+        }}>오늘 기록</SmallButton>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -451,6 +497,8 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
       <SectionCard title="입금 기록 · 받을 돈" subtitle={`받은 돈 ${Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 돈 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원`}>
         <PaymentLedger c={c} update={update} calc={calc} showToast={showToast} />
       </SectionCard>
+
+      <CompetitorCard c={c} update={update} calc={calc} showToast={showToast} />
 
       <SectionCard num="3" title="③ 손님이 깎자고 할 때" subtitle="숫자를 바꾸면 남는 돈이 바로 바뀝니다. 가격만 깎지 말고 범위·자재로 맞추세요.">
         <div className="space-y-3">

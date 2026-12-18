@@ -201,6 +201,11 @@ function unionAppendOnly(chosen, other) {
   const crewLog = unionDone(chosen.crewLog, other.crewLog, 'paid');
   const equipmentLog = unionDone(chosen.equipmentLog, other.equipmentLog, 'returned');
   const referralLog = unionDone(chosen.referralLog, other.referralLog, 'converted');
+  // 라운드176~179: 경쟁 견적·방문 예약·재고·차량 기록도 합집합 (완료·사용 표시 보존)
+  const competitorQuotes = unionDone(chosen.competitorQuotes, other.competitorQuotes, 'done');
+  const visitLog = unionDone(chosen.visitLog, other.visitLog, 'done');
+  const stockLog = unionDone(chosen.stockLog, other.stockLog, 'used');
+  const vehicleLog = unionDone(chosen.vehicleLog, other.vehicleLog, 'done');
   // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
   const satScore = (v) => (Number(v.score) > 0 ? 2 : 0) + (v.reviewDone ? 1 : 0) + (v.reviewAskedDate ? 1 : 0);
@@ -217,9 +222,13 @@ function unionAppendOnly(chosen, other) {
     && crewLog.length === (chosen.crewLog?.length || 0)
     && equipmentLog.length === (chosen.equipmentLog?.length || 0)
     && referralLog.length === (chosen.referralLog?.length || 0)
+    && competitorQuotes.length === (chosen.competitorQuotes?.length || 0)
+    && visitLog.length === (chosen.visitLog?.length || 0)
+    && stockLog.length === (chosen.stockLog?.length || 0)
+    && vehicleLog.length === (chosen.vehicleLog?.length || 0)
     && satisfaction === satOf(chosen)
     && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction };
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.
