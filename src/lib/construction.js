@@ -83,7 +83,10 @@ export function singleFixtureOf(text = '', opts = {}) {
 // 389만으로 열리던 과대. 타일 공사·리모델링·다른 도기가 섞이면 단독이 아니다.
 export function singleBathItemOf(text = '') {
   const t = clean(text);
-  if (!/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
+  // 라운드475: 동사 없는 bare 품목("욕실 욕조"·"욕조")도 단독 교체로 읽는다.
+  // 공간명+품목만 말했는데 욕실 전체 389만으로 열리던 과대였다.
+  const bareItem = /^\s*(?:욕실|화장실)?\s*(?:욕조|샤워\s*부스|샤워부스)\s*(?:\d+\s*개)?\s*$/.test(t);
+  if (!bareItem && !/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
   if (/철거|해체|리모델링|올\s*수리|올수리|덧방|도기\s*만/.test(t)) return null;
   if (/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|해체|새로|붙이|갈아|바꾸)|방수\s*(?:공사|시공|해\s*주세요|해주세요|까지)/.test(t)) return null;
   if (/변기|세면대|세면기|수전|거울장|돔천장|젠다이|도배|장판|싱크대|창호|샷시/.test(t)) return null;
