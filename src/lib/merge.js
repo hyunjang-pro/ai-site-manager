@@ -221,6 +221,12 @@ function unionAppendOnly(chosen, other) {
   const partnerLog = unionDone(chosen.partnerLog, other.partnerLog, 'done');
   const accessLog = unionDone(chosen.accessLog, other.accessLog, 'done');
   const deliveryLog = unionDone(chosen.deliveryLog, other.deliveryLog, 'received');
+  // 라운드563: 입금·합의 추가금·추가작업도 돈 기록이라 합집합으로 남긴다.
+  // 예전에는 어느 쪽을 골라도 다른 폰에서 적은 입금이 사라져 잔금을 다시
+  // 청구할 수 있었다. 같은 id는 고른 쪽 값이 이긴다(금액 수정 반영).
+  const paymentsLog = union(chosen.paymentsLog, other.paymentsLog, (x) => x?.id || `${x?.date || ''}|${x?.amount || ''}|${x?.memo || ''}`);
+  const changeLogs = union(chosen.changeLogs, other.changeLogs, (x) => x?.id || `${x?.date || ''}|${x?.amount || ''}|${x?.text || x?.memo || ''}`);
+  const extraWorks = union(chosen.extraWorks, other.extraWorks, (x) => x?.id || `${x?.label || x?.name || ''}|${x?.amount || ''}`);
   const thanksSentDate = [chosen.thanksSentDate || '', other.thanksSentDate || ''].sort().pop() || '';
   // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
@@ -252,11 +258,14 @@ function unionAppendOnly(chosen, other) {
     && partnerLog.length === (chosen.partnerLog?.length || 0)
     && accessLog.length === (chosen.accessLog?.length || 0)
     && deliveryLog.length === (chosen.deliveryLog?.length || 0)
+    && paymentsLog.length === (chosen.paymentsLog?.length || 0)
+    && changeLogs.length === (chosen.changeLogs?.length || 0)
+    && extraWorks.length === (chosen.extraWorks?.length || 0)
     && thanksSentDate === (chosen.thanksSentDate || '')
     && Object.keys(finishChecks).length === Object.keys(chosen.finishChecks || {}).length
     && satisfaction === satOf(chosen)
     && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate };
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, changeLogs, extraWorks };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

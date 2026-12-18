@@ -11,12 +11,20 @@ import { normalizeAgencyFeeRate } from './share.js';
 
 // 라운드534: 키 이름이 달라도 비밀값은 백업에 실리지 않게 넓힌다.
 const SECRET_KEYS = new Set(['apiKey', 'geminiKey', 'account', 'bizNo', 'pin', 'password', 'token', 'secret']);
+// 라운드562: 키 이름 변형(geminiApiKey·api_key·accessToken·accountNo·bizNumber·
+// pinCode)이 정확 일치 검사를 빠져나가 백업에 실렸다. 정규화한 이름으로 패턴 판정한다.
+function isSecretKey(k) {
+  if (SECRET_KEYS.has(k)) return true;
+  const n = String(k).toLowerCase().replace(/[_-]/g, '');
+  return /(apikey|geminikey|accesstoken|refreshtoken|password|passwd|secret|pincode|accountno|bankaccount|bizno|biznumber|businessnumber|residentno|ssn)$/.test(n)
+    || n === 'pin' || n === 'token';
+}
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
   if (value && typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (SECRET_KEYS.has(k)) continue;
+      if (isSecretKey(k)) continue;
       out[k] = stripSecrets(v);
     }
     return out;
@@ -48,7 +56,7 @@ export const BACKUP_PLAINTEXT_WARNING =
 
 export function backupHasSecrets(backup) {
   const text = JSON.stringify(backup || {});
-  return /"(?:apiKey|geminiKey|account|bizNo|pin|password|token|secret)"\s*:\s*"[^"]+"/.test(text);
+  return /"[A-Za-z0-9_-]*(?:apiKey|geminiKey|account|bizNo|pin|password|token|secret)[A-Za-z0-9_-]*"\s*:\s*"[^"]+"/i.test(text);
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.

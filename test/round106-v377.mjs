@@ -61,8 +61,8 @@ const mk = (text) => {
   '107 이 폰 선택해도 다른 쪽 보낸 판·사진 보존');
   const keepInc = applyMerge([cur], [inc], { a: 'incoming' })[0];
   ok(keepInc.memo === '다른 폰 메모' && keepInc.quoteVersions.map((v) => v.id).join() === 'v2,v1'
-    && keepInc.photos.length === 2 && keepInc.paymentsLog.length === 0,
-  '107 다른 쪽 선택 시 입금은 선택 따름(삭제 의도 존중), 판·사진만 합집합');
+    && keepInc.photos.length === 2 && keepInc.paymentsLog.length === 1,
+  '라운드563: 다른 쪽 선택해도 입금은 합집합(원장 소실 차단, 삭제는 병합 후 원장에서)');
   const dup = applyMerge([cur], [{ ...inc, quoteVersions: [{ id: 'v1', finalPrice: 300 }], photos: cur.photos }], { a: 'current' })[0];
   ok(dup.quoteVersions.length === 1 && dup.photos.length === 1, '107 같은 판·사진 중복 합치지 않음');
   ok(caseFingerprint(cur).length < 400

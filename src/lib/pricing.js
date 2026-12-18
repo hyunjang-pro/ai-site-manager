@@ -49,6 +49,20 @@ function laborChargeOf(rates, notes) {
   return getRate(rates, skilled ? ['laborSupply', 'chargeSkilled'] : ['laborSupply', 'charge'], skilled ? 32 : 26);
 }
 
+// 라운드561: 부른 금액·직접 지정가가 '300만원'·'삼백만원'·'3,000,000원' 문자열로
+// 오면(병합·백업 불러오기처럼 저장 정화를 거치지 않은 경로) Number()가 NaN이라
+// 조용히 앱 계산가로 되돌아갔다 — 손님께 부른 500만이 311만으로 나가는 과소 발송.
+// 0·음수도 '안 부른 것'으로 본다(0원 견적 차단, 저장 정화와 같은 규칙).
+function manwonAmountOf(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  if (typeof raw === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(raw)) {
+    const parsed = parseManwonInput(raw);
+    return parsed.ok && parsed.amount > 0 ? Math.round(parsed.amount) : null;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.round(Math.min(n, 1000000)) : null;
+}
+
 export function toNum(v, fallback = 0) {
   const n = parseFloat(v);
   // 1e308 같은 깨진 값이 곱셈을 거쳐 Infinity 견적이 되지 않게 크기를 자른다
@@ -1951,10 +1965,7 @@ export function computeEstimate(c, opts = {}) {
     : Math.min(60, Math.max(5, marginTarget));
 
   let clientPrice;
-  let customPrice = null;
-  if (c?.customClientPrice !== null && c?.customClientPrice !== undefined && c?.customClientPrice !== '') {
-    customPrice = Math.max(0, toNum(c.customClientPrice));
-  }
+  const customPrice = manwonAmountOf(c?.customClientPrice);
 
   // ---- 2026 넉넉히 잡은 보호: 예비비(안전 버퍼) ----
   // 원가를 그대로 믿지 않고 5~8% 예비비를 더한 '넉넉히 잡은 원가'로 견적가를 낸다.
@@ -2076,10 +2087,8 @@ export function computeEstimate(c, opts = {}) {
 
   // 내가 부른 금액(손님에게 실제로 부른 합의가) — 있으면 이 금액이 최종 견적이다.
   // 답사 변동·자재 변경을 이미 반영해 손님과 말한 숫자이므로, 앱 계산가로 다시 더하지 않는다.
-  const calledRaw = c?.calledPrice;
-  const hasCalledPrice =
-    calledRaw !== null && calledRaw !== undefined && String(calledRaw).trim() !== '' && Number.isFinite(Number(calledRaw));
-  const calledPrice = hasCalledPrice ? Math.max(0, Math.round(Number(calledRaw))) : null;
+  const calledPrice = manwonAmountOf(c?.calledPrice);
+  const hasCalledPrice = calledPrice !== null;
   const agreedExtraDelta = agreedExtraDeltaEarly;
   clientPrice = Math.max(0, finiteMan((calledPrice !== null ? calledPrice : appClientPrice) + agreedExtraDelta));
 

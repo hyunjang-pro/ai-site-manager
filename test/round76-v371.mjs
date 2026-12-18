@@ -32,7 +32,7 @@ const base = (id, extra = {}) => ({ id, title: `현장${id}`, updatedAt: '2026-1
   const inc = [base('a', { paymentsLog: [{ date: '2026-12-18', amount: 100 }, { date: '2026-12-18', amount: 50 }] })];
   const an = analyzeMerge(cur, inc);
   ok(an.conflicts.length === 1 && an.conflicts[0].reasons[0].kind === 'payment', '입금 차이 충돌로 표시');
-  ok(caseMoneySummary(applyMerge(cur, inc)[0]).paymentsMan === 100, '안 고르면 이 폰 입금 유지');
+  ok(caseMoneySummary(applyMerge(cur, inc)[0]).paymentsMan === 150, '라운드563: 안 골라도 입금 합집합(다른 폰 입금 소실 차단)');
   ok(caseMoneySummary(applyMerge(cur, inc, { a: 'incoming' })[0]).paymentsMan === 150, '고르면 다른 쪽 입금');
 }
 
