@@ -19,3 +19,14 @@ export function toastTone(message) {
   if (GUIDANCE.test(m)) return 'warn';
   return 'ok';
 }
+
+// 라운드212: 토스트가 길이와 상관없이 2.6초 만에 사라져, 긴 차단 안내
+// ("먼저 …를 적어 주세요" 등)를 부모님이 다 읽기 전에 놓쳤다.
+// 경고는 최소 5초, 글자 수만큼 늘려 최대 9초. 짧은 성공 안내는 기존대로.
+export function toastDurationMs(message) {
+  const m = String(message || '').trim();
+  if (!m) return 2600;
+  const byLength = 2600 + Math.max(0, m.length - 18) * 110;
+  const floor = toastTone(m) === 'warn' ? 5000 : 2600;
+  return Math.min(9000, Math.max(floor, byLength));
+}

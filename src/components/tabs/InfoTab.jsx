@@ -24,6 +24,7 @@ import {
   WarningBox,
   cx,
   KoreanDateInput,
+  useModalA11y,
 } from '../ui.jsx';
 import WasteVehicleSwitch from '../WasteVehicleSwitch.jsx';
 import { analyzeCaseWithGemini, getGeminiKey } from '../../lib/gemini.js';
@@ -73,6 +74,8 @@ const MULTI_SCOPES = [
 export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [pendingApply, setPendingApply] = useState(null);
+  // 라운드211: 자동 분류 확인 시트도 Esc(바꾸지 않기)·스크롤 잠금·포커스 복귀
+  const pendingApplyRef = useModalA11y(!!pendingApply, () => setPendingApply(null));
   const [contactKind, setContactKind] = useState('전화');
   const [contactMemo, setContactMemo] = useState('');
   const [visitKind, setVisitKind] = useState('답사');
@@ -1247,8 +1250,12 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
         onConfirm={() => { update({ calibrationVersion: 3 }); setRecalcAsk(false); }}
       />
       {pendingApply ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3" role="alertdialog" aria-label="자동 분류 확인">
-          <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3"
+          role="alertdialog" aria-modal="true" aria-label="자동 분류 확인"
+          onClick={(e) => { if (e.target === e.currentTarget) setPendingApply(null); }}
+        >
+          <div ref={pendingApplyRef} className="max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 shadow-xl">
             <p className="text-lg font-black leading-7 text-ink">자동 분류가 이 현장을 이렇게 바꿉니다</p>
             <p className="mt-1 text-sm font-semibold leading-6 text-ink-2">
               지금 저장된 값이 아래 값으로 바뀝니다. 맞는지 보고 눌러 주세요.
@@ -1273,6 +1280,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
                 type="button"
+                data-autofocus
                 onClick={() => setPendingApply(null)}
                 className="min-h-14 rounded-2xl border border-slate-300 bg-white text-base font-bold text-ink active:bg-slate-50"
               >

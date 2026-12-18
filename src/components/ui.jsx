@@ -340,13 +340,16 @@ export function KoreanDateInput({ value = '', onChange, className = '', ...rest 
   const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   const label = m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : '날짜 고르기';
   return (
-    <span className={cx('field-input relative flex min-h-12 items-center', className)}>
-      <span className={cx('pointer-events-none text-sm font-bold', m ? 'text-ink' : 'text-ink-3')}>{label}</span>
+    // 라운드213: 투명 입력이라 키보드 포커스가 안 보이던 것 — 감싼 칸에
+    // focus-within 링을 주고, 이름표(aria-label)가 없으면 기본 이름을 붙인다.
+    <span className={cx('field-input relative flex min-h-12 items-center focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10', className)}>
+      <span className={cx('pointer-events-none text-base font-bold', m ? 'text-ink' : 'text-ink-3')}>{label}</span>
       <input
         type="date"
         lang="ko"
         value={value || ''}
         onChange={onChange}
+        aria-label={rest['aria-label'] || `날짜 고르기${m ? `, 지금 ${label}` : ''}`}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         {...rest}
       />
@@ -371,7 +374,10 @@ export function KoreanTimeInput({ value = '08:00', onChange, className = '', all
     if (nextAmpm === '오후') h += 12;
     onChange?.({ target: { value: `${String(h).padStart(2, '0')}:${nextMinute}` } });
   };
-  const sel = 'field-input min-h-12 px-1 text-center text-sm font-bold';
+  // 라운드213: 15px 선택 칸은 iOS에서 누를 때 화면이 확대돼 부모님이 자리를 잃는다 — 16px(text-base)
+  const sel = 'field-input min-h-12 px-1 text-center text-base font-bold';
+  // 저장된 분이 10분 단위가 아니면(옛 기록·가져오기) 그 값을 선택지에 넣어 표시가 어긋나지 않게
+  const minuteOptions = ['00', '10', '20', '30', '40', '50'].includes(minute) ? ['00', '10', '20', '30', '40', '50'] : ['00', '10', '20', '30', '40', '50', minute].sort();
   return (
     <span className={cx('flex items-center gap-1', className)} {...rest}>
       <select aria-label="오전 오후" className={sel} value={ampm} onChange={(e) => emit(e.target.value, h12, minute)}>
@@ -385,7 +391,7 @@ export function KoreanTimeInput({ value = '08:00', onChange, className = '', all
         ))}
       </select>
       <select aria-label="분" className={sel} value={minute} onChange={(e) => emit(ampm, h12, e.target.value)}>
-        {['00', '10', '20', '30', '40', '50'].map((mm) => (
+        {minuteOptions.map((mm) => (
           <option key={mm} value={mm}>{mm}분</option>
         ))}
       </select>
@@ -631,7 +637,9 @@ export function Toast({ message }) {
 /* 모달 접근성 (라운드205): Esc 닫기·배경 스크롤 잠금·첫 포커스·닫은 뒤 포커스 복귀.
    중첩 모달에서도 잠금이 풀리지 않게 개수를 센다. */
 let modalLockCount = 0;
-function useModalA11y(open, onClose) {
+// 라운드211: 공통 Modal을 안 쓰는 자체 시트(상태 바꾸기·자동 분류 확인)도
+// 같은 Esc·스크롤 잠금·포커스 규칙을 쓰게 내보낸다.
+export function useModalA11y(open, onClose) {
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return undefined;

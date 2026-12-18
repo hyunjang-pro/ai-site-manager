@@ -9,12 +9,13 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
   const [holding, setHolding] = useState(false);
   const timer = useRef(null);
   const startHold = () => {
+    if (timer.current) return; // 키 반복·두 손가락으로 타이머가 겹치지 않게
     setHolding(true);
-    timer.current = window.setTimeout(() => { setHolding(false); onExit?.(); }, 2000);
+    timer.current = window.setTimeout(() => { timer.current = null; setHolding(false); onExit?.(); }, 2000);
   };
   const cancelHold = () => {
     setHolding(false);
-    if (timer.current) window.clearTimeout(timer.current);
+    if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
   };
   const won = (man) => `${Math.round(man).toLocaleString('ko-KR')}만원`;
   return (
@@ -94,6 +95,10 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
           onPointerDown={startHold}
           onPointerUp={cancelHold}
           onPointerLeave={cancelHold}
+          onPointerCancel={cancelHold}
+          onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); startHold(); } }}
+          onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') cancelHold(); }}
+          onBlur={cancelHold}
           onContextMenu={(e) => e.preventDefault()}
         >
           {holding ? '계속 누르고 계세요…' : '나가려면 꾹 누르세요 (2초)'}

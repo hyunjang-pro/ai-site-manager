@@ -22,6 +22,7 @@ import { getSupplier, saveSupplier } from './lib/supplier.js';
 import { clearShareHash, decodeShare, normalizeAgencyFeeRate, readShareHash, readStashedShare, stashShare } from './lib/share.js';
 import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
 import { navSnapshot, parseNavSnapshot } from './lib/navHistory.js';
+import { toastDurationMs } from './lib/toastTone.js';
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
@@ -170,7 +171,7 @@ export default function App() {
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
     window.clearTimeout(showToast._timer);
-    showToast._timer = window.setTimeout(() => setToastMsg(''), 2600);
+    showToast._timer = window.setTimeout(() => setToastMsg(''), toastDurationMs(msg)); // 라운드212
   }, []);
 
   const activeCase = useMemo(

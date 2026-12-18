@@ -14,7 +14,7 @@ import SurveyTab from './tabs/SurveyTab.jsx';
 import ProfitTab from './tabs/ProfitTab.jsx';
 import BuildTab from './tabs/BuildTab.jsx';
 import DocTab from './tabs/DocTab.jsx';
-import { BigButton, ConfirmSheet, TradeIcon, cx } from './ui.jsx';
+import { BigButton, ConfirmSheet, TradeIcon, cx, useModalA11y } from './ui.jsx';
 import CustomerShowMode from './CustomerShowMode.jsx';
 
 // 6단계 — 정보 → 가견적(보내기) → 답사 → 금액(판단) → 시공 → 문서. 한 줄 6칸, 숫자+글자만.
@@ -44,6 +44,8 @@ export default function Workspace({
   const [stageSheet, setStageSheet] = useState(false);
   const [showAsk, setShowAsk] = useState(false);
   const [pendingStage, setPendingStage] = useState(null);
+  // 라운드211: 상태 시트도 공통 모달 규칙(Esc·스크롤 잠금·포커스 복귀)을 따른다
+  const stageSheetRef = useModalA11y(stageSheet, () => setStageSheet(false));
   const calc = useMemo(() => computeEstimate(activeCase), [activeCase]);
   const design = useMemo(() => translateDesign(activeCase), [activeCase]);
   const waste = useMemo(() => computeWaste(activeCase.waste, activeCase), [activeCase]);
@@ -92,8 +94,9 @@ export default function Workspace({
       {/* 현장 요약 한 줄 + 상태 칩(읽기 전용) + 6탭 한 줄 — 핵심 숫자가 첫 화면에 */}
       <div className="border-b border-slate-200/70 bg-white no-print">
         {/* 라운드9: 요약 한 줄 — 공종·규모 / 견적·남는 돈 / 상태 칩을 한 행에 */}
-        <div className="flex items-center gap-1.5 px-3">
-          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-ink-3">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 py-1">
+          {/* 라운드214: 좁은 폰에서 공종·규모가 몇 글자로 잘리지 않게 최소 너비를 주고 버튼이 아래 줄로 내려간다 */}
+          <p className="flex min-w-[9.5rem] flex-1 items-center gap-1.5 text-sm font-medium text-ink-3">
             <TradeIcon trade={calc.trade} size="sm" className="h-6 w-6 shrink-0 rounded-md" />
             <span className="truncate">
               {tradeLabel} · {sizeText(activeCase)}
@@ -177,8 +180,12 @@ export default function Workspace({
 
       {/* 상태 바꾸기 시트 — 52px 행으로 고른다. 완료(정산)는 한 번 더 확인 */}
       {stageSheet ? (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 no-print" role="dialog" aria-modal="true" aria-label="현장 상태 바꾸기">
-          <div className="animate-rise w-full max-w-lg rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-5 shadow-float">
+        <div
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 no-print"
+          role="dialog" aria-modal="true" aria-label="현장 상태 바꾸기"
+          onClick={(e) => { if (e.target === e.currentTarget) setStageSheet(false); }}
+        >
+          <div ref={stageSheetRef} className="animate-rise max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-5 shadow-float">
             <p className="text-lg font-bold text-ink">지금 어느 단계인가요?</p>
             <p className="mt-1 text-sm font-medium leading-6 text-ink-2">고르면 장부 상태만 바뀝니다. 금액은 그대로입니다.</p>
             <div className="mt-3 space-y-2">
@@ -209,7 +216,8 @@ export default function Workspace({
                 );
               })}
             </div>
-            <BigButton variant="ghost" className="mt-3 w-full" onClick={() => setStageSheet(false)}>
+            {/* 첫 포커스는 상태 버튼이 아니라 그만두기에 — 엔터 오터치로 상태가 바뀌지 않게 */}
+            <BigButton variant="ghost" className="mt-3 w-full" data-autofocus onClick={() => setStageSheet(false)}>
               그만두기
             </BigButton>
           </div>

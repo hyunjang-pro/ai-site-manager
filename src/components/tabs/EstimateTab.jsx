@@ -1340,7 +1340,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
             <span className="text-xs font-semibold text-ink-2">예상 일수</span>
             <input
               type="number" inputMode="numeric" min="0" max="30"
-              className="min-h-12 w-20 rounded-xl px-2 text-sm font-bold ring-1 ring-slate-200"
+              className="min-h-12 w-20 rounded-xl px-2 text-base font-bold ring-1 ring-slate-200"
               value={c.demolition?.expectedDays ?? ''}
               placeholder="예: 4"
               aria-label="예상 일수"
