@@ -13,7 +13,7 @@ export function parseBudget(text = '') {
   // 라운드294: 범위 예산('예산 500~1000만원'·'500만원에서 1000만원 사이')은
   // 상한이 예산이다. 예전에는 못 읽어 0(초록 거짓 신호)이거나 하한 500을
   // 상한으로 읽어 빨간 오경보가 떴다. 예산·희망 맥락이 있을 때만 범위로 본다.
-  const range = t.match(new RegExp(`(?:예산|희망가|희망 금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(만원|만|억)?\\s*(?:~|∼|-|–|에서|부터)\\s*${AMOUNT}`))
+  const range = t.match(new RegExp(`(?:예산|희망가|희망\s*금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(만원|만|억)?\\s*(?:~|∼|-|–|에서|부터)\\s*${AMOUNT}`))
     || t.match(new RegExp(`([\\d,]+(?:\\.\\d+)?)\\s*(만원|만|억)?\\s*(?:~|∼|-|–|에서|부터)\\s*${AMOUNT}\\s*(?:사이|이하|까지|내외|정도)`));
   if (range) {
     const lo = parseManwonInput(`${range[1].replace(/,/g, '')}${range[2] || '만원'}`);
@@ -21,14 +21,17 @@ export function parseBudget(text = '') {
     if (lo.ok && hi.ok) return cap(Math.max(lo.amount, hi.amount));
   }
   // 라운드517: 원 단위 예산('예산 5,000,000원')을 못 읽어 0이 됐다.
-  const won = t.match(/(?:예산|희망가|희망 금액)(?:은|는|이|가)?\s*(?:최대|최고)?\s*[:：]?\s*([\d,]{5,})\s*원/)
+  const won = t.match(/(?:예산|희망가|희망\s*금액)(?:은|는|이|가)?\s*(?:최대|최고)?\s*[:：]?\s*([\d,]{5,})\s*원/)
     || t.match(/([\d,]{5,})\s*원\s*(?:미만|이하|내외|정도|까지)/);
   if (won) {
     const parsedWon = parseManwonInput(`${won[1].replace(/,/g, '')}원`);
     if (parsedWon.ok) return cap(parsedWon.amount);
   }
-  const m = t.match(new RegExp(`(?:예산|희망가|희망 금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*${AMOUNT}`))
-    || t.match(new RegExp(`${AMOUNT}\\s*(?:미만|이하|내외|정도|까지)`));
+  // 라운드551: '희망금액 400만·최대 500만·1억2천 예산·400만원 생각'도 예산이다.
+  // 못 읽으면 예산 초과 견적에 초록 신호가 떴다.
+  const m = t.match(new RegExp(`(?:예산|희망가|희망\s*금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*${AMOUNT}`))
+    || t.match(new RegExp(`(?:최대|최고)\\s*${AMOUNT}`))
+    || t.match(new RegExp(`${AMOUNT}\\s*(?:예산|미만|이하|내외|정도|까지|생각)`));
   if (!m) return 0;
   const parsed = parseManwonInput(String(m[1]).replace(/\s+/g, ''));
   return parsed.ok ? cap(parsed.amount) : 0;
