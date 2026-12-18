@@ -83,8 +83,10 @@ export const TRADE_TITLE = {
 const SCOPE_TITLE = {
   demolition: '철거',
   groundwork: '기초·정지',
-  wallpaper: '도배·장판',
-  floor: '바닥',
+  // 라운드336: wallpaper 범위는 도배만 계산하는데 제목이 '도배·장판'이라
+  // 장판을 안 말한 현장(도배·페인트 등) 문서에 장판이 약속처럼 찍혔다.
+  wallpaper: '도배',
+  floor: '장판',
   paint: '도장',
   bathroom: '욕실',
   kitchen: '주방',
@@ -94,13 +96,17 @@ const SCOPE_TITLE = {
   electric: '전기·조명',
   window: '창호',
   film: '필름',
+  tilewaterproof: '타일·방수',
+  plumbing: '설비',
 };
 export function combinedTitle(scopes = []) {
   const names = scopes.filter((s) => SCOPE_TITLE[s]).map((s) => SCOPE_TITLE[s]);
   if (!names.length) return '전체 인테리어';
+  // 라운드336: 철거+도배+장판 3범위를 '전체 인테리어'로 부르면 욕실·주방까지
+  // 포함된 것으로 오해한다. 전체 인테리어는 범위가 넓을 때만 쓴다.
   const interiorish = scopes.some((s) => ['wallpaper', 'bathroom', 'kitchen', 'entrance'].includes(s));
-  if (interiorish && names.length >= 3) return '전체 인테리어';
-  return names.slice(0, 3).join('·');
+  if (interiorish && names.length >= 5) return '전체 인테리어';
+  return names.slice(0, 4).join('·');
 }
 
 // 현장 제목 자동 만들기 — 공종을 바꾸면 제목도 같이 맞춘다(사용자가 직접 고친 제목은 건드리지 않는다).

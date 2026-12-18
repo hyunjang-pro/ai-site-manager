@@ -89,7 +89,7 @@ for (const text of genericAdditive) {
 }
 // 단독 부분철거·시공 복합은 그대로
 probe('24평 바닥재 철거', 27, true, /^24평 장판 철거$/);
-probe('24평 철거 바닥재 새로 깔아주세요', 380, true, /바닥·철거/);
+probe('24평 철거 바닥재 새로 깔아주세요', 380, true, /장판·철거/); // 라운드336 floor 제목 장판으로 명시
 
 // ── C: 폐기물 책임·알선·관리실 — 151만 (14종) ──
 const wasteSelf = [
@@ -137,7 +137,7 @@ const furnitureKeep = [
 for (const text of furnitureKeep) probe(text, 243, true, /^24평 철거$/);
 // 단독 가구 폐기 요청은 기존 동작(폐기물 공종·규모 차단) 유지
 probe('소파 철거해주세요', 53, false, /폐기물 처리/);
-probe('침대 폐기물 처리해주세요', 53, false, /폐기물 처리/);
+probe('침대 폐기물 처리해주세요', 53, false, /가구·가전 폐기/); // 라운드327 가구·가전 폐기 제목
 
 // ── E: 정상 문장 과차단 방지 ──
 const normal = [

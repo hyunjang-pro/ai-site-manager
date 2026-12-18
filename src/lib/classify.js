@@ -64,6 +64,9 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 분류 가드 (라운드33): 무도장 업종의 '도장'을 페인트 품목으로 읽지 않고,
   // '원복' 약어를 원상복구로 읽는다. 부정 절단 뒤라 '원복은 안 해요'는 되살아나지 않는다.
   workText = expandRestoreAbbrev(maskMartialHall(workText));
+  // 라운드331: '새시'는 샷시의 흔한 표기 변형인데 사전에 없어 '새시 교체 24평'이
+  // 미분류 기본값(355만)으로 열렸다. 해석 글에서만 샷시로 맞춰 읽는다.
+  workText = workText.replace(/새시/g, '샷시');
   workText = workText
     .replace(/(\d+)\s*(칸|개|평|짝)\s*중\s*(?:에\s*)?(\d+)\s*\2\s*만/g, '$3$2만')
     .replace(/(한|두|세|네|다섯|여섯)\s*(칸|개)\s*중\s*(?:에\s*)?(한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b]}${u}만`)
@@ -413,6 +416,12 @@ export function classifyRequest(rawText = '', opts = {}) {
     hints.push('천장 텍스·슬레이트 — 석면 조사 대상인지 확인하세요.');
     survey.asbestosRisk = true;
   }
+  // 라운드331: '석면 철거 24평'이 일반 철거가(243만)로 그대로 열렸다. 석면을
+  // 명시한 현장은 조사·신고·전용 처리비가 붙어 일반 철거가와 다르다.
+  if (/석면/.test(contentT)) {
+    hints.push('석면이 명시된 현장 — 석면 조사·작업 신고와 전용 처리비가 필요합니다. 지금 금액은 일반 철거 기준이라 그대로 보내면 안 됩니다.');
+    survey.asbestosRisk = true;
+  }
   if (/누수|물이\s*샘|곰팡이|물\s*(?:이|가|좀)?\s*새/.test(contentT)) {
     hints.push('누수·곰팡이 — 방수 범위와 아래층 피해를 먼저 확인하세요.');
     survey.existingLeak = true;
@@ -651,12 +660,13 @@ export function classifyRequest(rawText = '', opts = {}) {
   // workText 기준이라 '후드 제외' 같은 문장은 건드리지 않는다.
   let forcedTitle = '';
   let forcedKnown = false;
+  let forcedScopeQuestion = '';
   let forcedFull = false;
   {
     const wt = workText.toLowerCase();
     const py = facts.pyung || (facts.sqm ? Math.round(facts.sqm / 3.3) : 0);
     const qtyAfter = (itemRe) => {
-      const m = wt.match(new RegExp(`(?:${itemRe})\\s*(?:교체|설치|제작|시공|이전|갈아|바꾸|새로)?\\s*(\\d+)\\s*(?:개|대|짝|틀|곳)`));
+      const m = wt.match(new RegExp(`(?:${itemRe})\\s*(?:교체|설치|제작|시공|이전|청소|세척|갈아|바꾸|새로)?\\s*(\\d+)\\s*(?:개|대|짝|틀|곳)`));
       const n = m ? Number(m[1]) : 1;
       return n >= 1 && n <= 50 ? n : 1;
     };
@@ -708,6 +718,15 @@ export function classifyRequest(rawText = '', opts = {}) {
       scopes.push('window');
       forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·창호' : '도배·창호'}`,
         '창호까지 함께 하는 현장으로 읽어 창호 금액을 넣었습니다 — 창 짝수·등급에 따라 금액이 달라지니 확인해 주세요.', true);
+    }
+    // 338 가전 청소 — '에어컨 청소 2대'가 철거(178만), '세탁기 청소'가 청소
+    // 인원 2명 확정(52만)으로 열리던 오분류. 가전 청소는 단독 수선으로 연다.
+    else if (/(?:에어컨|세탁기|건조기|냉장고|보일러|환풍기|후드)\s*(?:청소|세척)/.test(wt)
+      && !/철거|도배|장판|타일|욕실\s*(?:공사|리모델링)|주방\s*(?:공사|리모델링)|인테리어|이사\s*청소|입주\s*청소|준공\s*청소/.test(wt)) {
+      const item = (wt.match(/에어컨|세탁기|건조기|냉장고|보일러|환풍기|후드/) || ['가전'])[0];
+      const n = qtyAfter('에어컨|세탁기|건조기|냉장고|보일러|환풍기|후드');
+      force('repair', n, '개소', `${item} 청소 ${n}대`,
+        `${item} 청소만으로 읽어 대수 기준으로 계산합니다 — 분해 세척인지 필터 청소인지에 따라 금액이 달라지니 확인해 주세요.`, true);
     }
     // 323 청소 — 미분류 기본값(24평 355만)으로 열리던 과대. 청소 인원으로 환산한다.
     else if (['unclassified', 'custom'].includes(trade)
@@ -778,6 +797,162 @@ export function classifyRequest(rawText = '', opts = {}) {
       force('plumbing', 1, '개소', '정수기 설치 1개', '정수기 설치만으로 읽어 1개소 기준으로 계산합니다.');
     } else if (/오븐\s*(?:설치|교체)/.test(wt) && !/싱크대|주방\s*(?:공사|리모델링)|타일|철거/.test(wt)) {
       force('repair', 1, '개소', '오븐 설치 1개', '오븐만 설치하는 현장으로 읽었습니다 — 자재 등급에 따라 금액이 달라지니 확인해 주세요.', true);
+    }
+    // 332 욕실 부속 단독 — 거울·욕실장·선반·돔천장 하나가 욕실 전체(313만),
+    // 파티션이 복합(657만), 줄눈만이 욕실 1칸(389만)으로 열리던 과대.
+    else if (/(?:욕실\s*)?(?:거울|욕실장|슬라이드장|선반|돔천장|파티션)\s*(?:교체|설치|달아|갈아|바꾸|새로)/.test(wt)
+      && !/변기|세면대|타일|도기|수전|욕조|샤워부스|올수리|리모델링|철거|도배/.test(wt)) {
+      const item = (wt.match(/거울|욕실장|슬라이드장|선반|돔천장|파티션/) || ['욕실 부속'])[0];
+      const n = qtyAfter('거울|욕실장|슬라이드장|선반|돔천장|파티션');
+      force('repair', n, '개소', `${item} 교체 ${n}개`,
+        `${item}만 교체·설치하는 현장으로 읽었습니다 — 욕실 전체 공사가 아니라고 보고 개수 기준으로 계산합니다. 자재 등급에 따라 금액이 달라지니 확인해 주세요.`, true);
+    } else if (/줄눈/.test(wt) && !/타일\s*(?:시공|교체|공사)|도기|변기|세면대|올수리|리모델링|철거|도배/.test(wt)) {
+      const kans = Number((wt.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+)\s*칸/) || [])[1]) || 1;
+      force('repair', kans, '개소', `줄눈 시공 ${kans}칸`,
+        '줄눈만 시공하는 현장으로 읽어 칸수 기준으로 계산합니다 — 타일 교체까지면 금액이 달라지니 확인해 주세요.', true);
+      forcedScopeQuestion = '줄눈만 시공하는 것으로 읽었습니다. 타일 교체·방수까지인지, 줄눈만인지 확인해 주세요. 지금 금액은 줄눈만 기준입니다. 확인 전에는 견적을 보낼 수 없습니다.';
+    } else if (/실리콘\s*(?:재시공|교체|작업|보수)/.test(wt) && !/타일\s*(?:시공|교체)|변기|세면대|올수리|리모델링|철거|도배|창호|샷시/.test(wt)) {
+      force('repair', 1, '개소', '실리콘 재시공',
+        '실리콘 재시공만으로 읽어 1개소 기준으로 계산합니다 — 범위가 넓으면 개소수를 고쳐 주세요.', true);
+    }
+    // 333 주방 부속 단독 — 상부장·하부장·싱크볼 하나가 주방 전체(358만),
+    // 아일랜드 제작이 주방 전체로 열리던 과대.
+    else if (/(?:상부장|하부장|싱크볼)\s*(?:교체|설치|갈아|바꾸|새로)/.test(wt)
+      && !/싱크대\s*(?:교체|설치|전체|통째)|주방\s*(?:공사|리모델링|전체)|상판|타일|도배|철거/.test(wt)) {
+      const item = (wt.match(/상부장|하부장|싱크볼/) || ['주방 부속'])[0];
+      const n = qtyAfter('상부장|하부장|싱크볼');
+      force('repair', n, '개소', `${item} 교체 ${n}개`,
+        `${item}만 교체하는 현장으로 읽었습니다 — 주방 전체 공사가 아니라고 보고 개수 기준으로 계산합니다. 길이·자재에 따라 금액이 달라지니 확인해 주세요.`, true);
+    } else if (/아일랜드\s*(?:식탁\s*)?(?:제작|설치|만들)/.test(wt)
+      && !/싱크대\s*(?:교체|설치|전체)|주방\s*(?:공사|리모델링|전체)|타일|도배|철거|욕실/.test(wt)) {
+      force('carpentry', 1, '개소', '아일랜드 제작 1개',
+        '아일랜드 제작으로 읽어 개수 기준으로 계산합니다 — 크기·자재(상판 포함 여부)에 따라 금액이 크게 달라지니 답사 때 치수를 확인해 주세요.', true);
+    }
+    // 334 일상어 단독 품목 1 — 비데·수건걸이·휴지걸이·비디오폰·실링팬·매립등·
+    // 분배기·급탕기가 미분류 기본값(264만)으로 열리던 것.
+    else if (/(?:비데|수건걸이|휴지걸이)\s*(?:교체|설치|갈아|바꾸|새로)/.test(wt) && !otherWork.test(wt) && !/변기\s*(?:교체|설치)|세면대|타일/.test(wt)) {
+      const item = (wt.match(/비데|수건걸이|휴지걸이/) || ['욕실 부속'])[0];
+      const n = qtyAfter('비데|수건걸이|휴지걸이');
+      force('repair', n, '개소', `${item} 교체 ${n}개`, `${item}만 교체·설치하는 현장으로 읽어 개수 기준으로 계산합니다.`);
+    } else if (/(?:비디오폰|실링팬|매립등|간접조명)\s*(?:교체|설치|달아|갈아|바꾸|새로)/.test(wt) && !otherWork.test(wt)) {
+      const item = (wt.match(/비디오폰|실링팬|매립등|간접조명/) || ['조명'])[0];
+      const n = qtyAfter('비디오폰|실링팬|매립등|간접조명');
+      force('electric', n, '개소', `${item} 설치 ${n}개`, `${item}만 설치·교체하는 현장으로 읽어 개수 기준으로 계산합니다.`);
+    } else if (/(?:분배기|급탕기)\s*(?:교체|설치|갈아|바꾸|새로)/.test(wt) && !/배관\s*(?:공사|교체)|누수|보일러\s*(?:교체|설치)|타일|도배|철거/.test(wt)) {
+      const item = (wt.match(/분배기|급탕기/) || ['설비'])[0];
+      const n = qtyAfter('분배기|급탕기');
+      force('plumbing', n, '개소', `${item} 교체 ${n}개`, `${item}만 교체하는 현장으로 읽어 개수 기준으로 계산합니다.`);
+    }
+    // 335 일상어 단독 품목 2 — 대문·담장·울타리·캐노피·천장 공사·폐콘크리트가
+    // 미분류 기본값으로 열리던 것. 규모를 모르면 확인 필요로 연다.
+    else if (/대문\s*(?:교체|설치|달아|갈아|바꾸|새로)/.test(wt) && !otherWork.test(wt)) {
+      const n = qtyAfter('대문');
+      force('carpentry', n, '개소', `대문 교체 ${n}개`,
+        '대문만 교체하는 현장으로 읽어 개수 기준으로 계산합니다 — 크기·자재에 따라 금액이 달라지니 확인해 주세요.', true);
+    } else if (/(?:담장|울타리|캐노피|어닝)\s*(?:공사|설치|교체|시공|만들)/.test(wt) && !/철거|도배|타일|욕실|주방|인테리어/.test(wt)) {
+      const item = (wt.match(/담장|울타리|캐노피|어닝/) || ['외부 공사'])[0];
+      const meters = Number((wt.match(/(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/) || [])[1]) || 0;
+      force('carpentry', meters || '', meters ? 'm' : '모름', meters ? `${item} ${meters}m` : item,
+        meters ? `${item} 길이 기준으로 계산합니다 — 높이·자재에 따라 금액이 달라지니 확인해 주세요.`
+          : `${item} 공사 규모를 말하지 않아 금액은 가정한 추정입니다 — 길이(m)를 넣으면 금액이 맞아집니다.`, true);
+    } else if (/(?:석고보드|마이톤|텍스)?\s*천장\s*(?:공사|시공|교체)/.test(wt)
+      && !/철거|도배|장판|타일|욕실|주방|인테리어|리모델링/.test(wt)) {
+      force('carpentry', py || '', py ? '평' : '모름', py ? `${py}평 천장 공사` : '천장 공사',
+        py ? '천장 공사만으로 읽어 평수 기준으로 계산합니다 — 자재(석고·마이톤·텍스)와 기존 천장 철거 포함 여부에 따라 금액이 달라지니 확인해 주세요.'
+          : '천장 공사 규모를 말하지 않아 금액은 가정한 추정입니다 — 몇 평인지 넣으면 금액이 맞아집니다.', true);
+    } else if (/폐\s*콘크리트|폐콘크리트/.test(wt) && !/철거\s*\d+\s*평|도배|타일\s*시공/.test(wt)) {
+      const tons = Number((wt.match(/(\d+(?:\.\d+)?)\s*톤/) || [])[1]) || 0;
+      force('waste', tons || '', '톤', tons ? `폐콘크리트 ${tons}톤` : '폐콘크리트 수거',
+        tons ? '폐콘크리트 수거로 읽어 톤수 기준으로 계산합니다 — 상차 장비가 필요하면 금액이 달라집니다.'
+          : '폐콘크리트 수거로 읽었습니다 — 양(몇 톤)을 넣으면 금액이 확정됩니다.', true);
+    }
+    // 336 복합 소실 확장 — 도배와 함께 말한 타일·욕실·주방·전기·목공,
+    // 창호와 함께 말한 주방이 한쪽만으로 열리던 과소(324 확장, 어순 무관).
+    else if (py && trade === 'wallpaper' && /타일/.test(wt.replace(/데코타일/g, '')) && !/타일\s*철거|욕실|화장실/.test(wt)) {
+      const scopes = ['wallpaper'];
+      if (/장판|마루|바닥/.test(wt)) scopes.push('floor');
+      scopes.push('tilewaterproof');
+      forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·타일' : '도배·타일'}`,
+        '타일까지 함께 하는 현장으로 읽어 타일 금액을 넣었습니다 — 타일 면적에 따라 금액이 달라지니 확인해 주세요.', true);
+    } else if (py && trade === 'wallpaper' && /(?:욕실|화장실)/.test(wt) && !/욕실\s*철거|화장실\s*철거|(?:욕실|화장실)[^,.]{0,10}(?:있는|있어요|있습니다|있는\s*집)/.test(wt)) {
+      const scopes = ['wallpaper'];
+      if (/장판|마루|바닥/.test(wt)) scopes.push('floor');
+      scopes.push('bathroom');
+      forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·욕실' : '도배·욕실'}`,
+        '욕실까지 함께 하는 현장으로 읽어 욕실 금액을 넣었습니다 — 욕실 칸수를 말하지 않아 1칸 가정입니다. 실제 칸수가 다르면 금액이 달라지니 확인해 주세요.', true);
+      forcedScopeQuestion = '욕실 공사와 도배를 함께 하는 것으로 읽었습니다. 욕실 벽 도배만인지, 욕실 공사까지인지 확인해 주세요. 지금 금액은 욕실 공사 포함 기준입니다. 확인 전에는 견적을 보낼 수 없습니다.';
+    } else if (py && trade === 'wallpaper' && /(?:주방|부엌|싱크대)/.test(wt) && !/싱크대\s*철거|주방\s*철거|(?:주방|부엌)[^,.]{0,10}(?:있는|있어요|있습니다|있는\s*집)/.test(wt)) {
+      const scopes = ['wallpaper'];
+      if (/장판|마루|바닥/.test(wt)) scopes.push('floor');
+      scopes.push('kitchen');
+      forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·주방' : '도배·주방'}`,
+        '주방까지 함께 하는 현장으로 읽어 주방 금액을 넣었습니다 — 주방 길이를 말하지 않아 싱크대 3.2m 가정입니다. 실제 길이가 다르면 금액이 달라지니 확인해 주세요.', true);
+      forcedScopeQuestion = '주방 공사와 도배를 함께 하는 것으로 읽었습니다. 주방 벽 도배만인지, 싱크대 교체까지인지 확인해 주세요. 지금 금액은 주방 공사 포함 기준입니다. 확인 전에는 견적을 보낼 수 없습니다.';
+    } else if (py && trade === 'wallpaper' && /(?:전기(?!\s*(?:요금|세|료))|배선|조명\s*공사)/.test(wt)) {
+      const scopes = ['wallpaper'];
+      if (/장판|마루|바닥/.test(wt)) scopes.push('floor');
+      scopes.push('electric');
+      forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·전기' : '도배·전기'}`,
+        '전기 공사까지 함께 하는 현장으로 읽어 전기 금액을 넣었습니다 — 배선 범위에 따라 금액이 달라지니 확인해 주세요.', true);
+    } else if (py && trade === 'wallpaper' && /(?:목공|몰딩|걸레받이)/.test(wt) && !/몰딩\s*철거/.test(wt)) {
+      const scopes = ['wallpaper'];
+      if (/장판|마루|바닥/.test(wt)) scopes.push('floor');
+      scopes.push('carpentry');
+      forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·목공' : '도배·목공'}`,
+        '목공까지 함께 하는 현장으로 읽어 목공 금액을 넣었습니다 — 목공 범위에 따라 금액이 달라지니 확인해 주세요.', true);
+    } else if (py && trade === 'window' && /(?:주방|부엌|싱크대)/.test(wt) && !/싱크대\s*철거|주방\s*철거/.test(wt)) {
+      forceCombined(['kitchen', 'window'], `${py}평 주방·창호`,
+        '주방과 창호를 함께 하는 현장으로 읽었습니다 — 주방 길이를 말하지 않아 싱크대 3.2m 가정입니다. 실제 길이가 다르면 금액이 달라지니 확인해 주세요.', true);
+    }
+    // 337 개수 오독 — 손잡이 개수가 m로, 창 개수가 규모 미정으로, 마대 포대수가
+    // 양 미정으로 열리던 것. 인터폰·도어락·붙박이장은 1개 함의로 연다.
+    else if (/손잡이\s*(?:교체|설치|갈아|바꾸)/.test(wt) && !otherWork.test(wt)) {
+      const n = qtyAfter('손잡이');
+      force('carpentry', n, '개소', `손잡이 교체 ${n}개`, '손잡이만 교체하는 현장으로 읽어 개수 기준으로 계산합니다.');
+    } else if (trade === 'window' && /(?:창문|창)\s*(?:교체|설치)/.test(wt) && /\d+\s*개/.test(wt) && !py) {
+      const n = Number((wt.match(/(\d+)\s*개/) || [])[1]) || 1;
+      force('window', n, '짝', `창 교체 ${n}짝`, '창 개수를 짝수로 읽어 계산합니다 — 창 크기가 크면 금액이 달라지니 확인해 주세요.', true);
+    } else if (/마대/.test(wt) && /\d+\s*(?:포대|자루|개)/.test(wt) && !/철거|도배|타일|인테리어/.test(wt)) {
+      const bags = Number((wt.match(/(\d+)\s*(?:포대|자루|개)/) || [])[1]) || 0;
+      const tons = Math.max(0.5, Math.round(bags * 0.02 * 2) / 2);
+      force('waste', tons, '톤', `폐기물 마대 ${bags}포대`,
+        `마대 ${bags}포대를 약 ${tons}톤으로 추정해 계산했습니다(포대당 약 20kg 가정) — 실제 무게가 다르면 금액이 달라지니 확인해 주세요.`, true);
+    } else if (/(?:인터폰|도어락|붙박이장)\s*(?:교체|설치|제작|달아|갈아|바꾸|새로)/.test(wt)
+      && !/도배|장판|타일|싱크대|욕실|주방|창호|샷시|철거|리모델링|인테리어|몰딩|가벽|칸막이|페인트|방수|단열|미장/.test(wt) && !py) {
+      const item = (wt.match(/인터폰|도어락|붙박이장/) || ['품목'])[0];
+      const n = qtyAfter('인터폰|도어락|붙박이장');
+      const implied = !/\d+\s*(?:개|대|짝|틀|곳)/.test(wt);
+      force(item === '인터폰' ? 'electric' : 'carpentry', n, '개소', `${item} ${item === '붙박이장' ? '설치' : '교체'} ${n}개`,
+        implied ? `${item} 1개로 잡았습니다. 2개 이상이거나 크기가 크면 개수를 적어 주세요.`
+          : `${item}만 ${item === '붙박이장' ? '설치' : '교체'}하는 현장으로 읽어 개수 기준으로 계산합니다.`, implied);
+    }
+    // 338 제거는 철거다 — 도배지·필름 제거가 시공 복합(236~290만)으로 열리던 것.
+    else if (/(?:도배지|벽지|필름|시트지)\s*(?:제거|뜯어|떼어)/.test(wt)
+      && !/도배|필름\s*시공|인테리어|리모델링/.test(wt.replace(/(?:도배지|벽지|필름|시트지)\s*(?:제거|뜯어|떼어)[^,.]*/g, ''))) {
+      const item = (wt.match(/도배지|벽지|필름|시트지/) || ['마감재'])[0];
+      force('demolition', py || '', py ? '평' : '모름', py ? `${py}평 ${item} 제거` : `${item} 제거`,
+        py ? `${item} 제거만으로 읽어 평수 기준으로 계산합니다 — 새 시공까지면 금액이 달라지니 확인해 주세요.`
+          : `${item} 제거만으로 읽었습니다 — 몇 평인지 넣으면 금액이 맞아집니다.`, true);
+    }
+    // 339 부분 공간+평수 — '안방 거실 도배 24평'이 집 전체(105만)로,
+    // '거실 주방 도배'가 규모 미정으로, '원룸 도배 장판'이 큰 기본값으로 열리던 과대.
+    else if (trade === 'wallpaper' && py && !/전체|집\s*전부|모두|전부|철거/.test(wt)
+      && /(?:안방|거실|작은방|아이방)/.test(wt) && !/(?:욕실|화장실|주방|싱크대|창호|샷시|타일)/.test(wt)) {
+      const roomPy = [['안방', 5], ['거실', 8], ['작은방', 4], ['아이방', 4]].filter(([name]) => wt.includes(name));
+      const est = roomPy.reduce((s, [, v]) => s + v, 0);
+      if (est && est < py) {
+        const kinds = /도배|벽지/.test(wt) ? '도배' : /장판/.test(wt) ? '장판' : /마루/.test(wt) ? '마루' : '도배';
+        force('wallpaper', est, '평', `${roomPy.map(([name]) => name).join('·')} ${kinds}`,
+          `${roomPy.map(([name]) => name).join('·')}만으로 읽어 약 ${est}평으로 추정했습니다(${py}평은 집 전체 면적으로 봤습니다) — 집 전체면 전체 평수를 적어 주세요.`, true);
+      }
+    } else if (trade === 'wallpaper' && !py && /거실/.test(wt) && /(?:주방|부엌)/.test(wt)
+      && /도배|벽지/.test(wt) && !/(?:욕실|화장실|싱크대|창호|샷시|타일|철거)/.test(wt)) {
+      force('wallpaper', 11, '평', '거실·주방 도배',
+        '거실·주방만 도배로 읽어 약 11평으로 추정했습니다 — 집 전체면 전체 평수를 적어 주세요.', true);
+    } else if (trade === 'wallpaper' && !py && /원룸/.test(wt) && !/(?:욕실|화장실|주방|싱크대|창호|샷시|타일|철거|인테리어)/.test(wt)) {
+      const kinds = /도배|벽지/.test(wt) && /장판|마루/.test(wt) ? '도배·장판' : /장판/.test(wt) ? '장판' : '도배';
+      force('wallpaper', 7, '평', `원룸 ${kinds}`,
+        '원룸으로 읽어 약 7평으로 추정했습니다 — 실제 평수가 다르면 평수를 고쳐 주세요.', true);
     }
     // 328 부분 공간 도배·장판·마루 — 방 하나가 집 전체 기본값으로 열리던 과대 (317 확장)
     else if (trade === 'wallpaper' && !/전체|집\s*전부|모두|전부|철거/.test(wt)) {
@@ -1127,6 +1302,17 @@ export function classifyRequest(rawText = '', opts = {}) {
     patch.scopeCheck = { question: "'빈집' 철거라고 하셨는데, 건물째 뜯는 건지 실내만 철거하는 건지 확인해 주세요. 지금 금액은 실내 철거 기준입니다. 건물째 철거면 1단계에서 건물 전체 해체로 바꿔 주세요. 확인 전에는 견적을 보낼 수 없습니다.", signals: ['structural:빈집'] };
     hints.push('빈집 철거 — 건물째인지 실내만인지 확인 필요 (지금 금액은 실내 기준)');
   }
+  // 석면 명시 현장 (라운드331) — 일반 철거가로 확정해 보내지 않게 확인 게이트로 닫는다.
+  if (!patch.scopeCheck && /석면/.test(text) && trade === 'demolition') {
+    patch.scopeCheck = { question: '석면이 있는 현장입니다. 석면 조사·작업 신고를 했는지, 석면 전용 처리비가 포함인지 확인해 주세요. 지금 금액은 일반 철거 기준입니다. 확인 전에는 견적을 보낼 수 없습니다.', signals: ['asbestos:explicit'] };
+  }
+  // 미분류 개방 차단 (라운드331 P0) — 공종을 못 잡았는데 평수만 있으면
+  // '천장 공사 24평'·'베란다 확장 24평'이 미분류 기본값 355만으로 문서 게이트까지
+  // 통과해 그대로 보낼 수 있었다. 공종 미정은 규모와 무관하게 확인 게이트로 닫는다.
+  if (!patch.scopeCheck && trade === 'unclassified') {
+    patch.scopeCheck = { question: '어떤 공사인지 자동으로 잡지 못했습니다. 아래 후보에서 공종을 골라 주세요. 지금 금액은 공종·범위를 가정한 추정이라 그대로 보내면 안 됩니다. 확인 전에는 견적을 보낼 수 없습니다.', signals: ['unclassified:gate'] };
+    patch.needsCheck = true;
+  }
   // 재설치 요청 (라운드23) — 간판 재설치를 우리에게 맡기는 말은 철거 가격에 없는
   // 별도 작업이라, 도장·철거 복합 가격으로 열지 않고 확인 게이트로 닫는다.
   if (!patch.scopeCheck && /(?:재설치|다시\s*설치|이전\s*설치)(?:해\s*주세요|해주세요|해줘|부탁)/.test(text)) {
@@ -1253,6 +1439,9 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 손님 문자에 '후드는 기존 것 사용'으로 반영한다 (라운드17 정확반영)
   if (trade === 'kitchen' && /후드[^,.]{0,12}(?:기존|재사용|그대로|쓸게요|사용)/.test(text)) {
     hints.push("'후드'는 기존 것을 쓰는 것으로 읽었습니다 — 지금 금액은 후드 교체 없이 잡았고, 손님 문자에도 그렇게 적었습니다.");
+  }
+  if (!patch.scopeCheck && forcedScopeQuestion) {
+    patch.scopeCheck = { question: forcedScopeQuestion, signals: ['forced:scope-confirm'] };
   }
   if (patch.scopeCheck) patch.needsCheck = true;
   // 문의·상담·점검만 — 공종을 지어내지 않고 후보를 골라 달라고 안내한다

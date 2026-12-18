@@ -1125,6 +1125,29 @@ export function computeEstimate(c, opts = {}) {
     if (doorMat) items.push({ id: 'mat_door', category: '자재', name: `경량 도어·문틀 (${doors}개)`, detail: `도어 세트·경첩·손잡이 · 개당 ${P.doorEach}만`, amount: doorMat });
     if (wasteCost) items.push({ id: 'waste', category: '폐기물', name: '자재 자투리·포장재 반출', detail: `마대 2~3개 · ${wasteCost}만`, amount: wasteCost });
     if (consum) items.push({ id: 'equip', category: '장비', name: '소모품·공구', detail: '마대·피스·커터·보호구', amount: consum });
+  } else if (trade === 'carpentry' && /천장\s*(?:공사|시공|교체)|석고보드|마이톤/.test(ownNotes)
+    && !/가벽|칸막이|문틀|현관문|중문|방문|가구|데크/.test(ownNotes)) {
+    // 천장 공사 (라운드335) — 목공 일반 단가(평×1.5m 환산)는 문·가구 기준이라
+    // 천장에 대면 24평 466만으로 몇 배가 된다. 천장은 면적 기준: 목수 하루
+    // 8평, 자재 평당 2만으로 잡는다(잠정 — 완료 현장 실측으로 재보정).
+    const ceilPy = Math.max(1, toPyung(sizeVal, sizeUnit, 10));
+    const ceilDays = Math.max(0.5, Math.round((ceilPy / 8) * 10) / 10);
+    const laborCost = Math.round(ceilDays * getRate(rates, ['labor', 'carpenter'], 30));
+    const matCost = Math.round(ceilPy * 2);
+    crewDays += ceilDays;
+    workDays = Math.max(1, Math.ceil(ceilDays));
+    laborTotal += laborCost;
+    materialTotal += matCost;
+    targetSummary = `천장 공사 ${ceilPy}평 · 목수 ${ceilDays}일 (자재·기존 천장 철거 포함 여부 확인 필요)`;
+    items.push(
+      { id: 'labor', category: '노무', name: `천장 시공 (${ceilPy}평)`, detail: `목수 ${ceilDays}일 × ${getRate(rates, ['labor', 'carpenter'], 30)}만 (하루 8평, 잠정)`, amount: laborCost },
+      { id: 'mat', category: '자재', name: '천장 자재', detail: `석고·마이톤·텍스 등 평당 2만 × ${ceilPy}평 (잠정)`, amount: matCost }
+    );
+    if (laborCost + matCost < MATERIAL_RATES.carpentry.minimum) {
+      const gap = Math.round(MATERIAL_RATES.carpentry.minimum - (laborCost + matCost));
+      items.push({ id: 'min_floor', category: '추가(현장)', name: '최소 출동비', detail: '이동·공구·마감', amount: gap });
+      laborTotal += gap;
+    }
   } else if (trade === 'carpentry' && /몰딩|걸레받이/.test(ownNotes)
     && !/문틀|현관문|중문|방문|가벽|칸막이|가구|데크|이보드|단열|결로/.test(ownNotes)) {
     // 몰딩만 시공 (라운드34) — 목공 일반 단가(m당 자재 4만+노무 5만)는 문·가구
