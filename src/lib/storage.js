@@ -408,7 +408,7 @@ export function sanitizeStoredCase(c, rates) {
   const sizeN = Number(merged.sizeValue);
   merged.sizeValue = merged.sizeValue === '' || merged.sizeValue === null || merged.sizeValue === undefined || !Number.isFinite(sizeN) || sizeN <= 0
     ? ''
-    : String(Math.min(sizeN, 100000));
+    : String(Math.min(sizeN, 10000)); // 라운드307: 10만평 같은 오타 규모 상한
   if (!merged.sizeValue) merged.sizeUnknown = true;
   // surveyAmounts·paymentPlan 안의 비유한 숫자도 걷어낸다
   Object.keys(merged.surveyAmounts).forEach((k) => {
@@ -535,6 +535,7 @@ export function sanitizeStoredCase(c, rates) {
   if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;
   if (!TRADES[merged.trade]) merged.trade = 'unclassified';
   if (!merged.title || typeof merged.title !== 'string') merged.title = '이름 없는 현장';
+  merged.title = merged.title.slice(0, 120); // 라운드307: 깨진 백업의 거대 제목이 목록을 밀어내지 않게
   const validISODate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
   ['startDate', 'contractDate', 'completedDate', 'quoteIssuedAt'].forEach((k) => {
     if (merged[k] && !validISODate(merged[k])) merged[k] = '';
@@ -570,7 +571,8 @@ export function sanitizeStoredCase(c, rates) {
   merged.accessLog = normalizeAccessLog(merged.accessLog);
   merged.deliveryLog = normalizeDeliveryLog(merged.deliveryLog);
   merged.thanksSentDate = normalizeThanksSentDate(merged.thanksSentDate);
-  if (Number(merged.workDays) > 365) merged.workDays = '';
+  // 라운드307: 음수·0 작업일수도 비운다 — 하루 수익·일정 계산이 뒤집히지 않게
+  if (merged.workDays !== '' && merged.workDays != null && !(Number(merged.workDays) > 0 && Number(merged.workDays) <= 365)) merged.workDays = '';
   // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
   // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
   merged.scheduleEdit = { ...base.scheduleEdit, ...merged.scheduleEdit };

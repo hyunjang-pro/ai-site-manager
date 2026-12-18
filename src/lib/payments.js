@@ -164,9 +164,13 @@ export function setPaidTotal(log, total, date = '') {
 const KOR_DIGIT_WORD = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
 export function normalizeKorAmountText(text = '') {
   return String(text || '')
+    // 라운드306: '천이백만원'(1200만)·'천백만원'·'억이천'처럼 1을 생략한
+    // 표기가 거절돼 입금 기록이 막혔다. 단위 앞 생략된 1을 먼저 채운다.
+    .replace(/(?<=^|\s|억|만|천)(천|백)(?=[일이삼사오육칠팔구천백\d]|만)/g, (m, unit) => `1${unit}`)
+    .replace(/^억(?=[일이삼사오육칠팔구\d])/, '1억')
     .replace(/([일이삼사오육칠팔구])(?=[십백천만억])/g, (m, w) => String(KOR_DIGIT_WORD[w]))
     .replace(/(\d)십(\d)(?=만)/g, (m, a, b) => String(Number(a) * 10 + Number(b)))
-    .replace(/(^|[^\d])(십|백|천)(?=만|억)/g, (m, pre, unit) => `${pre}${{ 십: 10, 백: 100, 천: 1000 }[unit]}`);
+    .replace(/(^|[^\d천백억만])(십|백|천)(?=만|억)/g, (m, pre, unit) => `${pre}${{ 십: 10, 백: 100, 천: 1000 }[unit]}`);
 }
 
 // 금액 입력 파싱 — "1,000,000"·"100만원"·"100"을 모두 만원 숫자로 읽는다.

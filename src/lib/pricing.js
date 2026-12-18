@@ -979,8 +979,12 @@ export function computeEstimate(c, opts = {}) {
   } else if (trade === 'window') {
     const W = MATERIAL_RATES.window;
     // 창호는 '평'보다 ㎡로 말하는 현장이 많다 — 규모 미입력이면 발코니 1~2짝(6㎡) 기준
+    // 라운드301: '24평 샷시 교체'의 평은 집 면적이다. 바닥 전체를 창면적으로
+    // 계산해 3,181만이 나오던 것을 창면적 추정(바닥의 약 1/4)으로 바꾼다.
+    // 풀 실사례 24평 창호 800~900만·33평 1,100~1,200만과 맞춘다. 40㎡ 넘는
+    // ㎡ 입력(84타입 등)도 집 면적으로 본다 — 실제 창면적이면 짝수로 다시 입력.
     const area =
-      sizeVal > 0 ? (sizeUnit === '㎡' ? Math.max(1, capQty(sizeVal, 3300)) : sizeUnit === '짝' ? Math.max(1, capQty(sizeVal, 200) * 2) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 2) * 3.3).toFixed(1))) : 6;
+      sizeVal > 0 ? (sizeUnit === '㎡' ? Math.max(1, capQty(sizeVal > 40 ? sizeVal * 0.25 : sizeVal, 3300)) : sizeUnit === '짝' ? Math.max(1, capQty(sizeVal, 200) * 2) : Math.max(1, +(toPyung(sizeVal, sizeUnit, 2) * 3.3 * 0.25).toFixed(1))) : 6;
     const windowPerSqm = getRate(rates, ['window', 'perSqm'], W.matPerSqm);
     const product = Math.round(area * windowPerSqm);
     const removal = getRate(rates, ['window', 'removal'], W.removal);

@@ -146,7 +146,9 @@ function chooseTrade(parsed, mode, text) {
   // 서로 다른 일을 뜯고 새로 하는 것이면 복합이다 (칸막이 철거 + 페인트·바닥)
   const removeItems = unique(removeOps.map((o) => o.itemId));
   const buildItems = unique(buildOps.map((o) => o.itemId));
-  const separateRemoval = removeOps.length > 0 && (removeOps.some((o) => o.itemId === 'whole') || removeItems.some((id) => !buildItems.includes(id)));
+  // 라운드302: 곰팡이 제거는 도배 바탕 작업이지 별도 철거가 아니다 —
+  // '곰팡이 제거 도배 24평'이 복합 413만으로 부풀던 것을 막는다.
+  const separateRemoval = removeOps.length > 0 && (removeOps.some((o) => o.itemId === 'whole') || removeItems.some((id) => id !== 'mold' && !buildItems.includes(id)));
   if (removeOps.length && buildOps.length && separateRemoval) return 'combined';
   if (realScopes.length >= 2) {
     const craftOnly = realScopes.every((sc) => ['carpentry', 'window', 'repair'].includes(sc));

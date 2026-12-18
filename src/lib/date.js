@@ -45,7 +45,9 @@ function isoFromUTC(t) {
 // YYYY-MM-DD 문자열에 일수를 더한다 (달력 기준)
 export function addDaysISO(iso, days = 0) {
   const t = parseISO(iso);
-  if (t === null) return iso;
+  // 라운드309: 없는 날짜(2월 30일)를 그대로 돌려주면 종료일·유효기간으로
+  // 문서에 나간다. 빈 값으로 돌려 '날짜 확인 필요' 경로를 타게 한다.
+  if (t === null) return '';
   // 라운드263: 비유한·과대 일수가 'NaN-NaN-NaN'·연도 99999 종료일로 나가지 않게
   const d = Number(days);
   const safe = Number.isFinite(d) ? Math.min(3650, Math.max(-3650, Math.round(d))) : 0;

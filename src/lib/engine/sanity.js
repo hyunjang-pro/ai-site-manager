@@ -131,11 +131,13 @@ export const MARKET_BANDS = {
     basis: '20㎡ 50~72만 · 상가 40㎡ 90~130만',
     range: ({ n }) => ({ min: atLeast(30, 1.8, n), low: atLeast(45, 2.5, n), high: atLeast(90, 4.5, n), max: atLeast(150, 7, n), avg: atLeast(65, 3.5, n) }),
   },
-  // 창호 — 발코니 6㎡ 시스템창 150~210만 · 12㎡ 교체 300~390만 (철거·방충망 포함 시 220~420만)
+  // 창호 — 풀 실사례 24평 전체 800~900만 · 33평 1,100~1,200만 (라운드301).
+  // 창면적 기준 총액 ㎡당 40만 안팎이라 옛 계수(20~35)로는 앱 견적이 늘
+  // '시세보다 비쌈'으로 떴다. 실사례 총액에 맞춰 계수를 올린다.
   window: {
     name: '창호',
-    basis: '발코니 6㎡ 150~210만 · 12㎡ 300~390만',
-    range: ({ n }) => ({ min: atLeast(60, 12, n), low: atLeast(110, 20, n), high: atLeast(240, 35, n), max: atLeast(380, 50, n), avg: atLeast(170, 27, n) }),
+    basis: '24평 전체 창호 800~900만 · 33평 1,100~1,200만 (수집 실사례)',
+    range: ({ n }) => ({ min: atLeast(60, 20, n), low: atLeast(150, 32, n), high: atLeast(280, 48, n), max: atLeast(420, 65, n), avg: atLeast(210, 40, n) }),
   },
   // 부분 수선 — 문틀 1개소 15~25만 · 실리콘·타일 보수 3개소 28~45만 · 방충망 짝당 3.5만+시공 ·
   // 중문 3연동 55~150만 · 도장은 ㎡당 0.4~2만(20평 벽·천장 수성 143만, 외벽 발수 246만)
@@ -292,7 +294,8 @@ export function bandScale(trade, ctx = {}) {
     case 'window':
     case 'film':
     case 'groundwork': {
-      const a = has ? capN(unit === '㎡' ? raw : trade === 'window' && unit === '짝' ? capN(raw, 200) * 2 : p * 3.3, 3300) : trade === 'window' ? 6 : 20;
+      // 라운드301: 창호 평·큰 ㎡는 집 면적 — 시세 밴드도 창면적(바닥 1/4)으로 본다
+      const a = has ? capN(unit === '㎡' ? (trade === 'window' && raw > 40 ? raw * 0.25 : raw) : trade === 'window' && unit === '짝' ? capN(raw, 200) * 2 : trade === 'window' ? p * 3.3 * 0.25 : p * 3.3, 3300) : trade === 'window' ? 6 : 20;
       return { n: a, unit: '㎡', label: `${R(a)}㎡` };
     }
     case 'carpentry': {
