@@ -18,7 +18,8 @@ export function yearlyTaxSummary(rows = [], year = '') {
   const list = (Array.isArray(rows) ? rows : [])
     .filter((c) => c?.taxInvoice && (!year || taxYearOf(c) === String(year)))
     .map((c) => {
-      const total = Math.max(0, Number(c?._calc?.finalPrice) || 0);
+      const rawTotal = Number(c?._calc?.finalPrice);
+      const total = Number.isFinite(rawTotal) ? Math.min(1e7, Math.max(0, rawTotal)) : 0; // 라운드289 비유한 방어
       const supply = c?.includeVat ? Math.round((total / 1.1) * 10) / 10 : total;
       const vat = c?.includeVat ? Math.round((total - supply) * 10) / 10 : Math.round(total * 0.1 * 10) / 10;
       return { title: c?.title || '현장', date: c?.completedDate || c?.contractDate || caseMonthDate(c) || '', supply, vat, total: supply + vat };

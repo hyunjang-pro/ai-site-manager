@@ -169,9 +169,20 @@ export function parseManwonInput(raw) {
     .trim();
   if (!s) return { ok: false, reason: '금액을 적어주세요.' };
   let n = null;
+  // 라운드288: 부모님이 실제로 적는 '2천5백만원'·'1억2천5백만원'·
+  // '100만5000원'이 거절돼 입금 기록이 막혔다.
+  const cheonBaek = s.match(/^(?:(\d+(?:\.\d+)?)억)?(\d+(?:\.\d+)?)천(\d+(?:\.\d+)?)백만원?$/);
+  const manWonTail = s.match(/^(\d+(?:\.\d+)?)만(\d{1,4})원$/);
+  if (cheonBaek) {
+    n = Number(cheonBaek[1] || 0) * 10000 + Number(cheonBaek[2]) * 1000 + Number(cheonBaek[3]) * 100;
+  } else if (manWonTail) {
+    n = Number(manWonTail[1]) + Number(manWonTail[2]) / 10000;
+  }
   // 억·천만·백만·만·천 복합 표기 (예: 1억2천, 1억2000만, 120만5천원, 2천만원)
-  const combo = s.match(/^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)천만)?(?:(\d+(?:\.\d+)?)백만)?(?:(\d+(?:\.\d+)?)십만)?(?:(\d+(?:\.\d+)?)만)?(?:(\d+(?:\.\d+)?)천)?(?:(\d+(?:\.\d+)?)백)?원?$/);
-  if (combo && combo.slice(1).some((v) => v !== undefined) && /[억천만]/.test(s)) {
+  const combo = n === null ? s.match(/^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)천만)?(?:(\d+(?:\.\d+)?)백만)?(?:(\d+(?:\.\d+)?)십만)?(?:(\d+(?:\.\d+)?)만)?(?:(\d+(?:\.\d+)?)천)?(?:(\d+(?:\.\d+)?)백)?원?$/) : null;
+  if (n !== null) {
+    // 위에서 읽은 표기 그대로 쓴다
+  } else if (combo && combo.slice(1).some((v) => v !== undefined) && /[억천만]/.test(s)) {
     // "1억2천"의 천은 천만, "120만5천"의 천은 천원이다 — 만 단위가 이미 나왔는지가 기준.
     const manSeen = combo[2] !== undefined || combo[3] !== undefined || combo[4] !== undefined || combo[5] !== undefined;
     const bigTail = combo[1] !== undefined && !manSeen; // 억 뒤 만 생략 표기만 천만·백만으로 읽는다

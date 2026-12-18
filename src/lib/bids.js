@@ -59,18 +59,27 @@ export function bidRegionLabel(bid) {
 
 export function wonText(n) {
   // 라운드253: Infinity가 'Infinity억'으로 표시되지 않게 유한값만
+  // 라운드286: 음수(손해)가 '-50,000,000'으로 길게 나가고 억 단위도 어긋났다
   const raw = Number(n);
   const v = Number.isFinite(raw) ? raw : 0;
-  if (v >= 100000000) return `${(v / 100000000).toFixed(2)}억`;
-  if (v >= 10000) return `${Math.round(v / 10000).toLocaleString('ko-KR')}만`;
-  return `${v.toLocaleString('ko-KR')}`;
+  const sign = v < 0 ? '-' : '';
+  const a = Math.abs(v);
+  if (a >= 100000000) return `${sign}${(a / 100000000).toFixed(2)}억`;
+  if (a >= 10000) return `${sign}${Math.round(a / 10000).toLocaleString('ko-KR')}만`;
+  return `${sign}${a.toLocaleString('ko-KR')}`;
 }
 
 // 투찰가 미리보기 — 사용자가 정한 기준: 추정가격 × 88%, 낙찰하한 87.745%
 export function bidPreview(bid) {
-  const est = Number(bid?.price) || 0;
+  // 라운드286: 깨진 공고 값(Infinity·음수·원가율 200%)이 남는 돈 NaN·
+  // 거짓 이익으로 표시되지 않게 유한·범위 안 값만 쓴다.
+  const estRaw = Number(bid?.price);
+  const est = Number.isFinite(estRaw) && estRaw > 0 ? Math.min(estRaw, 1e12) : 0;
   // 공공공사는 낙찰가의 88~93%가 실제 원가로 나가는 경우가 많다 — 넉넉히 잡는다.
-  const ratio = Number(bid?.costRatio) || (bid?.trade === '폐기물' ? 0.93 : 0.88);
+  const ratioRaw = Number(bid?.costRatio);
+  const ratio = Number.isFinite(ratioRaw) && ratioRaw > 0
+    ? Math.min(1.5, Math.max(0.5, ratioRaw))
+    : (bid?.trade === '폐기물' ? 0.93 : 0.88);
   const bidPrice = Math.round(est * 0.88);
   const floor = Math.round(est * 0.87745);
   const cost = Math.round(bidPrice * ratio);

@@ -951,17 +951,20 @@ export function dispatchMessage(c, calc) {
   const lift = c?.lifting || {};
   const start = c?.startDate || c?.dispatch?.date || '';
   const dateText = start ? korDateLabel(start) : '날짜 미정';
-  const time = c?.dispatch?.time || '08:00';
+  // 라운드287: 깨진 저장값 25:70·99:99가 인부 문자에 그대로 나갔다
+  const okTime = (v) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})$/); return m && Number(m[1]) <= 23 && Number(m[2]) <= 59 ? `${String(Number(m[1])).padStart(2, '0')}:${m[2]}` : ''; };
+  const time = okTime(c?.dispatch?.time) || '08:00';
   const place = String(c?.location || '').trim() || placeOf(c);
   const sup = getSupplier();
   const contact = String(sup.phone || '').trim();
   const meeting = String(c?.dispatch?.meeting || '').trim();
   const parking = String(c?.dispatch?.parking || '').trim();
   // 인부가 제일 궁금해하는 것 — 종료 시간·일당·지급일. 적어 둔 것만 넣고 지어내지 않는다 (라운드11)
-  const endTime = String(c?.dispatch?.endTime || '').trim();
+  const endTime = okTime(c?.dispatch?.endTime);
   const dayPay = Number(c?.dispatch?.dayPay) > 0 ? Math.min(200, Math.round(Number(c.dispatch.dayPay) * 10) / 10) : 0; // 라운드247: 22.5만원이 23만원으로 바뀌지 않게
   const payDay = String(c?.dispatch?.payDay || '').trim();
-  const floorText = lift.floor ? `지상 ${lift.floor}층` : '층수 확인 필요';
+  const floorNum = Number(lift.floor);
+  const floorText = Number.isFinite(floorNum) && floorNum >= 1 && floorNum <= 100 ? `지상 ${Math.round(floorNum)}층` : '층수 확인 필요';
   const eveText =
     lift.elevator === 'yes'
       ? '엘리베이터 사용'
@@ -1079,7 +1082,9 @@ export function constructionNotice(c, calc) {
   const days = sched.calendarDays;
   const end = start ? addDaysISO(start, days - 1) : '';
   const place = placeOf(c);
-  const time = c?.dispatch?.time || '08:00';
+  // 라운드287: 깨진 저장값 25:70·99:99가 인부 문자에 그대로 나갔다
+  const okTime = (v) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})$/); return m && Number(m[1]) <= 23 && Number(m[2]) <= 59 ? `${String(Number(m[1])).padStart(2, '0')}:${m[2]}` : ''; };
+  const time = okTime(c?.dispatch?.time) || '08:00';
   // 라운드156: 종료 시간을 정해 둬도 안내문은 17:00 고정이라 이웃과 약속이 어긋났다
   const rawEnd = String(c?.dispatch?.endTime || '').trim();
   const endTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawEnd) && rawEnd > time ? rawEnd : '17:00';

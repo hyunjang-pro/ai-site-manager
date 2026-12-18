@@ -227,7 +227,8 @@ export default function App() {
       cases: prev.cases.map((c) => {
         if (c.id !== id) return c;
         const next = mergeCasePatch(c, patch);
-        return { ...next, updatedAt: kstToday() };
+        // 라운드283: 같은 날 수정 순서가 목록에 반영되게 시각까지 기록
+        return { ...next, updatedAt: new Date().toISOString() };
       }),
     }));
   }, []);

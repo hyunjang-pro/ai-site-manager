@@ -540,6 +540,11 @@ export function sanitizeStoredCase(c, rates) {
     if (merged[k] && !validISODate(merged[k])) merged[k] = '';
   });
   if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
+  // 라운드287: 깨진 출근·종료 시각이 저장본에 남아 인부 문자에 나가지 않게
+  ['time', 'endTime'].forEach((k) => {
+    const m = String(merged.dispatch?.[k] || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (merged.dispatch?.[k] && !(m && Number(m[1]) <= 23 && Number(m[2]) <= 59)) merged.dispatch[k] = k === 'time' ? '08:00' : '';
+  });
   merged.contactLog = normalizeContactLog(merged.contactLog);
   merged.defectLog = normalizeDefectLog(merged.defectLog);
   merged.wasteLog = normalizeWasteLog(merged.wasteLog);
@@ -871,6 +876,14 @@ export function duplicateCase(c) {
   next.customPlan = { ...fresh.customPlan };
   next.extraWorks = []; next.excludedWorks = []; next.crew = [];
   next.materialSet = ''; next.placeAnswer = ''; next.placeInferred = ''; next.place = '';
+  // 라운드282: 최종 견적 표시·게이트 우회·AI 감사/답사 계획·전 손님 입금
+  // 비율이 복제본에 남아 새 손님 현장이 최종인 것처럼 보이고 전 손님
+  // 조건으로 문서가 나가던 것을 비운다.
+  next.finalQuote = false; next.gateBypass = null;
+  next.expertAudit = null; next.expertAuditAt = ''; next.expertAuditError = '';
+  next.surveyPlan = null; next.surveyPlanAt = ''; next.aiSurveySignal = null;
+  next.coherenceAck = false; next.undoStack = [];
+  next.paymentPlan = { ...fresh.paymentPlan };
   return next;
 }
 

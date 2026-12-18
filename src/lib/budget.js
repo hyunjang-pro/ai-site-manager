@@ -1,14 +1,20 @@
 // 손님 예산 · 넉넉히 잡은 원가 · 마진으로 '이 일을 잡을지' 판단 표시을 만든다.
 import { estimateWorkDays } from './schedule.js';
 import { identifyBlockers } from './place.js';
+import { parseManwonInput } from './payments.js';
 
+// 라운드281: '예산 1억'·'예산 최대 3000만원'·'예산: 5천만원'·'희망가 3000만원'을
+// 못 읽어 예산이 0이 되고, 예산 초과 견적에도 초록 신호가 떴다. 금액 표기는
+// 입금 입력과 같은 파서(parseManwonInput)로 읽어 억·천만 표기를 통일한다.
+const AMOUNT = String.raw`([\d,]+(?:\.\d+)?\s*(?:억|천만|백만|십만|만|천)(?:\s*[\d,]+(?:\.\d+)?\s*(?:천만|백만|십만|만|천|백))*\s*원?)`;
 export function parseBudget(text = '') {
   const t = String(text || '').replace(/\s+/g, ' ');
-  const m = t.match(/예산\s*[:：]?\s*([\d,]+)\s*만\s*원?\s*(미만|이하|내외|정도|까지)?/);
-  if (m) return Math.min(100000, Math.max(0, Number(String(m[1]).replace(/,/g, '')) || 0)); // 10억(10만만원) 상한 — 오타·과대 숫자 방어
-  const m2 = t.match(/([\d,]+)\s*만\s*원\s*(미만|이하|내외|정도)/);
-  if (m2) return Math.min(100000, Math.max(0, Number(String(m2[1]).replace(/,/g, '')) || 0));
-  return 0;
+  const m = t.match(new RegExp(`(?:예산|희망가|희망 금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*${AMOUNT}`))
+    || t.match(new RegExp(`${AMOUNT}\\s*(?:미만|이하|내외|정도|까지)`));
+  if (!m) return 0;
+  const parsed = parseManwonInput(String(m[1]).replace(/\s+/g, ''));
+  // 10억(10만만원) 상한 — 오타·과대 숫자 방어
+  return parsed.ok ? Math.min(100000, Math.max(0, parsed.amount)) : 0;
 }
 
 const pct = (n) => `${Number.isFinite(n) ? Math.round(n) : 0}%`;

@@ -57,7 +57,8 @@ const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 // 11/22(토) 형태 — 문자·안내문에 쓰는 짧은 날짜
 export function korDateLabel(iso) {
   const t = parseISO(iso);
-  if (t === null) return iso || '';
+  // 라운드284: 2월 30일 같은 없는 날짜가 문서·화면에 그대로 나갔다
+  if (t === null) return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? '날짜 확인 필요' : (iso || '');
   const d = new Date(t);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WEEK[d.getUTCDay()]})`;
 }
@@ -65,7 +66,7 @@ export function korDateLabel(iso) {
 // 11/22 형태 — 요일 없이
 export function korMonthDay(iso) {
   const t = parseISO(iso);
-  if (t === null) return iso || '';
+  if (t === null) return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? '날짜 확인 필요' : (iso || '');
   const d = new Date(t);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 }
@@ -85,7 +86,8 @@ export function korWeekday(iso) {
 }
 
 export function isISODate(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+  // 라운드284: 모양만 보면 2월 30일이 통과해 일정표 시작일이 됐다
+  return parseISO(value) !== null;
 }
 
 // 공휴일 (라운드150) — 주말 경고만 있어 설·추석·대체공휴일에 작업일을 잡아도

@@ -277,7 +277,7 @@ function BidRow({ bid, onOpen, fav, onFav }) {
           </div>
           <div className="text-right">
             <p className="text-xs font-medium text-ink-3">예상 남는 돈</p>
-            <p className={cx('num text-sm font-bold', p.profit > 0 ? 'text-emerald-700' : 'text-rose-600')}>+{wonText(p.profit)}원</p>
+            <p className={cx('num text-sm font-bold', p.profit > 0 ? 'text-emerald-700' : 'text-rose-600')}>{p.profit > 0 ? '+' : ''}{wonText(p.profit)}원</p>
           </div>
         </div>
 
