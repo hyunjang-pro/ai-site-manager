@@ -88,7 +88,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
   const e47 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra47.json', import.meta.url), 'utf8'));
   ok(e46.cases.length === 0 && e46.meta.round === 265, '265 케이스 신규 0건 (extra46)');
   ok(e47.cases.length === 0 && e47.meta.round === 270, '270 케이스 신규 0건 (extra47)');
-  ok(JSON.stringify(POOL_META).includes('681'), '270 풀 681 유지');
+  ok(JSON.stringify(POOL_META).includes('682'), '270 풀 682 유지');
 }
 
 // ── 266 직접 수량 상한 ──

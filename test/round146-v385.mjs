@@ -128,8 +128,8 @@ const mk = (text) => {
   ok(weekendWorkDays(plans).length >= 1, '150 주말 경고와 병행');
   const build = src('../src/components/tabs/BuildTab.jsx');
   ok(/holidayWorkDays\(dayPlans\)/.test(build) && /공휴일 작업일/.test(build), '150 시공 탭 공휴일 경고 배선');
-  ok(POOL_META.collected === 681 && POOL_META.detail === 289 && POOL_META.embedded === 478,
-    '150 풀 681·범위확인 289·임베딩 478 유지 (신규 0건)');
+  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
+    '150 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)');
   const extra23 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra23.json', import.meta.url), 'utf8'));
   ok(extra23.cases.length === 0 && extra23.meta.new === 0
     && /템플릿/.test(extra23.meta.note) && /구간표/.test(extra23.meta.note),

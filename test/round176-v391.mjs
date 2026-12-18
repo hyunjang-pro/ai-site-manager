@@ -123,8 +123,8 @@ const mk = (text) => {
   const home = src('../src/components/HomeScreen.jsx');
   ok(/월별 손익 요약\(가족 전용\)/.test(home) && /실제 남는 돈과 다릅니다/.test(home),
     '180 홈 월별 손익 요약+한계 문구 배선');
-  ok(POOL_META.collected === 681 && POOL_META.detail === 289 && POOL_META.embedded === 478,
-    '180 풀 681·범위확인 289·임베딩 478 유지 (신규 0건)');
+  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
+    '180 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)');
   const extra29 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra29.json', import.meta.url), 'utf8'));
   ok(extra29.cases.length === 0 && extra29.meta.new === 0 && /템플릿/.test(extra29.meta.note),
     '180 extra29 0건·제외 사유 기록 (템플릿·평균)');

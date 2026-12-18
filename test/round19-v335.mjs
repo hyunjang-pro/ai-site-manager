@@ -142,9 +142,9 @@ for (const text of probeNormal) {
 
 // ── 케이스 풀 임베딩 ──
 {
-  ok('수집 풀 규모', POOL_META.collected === 681, `${POOL_META.collected}`);
-  ok('임베딩 규모', POOL_META.embedded === 478 && POOL_ROWS.length === 478, `${POOL_META.embedded}/${POOL_ROWS.length}`);
-  ok('범위확인/미기록 분리', POOL_META.detail === 289 && POOL_META.nodetail === 189, `${POOL_META.detail}/${POOL_META.nodetail}`);
+  ok('수집 풀 규모', POOL_META.collected === 682, `${POOL_META.collected}`);
+  ok('임베딩 규모', POOL_META.embedded === 479 && POOL_ROWS.length === 479, `${POOL_META.embedded}/${POOL_ROWS.length}`);
+  ok('범위확인/미기록 분리', POOL_META.detail === 290 && POOL_META.nodetail === 189, `${POOL_META.detail}/${POOL_META.nodetail}`);
   ok('시세 참고 분리 유지', REFERENCE_CASES.length === 44, `${REFERENCE_CASES.length}`);
   ok('임베딩 등급 A/B만', POOL_ROWS.every((r) => ['A', 'B'].includes(r[6])));
   ok('임베딩 총액·평수 있음', POOL_ROWS.every((r) => (r[3] > 0 || r[0].startsWith('X4-')) && r[4] > 0 && r[5] >= r[4])); // extra4 평수미기록 부분철거 3건은 규모0 태그매칭 전용(라운드34)
@@ -182,8 +182,8 @@ const simOf = (text) => {
   const full = simOf('24평 철거');
   ok('전체철거 사례만', full.items.length >= 3 && full.items.every((i) => i.scopeLabel === '전체 철거'),
     full.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
-  ok('풀 근거 문구 정확', full.basis.includes('수집 681건') && full.basis.includes('478건')
-    && full.basis.includes('범위확인 289') && full.basis.includes('시세 참고 44건(C/D 포함)')
+  ok('풀 근거 문구 정확', full.basis.includes('수집 682건') && full.basis.includes('479건')
+    && full.basis.includes('범위확인 290') && full.basis.includes('시세 참고 44건(C/D 포함)')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
   ok('지원금 총액 기준 표시', restore.items.some((i) => i.subsidyLabel === '지원금 차감 전 총액')
     || full.items.every((i) => i.subsidyLabel), restore.items.map((i) => i.subsidyLabel).join(','));

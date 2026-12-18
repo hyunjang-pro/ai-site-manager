@@ -129,8 +129,8 @@ const bathCase = () => mk('구미 24평 아파트 욕실 1칸 올수리 견적�
   '190 다 끝나면 종료 가능 표시');
   const build = src('../src/components/tabs/BuildTab.jsx');
   ok(/현장 종료 보고서/.test(build) && /종료 보고서 복사/.test(build), '190 시공 탭 종료 보고서 UI 배선');
-  ok(POOL_META.collected === 681 && POOL_META.detail === 289 && POOL_META.embedded === 478,
-    '190 풀 681·범위확인 289·임베딩 478 유지 (신규 0건)');
+  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
+    '190 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)');
   const extra31 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra31.json', import.meta.url), 'utf8'));
   ok(extra31.cases.length === 0 && extra31.meta.new === 0 && /템플릿/.test(extra31.meta.note),
     '190 extra31 0건·제외 사유 기록 (템플릿·평균)');

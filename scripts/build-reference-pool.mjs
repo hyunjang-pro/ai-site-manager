@@ -179,6 +179,15 @@ for (const [i, c] of (interior.case_index || []).entries()) {
   ]);
 }
 
+// extra78 (라운드441 임베딩) — 축약 형식(grade/pyung/total_man)으로 기록된 B 1건.
+// 서울 성북구 불법건축물 17평 전체철거 600만·폐기물 포함(청년철거 공개 정산).
+for (const c of read('quote-cases-extra78.json').cases) {
+  collected += 1;
+  rows.push([c.id, c.trade, 'full', c.pyung, c.total_man, c.total_man, c.grade,
+    c.region, 'c', tri(c.waste_included), -1, 1, 'ceiling,deck',
+    `${c.region} ${c.pyung}평 전체철거`, '불법건축물 창고 내벽·천장 철거, 폐기물 처리 포함, 추가비용 0원', '']);
+}
+
 // 범위확인 행과 같은 현장인 범위미기록 행 제거 (라운드34) — extra4 청년철거
 // B사례 6건이 interior(moco100) 수집분과 같은 현장(공종·평수·금액·지역 일치)
 // 이라, 범위·폐기물이 확인된 extra4 행만 남기고 미기록 중복을 뺀다.

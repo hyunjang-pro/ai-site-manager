@@ -84,7 +84,7 @@ walk(root);
   const e45 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra45.json', import.meta.url), 'utf8'));
   ok(e44.cases.length === 0 && e44.meta.round === 255, '255 케이스 신규 0건 (extra44)');
   ok(e45.cases.length === 0 && e45.meta.round === 260, '260 케이스 신규 0건 (extra45)');
-  ok(JSON.stringify(POOL_META).includes('681'), '260 풀 681 유지');
+  ok(JSON.stringify(POOL_META).includes('682'), '260 풀 682 유지');
 }
 
 // ── 256 전화 유효번호 ──
