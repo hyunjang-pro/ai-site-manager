@@ -77,7 +77,7 @@ export default function SurveyTab({ c, update, calc, showToast }) {
             <div className="space-y-4">
               {SURVEY_GROUPS.map((g) => (
                 <div key={g.id}>
-                  <p className="mb-2 text-sm font-bold text-ink">{g.title}</p>
+                  <p className="mb-2 text-sm font-semibold text-ink">{g.title}</p>
                   <div className="space-y-2">
                     {g.items.map((it) => (
                       <CheckRow
@@ -325,14 +325,14 @@ function SurveyGuideCard({ c, update, calc }) {
       <div className="space-y-2">
         {guide.rows.map((r, i) => (
           <div key={i} className="rounded-2xl bg-slate-50 p-3">
-            <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white">
                 {i + 1}
               </span>
               {r.check}
             </p>
             {r.why ? <p className="mt-1 text-xs font-semibold leading-5 text-rose-800">왜: {r.why}</p> : null}
-            {r.how ? <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">이렇게: {r.how}</p> : null}
+            {r.how ? <p className="mt-0.5 text-xs font-medium leading-5 text-ink-2">이렇게: {r.how}</p> : null}
           </div>
         ))}
         {guide.comment ? (
@@ -364,7 +364,7 @@ const GROUND_CHECKS = [
 function GroundworkBlock({ c, update }) {
   return (
     <div className="rounded-xl bg-slate-50 p-3">
-      <p className="text-sm font-bold text-ink">기초·정지 현장 확인</p>
+      <p className="text-sm font-semibold text-ink">기초·정지 현장 확인</p>
       <p className="mt-0.5 text-xs font-medium leading-4 text-ink-3">금액은 안 바뀌지만, 여기서 놓치면 나중에 배상으로 나갑니다.</p>
       <div className="mt-2 space-y-2">
         {GROUND_CHECKS.map((it) => (
@@ -938,14 +938,14 @@ function ChangeQuick({ c, update, calc, showToast }) {
 
       {logs.length ? (
         <div className="mt-3 space-y-2">
-          <p className="text-sm font-bold text-ink">무엇이 왜 바뀌었나</p>
+          <p className="text-sm font-semibold text-ink">무엇이 왜 바뀌었나</p>
           {[...logs].reverse().map((l) => {
             const up = l.type !== 'decrease';
             return (
               <div key={l.id} className="rounded-xl bg-slate-50 px-3 py-2">
                 <div className="flex items-start justify-between gap-2">
                   <p className="min-w-0 flex-1 text-xs font-semibold leading-5 text-ink">
-                    <span className={cx('mr-1 font-black', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
+                    <span className={cx('mr-1', up ? 'text-rose-600' : 'text-emerald-700')}>{up ? '▲' : '▼'}</span>
                     {l.item || l.reason || '현장 변동'}
                   </p>
                   <span className={cx('num shrink-0 text-sm font-bold', up ? 'text-rose-600' : 'text-emerald-700')}>
@@ -1119,7 +1119,7 @@ function MissingLines({ c, update, calc }) {
         </p>
       ) : null}
       {checkedRows.length ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900">
           지금 {checkedRows.length}개({total.toLocaleString('ko-KR')}만원)가 원가에 반영되어 있습니다. 금액을 고치면 바로 바뀝니다.
         </p>
       ) : (

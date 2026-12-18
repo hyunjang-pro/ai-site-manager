@@ -81,19 +81,19 @@ function StepGuide({ guide }) {
   if (!guide) return null;
   return (
     <div className="rounded-2xl bg-slate-50 p-3.5">
-      <p className="text-sm font-bold text-ink">이 단계에서 하는 일</p>
-      <p className="mt-1 text-xs font-semibold leading-5 text-ink-2">{guide.what}</p>
+      <p className="text-sm font-semibold text-ink">이 단계에서 하는 일</p>
+      <p className="mt-1 text-xs font-medium leading-5 text-ink-2">{guide.what}</p>
       <p className="mt-2.5 text-xs font-medium text-ink-3">현장에서 확인할 것</p>
       <ul className="mt-1 space-y-1">
         {guide.checks.map((t, i) => (
-          <li key={i} className="flex gap-1.5 text-xs font-semibold leading-5 text-ink-2">
+          <li key={i} className="flex gap-1.5 text-xs font-medium leading-5 text-ink-2">
             <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-500" strokeWidth={3} />
             <span>{t}</span>
           </li>
         ))}
       </ul>
       {guide.tell ? (
-        <p className="mt-2.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold leading-5 text-ink-2 ring-1 ring-slate-200">
+        <p className="mt-2.5 rounded-xl bg-white px-3 py-2 text-xs font-medium leading-5 text-ink-2 ring-1 ring-slate-200">
           <span className="text-ink-3">이렇게 말하세요 · </span>
           {guide.tell}
         </p>
@@ -376,7 +376,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
     <div className="space-y-4">
       {/* 라운드198: 핵심 버튼 바로가기 — 기록 카드에 묻히지 않게 맨 위에서 바로 이동 */}
       <Card className="p-3.5">
-        <p className="text-sm font-bold text-ink">자주 쓰는 것 바로 가기</p>
+        <p className="text-sm font-semibold text-ink">자주 쓰는 것 바로 가기</p>
         {(duringAlerts.count > 0 || closingAlerts.count > 0) ? (
           <p className="mt-1 text-xs font-semibold leading-5 text-rose-700">
             챙길 것: {[duringAlerts.label, closingAlerts.label].filter(Boolean).join(' · ')}
@@ -432,7 +432,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             </p>
           ) : null}
           {weekendWorkDays(dayPlans).length ? (
-            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900" role="alert">
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900" role="alert">
               주말 작업일이 들어 있어요 ({weekendWorkDays(dayPlans).map((p) => p.dateLabel).join(', ')}) — 아파트·상가는 관리사무소가 토·일요일 공사를 막는 곳이 많으니, 손님·인부에게 약속하기 전에 먼저 확인하세요.
             </p>
           ) : null}
@@ -470,15 +470,15 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {proc.steps.map((st, i) => (
             <div key={st.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
               <p className="text-xs font-medium text-ink">{i + 1}. {st.label} <span className="font-medium text-ink-3">· {st.role} · {st.space}</span></p>
-              {st.cureDays ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800">대기 {st.cureDays}일</span> : null}
+              {st.cureDays ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">대기 {st.cureDays}일</span> : null}
             </div>
           ))}
           {proc.steps.filter((st) => st.cureLabel).map((st) => (
-            <p key={st.id} className="text-xs font-semibold leading-5 text-amber-800">{st.label}: {st.cureLabel}</p>
+            <p key={st.id} className="text-xs font-medium leading-5 text-amber-800">{st.label}: {st.cureLabel}</p>
           ))}
           {proc.steps.flatMap((a, i) => proc.steps.slice(i + 1).map((b) => ({ a, b, r: checkParallel(a.id, b.id) })))
             .filter((x) => x.r.level !== 'ok').slice(0, 3).map((x, i) => (
-              <p key={i} className="text-xs font-semibold leading-5 text-amber-800">
+              <p key={i} className="text-xs font-medium leading-5 text-amber-800">
                 {x.a.label} + {x.b.label}: {x.r.message}
               </p>
             ))}
@@ -671,7 +671,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {aiPlan.notes?.length ? (
             <ul className="mt-2 space-y-0.5">
               {aiPlan.notes.map((n, i) => (
-                <li key={i} className="text-xs font-semibold leading-5 text-amber-900">· {n}</li>
+                <li key={i} className="text-xs font-medium leading-5 text-amber-900">· {n}</li>
               ))}
             </ul>
           ) : null}
@@ -708,7 +708,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             ) : (
               <div className="rounded-xl bg-amber-50 px-3 py-2.5">
                 <p className="text-sm font-bold text-amber-900">{pay.mid.ratio > 0 ? `계약금 없음 — 중도금 ${Math.round(pay.mid.amount).toLocaleString('ko-KR')}만원부터 받습니다` : `계약금·중도금 없음 — 완료 후 전액 ${Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 수금`}</p>
-                <p className="mt-0.5 text-xs font-semibold leading-5 text-amber-800">계약금 0%로 잡힌 현장입니다. 자재비는 우리가 먼저 쓰고, {pay.mid.ratio > 0 ? '공사 중간 중도금부터 받습니다.' : '공사 끝난 뒤 한 번에 받습니다.'}</p>
+                <p className="mt-0.5 text-xs font-medium leading-5 text-amber-800">계약금 0%로 잡힌 현장입니다. 자재비는 우리가 먼저 쓰고, {pay.mid.ratio > 0 ? '공사 중간 중도금부터 받습니다.' : '공사 끝난 뒤 한 번에 받습니다.'}</p>
               </div>
             )}
             <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
@@ -875,7 +875,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             <p className="text-sm font-semibold text-slate-600">이웃 인사·안내문</p>
             <p className="mt-1.5 rounded-xl bg-white px-3 py-2 text-xs leading-6 text-ink-2 ring-1 ring-slate-200">{neighborMessage(c)}</p>
             {!neighborGate.ok || !noticeGate.ok ? (
-              <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+              <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
                 아직 보낼 수 없습니다
                 <ul className="mt-1 list-disc space-y-0.5 pl-5 font-semibold">
                   {[...new Set([...neighborGate.missing, ...noticeGate.missing])].map((m, i) => (
@@ -912,7 +912,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             );
           })}
           {c.startDate && c.startDate <= kstToday() && safetyProgress(c).open > 0 ? (
-            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
               공사가 시작됐는데 안전 점검 {safetyProgress(c).open}개가 아직입니다. 전기·가스 차단부터 확인하세요.
             </p>
           ) : null}
@@ -942,7 +942,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           ))}
           {!normalizeWasteLog(c.wasteLog).length ? <p className="text-xs font-medium text-ink-3">아직 반출 기록이 없습니다. 차가 나가면 아래에서 오늘 기록을 남기세요.</p> : null}
           {wasteLogSummary(c.wasteLog).costMan > 0 ? (
-            <p className="text-xs font-semibold leading-5 text-ink-2">실제 반출 실비 합계 {Math.round(wasteLogSummary(c.wasteLog).costMan).toLocaleString('ko-KR')}만원 · 총 {wasteLogSummary(c.wasteLog).trips}대</p>
+            <p className="text-xs font-medium leading-5 text-ink-2">실제 반출 실비 합계 {Math.round(wasteLogSummary(c.wasteLog).costMan).toLocaleString('ko-KR')}만원 · 총 {wasteLogSummary(c.wasteLog).trips}대</p>
           ) : null}
           <div className="flex flex-wrap gap-1.5">
             {WASTE_VEHICLES.map((v) => (
@@ -977,7 +977,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           ))}
           {!normalizeMaterialReturns(c.materialReturns).length ? <p className="text-xs font-medium text-ink-3">아직 반품·교환 기록이 없습니다.</p> : null}
           {materialReturnSummary(c.materialReturns).refundMan > 0 ? (
-            <p className="text-xs font-semibold leading-5 text-ink-2">처리된 환급·차액 합계 {Math.round(materialReturnSummary(c.materialReturns).refundMan).toLocaleString('ko-KR')}만원</p>
+            <p className="text-xs font-medium leading-5 text-ink-2">처리된 환급·차액 합계 {Math.round(materialReturnSummary(c.materialReturns).refundMan).toLocaleString('ko-KR')}만원</p>
           ) : null}
           <div className="flex flex-wrap gap-1.5">
             {RETURN_KINDS.map((k) => (
@@ -1013,7 +1013,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           ))}
           {!normalizeCrewLog(c.crewLog).length ? <p className="text-xs font-medium text-ink-3">아직 출역 기록이 없습니다. 인부가 나오면 오늘 기록을 남기세요.</p> : null}
           {crewLogSummary(c.crewLog).personDays > 0 ? (
-            <p className="text-xs font-semibold leading-5 text-ink-2">총 {crewLogSummary(c.crewLog).personDays}인일 · 일당 합계 {Math.round(crewLogSummary(c.crewLog).totalMan).toLocaleString('ko-KR')}만원</p>
+            <p className="text-xs font-medium leading-5 text-ink-2">총 {crewLogSummary(c.crewLog).personDays}인일 · 일당 합계 {Math.round(crewLogSummary(c.crewLog).totalMan).toLocaleString('ko-KR')}만원</p>
           ) : null}
           <div className="flex gap-2">
             <TextInput value={crewRole} onChange={(e) => setCrewRole(e.target.value)} placeholder="직종 예) 철거공" aria-label="인부 직종" className="min-w-0 flex-1" />
@@ -1305,7 +1305,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             </div>
             <div className="rounded-2xl bg-slate-50 p-3">
               <p className="text-2xs font-medium text-ink-3">현장 환경</p>
-              <p className="mt-1 text-xs font-semibold leading-5 text-ink-2">
+              <p className="mt-1 text-xs font-medium leading-5 text-ink-2">
                 {c.lifting?.floor ? `지상 ${c.lifting.floor}층` : '층수 미입력'} ·{' '}
                 {c.lifting?.elevator === 'yes' ? '엘리베이터 있음' : c.lifting?.elevator === 'no' ? '엘리베이터 없음' : '엘베 확인 필요'}
                 <br />
@@ -1337,22 +1337,22 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             {c.excludedScopes?.length ? (
               <p className="mt-1 text-2xs font-semibold leading-4 text-rose-700">제외: {c.excludedScopes.map((x) => (x === 'window' ? '창호' : x)).join(' · ')}</p>
             ) : null}
-            {aiPlan?.notes?.length ? <p className="mt-1 text-xs font-semibold leading-5 text-amber-900">{aiPlan.notes.join(' · ')}</p> : null}
+            {aiPlan?.notes?.length ? <p className="mt-1 text-xs font-medium leading-5 text-amber-900">{aiPlan.notes.join(' · ')}</p> : null}
           </div>
 
           <div className="rounded-2xl bg-amber-50 p-3">
             <p className="text-2xs font-semibold text-amber-900">챙길 장비 · 주의사항</p>
-            <p className="mt-1 text-xs font-semibold leading-5 text-amber-900">
+            <p className="mt-1 text-xs font-medium leading-5 text-amber-900">
               {(dayPlan?.prep?.length ? dayPlan.prep : [prepLine]).join(' · ')}
             </p>
             {calc.lifting?.warnings?.length ? (
-              <p className="mt-1 text-xs font-semibold leading-5 text-amber-800">{calc.lifting.warnings.join(' · ')}</p>
+              <p className="mt-1 text-xs font-medium leading-5 text-amber-800">{calc.lifting.warnings.join(' · ')}</p>
             ) : null}
           </div>
 
           <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
             <span className="text-xs font-medium text-ink-3">{dayPlan?.day}일차 출근</span>
-            <span className="text-sm font-bold text-ink">{dayPlan?.dateLabel || startDate || c.dispatch?.date || '시공 시작일 미정'}</span>
+            <span className="text-sm font-semibold text-ink">{dayPlan?.dateLabel || startDate || c.dispatch?.date || '시공 시작일 미정'}</span>
           </div>
         </div>
       </SectionCard>
@@ -1463,7 +1463,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         status={<Pill tone={closingBlockers(c, calc, kstToday()).length ? 'warn' : 'info'}>{closingBlockers(c, calc, kstToday()).length ? `남은 것 ${closingBlockers(c, calc, kstToday()).length}건` : '종료 가능'}</Pill>}>
         <div className="space-y-2">
           {closingBlockers(c, calc, kstToday()).length ? (
-            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200">
               남은 것: {closingBlockers(c, calc, kstToday()).join(' · ')}
             </p>
           ) : <p className="text-xs font-medium text-ink-3">남은 것이 없습니다. 종료 보고서를 복사해 가족과 공유하세요.</p>}
@@ -1620,7 +1620,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         status={<Pill tone={c.thanksSentDate ? 'ok' : 'info'}>{c.thanksSentDate ? `${korDateLabel(c.thanksSentDate)} 보냄` : '아직 안 보냄'}</Pill>}>
         <div className="space-y-2">
           {!thanksGate(c, calc).ok ? (
-            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200">
               아직 보낼 수 없습니다 — {thanksGate(c, calc).missing.join(' · ')}
             </p>
           ) : (
@@ -1650,9 +1650,9 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {/* 라운드164: 하자를 항목별로 적어 처리 기록을 남긴다. 안 끝난 하자가
               있으면 '처리 끝' 체크를 막아 잔금·정산이 먼저 닫히지 않게 한다. */}
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-sm font-bold text-ink">하자·보증 기록{openDefectCount(c.defectLog) ? ` · 안 끝난 하자 ${openDefectCount(c.defectLog)}건` : ''}</p>
+            <p className="text-sm font-semibold text-ink">하자·보증 기록{openDefectCount(c.defectLog) ? ` · 안 끝난 하자 ${openDefectCount(c.defectLog)}건` : ''}</p>
             {warrantyAlerts(c, hasScope, kstToday()).map((a) => (
-              <p key={a.label} className={cx('mt-0.5 text-xs font-semibold leading-5', a.status === '만료' ? 'text-rose-700' : a.status === '곧 만료' ? 'text-amber-800' : 'text-ink-2')}>
+              <p key={a.label} className={cx('mt-0.5 text-xs font-medium leading-5', a.status === '만료' ? 'text-rose-700' : a.status === '곧 만료' ? 'text-amber-800' : 'text-ink-2')}>
                 {warrantyAlertLine(a)}
               </p>
             ))}
@@ -1685,7 +1685,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             if (v && openDefectCount(c.defectLog) > 0) { showToast?.(`안 끝난 하자 ${openDefectCount(c.defectLog)}건이 있어요 — 처리 표시를 먼저 하세요`); return; }
             setGate({ defect: v });
           }} label="하자 리스트 처리 끝" />
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-ink-2">
             잔금 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인은 위 <b>계약금·중도금·잔금 받기</b> 카드에서 체크하세요. 입금 기록은 4단계와 같은 하나의 원장입니다.
             {c.gates?.balancePaid ? ' (지금은 입금 확인됨)' : ''}
           </p>
@@ -1705,7 +1705,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
           <Details label="미수금이 생겼을 때 (내용증명 초안)">
             {!certGate.ok ? (
-              <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+              <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
                 아직 보낼 수 없습니다
                 <ul className="mt-1 list-disc space-y-0.5 pl-5 font-semibold">
                   {certGate.missing.map((m, i) => (

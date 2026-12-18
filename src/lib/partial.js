@@ -40,6 +40,10 @@ export const PARTIAL_ITEMS = {
   // 라운드18 — 욕조·샤워부스 1개만 떼는 일이 욕실 1칸 전체 철거가(117만)로 나가던 경로를 분리한다.
   bathtub: { label: '욕조', unit: '개', skilled: 1, helper: 1, daysPer: 0.25, minDays: 0.5, wastePer: 8, tonsPer: 0.15, consum: 1, defaultQty: 1, hint: '배수·실리콘 분리 후 반출 (타일·도기는 그대로)' },
   showerbooth: { label: '샤워부스', unit: '개', skilled: 1, helper: 1, daysPer: 0.2, minDays: 0.5, wastePer: 6, tonsPer: 0.08, consum: 1, defaultQty: 1, hint: '유리·프레임 분해 후 반출 (타일·도기는 그대로)' },
+  // 라운드342 — 변기·세면대·수전 하나 떼는 일이 일반 철거 기본값(178만)으로
+  // 열리던 경로를 품목으로 분리한다. 유리만 떼는 일도 창호 전체가 아니다.
+  fixture: { label: '도기·수전', unit: '개', skilled: 1, helper: 0, daysPer: 0.15, minDays: 0.25, wastePer: 3, tonsPer: 0.04, consum: 1, defaultQty: 1, hint: '급배수 분리 후 도기 반출 (타일·배관은 그대로)' },
+  glass: { label: '유리', unit: '장', skilled: 1, helper: 0, daysPer: 0.15, minDays: 0.25, wastePer: 3, tonsPer: 0.04, consum: 1, defaultQty: 1, hint: '유리 분리 후 포장 반출 (창틀은 그대로)' },
 };
 
 const ITEM_MATCHERS = [
@@ -57,6 +61,8 @@ const ITEM_MATCHERS = [
   ['sink', /싱크대|씽크대|개수대|조리대/],
   ['bathtub', /욕조/],
   ['showerbooth', /샤워\s*부스/],
+  ['fixture', /양변기|변기|세면대|세면기|수전/],
+  ['glass', /유리(?!문)/],
   ['bathroom', /욕실|화장실/],
   ['decoTile', /데코타일|카펫/],
   ['woodFloor', /마루/],
@@ -116,9 +122,9 @@ function qtyNear(text, matchEnd, unit, keywordLen = 0) {
   const tail = text.slice(matchEnd, matchEnd + 12);
   // 수량은 품목 이름 바로 뒤(조사·'총'만 허용)에 있어야 한다. 임의의 4글자를 허용하면
   // '천장 철거해주세요'의 '세'(해주세요)가 수량 3으로 읽혀 기본값 표시까지 사라진다 (라운드19).
-  const kor = tail.match(new RegExp(`^[\\s은는을를도만이]*(?:총\\s*)?(${KOR_NUM_SRC})\\s*(${unit})`));
+  const kor = tail.match(new RegExp(`^[\\s은는을를도만이]*(?:(?:철거|해체|제거)\\s*)?(?:총\\s*)?(${KOR_NUM_SRC})\\s*(${unit})`));
   if (kor) return KOR_QTY[kor[1]] || 0;
-  const num = tail.match(new RegExp(`^[\\s은는을를도만이]*(?:총\\s*)?(\\d+(?:\\.\\d+)?)\\s*(${unit})?`));
+  const num = tail.match(new RegExp(`^[\\s은는을를도만이]*(?:(?:철거|해체|제거)\\s*)?(?:총\\s*)?(\\d+(?:\\.\\d+)?)\\s*(${unit})?`));
   if (num) return Math.max(0.5, parseFloat(num[1]));
   if (unit === 'm') {
     const m = text.slice(Math.max(0, matchEnd - keywordLen), matchEnd + 8).match(/(\d+(?:\.\d+)?)\s*(?:m|미터)(?!\s*2)/);
@@ -202,6 +208,15 @@ export function detectPartial(rawText = '') {
   // 욕실·화장실은 장소 맥락이다 — 욕조·샤워부스 품목이 있으면 욕실 1칸으로 겹쳐 세지 않는다
   if (dedup.some((it) => ['bathtub', 'showerbooth'].includes(it.id))) {
     dedup = dedup.filter((it) => !(it.id === 'bathroom' && it.qtyDefaulted));
+  }
+  // 고소 장비가 붙은 유리 철거는 유리 한 장이 아니라 건물 외벽 작업이다 —
+  // 부분 품목으로 내리면 과소가 된다 (라운드342 홀드아웃 회귀).
+  if (dedup.length === 1 && dedup[0].id === 'glass' && /스카이|고소작업|크레인|붐\s*리프트/.test(t)) {
+    return { on: false };
+  }
+  // 욕실 칸 철거에 도기·유리가 딸려 있으면 겹쳐 세지 않는다 (라운드342)
+  if (dedup.some((it) => it.id === 'bathroom' && !it.qtyDefaulted)) {
+    dedup = dedup.filter((it) => !['fixture', 'glass'].includes(it.id));
   }
   // 부정 동시검사 — 남기라는 품목은 부분철거 품목에서 뺀다 (원문 기준, 라운드18).
   // stripNegatedScope가 이미 지웠어도, 지우지 못한 형태가 여기서 걸린다.

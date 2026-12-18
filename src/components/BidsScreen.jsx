@@ -324,7 +324,7 @@ function BidDetail({ bid, onClose, onImport }) {
       <div className="rounded-2xl bg-slate-50 p-3.5">
         <h3 className="text-base font-bold leading-6 text-ink">{bid.title}</h3>
         <p className="mt-1 text-sm leading-6 text-ink-2">{bid.summary}</p>
-        <p className="mt-1.5 text-xs font-semibold text-amber-700">{bid.note}</p>
+        <p className="mt-1.5 text-xs font-medium text-amber-700">{bid.note}</p>
       </div>
 
       <div>

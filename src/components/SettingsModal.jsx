@@ -232,7 +232,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           <Field label="입금 계좌" className="col-span-2"><TextInput value={supplier.account || ''} onChange={(e) => setSupplier({ ...supplier, account: e.target.value })} placeholder="예) 농협 123-4567-8901 (예금주)" aria-label="업체 계좌" /></Field>
         </div>
         {validateSupplier(supplier).map((w) => (
-          <p key={w.field} className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900" role="alert">{w.message}</p>
+          <p key={w.field} className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900" role="alert">{w.message}</p>
         ))}
       </div>
 
@@ -434,14 +434,14 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                   <p className="mb-2 text-xs font-medium leading-5 text-ink-3">{group.hint}</p>
                 ) : null}
                 {group.core && protectRateWarning(getRate(rates, ['site', 'protect'], 8)) ? (
-                  <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+                  <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200">
                     {protectRateWarning(getRate(rates, ['site', 'protect'], 8))}
                   </p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-1.5">
                   {fields.map((f) => (
                     <label key={f.path.join('.')} className="block rounded-xl bg-white px-2.5 py-2 ring-1 ring-slate-200/70">
-                      <span className="mb-1 flex items-center gap-1 text-xs font-semibold leading-5 text-ink-2">
+                      <span className="mb-1 flex items-center gap-1 text-xs font-medium leading-5 text-ink-2">
                         {snapshotRef.current && String(rateRaw(rates, f.path)) !== String(rateRaw(snapshotRef.current.rates, f.path)) ? (
                           <span aria-label="바꾼 칸" className="h-2 w-2 shrink-0 rounded-full bg-brand" />
                         ) : null}

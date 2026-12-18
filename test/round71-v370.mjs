@@ -62,7 +62,7 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
   ok(/bathroomInclude/.test(surveySrc) && /이대로 맞아요/.test(surveySrc),
     '71 답사 탭에서 포함범위 확정 가능');
   const wsSrc = readFileSync(new URL('../src/components/Workspace.jsx', import.meta.url), 'utf8');
-  ok(/gap-1\.5 px-3/.test(wsSrc), '71 상단 요약 행 가로 넘침 수정');
+  ok(/flex flex-wrap items-center gap-x-1\.5 gap-y-1 px-3/.test(wsSrc), '71 상단 요약 행 가로 넘침 수정 (라운드214 줄바꿈)');
   const journeySrc = readFileSync(new URL('./journey.mjs', import.meta.url), 'utf8');
   ok(/이 내용으로 가견적 보기/.test(journeySrc) && /ms-playwright/.test(journeySrc),
     '71 E2E 여정 스크립트 현행 버튼·브라우저 경로');

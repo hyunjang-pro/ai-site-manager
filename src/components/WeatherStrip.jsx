@@ -30,7 +30,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
           </p>
           <Pill tone="warn">날짜 미정</Pill>
         </div>
-        <p className="mt-2 flex items-start gap-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
+        <p className="mt-2 flex items-start gap-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-medium leading-5 text-ink-2">
           <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
           시공 시작일을 정하면 그날부터 공사기간 날씨를 맞춰 보여드립니다.
         </p>
@@ -84,7 +84,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
         </p>
         <ul className="mt-2 space-y-1">
           {season.lines.map((t, i) => (
-            <li key={i} className="flex gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-semibold leading-5 text-ink-2">
+            <li key={i} className="flex gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium leading-5 text-ink-2">
               <span aria-hidden className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
               <span>{t}</span>
             </li>
@@ -145,7 +145,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
           비·한파·폭염 특이사항이 없습니다. 그래도 방수·타일 굳히기(양생)은 기온을 한 번 더 확인하세요.
         </p>
       ) : (
-        <p className="mt-2 text-xs font-semibold leading-5 text-amber-800">
+        <p className="mt-2 text-xs font-medium leading-5 text-amber-800">
           공사기간이 모두 지나 예보로 판단할 수 없습니다. 날짜를 다시 확인하세요.
         </p>
       )}

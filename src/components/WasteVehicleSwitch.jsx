@@ -26,7 +26,7 @@ export default function WasteVehicleSwitch({ c, update, showToast, className = '
                 if (showToast) showToast(`${v.label} 기준으로 다시 계산했습니다`);
               }}
               className={cx(
-                'flex min-h-12 flex-col items-center justify-center rounded-xl px-1 text-xs font-semibold leading-4 transition',
+                'flex min-h-12 flex-col items-center justify-center rounded-xl px-1 text-xs font-medium leading-4 transition',
                 on ? 'bg-amber-500 text-white shadow-sm' : 'bg-white text-amber-900 ring-1 ring-amber-200'
               )}
             >
@@ -38,8 +38,8 @@ export default function WasteVehicleSwitch({ c, update, showToast, className = '
           );
         })}
       </div>
-      <p className="mt-1.5 text-xs font-semibold leading-5 text-amber-800">{current.note}</p>
-      <p className="mt-1 text-xs font-semibold leading-5 text-amber-700">
+      <p className="mt-1.5 text-xs font-medium leading-5 text-amber-800">{current.note}</p>
+      <p className="mt-1 text-xs font-medium leading-5 text-amber-700">
         차량 값에 상차·운반·처리 인건비가 다 들어 있습니다. 인부비를 따로 또 붙이지 않습니다.
       </p>
     </div>

@@ -96,7 +96,7 @@ export default function MarketBandCard({ calc, className = '', compact = false }
           거주 중·양중 같은 현장 조건이 붙었는지, 물량·범위가 맞는지 한 번 더 확인하세요.
         </p>
       ) : s.adjusted ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200">
           앱이 시세에 맞춰 금액을 자동으로 조정했어요.
         </p>
       ) : null}

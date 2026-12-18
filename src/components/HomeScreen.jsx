@@ -212,7 +212,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
       {counts.closed > 0 || actualsAcc.usableCases > 0 ? (
         <div className="mb-2 rounded-2xl bg-white px-4 py-3 shadow-card ring-1 ring-slate-200/70">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold text-ink">끝난 현장 실측</p>
+            <p className="text-sm font-semibold text-ink">끝난 현장 실측</p>
             <div className="flex shrink-0 gap-1.5">
               <button
                 type="button"
@@ -502,7 +502,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
                   <ChevronDown className={cx('h-4 w-4 text-slate-500 transition', collapsed ? '' : 'rotate-180')} />
                 </button>
                 {monthlyProfitSummary(list).hasRecords ? (
-                  <p className="mb-2 px-1 text-xs font-semibold leading-5 text-ink-2">
+                  <p className="mb-2 px-1 text-xs font-medium leading-5 text-ink-2">
                     월별 손익 요약(가족 전용) · 받은 돈 {Math.round(monthlyProfitSummary(list).receivedMan).toLocaleString('ko-KR')}만원 − 기록된 지출 {Math.round(monthlyProfitSummary(list).recordedCostMan).toLocaleString('ko-KR')}만원
                     (일당 {Math.round(monthlyProfitSummary(list).crewMan).toLocaleString('ko-KR')} · 폐기물 {Math.round(monthlyProfitSummary(list).wasteMan).toLocaleString('ko-KR')} · 장비 {Math.round(monthlyProfitSummary(list).equipMan).toLocaleString('ko-KR')} · 차량 {Math.round(monthlyProfitSummary(list).vehicleMan).toLocaleString('ko-KR')}{monthlyProfitSummary(list).refundMan > 0 ? ` · 반품 환급 +${Math.round(monthlyProfitSummary(list).refundMan).toLocaleString('ko-KR')}` : ''})
                     = {Math.round(monthlyProfitSummary(list).netRecordedMan).toLocaleString('ko-KR')}만원
@@ -693,7 +693,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDup
             >
               이 금액으로 맞추기
             </button>
-            {paidMsg ? <p role="status" className="mt-1.5 text-xs font-semibold leading-5 text-amber-800">{paidMsg}</p> : null}
+            {paidMsg ? <p role="status" className="mt-1.5 text-xs font-medium leading-5 text-amber-800">{paidMsg}</p> : null}
             <p className="mt-1 text-xs font-medium text-ink-3">
               총 {Math.round(calc.finalPrice).toLocaleString('ko-KR')}만 중 받은 돈 {Math.round(calc.paid).toLocaleString('ko-KR')}만 · 남은 돈{' '}
               <b className="text-rose-600">{Math.round(calc.remaining).toLocaleString('ko-KR')}만</b>
@@ -703,7 +703,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDup
             <button
               type="button"
               onClick={onDuplicate}
-              className="min-h-12 w-full rounded-xl bg-white text-sm font-bold text-ink-2 ring-1 ring-slate-200 active:bg-slate-50"
+              className="min-h-12 w-full rounded-xl bg-white text-sm font-semibold text-ink-2 ring-1 ring-slate-200 active:bg-slate-50"
             >
               이 현장 복제 (같은 평형 새 손님용 — 고객·입금·사진은 비웁니다)
             </button>

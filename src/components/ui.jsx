@@ -284,7 +284,7 @@ export function jumpToId(id) {
 export function JumpCard({ items }) {
   return (
     <Card className="p-3.5 no-print">
-      <p className="text-sm font-bold text-ink">자주 쓰는 것 바로 가기</p>
+      <p className="text-sm font-semibold text-ink">자주 쓰는 것 바로 가기</p>
       <div className={cx('mt-2 grid gap-2', items.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>
         {items.map((it) => (
           <SmallButton key={it.id} className="w-full" onClick={() => jumpToId(it.id)}>{it.label}</SmallButton>

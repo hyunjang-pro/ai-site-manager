@@ -85,7 +85,7 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
   const doc = src('../src/components/tabs/DocTab.jsx');
   ok(/인쇄 창이 열립니다\. 안 열리면 위 복사 버튼/.test(doc), '92 인쇄 무반응 시 복사 폴백 안내');
   const ws = src('../src/components/Workspace.jsx');
-  ok(/flex min-w-0 flex-1 items-center gap-1\.5 text-sm font-medium/.test(ws), '92 현장 요약 글자 확대');
+  ok(/flex min-w-\[9\.5rem\] flex-1 items-center gap-1\.5 text-sm font-medium/.test(ws), '92 현장 요약 글자 확대 (라운드214 최소너비)');
 }
 
 // ── 93 케이스 0건 정직 ──

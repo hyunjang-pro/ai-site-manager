@@ -220,7 +220,7 @@ export default function AfterPreview({
               <p className="text-sm font-bold text-brand-strong">돈 안 드는 방법</p>
               <Pill tone="ok">무료</Pill>
             </div>
-            <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-2">
               {nudge ? '무료 한도를 다 썼습니다. 아래 ①~③ 순서로 하면 됩니다.' : 'Gemini·ChatGPT로 3단계면 됩니다.'}
             </p>
 
@@ -352,7 +352,7 @@ export default function AfterPreview({
               <img src={after} alt="공사 후 예상" className="max-h-[38vh] w-full object-contain" />
             </div>
           </figure>
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900">
             ※ 실제 시공 결과와 다를 수 있습니다. 손님께는 “예상 사진”이라고 먼저 말하세요.
           </p>
         </div>

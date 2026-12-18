@@ -133,7 +133,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
       {/* ① 가견적 (답사 전) — 진한 히어로 + 넉넉히 잡은 원가 */}
       <div className="flex items-center justify-between gap-2 px-1">
-        <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
           <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-2xs font-bold text-white">①</span>
           가견적 (답사 전 예상)
         </p>
@@ -258,12 +258,12 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
           {sugoMsg}
         </pre>
         {!msgGate.ok ? (
-          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200" role="alert">
             아직 보낼 수 없습니다 — {msgGate.missing.join(' ')}
           </p>
         ) : null}
         {calc.sizeUnknown ? (
-          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200">
             규모 미정 — 지금 금액은 규모를 가정한 추정입니다. 몇 평인지 먼저 확인하세요.
           </p>
         ) : null}
@@ -278,7 +278,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
       </Card>
 
       {calc.isBid ? (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900 ring-1 ring-amber-200">
           공고 수주금액 {calc.bidPriceMan.toLocaleString('ko-KR')}만 → 실행원가 하한 {calc.bidCostFloor.toLocaleString('ko-KR')}만(80%).
           <span className="mt-0.5 block font-semibold text-amber-800">
             관공서 공고는 설계내역서·물량 확인 전까지 실행원가를 수주금액의 ~80%로 넉넉히 잡습니다.
@@ -301,7 +301,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         </div>
 
         {calc.adjustmentTotal !== 0 ? (
-          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-800">
             현장 변동 {calc.adjustmentTotal > 0 ? '+' : ''}
             {calc.adjustmentTotal}만원 반영됨 · 처음 {Math.round(calc.baseClientPrice).toLocaleString('ko-KR')}만 → 지금{' '}
             {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만
@@ -342,11 +342,11 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
             {ref.items.map((r) => (
               <div key={r.id} data-similar-case className={cx('rounded-xl bg-white p-3 ring-1', r.own ? 'ring-brand/30' : 'ring-slate-100')}>
                 <div className="flex items-start justify-between gap-2">
-                  <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-ink">
+                  <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink">
                     {r.own ? <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-xs font-semibold text-brand-strong">우리 현장</span> : null}
                     <span className="min-w-0">{r.title}</span>
                   </p>
-                  <p className="num shrink-0 text-sm font-bold text-ink">
+                  <p className="num shrink-0 text-sm font-semibold text-ink">
                     {r.low === r.high ? r.low : `${r.low}~${r.high}`}만
                   </p>
                 </div>
@@ -441,7 +441,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
           {/* 추천 자재 세트 — 탭 한 번으로 견적·손님 견적서·발주 리스트가 함께 바뀐다 */}
           <div>
-            <p className="text-sm font-bold text-ink">추천 자재 세트</p>
+            <p className="text-sm font-semibold text-ink">추천 자재 세트</p>
             <p className="mt-0.5 text-xs font-medium text-ink-3">
               {showMood
                 ? '손님이 “실속으로” “호텔처럼”이라고만 해도 여기서 고르면 됩니다. 가격·견적서 사양·업체별 발주가 같이 바뀝니다.'
@@ -486,7 +486,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                           <span key={i} className="block text-xs font-semibold leading-4 text-ink-2">· {sp}</span>
                         ))}
                       </span>
-                      <span className="mt-1.5 flex gap-1 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-semibold leading-5 text-amber-900">
+                      <span className="mt-1.5 flex gap-1 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-medium leading-5 text-amber-900">
                         <Info className="mt-0.5 h-3 w-3 shrink-0" /> {set.tip}
                       </span>
                     </button>
@@ -519,7 +519,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
           <div className="rounded-xl bg-slate-50 p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="min-w-0 truncate text-sm font-bold text-ink">
+              <p className="min-w-0 truncate text-sm font-semibold text-ink">
                 {mset ? mset.label : design.preset.label} · {scopeMode ? '포함 공종 전체' : info.short} 자재
               </p>
               {design.gradeRate > 0 ? (
@@ -586,7 +586,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
           </div>
 
           <div>
-            <p className="text-sm font-bold text-ink">추가 디테일 · 레퍼런스</p>
+            <p className="text-sm font-semibold text-ink">추가 디테일 · 레퍼런스</p>
             <p className="mb-1.5 mt-0.5 text-xs leading-4 text-ink-3">
               손님이 원하는 마감을 글로 적거나 사진을 올리세요. 키워드를 읽어 <b className="text-ink-2">공정 추가비(+%)·추가 일수</b>로 자동 계산합니다.
             </p>
@@ -663,7 +663,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                   const amount = Math.max(1, Math.round((base * d.rate) / 100));
                   return (
                     <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5">
-                      <span className="min-w-0 text-xs font-semibold text-amber-900">{d.label}</span>
+                      <span className="min-w-0 text-xs font-medium text-amber-900">{d.label}</span>
                       <span className="shrink-0 text-2xs font-semibold text-amber-800">
                         +{d.rate}% · 약 {amount}만 · +{d.days}일
                       </span>
@@ -738,16 +738,16 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
           )}
         >
           <p className="text-base font-bold leading-6 text-ink">{audit.headline}</p>
-          <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">{audit.summary}</p>
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-2">{audit.summary}</p>
           {audit.market.comment ? (
-            <p className="mt-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs font-semibold leading-5 text-ink-2">🤖 {audit.market.comment}</p>
+            <p className="mt-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs font-medium leading-5 text-ink-2">🤖 {audit.market.comment}</p>
           ) : null}
         </div>
 
         {/* ① 다른 업체가 부르는 가격과 비교 — 실제 견적 419건 기준 */}
         <div className="mt-3 rounded-2xl bg-slate-50 p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold text-ink">① 다른 업체가 부르는 가격과 비교</p>
+            <p className="text-sm font-semibold text-ink">① 다른 업체가 부르는 가격과 비교</p>
             <span className="rounded-md bg-white px-1.5 py-0.5 text-2xs font-medium text-ink-3">실제 견적 419건 기준</span>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
@@ -782,7 +782,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
           <p className="mt-2 text-xs font-semibold text-ink">
             우리 견적 {n(market.ours)}만원 · 시장 평균 대비 {diff === 0 ? '같음' : `${diff > 0 ? '+' : ''}${n(diff)}만`}
           </p>
-          <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">{market.verdict.text}</p>
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-2">{market.verdict.text}</p>
           <p className="mt-1 text-xs font-medium leading-5 text-ink-3">
             사례 {market.sample}건{market.ownCount ? ` (우리 완료 ${market.ownCount}건 포함)` : ''} · 419건 실견적 DB와 2026 지역 시세에서 이 공종·규모로 추린 범위
           </p>
@@ -790,7 +790,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
 
         {/* ② 숨은 함정 걱정거리 감사 */}
         <div className="mt-3">
-          <p className="text-sm font-bold text-ink">② 숨은 함정 걱정거리 감사</p>
+          <p className="text-sm font-semibold text-ink">② 숨은 함정 걱정거리 감사</p>
           <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
             이 현장 조건(연식·층수·엘베·공종)에서 가견적에 안 잡혔을 확률이 높은 추가 비용입니다. 하나라도 터지면 남는 돈이 그대로 날아갑니다.
           </p>
@@ -805,7 +805,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
                   <span className="min-w-0">{r.title}</span>
                 </p>
                 {r.cost ? <p className="mt-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-2xs font-semibold leading-4 text-rose-700">예상 추가 {r.cost}</p> : null}
-                <p className="mt-1 text-xs font-semibold leading-5 text-ink-2">{r.why}</p>
+                <p className="mt-1 text-xs font-medium leading-5 text-ink-2">{r.why}</p>
                 {r.action ? <p className="mt-1 text-xs font-semibold leading-5 text-brand-strong">→ {r.action}</p> : null}
               </div>
             ))}
@@ -1311,7 +1311,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
   return (
     <Card className="p-4 ring-1 ring-amber-200" >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-bold text-ink">보내기 전 확인할 것</p>
+        <p className="text-sm font-semibold text-ink">보내기 전 확인할 것</p>
         <Pill tone={mustCount ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `${calc.identifyComplete === false ? '가견적 가능' : '보낼 수 있어요'} · 참고 ${refCount}개` : '확인 끝'}</Pill>
       </div>
       <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
@@ -1412,7 +1412,7 @@ function IntervalCard({ c, calc, update }) {
         <span className="absolute top-0.5 h-3 w-0.5 rounded-full bg-slate-400" style={{ left: `calc(${pos(iv.median)}% - 1px)` }} />
         <span className="absolute -top-0.5 h-4 w-1.5 rounded-full bg-slate-900 ring-2 ring-white" style={{ left: `calc(${pos(price)}% - 3px)` }} />
       </div>
-      <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-2">{iv.confidence.reason}</p>
+      <p className="mt-1.5 text-xs font-medium leading-5 text-ink-2">{iv.confidence.reason}</p>
       {iv.questions.length ? (
         <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold leading-5 text-amber-900">
           확인할 것은 위 ‘보내기 전 확인할 것’에서 하나씩 답해 주세요. 기간도 거기서 금액을 보며 고를 수 있어요.
@@ -1456,7 +1456,7 @@ function SiteCostCard({ verify, c, update, showToast }) {
   return (
     <Card className="p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-bold text-ink">현장 부대비용</p>
+        <p className="text-sm font-semibold text-ink">현장 부대비용</p>
         <Pill tone={included.length === rows.length ? 'ok' : 'plain'}>
           {included.length}/{rows.length} 포함
         </Pill>
@@ -1488,7 +1488,7 @@ function SiteCostCard({ verify, c, update, showToast }) {
           </button>
         ))}
       </div>
-      <p className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
+      <p className="mt-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-ink-2">
         {verify.includedTotal > 0
           ? `부대비용 ${n(verify.includedTotal)}만이 견적에 들어가 있습니다 · 금액은 3단계 답사에서 직접 고칠 수 있습니다`
           : '이 현장은 부대비용 없이 계산했습니다 · 필요한 항목을 누르면 견적에 더해집니다'}
@@ -1533,7 +1533,7 @@ function SubsidyCard({ c, update, showToast, onOpenDoc }) {
         {/* 1) 대상 판별 체크리스트 */}
         <div className="mt-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold text-ink">대상인지 확인 (하나라도 아니면 지원 불가)</p>
+            <p className="text-sm font-semibold text-ink">대상인지 확인 (하나라도 아니면 지원 불가)</p>
             <Pill tone={done === SUBSIDY_CHECKS.length ? 'ok' : 'warn'}>
               {done}/{SUBSIDY_CHECKS.length}
             </Pill>
@@ -1576,8 +1576,8 @@ function SubsidyCard({ c, update, showToast, onOpenDoc }) {
 
         {/* 3) 대행 수수료 안내 */}
         <div className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3">
-          <p className="text-xs font-semibold text-amber-900">서류 대행, 비용은?</p>
-          <ul className="mt-1 space-y-1 text-xs font-semibold leading-5 text-amber-900">
+          <p className="text-xs font-medium text-amber-900">서류 대행, 비용은?</p>
+          <ul className="mt-1 space-y-1 text-xs font-medium leading-5 text-amber-900">
             <li>· {SUBSIDY_AGENCY.freeNote}</li>
             <li>· {SUBSIDY_AGENCY.paidNote}</li>
             <li>· {SUBSIDY_AGENCY.caution}</li>

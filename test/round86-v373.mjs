@@ -71,7 +71,7 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
   const app = src('../src/App.jsx');
   ok(/addEventListener\('offline'/.test(app) && /인터넷이 끊겼어요/.test(app)
     && /장부·견적·문서는 이 폰에서 계속/.test(app), '87 오프라인 안내 배선');
-  ok((app.match(/<Toast message=\{toastMsg\} \/>/g) || []).length >= 3,
+  ok((app.match(/<Toast message=\{toastMsg\}[^>]*\/>/g) || []).length >= 3,
     '87 잠금·키 화면에도 안내 토스트 표시');
   const lock = src('../src/components/LockScreen.jsx');
   ok(/attempts >= 3/.test(lock) && /아들에게 물어봐/.test(lock), '87 PIN 3회 실패 시 도움말');

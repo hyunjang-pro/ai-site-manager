@@ -1013,7 +1013,7 @@ export function computeEstimate(c, opts = {}) {
     const R = MATERIAL_RATES.repair;
     const spots = sizeUnit === '개소' || sizeUnit === '개' ? Math.max(1, capQty(sizeVal, 500)) : 1;
     // 수선 내용에 따라 부르는 인부가 다르다 — 페인트·탄성 / 코킹·실리콘 / 일반 보수
-    const isPaint = /페인트|도장|도색|탄성|발수/.test(notes);
+    const isPaint = /페인트|도장|도색|탄성|발수|에폭시/.test(notes); // 라운드346 에폭시 바닥 도장
     const isCaulk = /실리콘|코킹/.test(notes);
     const repairRole = isPaint ? 'painter' : isCaulk ? 'caulking' : 'repair';
     const repairLabel = isPaint ? '페인트·탄성공' : isCaulk ? '코킹·실리콘공' : '수선·보수 기공';
@@ -1027,18 +1027,18 @@ export function computeEstimate(c, opts = {}) {
     // 중문(3연동)·방화문 설치는 문 자체가 자재다 (5만/개소로 잡으면 57만, 실제 45~60만 자재)
     const middleDoor = /중문|3연동|삼연동|방화문/.test(ownNotes) && /설치|교체|갈아|바꾸/.test(ownNotes);
     if (mosquito || middleDoor) {
-      const qty = mosquito ? Math.max(1, spots) : 1;
-      const mat = mosquito ? Math.round(qty * 3.5) : 45;
-      const days = mosquito ? Math.max(0.5, Math.round(qty * 0.15 * 2) / 2) : 0.5;
+      const qty = Math.max(1, spots); // 라운드348: 중문 2개도 1개 값(85만)이던 개수 소실
+      const mat = mosquito ? Math.round(qty * 3.5) : 45 * qty;
+      const days = mosquito ? Math.max(0.5, Math.round(qty * 0.15 * 2) / 2) : 0.5 * qty;
       const labor = Math.round(days * 28);
       crewDays += days;
       laborTotal += labor;
       materialTotal += mat;
       workDays = Math.max(1, Math.ceil(days));
-      targetSummary = mosquito ? `방충망 ${qty}짝 교체 (짝당 3.5만 + 시공)` : '중문(3연동)·방화문 설치 (문·문틀·시공)';
+      targetSummary = mosquito ? `방충망 ${qty}짝 교체 (짝당 3.5만 + 시공)` : `중문(3연동)·방화문 ${qty}개 설치 (문·문틀·시공)`;
       items.push(
         { id: 'labor', category: '노무', name: mosquito ? `방충망 시공 (${qty}짝)` : '중문 설치', detail: `${days}일 × 28만`, amount: labor },
-        { id: 'mat', category: '자재', name: mosquito ? `방충망 (${qty}짝)` : '중문·문틀 세트', detail: mosquito ? '짝당 3.5만' : '중문 45만 (문·문틀·손잡이)', amount: mat }
+        { id: 'mat', category: '자재', name: mosquito ? `방충망 (${qty}짝)` : `중문·문틀 세트 (${qty}개)`, detail: mosquito ? '짝당 3.5만' : '중문 개당 45만 (문·문틀·손잡이)', amount: mat }
       );
     } else if (isPaint && !isCaulk && sizeVal > 0 && (sizeUnit === '평' || sizeUnit === '㎡')) {
       // "상가 20평 수성 페인트 벽·천장 도장" — 개소 1곳(55만)이 아니라 **면적**으로 계산한다.
@@ -1046,9 +1046,9 @@ export function computeEstimate(c, opts = {}) {
       const area =
         sizeUnit === '㎡'
           ? Math.max(1, capQty(sizeVal, 8580))
-          : Math.max(1, +(capQty(sizeVal, 1000) * 3.3 * (/천장/.test(notes) ? 2.6 : /벽|벽체|전체/.test(notes) ? 1.9 : 1.9)).toFixed(1));
+          : Math.max(1, +(capQty(sizeVal, 1000) * 3.3 * (/에폭시/.test(notes) ? 1.0 : /천장/.test(notes) ? 2.6 : 1.9)).toFixed(1));
       // 탄성코트·발수는 수성페인트보다 자재·공정이 비싸다 (2026 공개 단가 기준)
-      const perSqm = /탄성/.test(notes) ? 0.55 : /발수/.test(notes) ? 1.2 : 0.37; // 만원/㎡ (자재+인건)
+      const perSqm = /에폭시/.test(notes) ? 0.75 : /탄성/.test(notes) ? 0.55 : /발수/.test(notes) ? 1.2 : 0.37; // 만원/㎡ (자재+인건)
       const paintLabor = Math.round(area * perSqm * 0.6);
       const paintMat = Math.round(area * perSqm * 0.4);
       const paintDays = Math.max(0.5, Math.round((paintLabor / Math.max(1, repairRate)) * 10) / 10);

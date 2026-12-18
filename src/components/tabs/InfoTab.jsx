@@ -479,7 +479,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           ) : null}
 
           {c.ocrSceneNote ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
+            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-medium leading-5 text-ink-2">
               <Camera className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
               <span>{c.ocrSceneNote}</span>
             </p>
@@ -520,10 +520,10 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 {photoAlbumSummary(c.photos).unphased > 0 ? ` · 단계 미표시 ${photoAlbumSummary(c.photos).unphased}장` : ''}
               </p>
               {!photoAlbumSummary(c.photos).hasPair ? (
-                <p className="text-xs font-semibold leading-5 text-amber-800">공사 전·후 사진이 한쪽만 있습니다. 사진을 눌러 단계를 표시하고, 전후 쌍을 맞춰 두세요.</p>
+                <p className="text-xs font-medium leading-5 text-amber-800">공사 전·후 사진이 한쪽만 있습니다. 사진을 눌러 단계를 표시하고, 전후 쌍을 맞춰 두세요.</p>
               ) : null}
               {photoAlbumSummary(c.photos).noCaption > 0 ? (
-                <p className="text-xs font-semibold leading-5 text-ink-2">설명 없는 사진 {photoAlbumSummary(c.photos).noCaption}장 — 어느 방·무엇인지 한 줄 적어 두세요.</p>
+                <p className="text-xs font-medium leading-5 text-ink-2">설명 없는 사진 {photoAlbumSummary(c.photos).noCaption}장 — 어느 방·무엇인지 한 줄 적어 두세요.</p>
               ) : null}
               {(c.photos || []).map((p, i) => (p && p.kind !== 'screenshot' ? (
                 <div key={`cap-${i}`} className="flex items-center gap-2">
@@ -567,7 +567,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                     <button
                       key={id}
                       type="button"
-                      className="min-h-12 rounded-xl bg-white px-2 text-sm font-bold text-ink ring-1 ring-amber-300 active:bg-brand-soft"
+                      className="min-h-12 rounded-xl bg-white px-2 text-sm font-semibold text-ink ring-1 ring-amber-300 active:bg-brand-soft"
                       onClick={() => {
                         const t = TRADES[id];
                         update({
@@ -582,7 +582,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                     </button>
                   ))}
                 </div>
-                <p className="mt-1.5 text-xs font-semibold text-amber-800">고르기 전에는 견적 글을 보낼 수 없습니다. 아래에서 직접 골라도 됩니다.</p>
+                <p className="mt-1.5 text-xs font-medium text-amber-800">고르기 전에는 견적 글을 보낼 수 없습니다. 아래에서 직접 골라도 됩니다.</p>
               </div>
             ) : null}
             <span className="mb-1.5 block text-sm font-semibold text-ink-2">공종</span>
@@ -631,7 +631,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   type="button"
                   aria-label={`${tag.slice(2)} 빼기`}
                   onClick={() => update({ subScopes: (c.subScopes || []).filter((x) => x !== tag) })}
-                  className="min-h-12 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900"
+                  className="min-h-12 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-medium text-amber-900"
                 >
                   ✓ {tag.slice(2)} ✕
                 </button>
@@ -669,7 +669,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               </SmallButton>
             </div>
             {customScopes.length ? (
-              <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-semibold leading-5 text-amber-900">
+              <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-medium leading-5 text-amber-900">
                 직접 적은 공종은 단가표에 없습니다. 견적에 넣으려면 <b>3. 답사 → 직접 추가 항목</b>에 금액을 적고 체크하세요.
               </p>
             ) : null}
@@ -848,7 +848,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
 
           {(c.subScopes?.length || c.excludedScopes?.length) ? (
             <div className="rounded-2xl bg-slate-50 p-3">
-              <p className="text-sm font-bold text-ink">이 현장에 들어가는 공종</p>
+              <p className="text-sm font-semibold text-ink">이 현장에 들어가는 공종</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {(c.subScopes || []).map((x) => {
                   const label = { bathroom: '욕실', kitchen: '주방', wallpaper: '도배·장판', entrance: '현관', demolition: '철거', plaster: '바닥 미장', groundwork: '기초·정지', window: '창호' }[x] || String(x).replace(/^x:/, '');
@@ -888,7 +888,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   aria-label="직접 공종 이름"
                 />
               </div>
-              <p className="mt-1 text-xs font-semibold leading-5 text-amber-800">
+              <p className="mt-1 text-xs font-medium leading-5 text-amber-800">
                 목록에 없는 현장은 이름만 적으면 제목·견적서·문자에 그 이름으로 나갑니다.
               </p>
             </div>
@@ -986,7 +986,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 <TextInput inputMode="decimal" value={plan.waste ?? ''} onChange={(e) => setPlan({ waste: clampManInput(e.target.value, 10000) })} placeholder="예) 30" aria-label="폐기물비" />
               </Field>
             </div>
-            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-medium leading-5 text-ink-2">
               원가 약 {Math.round(calc.totalDirectCost)}만 → 견적{' '}
               <b className="text-brand-strong">{Math.round(calc.finalPrice)}만원</b> (남는 돈 넉넉히 잡은 {Math.round(calc.netProfitBuffered)}만)
             </p>
@@ -1000,7 +1000,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
         <SectionCard fold num="4" title="🤖 AI 정밀 분석" subtitle="사진·글에서 읽은 현장 상태와 준비물입니다." status={<Pill tone="info">{c.aiAnalysis.summary ? '분석 완료' : '참고'}</Pill>}>
           <div className="space-y-2">
             {c.aiAnalysis.wishText ? (
-              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">희망사항: {c.aiAnalysis.wishText}</p>
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900">희망사항: {c.aiAnalysis.wishText}</p>
             ) : null}
             {c.aiAnalysis.costBreakdown?.length ? (
               <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
@@ -1019,7 +1019,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               <p className="rounded-xl bg-brand-soft px-3 py-2 text-xs font-semibold leading-5 text-brand-strong">{c.aiAnalysis.siteCondition}</p>
             ) : null}
             {c.aiAnalysis.includedScopes?.length ? (
-              <p className="text-xs font-semibold leading-5 text-ink-2">
+              <p className="text-xs font-medium leading-5 text-ink-2">
                 포함 공종: {c.aiAnalysis.includedScopes.join(' · ')}
                 {c.aiAnalysis.excludedScopes?.length ? ` / 제외: ${c.aiAnalysis.excludedScopes.join(' · ')}` : ''}
               </p>
@@ -1050,10 +1050,10 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             ) : null}
             {c.aiAnalysis.surveyChecks?.length ? (
               <div className="rounded-xl bg-amber-50 px-3 py-2">
-                <p className="text-xs font-semibold text-amber-900">답사 때 확인</p>
+                <p className="text-xs font-medium text-amber-900">답사 때 확인</p>
                 <ul className="mt-1 space-y-0.5">
                   {c.aiAnalysis.surveyChecks.map((t, i) => (
-                    <li key={i} className="text-xs font-semibold leading-5 text-amber-900">
+                    <li key={i} className="text-xs font-medium leading-5 text-amber-900">
                       · {t.label || t}
                       {t.why ? <span className="text-amber-800"> — {t.why}</span> : null}
                       {t.amount ? <span className="font-bold"> (+{t.amount}만)</span> : null}
@@ -1125,11 +1125,11 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           </Field>
           {/* 손님 연락 기록 (라운드155) — 내부 기록, 손님 문서에는 안 나간다 */}
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-sm font-bold text-ink">손님 연락 기록</p>
+            <p className="text-sm font-semibold text-ink">손님 연락 기록</p>
             <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">전화·문자한 날과 한 줄 메모를 남겨 두면 다음에 이어서 말하기 쉽습니다. 손님 문서에는 안 나갑니다.</p>
             {normalizeContactLog(c.contactLog).slice(-5).reverse().map((x) => (
               <div key={x.id} className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-                <p className="min-w-0 text-xs font-semibold leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind}{x.memo ? ` — ${x.memo}` : ''}</p>
+                <p className="min-w-0 text-xs font-medium leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind}{x.memo ? ` — ${x.memo}` : ''}</p>
                 <DeleteButton label="연락 기록 삭제" onClick={() => update({ contactLog: removeContactEntry(c.contactLog, x.id) })} />
               </div>
             ))}
@@ -1151,7 +1151,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
 
           {/* 현장 방문 예약 (라운드177) — 답사 약속을 적어 두면 지난 약속이 붉게 뜬다 */}
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-sm font-bold text-ink">현장 방문 예약{visitSummary(c.visitLog, kstToday()).next ? ` · 다음 ${korDateLabel(visitSummary(c.visitLog, kstToday()).next.date)} ${visitSummary(c.visitLog, kstToday()).next.kind}` : ''}</p>
+            <p className="text-sm font-semibold text-ink">현장 방문 예약{visitSummary(c.visitLog, kstToday()).next ? ` · 다음 ${korDateLabel(visitSummary(c.visitLog, kstToday()).next.date)} ${visitSummary(c.visitLog, kstToday()).next.kind}` : ''}</p>
             <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">답사·상담 약속 날짜를 적어 두세요. 날짜가 지났는데 완료 표시가 없으면 붉게 표시됩니다.</p>
             {normalizeVisitLog(c.visitLog).slice(-6).map((x) => {
               const overdue = !x.done && x.date && x.date < kstToday();
@@ -1184,7 +1184,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           </div>
           {/* 손님 만족·후기 요청 (라운드174) — 후기 부탁은 공사 끝난 뒤에만 */}
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-sm font-bold text-ink">손님 만족·후기 요청</p>
+            <p className="text-sm font-semibold text-ink">손님 만족·후기 요청</p>
             <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">공사 끝나고 만족도를 물어보고, 괜찮으셨으면 후기를 부탁하세요. 끝나기 전에는 부탁 문구가 안 나갑니다.</p>
             <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="만족도">
               {[1, 2, 3, 4, 5].map((v) => (
@@ -1194,7 +1194,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               ))}
             </div>
             {normalizeSatisfaction(c.satisfaction).score > 0 ? (
-              <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-2">만족도 {normalizeSatisfaction(c.satisfaction).score}점{normalizeSatisfaction(c.satisfaction).askedDate ? ` · ${korDateLabel(normalizeSatisfaction(c.satisfaction).askedDate)} 확인` : ''}{normalizeSatisfaction(c.satisfaction).reviewDone ? ' · 후기 남김' : normalizeSatisfaction(c.satisfaction).reviewAskedDate ? ` · ${korDateLabel(normalizeSatisfaction(c.satisfaction).reviewAskedDate)} 후기 부탁함` : ''}</p>
+              <p className="mt-1.5 text-xs font-medium leading-5 text-ink-2">만족도 {normalizeSatisfaction(c.satisfaction).score}점{normalizeSatisfaction(c.satisfaction).askedDate ? ` · ${korDateLabel(normalizeSatisfaction(c.satisfaction).askedDate)} 확인` : ''}{normalizeSatisfaction(c.satisfaction).reviewDone ? ' · 후기 남김' : normalizeSatisfaction(c.satisfaction).reviewAskedDate ? ` · ${korDateLabel(normalizeSatisfaction(c.satisfaction).reviewAskedDate)} 후기 부탁함` : ''}</p>
             ) : null}
             <div className="mt-2 flex gap-2">
               <SmallButton variant="dark" className="min-w-0 flex-1" onClick={() => {
@@ -1210,13 +1210,13 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           </div>
           {/* 재방문·소개 기록 (라운드175) */}
           <div className="rounded-2xl bg-slate-50 p-3">
-            <p className="text-sm font-bold text-ink">재방문·소개 기록{referralSummary(c.referralLog).count ? ` · ${referralSummary(c.referralLog).count}건 (계약 ${referralSummary(c.referralLog).converted}건)` : ''}</p>
+            <p className="text-sm font-semibold text-ink">재방문·소개 기록{referralSummary(c.referralLog).count ? ` · ${referralSummary(c.referralLog).count}건 (계약 ${referralSummary(c.referralLog).converted}건)` : ''}</p>
             <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">이 손님이 다시 오거나 다른 분을 소개해 주면 적어 두세요. 손님 문서에는 안 나갑니다.</p>
             {normalizeReferralLog(c.referralLog).slice(-5).reverse().map((x) => (
               <div key={x.id} className="mt-1.5 flex items-center gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
                 <button type="button" aria-label={x.converted ? '계약 표시 취소' : '계약으로 이어짐 표시'} onClick={() => update({ referralLog: toggleReferralConverted(c.referralLog, x.id) })}
                   className={cx('flex min-h-12 shrink-0 items-center rounded-lg px-2 text-xs font-bold', x.converted ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-ink-2')}>{x.converted ? '계약됨' : '계약?'}</button>
-                <p className="min-w-0 flex-1 text-xs font-semibold leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind} — {x.memo}</p>
+                <p className="min-w-0 flex-1 text-xs font-medium leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind} — {x.memo}</p>
                 <DeleteButton label="소개 기록 삭제" onClick={() => update({ referralLog: removeReferralEntry(c.referralLog, x.id) })} />
               </div>
             ))}
@@ -1239,7 +1239,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
 
       <Card className="flex items-center gap-2 p-3.5">
         <Check className="h-4 w-4 shrink-0 text-emerald-500" strokeWidth={3} />
-        <p className="text-xs font-semibold leading-5 text-ink-2">
+        <p className="text-xs font-medium leading-5 text-ink-2">
           여기까지 넣으면 <b className="text-ink">2단계 가견적</b>에서 금액이 바로 나옵니다. 답사 뒤에 고칠 수 있으니 대충 넣어도 됩니다.
         </p>
       </Card>

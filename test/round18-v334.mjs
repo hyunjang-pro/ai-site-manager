@@ -80,7 +80,7 @@ const probeAccurate = [
   ['방문 교체해주세요', 42],
   ['현관문 2개 교체해주세요', 42],
   ['신발장 2개 교체해주세요', 42],
-  ['중문 2짝 설치해주세요', 85],
+  ['중문 2짝 설치해주세요', 168] // 라운드348 개수 반영 (옛 1개 값 85 소실),
 ];
 for (const [text, price] of probeAccurate) {
   const { calc, gate } = intake(text);

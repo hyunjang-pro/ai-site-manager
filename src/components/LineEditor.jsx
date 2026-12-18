@@ -99,7 +99,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
     <SectionCard fold title="추가 작업 넣기 · 견적 줄 고치기" subtitle="현장에서 발견한 일을 맨 위에서 바로 넣으세요. 고치면 총액·남는 돈이 같이 바뀝니다.">
       <div className="space-y-2">
         {calc.hasCalledPrice ? (
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900">
             손님과 합의한 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원은 그대로입니다. 줄을 고치면 남는 돈만 다시 계산됩니다.
           </p>
         ) : null}
@@ -109,7 +109,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
           <div className="mt-2 flex flex-wrap gap-1.5">
             {['배관 교체', '전기 추가', '폐기물 추가', '타일 보수', '도배 보수', '설비 수리'].map((name) => (
               <button key={name} type="button" onClick={() => setExtra({ ...extra, name })}
-                className="min-h-12 rounded-xl bg-white px-3 text-sm font-bold text-ink ring-1 ring-slate-300">{name}</button>
+                className="min-h-12 rounded-xl bg-white px-3 text-sm font-semibold text-ink ring-1 ring-slate-300">{name}</button>
             ))}
           </div>
           <div className="mt-2 grid grid-cols-[1fr_110px] gap-2">
@@ -136,7 +136,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
         </div>
 
 
-        <p className="px-1 pt-1 text-sm font-bold text-ink">견적 줄 고치기</p>
+        <p className="px-1 pt-1 text-sm font-semibold text-ink">견적 줄 고치기</p>
         {editWarnings.map((w) => (
           <p key={w} className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-bold leading-6 text-amber-900 ring-1 ring-amber-200">⚠ {w} 확인 전에는 신호등이 초록으로 뜨지 않습니다.</p>
         ))}
@@ -147,7 +147,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
                 <p className="text-sm font-bold leading-6 text-ink">
                   {i.name}
                   {i.edited ? <span className="ml-1 rounded bg-blue-50 px-1 py-0.5 text-xs font-semibold text-blue-800">직접 수정</span> : null}
-                  {i.isExtraLine && !i.agreed ? <span className="ml-1 rounded bg-amber-50 px-1 py-0.5 text-xs font-semibold text-amber-800">합의 전</span> : null}
+                  {i.isExtraLine && !i.agreed ? <span className="ml-1 rounded bg-amber-50 px-1 py-0.5 text-xs font-medium text-amber-800">합의 전</span> : null}
                 </p>
                 {i.detail ? <p className="text-xs leading-5 text-ink-3">{i.detail}</p> : null}
                 {i.editStale ? <p className="text-xs font-semibold leading-4 text-rose-700">앱 계산값이 바뀌었습니다 (앱 {Math.round(i.engineAmount)}만) — 고친 값을 다시 확인하세요.</p> : null}

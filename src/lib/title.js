@@ -32,6 +32,8 @@ const PARTIAL_SHORT = {
   shoecabinet: '신발장',
   bathtub: '욕조',
   showerbooth: '샤워부스',
+  fixture: '도기',
+  glass: '유리',
 };
 
 // 부분 철거 제목 — "안동 34평 장판·욕실2·샷시·싱크대 철거"처럼 무엇을 뜯는지 바로 보이게
