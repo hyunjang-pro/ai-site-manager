@@ -306,7 +306,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
               {bids?.error ? '인터넷 연결을 확인하고 눌러서 다시 보세요' : bids ? `안동·경북 접수 중 ${bids.open}건` : '나라장터 공고를 불러오는 중입니다'}
             </span>
           </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
+          <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
         </button>
       ) : null}
 

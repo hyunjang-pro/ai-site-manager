@@ -1724,9 +1724,11 @@ export function buildSubsidySheet(c, calc) {
   const lines = allocateClientLines(trade, calc, c);
   const sizeVal = parseFloat(c?.sizeValue) || 0;
   const unit = c?.sizeUnit || '평';
-  const pyung = unit === '평' ? sizeVal : unit === '㎡' ? sizeVal / 3.3 : sizeVal * 1.8 || 15;
-  const areaSqm = Number(c?.asbestos?.areaSqm) || Math.round(pyung * 3.3);
-  const tons = unit === '톤' && sizeVal > 0 ? sizeVal : Math.max(0.5, +(pyung * 0.09).toFixed(1));
+  // 라운드274: 지원금 내역서 수량은 pricing 상한(1000평)을 안 거쳐
+  // 9999평·999999㎡ 오타가 제출 서류 수량으로 그대로 나갔다.
+  const pyung = Math.min(1000, unit === '평' ? sizeVal : unit === '㎡' ? sizeVal / 3.3 : sizeVal * 1.8 || 15);
+  const areaSqm = Math.min(3300, Math.max(0, Number(c?.asbestos?.areaSqm) || Math.round(pyung * 3.3)));
+  const tons = Math.min(500, unit === '톤' && sizeVal > 0 ? sizeVal : Math.max(0.5, +(pyung * 0.09).toFixed(1)));
 
   const qtyFor = (line) => {
     if (/폐기물/.test(line.name)) return { qty: tons, unit: '톤' };
@@ -1772,7 +1774,7 @@ export function buildSubsidySheet(c, calc) {
       bizNo: c?.subsidyApplicant?.bizNo || '',
       closeDate: c?.subsidyApplicant?.closeDate || '',
       address: c?.subsidyApplicant?.address || c?.location || '',
-      areaSqm: Number(c?.subsidyApplicant?.areaSqm) || areaSqm,
+      areaSqm: Math.min(3300, Math.max(0, Number(c?.subsidyApplicant?.areaSqm) || areaSqm)), // 라운드274
     },
     supplier: (() => {
       const saved = getSupplier();

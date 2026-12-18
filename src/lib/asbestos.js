@@ -6,12 +6,16 @@ export const ASBESTOS_UNIT_PRICE = 645000; // 폐석면 원/톤
 export const TEX_KG_PER_SQM = 9.5;
 
 export function assessAsbestos(a = {}) {
-  const year = parseInt(a.builtYear, 10);
+  // 라운드274: 2099·99999 같은 미래·오타 연도가 '의심 조건 없음'으로
+  // 읽혀 안전 판정을 거짓으로 안심시켰다. 현실 연도만 판정에 쓴다.
+  const rawYear = parseInt(a.builtYear, 10);
+  const thisYear = new Date().getFullYear();
+  const year = Number.isFinite(rawYear) && rawYear >= 1900 && rawYear <= thisYear ? rawYear : NaN;
   const usage = a.usage || 'unknown'; // house | nonhouse | facility | unknown
   const ceiling = a.ceiling || 'unknown'; // tex | gypsum | none | unknown
   const roof = a.roof || 'unknown'; // slate | tile | unknown
   const insulation = a.insulation === 'yes';
-  const area = Math.max(0, parseFloat(a.areaSqm) || 0);
+  const area = Math.min(3300, Math.max(0, parseFloat(a.areaSqm) || 0)); // 라운드274: 1000평 상한 — 처리비 폭발 방지
 
   const reasons = [];
   if (Number.isFinite(year) && year > 0 && year <= 1998) reasons.push(`${year}년 준공 — 1998년 이전 건축물`);
@@ -20,7 +24,8 @@ export function assessAsbestos(a = {}) {
   if (insulation) reasons.push('배관 보온재·단열재 사용');
 
   const suspected = reasons.length > 0;
-  const unknown = !Number.isFinite(year) && ceiling === 'unknown' && roof === 'unknown';
+  const yearInvalid = String(a.builtYear || '').trim() !== '' && !Number.isFinite(year);
+  const unknown = yearInvalid || (!Number.isFinite(year) && ceiling === 'unknown' && roof === 'unknown');
 
   // 기관석면조사 대상 판정 (산업안전보건법 시행령 §89)
   let agencyRule = null;
@@ -60,7 +65,7 @@ export function assessAsbestos(a = {}) {
     summary: suspected
       ? '석면 의심 조건입니다. 사진만으로 확정할 수 없고, 조사 결과 전에는 천장재를 뜯지 마세요.'
       : unknown
-      ? '준공연도·천장재를 모르면 석면 의심 여부를 판단할 수 없습니다. 답사 때 확인하세요.'
+      ? '준공연도가 현실 연도가 아니거나 천장재를 모르면 석면 의심 여부를 판단할 수 없습니다. 준공연도를 다시 확인하세요.'
       : '입력값 기준 석면 의심 조건은 없습니다. 다만 1998년 이전 자재가 일부 남아 있을 수 있어 철거 중 발견되면 즉시 중지하세요.',
   };
 }

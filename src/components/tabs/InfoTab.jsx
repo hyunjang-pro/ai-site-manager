@@ -30,7 +30,7 @@ import {
 import WasteVehicleSwitch from '../WasteVehicleSwitch.jsx';
 import { analyzeCaseWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { ratesOf, LABOR_ROLES } from '../../lib/rates.js';
-import { computeEstimate, clampDistanceInput } from '../../lib/pricing.js'; // 라운드258
+import { computeEstimate, clampDistanceInput, clampCountInput, clampManInput } from '../../lib/pricing.js'; // 라운드258·273
 import { josa } from '../../lib/josa.js';
 import { CONTACT_KINDS, addContactEntry, removeContactEntry, normalizeContactLog } from '../../lib/contactLog.js';
 import { kstToday, korDateLabel } from '../../lib/date.js';
@@ -968,22 +968,22 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             </Field>
             <div className="grid grid-cols-2 gap-2">
               <Field label="인부 수" hint="명">
-                <TextInput inputMode="numeric" value={plan.people ?? ''} onChange={(e) => setPlan({ people: e.target.value })} placeholder="예) 2" aria-label="인부 수" />
+                <TextInput inputMode="numeric" value={plan.people ?? ''} onChange={(e) => setPlan({ people: clampCountInput(e.target.value, 50) })} placeholder="예) 2" aria-label="인부 수" />
               </Field>
               <Field label="일수" hint="일">
-                <TextInput inputMode="numeric" value={plan.days ?? ''} onChange={(e) => setPlan({ days: e.target.value })} placeholder="예) 3" aria-label="일수" />
+                <TextInput inputMode="numeric" value={plan.days ?? ''} onChange={(e) => setPlan({ days: clampCountInput(e.target.value, 90) })} placeholder="예) 3" aria-label="일수" />
               </Field>
               <Field label="일당 (만원)" hint={`비우면 기본 ${ratesOf(c)?.labor?.helper || 19}만`}>
-                <TextInput inputMode="decimal" value={plan.wage ?? ''} onChange={(e) => setPlan({ wage: e.target.value })} placeholder={`${ratesOf(c)?.labor?.helper || 19}`} aria-label="일당" />
+                <TextInput inputMode="decimal" value={plan.wage ?? ''} onChange={(e) => setPlan({ wage: clampManInput(e.target.value, 200) })} placeholder={`${ratesOf(c)?.labor?.helper || 19}`} aria-label="일당" />
               </Field>
               <Field label="자재비 (만원)">
-                <TextInput inputMode="decimal" value={plan.material ?? ''} onChange={(e) => setPlan({ material: e.target.value })} placeholder="예) 40" aria-label="자재비" />
+                <TextInput inputMode="decimal" value={plan.material ?? ''} onChange={(e) => setPlan({ material: clampManInput(e.target.value, 10000) })} placeholder="예) 40" aria-label="자재비" />
               </Field>
               <Field label="장비·운반 (만원)">
-                <TextInput inputMode="decimal" value={plan.equip ?? ''} onChange={(e) => setPlan({ equip: e.target.value })} placeholder="예) 20" aria-label="장비비" />
+                <TextInput inputMode="decimal" value={plan.equip ?? ''} onChange={(e) => setPlan({ equip: clampManInput(e.target.value, 10000) })} placeholder="예) 20" aria-label="장비비" />
               </Field>
               <Field label="폐기물 (만원)">
-                <TextInput inputMode="decimal" value={plan.waste ?? ''} onChange={(e) => setPlan({ waste: e.target.value })} placeholder="예) 30" aria-label="폐기물비" />
+                <TextInput inputMode="decimal" value={plan.waste ?? ''} onChange={(e) => setPlan({ waste: clampManInput(e.target.value, 10000) })} placeholder="예) 30" aria-label="폐기물비" />
               </Field>
             </div>
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">

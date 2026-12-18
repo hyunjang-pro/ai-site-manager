@@ -65,9 +65,9 @@ export function computeWaste(waste = {}, c = null) {
   WASTE_SCOPES.forEach((s) => {
     const row = scopes[s.id];
     if (!row || !row.on) return;
-    const area = Math.max(0, parseFloat(row.area) || 0);
+    const area = Math.min(3300, Math.max(0, parseFloat(row.area) || 0)); // 라운드276: 1000평 상한 — 999999㎡가 9,999톤이 됐다
     let kg = area * s.kgPerSqm;
-    if (s.perSet) kg = (Math.max(0, parseFloat(row.sets) || s.sets || 0) || 0) * s.perSet;
+    if (s.perSet) kg = Math.min(100, Math.max(0, parseFloat(row.sets) || s.sets || 0)) * s.perSet; // 라운드276 세트 수 상한
     if (kg <= 0) return;
     totalKg += kg;
     byMaterial[s.material] = (byMaterial[s.material] || 0) + kg;
@@ -78,7 +78,7 @@ export function computeWaste(waste = {}, c = null) {
     c && c.sizeUnit === '톤'
       ? c.trade === 'waste'
         ? wasteVehicle(c).tons
-        : Math.max(0, parseFloat(c.sizeValue) || 0)
+        : Math.min(500, Math.max(0, parseFloat(c.sizeValue) || 0)) // 라운드276 톤수 상한
       : 0;
   if (directTons > 0 && totalKg <= 0) {
     totalKg = directTons * 1000;

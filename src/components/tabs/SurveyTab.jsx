@@ -429,6 +429,7 @@ function LiftingBlock({ c, update, calc }) {
               <button
                 key={o.id}
                 type="button"
+                aria-pressed={(lift.mode || calc.lifting.chosen?.id) === o.id}
                 onClick={() => setLift({ mode: o.id })}
                 className={cx(
                   'flex min-h-12 w-full items-center justify-between rounded-xl border px-3 text-left text-base',
@@ -443,6 +444,7 @@ function LiftingBlock({ c, update, calc }) {
             ))}
             <button
               type="button"
+              aria-pressed={lift.mode === 'none'}
               onClick={() => setLift({ mode: 'none' })}
               className={cx(
                 'flex min-h-12 w-full items-center justify-between rounded-xl border px-3 text-left text-base',
@@ -455,7 +457,7 @@ function LiftingBlock({ c, update, calc }) {
           </div>
           {calc.lifting.chosen?.id === 'carry' ? (
             <div className="mt-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
-              <p className="text-2xs font-semibold text-ink-2">인력 반출 직접 계산 (인부 × 일당 + 트럭)</p>
+              <p className="text-2xs font-semibold text-ink-2">인력 반출 직접 계산 (인부 × 일당 · 폐기물 차량은 별도 항목)</p>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 <Field label="인부 수">
                   <div className="flex items-center gap-1">
@@ -468,19 +470,6 @@ function LiftingBlock({ c, update, calc }) {
                       aria-label="인부 수"
                     />
                     <button type="button" aria-label="인부 수 늘리기" onClick={() => setLift({ carryPeople: Math.min(50, (parseInt(calc.lifting.carryPeople, 10) || 1) + 1) })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">+</button>
-                  </div>
-                </Field>
-                <Field label="1톤차 대수">
-                  <div className="flex items-center gap-1">
-                    <button type="button" aria-label="트럭 대수 줄이기" onClick={() => setLift({ truckCount: Math.max(1, (parseInt(calc.lifting.truckCount, 10) || 1) - 1) })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">−</button>
-                    <TextInput
-                      className="h-12 min-h-12 min-w-0 flex-1 px-1 text-center"
-                      inputMode="numeric"
-                      value={lift.truckCount ?? calc.lifting.truckCount}
-                      onChange={(e) => setLift({ truckCount: e.target.value })}
-                      aria-label="트럭 대수"
-                    />
-                    <button type="button" aria-label="트럭 대수 늘리기" onClick={() => setLift({ truckCount: (parseInt(calc.lifting.truckCount, 10) || 1) + 1 })} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 text-lg font-black">+</button>
                   </div>
                 </Field>
                 <Field label="금액 직접(만원)" className="col-span-2">
@@ -1166,7 +1155,7 @@ function WasteBlock({ c, update, waste, showToast }) {
                       className="field-input w-16 px-1 text-center"
                       inputMode="decimal"
                       value={row.area ?? ''}
-                      onChange={(e) => setScope(s.id, { area: e.target.value })}
+                      onChange={(e) => setScope(s.id, { area: clampManInput(e.target.value, 3300) })}
                       aria-label={`${s.label} 면적`}
                     />
                     <span className="text-sm text-slate-500">㎡</span>
@@ -1247,10 +1236,10 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="건물 준공연도">
-            <TextInput inputMode="numeric" value={c.asbestos?.builtYear ?? ''} onChange={(e) => set({ builtYear: e.target.value })} placeholder="예) 1996" />
+            <TextInput inputMode="numeric" value={c.asbestos?.builtYear ?? ''} onChange={(e) => set({ builtYear: clampCountInput(e.target.value, 2100) })} placeholder="예) 1996" />
           </Field>
           <Field label="면적(㎡)">
-            <TextInput inputMode="decimal" value={c.asbestos?.areaSqm ?? ''} onChange={(e) => set({ areaSqm: e.target.value })} placeholder="예) 45" />
+            <TextInput inputMode="decimal" value={c.asbestos?.areaSqm ?? ''} onChange={(e) => set({ areaSqm: clampManInput(e.target.value, 3300) })} placeholder="예) 45" />
           </Field>
           <Field label="건물 용도">
             <Select value={c.asbestos?.usage || 'unknown'} onChange={(e) => set({ usage: e.target.value })}>

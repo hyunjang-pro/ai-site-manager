@@ -1761,7 +1761,7 @@ function WaterproofBlock({ c, update, wp, calc, showToast, tick, dispatchGate, w
       <div className={cx('rounded-2xl border p-4', wp.ready ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50')}>
         <p className="text-base font-bold text-slate-700">{wp.remainingText}</p>
         <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-white">
-          <div className={cx('h-full rounded-full', wp.timeDone ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${Math.min(100, Math.round((wp.elapsedH / 48) * 100))}%` }} />
+          <div className={cx('h-full rounded-full', wp.timeDone ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${Math.max(0, Math.min(100, Math.round((wp.elapsedH / 48) * 100)))}%` }} />
         </div>
         <p className="mt-2 text-sm text-slate-600">사진 3장 + 아래층 확인 + 48시간이 모두 맞으면 통과입니다.</p>
       </div>

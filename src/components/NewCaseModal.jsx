@@ -691,7 +691,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 >
                   <TradeIcon trade={t.id} size="sm" />
                   <span className="min-w-0 flex-1 text-xs font-semibold leading-4 text-ink">{t.label}</span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                 </button>
               ))}
             </div>

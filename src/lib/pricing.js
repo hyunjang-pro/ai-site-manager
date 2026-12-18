@@ -208,7 +208,7 @@ function surveyAmount(c, id, fallback) {
   if (raw === null || raw === undefined || raw === '') return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) return fallback;
-  return Math.min(n, 1e6);
+  return Math.min(n, MAX_LINE_MAN); // 라운드278: 답사 줄도 한 줄 1억원 상한 (예전 100억원)
 }
 
 // 디자인·자재 번역기에서 선택한 고난도 디테일의 할증률/공기
@@ -1560,7 +1560,7 @@ export function computeEstimate(c, opts = {}) {
   (Array.isArray(c?.customChecklist) ? c.customChecklist.filter((x) => x && typeof x === 'object') : []).forEach((it) => {
     const key = `custom_${it.id || it.label}`;
     if (!surveyOn(c, key)) return;
-    const amount = surveyAmount(c, key, Math.max(0, Number(it.amount) || 0));
+    const amount = surveyAmount(c, key, Math.min(MAX_LINE_MAN, Math.max(0, Number(it.amount) || 0))); // 라운드278 AI·직접 항목 금액 상한
     addSurcharge(key, '추가(현장)', it.label || '직접 추가 항목', it.memo || '현장에서 직접 추가', amount, 'in');
     laborTotal += amount;
   });
@@ -1584,7 +1584,7 @@ export function computeEstimate(c, opts = {}) {
 
   // ---- 폐기물 실비 반영 (선택) ----
   if (c?.waste?.applyActual && c?.waste?.actualCost) {
-    const actual = Math.round(toNum(c.waste.actualCost));
+    const actual = Math.min(MAX_LINE_MAN, Math.max(0, Math.round(toNum(c.waste.actualCost)))); // 라운드278 실비 상한·음수 차단
     const delta = actual - wasteTotal;
     wasteTotal = actual;
     items.push({

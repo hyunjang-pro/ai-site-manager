@@ -291,7 +291,7 @@ function BidRow({ bid, onOpen, fav, onFav }) {
       onClick={onFav}
       aria-label={fav ? '찜 해제' : '찜하기'}
       aria-pressed={!!fav}
-      className={cx('absolute right-2 top-2 flex h-12 w-12 items-center justify-center rounded-full', fav ? 'text-amber-500' : 'text-slate-300')}
+      className={cx('absolute right-2 top-2 flex h-12 w-12 items-center justify-center rounded-full', fav ? 'text-amber-600' : 'text-slate-500')}
     >
       <Star className="h-6 w-6" fill={fav ? 'currentColor' : 'none'} />
     </button>

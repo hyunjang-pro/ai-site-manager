@@ -107,25 +107,34 @@ export const STEP_GUIDES = {
   },
 };
 
-export function waterproofStatus(gates = {}) {
+export function waterproofStatus(gates = {}, now = Date.now()) {
   const wp = gates.waterproof || {};
-  const startedAt = wp.startedAt ? new Date(wp.startedAt).getTime() : null;
-  const elapsedH = startedAt ? (Date.now() - startedAt) / 36e5 : 0;
-  const remainingH = startedAt ? Math.max(0, 48 - elapsedH) : 48;
+  const rawStarted = wp.startedAt ? new Date(wp.startedAt).getTime() : null;
+  const startedAt = Number.isFinite(rawStarted) && rawStarted > 0 ? rawStarted : null;
+  // 라운드272: 시작 시각을 미래로 잘못 넣으면(연도 오타) 남은 시간이
+  // 48시간을 훌쩍 넘고 '119시간 60분'처럼 보였다. 미래 시작은 아직
+  // 시작 안 한 것으로 정직하게 표시하고, 분 반올림 60분도 막는다.
+  const futureStart = !!startedAt && startedAt > now;
+  const elapsedH = startedAt && !futureStart ? (now - startedAt) / 36e5 : 0;
+  const remainingH = startedAt && !futureStart ? Math.max(0, 48 - elapsedH) : 48;
+  const remainMin = Math.ceil(remainingH * 60);
   const checks = wp.checks || {};
   const photos = !!(checks.level && checks.h24 && checks.beforeDrain);
   const belowOk = !!wp.belowOk;
-  const timeDone = !!startedAt && remainingH <= 0;
+  const timeDone = !!startedAt && !futureStart && remainingH <= 0;
   return {
     startedAt: wp.startedAt || '',
     elapsedH: Math.max(0, elapsedH),
     remainingH,
+    futureStart,
     remainingText:
       !startedAt
         ? '담수 시작 전 — 48시간 카운트다운이 시작되지 않았습니다'
+        : futureStart
+        ? '시작 시각이 미래로 되어 있어요 — 물 채우기 시작한 날짜·시각을 다시 확인해 주세요'
         : timeDone
         ? '담수 48시간 경과'
-        : `담수 ${Math.floor(remainingH)}시간 ${Math.round((remainingH % 1) * 60)}분 남음`,
+        : `담수 ${Math.floor(remainMin / 60)}시간 ${remainMin % 60}분 남음`,
     checks,
     photos,
     belowOk,

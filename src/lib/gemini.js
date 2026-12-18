@@ -711,8 +711,8 @@ export function normalizeCaseAnalysis(data = {}) {
           .filter((x) => x.role)
       : [],
     priceRange: {
-      min: Math.max(0, Math.round(parseFloat(data?.priceRange?.min) || 0)),
-      max: Math.max(0, Math.round(parseFloat(data?.priceRange?.max) || 0)),
+      min: Math.min(100000, Math.max(0, Math.round(parseFloat(data?.priceRange?.min) || 0))),
+      max: Math.min(100000, Math.max(0, Math.round(parseFloat(data?.priceRange?.max) || 0))), // 라운드278
     },
     keyFacts: Array.isArray(data.keyFacts)
       ? data.keyFacts
@@ -730,7 +730,7 @@ export function normalizeCaseAnalysis(data = {}) {
       : [],
     missingCosts: Array.isArray(data.missingCosts)
       ? data.missingCosts
-          .map((x) => ({ label: String(x?.label || '').slice(0, 40), range: String(x?.range || ''), amount: Math.max(0, Math.round(parseFloat(x?.amount) || 0)), why: String(x?.why || '') }))
+          .map((x) => ({ label: String(x?.label || '').slice(0, 40), range: String(x?.range || ''), amount: Math.min(10000, Math.max(0, Math.round(parseFloat(x?.amount) || 0))), why: String(x?.why || '') /* 라운드278 금액 상한 */ }))
           .filter((x) => x.label && x.amount >= 0)
           .slice(0, 8)
       : [],

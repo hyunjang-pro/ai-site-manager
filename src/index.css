@@ -87,7 +87,7 @@
 
 @layer components {
   .field-input {
-    @apply w-full min-h-14 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-ink outline-none transition placeholder:font-normal placeholder:text-slate-500;
+    @apply w-full min-h-14 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-ink outline-none transition placeholder:font-normal placeholder:text-slate-600;
   }
   .field-input:focus {
     @apply border-brand bg-white ring-4 ring-brand/10;

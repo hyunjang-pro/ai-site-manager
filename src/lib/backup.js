@@ -6,6 +6,9 @@
 // 사업자번호(cases[].subsidyApplicant.bizNo)처럼 장부 깊숙이 들어 있는 값도
 // 백업에 그대로 실려 나갔다. 안내 문구는 "사업자번호는 넣지 않았습니다"였으므로
 // 키 이름 기준으로 재귀 제거해 문구와 실제 파일을 일치시킨다.
+import { DEFAULT_RATES, mergeRates } from './rates.js';
+import { normalizeAgencyFeeRate } from './share.js';
+
 const SECRET_KEYS = new Set(['apiKey', 'account', 'bizNo']);
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
@@ -60,4 +63,36 @@ export function supplierFromBackup(backup, current = {}) {
     phone: pub.phone || current.phone || '',
     address: pub.address || current.address || '',
   };
+}
+
+// 라운드277: 파일 통째 교체 불러오기에서 설정이 정화 없이 그대로 들어가
+// 소개비 999%·깨진 단가표·문자열 아닌 지역명이 세션 내내 살아 있었다
+// (앱을 다시 켜면 loadState가 고치지만 그 전까지 금액이 틀어진다).
+// 알려진 설정만, 안전한 모양으로만 받는다. API 키는 받지 않는다.
+export function sanitizeImportedSettings(raw, current = {}) {
+  const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const str = (v, fallback, max = 60) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fallback);
+  return {
+    ...current,
+    region: str(s.region, current.region || '안동', 20),
+    businessName: str(s.businessName, current.businessName || ''),
+    agencyFeeRate: s.agencyFeeRate !== undefined ? normalizeAgencyFeeRate(s.agencyFeeRate) : (current.agencyFeeRate ?? 10),
+    useAi: typeof s.useAi === 'boolean' ? s.useAi : !!current.useAi,
+    rates: s.rates && typeof s.rates === 'object' ? mergeRates(DEFAULT_RATES, s.rates) : (current.rates || mergeRates(DEFAULT_RATES, {})),
+    apiKey: current.apiKey || '',
+  };
+}
+
+export function sanitizeDeletedCases(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const x of raw) {
+    const id = typeof x === 'string' ? x : (x && typeof x === 'object' ? x.id : '');
+    if (!id || typeof id !== 'string' || seen.has(id)) continue;
+    seen.add(id);
+    const at = x && typeof x === 'object' && typeof x.at === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x.at) ? x.at.slice(0, 10) : '';
+    out.push({ id, at });
+  }
+  return out.slice(-200);
 }

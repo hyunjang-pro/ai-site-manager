@@ -8,7 +8,7 @@ import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../li
 import { getSupplier, saveSupplier, validateSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare, normalizeAgencyFeeRate } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
-import { buildBackup, supplierFromBackup, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js';
+import { buildBackup, supplierFromBackup, sanitizeImportedSettings, sanitizeDeletedCases, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, splitRateGuidePending, RATE_SAMPLE_CASES, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
@@ -708,10 +708,9 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
             onClick={() => {
               const { cleanCases, parsed } = pendingImport;
               downloadPreImportBackup();
-              if (parsed.settings) delete parsed.settings.apiKey;
               const restoredSupplier = supplierFromBackup(parsed, getSupplier());
               if (restoredSupplier) { saveSupplier(restoredSupplier); setSupplier(restoredSupplier); }
-              setState((prev) => ({ ...prev, cases: cleanCases, deletedCases: parsed.deletedCases || [], settings: { ...prev.settings, ...(parsed.settings || {}), apiKey: prev.settings.apiKey } }));
+              setState((prev) => ({ ...prev, cases: cleanCases, deletedCases: sanitizeDeletedCases(parsed.deletedCases), settings: sanitizeImportedSettings(parsed.settings, prev.settings) }));
               setPendingImport(null);
               showToast?.('파일 내용으로 장부를 바꿨습니다');
             }}>

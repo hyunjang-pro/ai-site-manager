@@ -225,6 +225,7 @@ export function DeleteButton({ label = '기록 삭제', onClick }) {
   return (
     <button
       type="button"
+      aria-live="polite"
       aria-label={armed ? `${label} — 정말 삭제하려면 다시 누르세요` : label}
       onClick={press}
       className={cx(
@@ -559,7 +560,7 @@ export function Metric({ label, value, unit = '만', tone = 'plain', className =
       <p className={cx('text-xs font-semibold', labelTone[tone] || labelTone.plain)}>{label}</p>
       <p className="num mt-1 text-base font-bold leading-5">
         {typeof value === 'number' ? Math.round(value).toLocaleString('ko-KR') : value}
-        {unit ? <span className="ml-0.5 text-2xs font-semibold opacity-60">{unit}</span> : null}
+        {unit ? <span className="ml-0.5 text-2xs font-semibold opacity-80">{unit}</span> : null}
       </p>
     </div>
   );
