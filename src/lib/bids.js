@@ -58,7 +58,9 @@ export function bidRegionLabel(bid) {
 }
 
 export function wonText(n) {
-  const v = Number(n) || 0;
+  // 라운드253: Infinity가 'Infinity억'으로 표시되지 않게 유한값만
+  const raw = Number(n);
+  const v = Number.isFinite(raw) ? raw : 0;
   if (v >= 100000000) return `${(v / 100000000).toFixed(2)}억`;
   if (v >= 10000) return `${Math.round(v / 10000).toLocaleString('ko-KR')}만`;
   return `${v.toLocaleString('ko-KR')}`;

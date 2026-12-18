@@ -23,7 +23,7 @@ import { clearShareHash, decodeShare, normalizeAgencyFeeRate, readShareHash, rea
 import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
 import { navSnapshot, parseNavSnapshot } from './lib/navHistory.js';
 import { toastDurationMs } from './lib/toastTone.js';
-import { kstToday } from './lib/date.js';
+import { kstToday, kstSavedLabel } from './lib/date.js'; // 라운드254
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
@@ -34,6 +34,7 @@ export default function App() {
   const [activeId, setActiveId] = useState(() => state.cases[0]?.id || '');
   const [tab, setTab] = useState(1);
   const [toastMsg, setToastMsg] = useState('');
+  const [toastAction, setToastAction] = useState(null); // 라운드252 삭제 되돌리기
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bigText, setBigTextState] = useState(() => getBigText());
   useEffect(() => { applyBigText(bigText); }, [bigText]);
@@ -156,7 +157,7 @@ export default function App() {
       const result = saveStateDetailed(state);
       if (result.ok) {
         setSaveFailed(false);
-        setSavedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
+        setSavedAt(kstSavedLabel());
         // 라운드146: 처음 비워질 때만 알리면, 나중에 새로 올린 사진이 비워져도
         // 조용히 사라진다. 새로 비워진 사진이 생길 때마다 다시 알린다.
         const freshStripped = (result.strippedKeys || []).filter((k) => !strippedKeysRef.current.has(k));
@@ -173,10 +174,13 @@ export default function App() {
     return () => clearTimeout(t);
   }, [state, externalState]);
 
-  const showToast = useCallback((msg) => {
+  const showToast = useCallback((msg, action = null) => {
     setToastMsg(msg);
+    setToastAction(action);
     window.clearTimeout(showToast._timer);
-    showToast._timer = window.setTimeout(() => setToastMsg(''), toastDurationMs(msg)); // 라운드212
+    // 되돌리기 버튼이 있는 안내는 누를 시간을 더 준다 (라운드252)
+    const ms = action ? Math.max(toastDurationMs(msg), 10000) : toastDurationMs(msg);
+    showToast._timer = window.setTimeout(() => { setToastMsg(''); setToastAction(null); }, ms); // 라운드212
   }, []);
 
   const activeCase = useMemo(
@@ -262,6 +266,10 @@ export default function App() {
 
   const handleDelete = useCallback(
     (id) => {
+      // 라운드252: 확인 창을 눌러도 다른 현장을 지웠으면 되돌릴 길이 없었다.
+      // 지운 현장을 원래 자리에 되살리는 되돌리기 버튼을 토스트에 붙인다.
+      const idx = state.cases.findIndex((c) => c.id === id);
+      const removed = idx >= 0 ? state.cases[idx] : null;
       setState((prev) => ({
         ...prev,
         cases: prev.cases.filter((c) => c.id !== id),
@@ -273,7 +281,18 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'auto' }); // 라운드246
         setActiveId(state.cases.find((c) => c.id !== id)?.id || '');
       }
-      showToast('현장을 삭제했습니다');
+      showToast('현장을 삭제했습니다', removed ? {
+        label: '되돌리기',
+        run: () => {
+          setState((prev) => {
+            if (prev.cases.some((c) => c.id === id)) return prev;
+            const cases = [...prev.cases];
+            cases.splice(Math.min(idx, cases.length), 0, removed);
+            return { ...prev, cases, deletedCases: (prev.deletedCases || []).filter((x) => x.id !== id) };
+          });
+          showToast('삭제를 되돌렸습니다 — 현장이 그대로 있습니다');
+        },
+      } : null);
     },
     [activeId, state.cases, showToast]
   );
@@ -310,7 +329,7 @@ export default function App() {
   if (pendingKey) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-canvas px-5">
-        <Toast message={toastMsg} />
+        <Toast message={toastMsg} actionLabel={toastAction?.label} onAction={toastAction?.run} />
         <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-sm">
           <p className="text-2xl font-black text-ink">AI 키를 이 폰에 저장할까요?</p>
           <p className="mt-3 text-base font-medium leading-7 text-ink-2">
@@ -354,7 +373,7 @@ export default function App() {
           }}
         />
         {/* AI 키 저장 안내가 잠금 화면 뒤로 사라지지 않게 (라운드87) */}
-        <Toast message={toastMsg} />
+        <Toast message={toastMsg} actionLabel={toastAction?.label} onAction={toastAction?.run} />
       </>
     );
   }
@@ -551,7 +570,7 @@ export default function App() {
       />
       </Suspense>
       ) : null}
-      <Toast message={toastMsg} />
+      <Toast message={toastMsg} actionLabel={toastAction?.label} onAction={toastAction?.run} />
     </div>
   );
 }

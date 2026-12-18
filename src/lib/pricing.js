@@ -92,6 +92,19 @@ export function clampManInput(raw, max) {
 
 // 인원 입력 정규화 (라운드247) — 저장은 1~50명으로 자르는데 화면에는
 // 100명이 그대로 보였다. 빈 값은 입력 중 상태로 유지한다.
+// 라운드258: 거리 입력에 상한이 없어 9999km 오타가 교통비를 수백 배로
+// 부풀렸다. 입력 단계에서 0~500km로 정규화해 표시와 계산을 일치시킨다.
+export function clampDistanceInput(raw, max = 500) {
+  const cleaned = String(raw ?? '').replace(/[^\d.]/g, '');
+  if (!cleaned) return '';
+  const parts = cleaned.split('.');
+  const joined = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+  const n = Number(joined);
+  if (!Number.isFinite(n)) return '';
+  if (n > max) return String(max);
+  return joined.endsWith('.') ? joined : String(Math.round(n * 10) / 10);
+}
+
 export function clampCountInput(raw, max = 50) {
   const cleaned = String(raw ?? '').replace(/[^\d]/g, '');
   if (!cleaned) return '';
@@ -107,8 +120,10 @@ export function won(n) {
 }
 
 export function wonFull(manwon) {
-  // 만원 → 원 단위 표기 (계약서·문자용)
-  const wonValue = Math.round((Number(manwon) || 0) * MAN);
+  // 만원 → 원 단위 표기 (계약서·문자용). 라운드253: 깨진 값이 Infinity면
+  // 'Infinity원'이 문서·문자에 그대로 나갔다 — won()처럼 유한값만 표시한다.
+  const v = Number(manwon);
+  const wonValue = Math.round((Number.isFinite(v) ? v : 0) * MAN);
   return `${wonValue.toLocaleString('ko-KR')}원`;
 }
 
@@ -132,14 +147,16 @@ export function toPyung(sizeValue, sizeUnit, fallback = 15) {
       return Math.min(1000, v); // 99999평 같은 오타가 억 단위 견적이 되지 않게
     case '㎡':
       return Math.min(1000, Math.max(1, +(v / 3.3).toFixed(1)));
+    // 라운드257: 평·㎡만 상한이 있고 칸·m·개·톤은 없어 9999칸 같은 오타가
+    // 17,998평 견적으로 폭발했다. 모든 단위에 같은 상한(1000평)을 건다.
     case '칸':
-      return +(v * 1.8).toFixed(1);
+      return Math.min(1000, +(v * 1.8).toFixed(1));
     case 'm':
-      return +(v * 1.5).toFixed(1);
+      return Math.min(1000, +(v * 1.5).toFixed(1));
     case '개':
-      return +(v * 1.2).toFixed(1);
+      return Math.min(1000, +(v * 1.2).toFixed(1));
     case '톤':
-      return +(v * 4).toFixed(1);
+      return Math.min(1000, +(v * 4).toFixed(1));
     default:
       return fallback;
   }
@@ -1626,7 +1643,7 @@ export function computeEstimate(c, opts = {}) {
 
   // ---- 교통비·식비 — 현장 거리와 총 연인원(명·일)으로 자동 계산 ----
   // 기준 거리(기본 15km)를 넘으면 (거리 ÷ 기준거리, 내림) × 연인원 × 1인당 추가금이 붙는다.
-  const distanceKm = Math.max(0, toNum(c?.distanceKm));
+  const distanceKm = Math.min(500, Math.max(0, toNum(c?.distanceKm))); // 라운드258 옛 저장값도 상한
   const baseKm = Math.max(1, getRate(rates, ['travel', 'baseKm'], 15));
   const travelPer = Math.max(0, getRate(rates, ['travel', 'perWorker'], 1));
   const mealPer = Math.max(0, getRate(rates, ['meal', 'perWorker'], 1));

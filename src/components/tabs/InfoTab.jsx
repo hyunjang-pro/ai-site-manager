@@ -30,11 +30,13 @@ import {
 import WasteVehicleSwitch from '../WasteVehicleSwitch.jsx';
 import { analyzeCaseWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { ratesOf, LABOR_ROLES } from '../../lib/rates.js';
-import { computeEstimate } from '../../lib/pricing.js';
+import { computeEstimate, clampDistanceInput } from '../../lib/pricing.js'; // 라운드258
 import { josa } from '../../lib/josa.js';
 import { CONTACT_KINDS, addContactEntry, removeContactEntry, normalizeContactLog } from '../../lib/contactLog.js';
 import { kstToday, korDateLabel } from '../../lib/date.js';
 import { mapLinkFor } from '../../lib/mapLink.js';
+import { safeHttpUrl } from '../../lib/safeLink.js'; // 라운드251
+import { telHrefFor } from '../../lib/phone.js'; // 라운드256
 import { handoverText } from '../../lib/handover.js';
 import { copyText } from '../../lib/clipboard.js';
 import {
@@ -924,9 +926,9 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               <b className="text-right text-ink">{c.bid.region || '-'}</b>
             </div>
           </div>
-          {c.bid.url ? (
+          {safeHttpUrl(c.bid.url) ? (
             <a
-              href={c.bid.url}
+              href={safeHttpUrl(c.bid.url)}
               target="_blank"
               rel="noreferrer"
               className="mt-2 flex min-h-12 items-center justify-center rounded-xl bg-blue-50 text-xs font-semibold text-blue-900"
@@ -1102,9 +1104,9 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            {c.clientPhone ? (
-              <a href={`tel:${String(c.clientPhone).replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">손님에게 전화 걸기</a>
-            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-ink-3">연락처를 넣으면 전화 버튼이 생깁니다</span>}
+            {telHrefFor(c.clientPhone) ? (
+              <a href={telHrefFor(c.clientPhone)} className="flex min-h-12 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">손님에게 전화 걸기</a>
+            ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 px-2 text-center text-sm font-medium text-ink-3">{c.clientPhone ? '연락처를 끝까지 넣으면 전화 버튼이 생깁니다' : '연락처를 넣으면 전화 버튼이 생깁니다'}</span>}
             {c.location ? (
               <a href={mapLinkFor(c)} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-bold">지도에서 현장 보기</a>
             ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-ink-3">주소를 넣으면 지도 버튼이 생깁니다</span>}
@@ -1116,7 +1118,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             <TextInput
               inputMode="decimal"
               value={c.distanceKm ?? ''}
-              onChange={(e) => update({ distanceKm: e.target.value })}
+              onChange={(e) => update({ distanceKm: clampDistanceInput(e.target.value) })}
               placeholder="예) 40 (모르면 비워두세요 = 0km)"
               aria-label="현장까지 거리"
             />

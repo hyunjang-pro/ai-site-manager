@@ -352,18 +352,24 @@ export function TextInput({ className = '', ...rest }) {
 // '2026년 12월 15일'로 보여 주고, 누르면 달력이 열린다. 값은 ISO(YYYY-MM-DD) 그대로.
 export function KoreanDateInput({ value = '', onChange, className = '', ...rest }) {
   const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const label = m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : '날짜 고르기';
+  // 라운드259: 2월 30일 같은 없는 날짜가 옛 저장값·가져오기로 들어오면
+  // 화면에는 그 날짜가 보이고 달력 입력은 비어 표시와 값이 어긋났다.
+  const real = m && (() => {
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  })();
+  const label = real ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : '날짜 고르기';
   return (
     // 라운드213: 투명 입력이라 키보드 포커스가 안 보이던 것 — 감싼 칸에
     // focus-within 링을 주고, 이름표(aria-label)가 없으면 기본 이름을 붙인다.
     <span className={cx('field-input relative flex min-h-12 items-center focus-within:border-brand focus-within:bg-white focus-within:ring-4 focus-within:ring-brand/10', className)}>
-      <span className={cx('pointer-events-none text-base font-bold', m ? 'text-ink' : 'text-ink-3')}>{label}</span>
+      <span className={cx('pointer-events-none text-base font-bold', real ? 'text-ink' : 'text-ink-3')}>{label}</span>
       <input
         type="date"
         lang="ko"
-        value={value || ''}
+        value={real ? value : ''}
         onChange={onChange}
-        aria-label={rest['aria-label'] || `날짜 고르기${m ? `, 지금 ${label}` : ''}`}
+        aria-label={rest['aria-label'] || `날짜 고르기${real ? `, 지금 ${label}` : ''}`}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         {...rest}
       />
@@ -375,8 +381,10 @@ export function KoreanDateInput({ value = '', onChange, className = '', ...rest 
 export function KoreanTimeInput({ value = '08:00', onChange, className = '', allowEmpty = false, emptyHour = 17, ...rest }) {
   const isEmpty = allowEmpty && !String(value || '').trim();
   const m = String(value || `${String(emptyHour).padStart(2, '0')}:00`).match(/^(\d{1,2}):(\d{2})/);
-  const h24 = m ? Number(m[1]) : 8;
-  const minute = m ? m[2] : '00';
+  // 라운드259: 25:70 같은 깨진 저장값이 '오후 1시 70분'으로 보여 표시와
+  // 실제 값이 어긋났다 — 표시 단계에서 0~23시·0~59분으로 맞춘다.
+  const h24 = m ? Math.min(23, Number(m[1])) : 8;
+  const minute = m ? String(Math.min(59, Number(m[2]))).padStart(2, '0') : '00';
   const ampm = isEmpty ? '미정' : h24 >= 12 ? '오후' : '오전';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   const emit = (nextAmpm, nextH12, nextMinute) => {
@@ -626,7 +634,7 @@ export function WarningBox({ tone = 'warn', title, children }) {
 }
 
 /* ── 토스트 · 모달 ──────────────────────────────────────── */
-export function Toast({ message }) {
+export function Toast({ message, actionLabel, onAction }) {
   if (!message) return null;
   // 라운드206: 실패·차단 안내에 초록 체크를 붙이지 않는다 — 모양(삼각 경고)과
   // 색을 함께 바꿔 색만으로 구분하지 않게 하고, 경고는 assertive로 읽어 준다.
@@ -643,6 +651,15 @@ export function Toast({ message }) {
           ? <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" strokeWidth={2.6} aria-hidden />
           : <Check className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={3} aria-hidden />}
         <span>{message}</span>
+        {actionLabel && onAction ? (
+          <button
+            type="button"
+            onClick={onAction}
+            className="ml-1 min-h-12 shrink-0 rounded-xl bg-white px-4 text-base font-black text-ink active:bg-slate-200"
+          >
+            {actionLabel}
+          </button>
+        ) : null}
       </div>
     </div>
   );

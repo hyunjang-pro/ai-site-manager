@@ -110,3 +110,15 @@ const HOLIDAYS = {
 export function holidayName(iso) {
   return HOLIDAYS[String(iso || '')] || '';
 }
+
+// 저장 시각 표시 (라운드254) — 기기 시간대가 한국이 아니면 '저장됨' 시각이
+// 실제 한국 시각과 달라 부모님이 방금 저장됐는지 헷갈렸다. 한국 날짜·시각으로
+// 고정하고, 자정을 넘겨도 어제 저장인지 알 수 있게 날짜를 함께 보인다.
+const TIME_FMT = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: KST_TZ, month: 'numeric', day: 'numeric',
+  hour: 'numeric', minute: '2-digit', hour12: true,
+});
+export function kstSavedLabel(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  return Number.isNaN(d.getTime()) ? '' : TIME_FMT.format(d);
+}

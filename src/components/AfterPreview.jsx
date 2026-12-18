@@ -8,6 +8,7 @@ import { buildFreePrompt } from '../lib/freePrompt.js';
 import { copyText } from '../lib/clipboard.js';
 import { fileToThumb } from '../lib/image.js';
 import { kstToday } from '../lib/date.js';
+import { safeDownloadUrl } from '../lib/safeLink.js'; // 라운드251
 
 // 인테리어 공종만 — 구조·창문·배치는 그대로 두고 마감만 바꾼 애프터 예상 이미지
 export const PREVIEW_TRADES = [
@@ -197,7 +198,7 @@ export default function AfterPreview({
             <Maximize2 className="h-4 w-4" /> 손님께 크게 보여주기
           </button>
           <a
-            href={after}
+            href={safeDownloadUrl(after) || undefined}
             download={`${(c.title || 'site').replace(/[^\w가-힣-]+/g, '-')}-after.png`}
             className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink-2"
           >

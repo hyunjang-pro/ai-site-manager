@@ -3,6 +3,7 @@ import { Building2, CalendarClock, ExternalLink, FileDown, Filter, Landmark, Shi
 import { BIDS, BIDS_META, bidPreview, bidRegionLabel, bidStats, bidStatus, dLabel, daysLeft, filterBids, wonText } from '../lib/bids.js';
 import { WORK_TYPES } from '../lib/constants.js';
 import { AlertCard, BigButton, Card, Hero, Modal, Pill, SectionLabel, cx } from './ui.jsx';
+import { safeHttpUrl } from '../lib/safeLink.js'; // 라운드251
 
 const PRICE_FILTERS = [
   { id: 0, label: '전체 금액' },
@@ -367,7 +368,7 @@ function BidDetail({ bid, onClose, onImport }) {
 
       <div className="grid grid-cols-2 gap-2">
         <a
-          href={bid.g2b}
+          href={safeHttpUrl(bid.g2b) || undefined}
           target="_blank"
           rel="noreferrer"
           className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-slate-900 text-sm font-bold text-white"
@@ -375,7 +376,7 @@ function BidDetail({ bid, onClose, onImport }) {
           <Landmark className="h-4 w-4" /> 나라장터 원문
         </a>
         <a
-          href={bid.url}
+          href={safeHttpUrl(bid.url) || undefined}
           target="_blank"
           rel="noreferrer"
           className="flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink-2"
