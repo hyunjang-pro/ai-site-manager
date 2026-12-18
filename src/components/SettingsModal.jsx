@@ -452,7 +452,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                         inputMode="decimal"
                         value={rateRaw(rates, f.path)}
                         onChange={(e) => {
-                          const v = e.target.value.replace(/[^\d.]/g, '');
+                          const raw = e.target.value.replace(/[^\d.]/g, ''); const dot = raw.indexOf('.'); const v = dot < 0 ? raw : raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, '');
                           setRates((prev) => setRate(prev, f.path, v));
                         }}
                         onBlur={(e) => {
@@ -462,7 +462,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                           }
                         }}
                         aria-label={f.label}
-                        className={`num w-full border-0 bg-transparent p-0 font-bold text-ink outline-none focus:ring-0 ${group.core ? 'py-1 text-2xl' : 'text-base'}`}
+                        className={`num min-h-12 w-full border-0 bg-transparent p-0 font-bold text-ink outline-none focus:ring-0 ${group.core ? 'py-1 text-2xl' : 'text-base'}`}
                       />
                       {Number(rateRaw(rates, f.path)) !== getRate(DEFAULT_RATES, f.path, 0) ? (
                         <button
@@ -576,6 +576,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
               저장한 장부 불러오기
               <input type="file" accept="application/json" className="hidden" onChange={(e) => {
                 const file = e.target.files?.[0];
+                e.target.value = '';
                 if (!file) return;
                 file.text().then((txt) => {
                   try {
@@ -585,7 +586,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                     if (!cleanCases.length) throw new Error('현장 없음');
                     setPendingImport({ cleanCases, parsed, fileName: file.name });
                   } catch { showToast?.('파일을 읽지 못했습니다 — 파일이 맞는지 확인하세요'); }
-                });
+                }).catch(() => showToast?.('파일을 읽지 못했습니다 — 파일이 맞는지 확인하세요'));
               }} />
             </label>
           </div>

@@ -1253,20 +1253,19 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       >
         <div className="space-y-2.5">
           {/* 일차 선택 — 공사기간만큼 1일차·2일차… */}
-          <div role="tablist" aria-label="일차별 브리핑" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+          <div role="group" aria-label="일차별 브리핑" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
             {dayPlans.map((p, i) => {
               const on = i === Math.min(dayIdx, dayPlans.length - 1);
               return (
                 <button
                   key={p.day}
                   type="button"
-                  role="tab"
-                  aria-selected={on}
+                  aria-pressed={on}
                   aria-label={`${p.day}일차 브리핑`}
                   onClick={() => setDayIdx(i)}
                   className={cx(
                     'min-h-12 shrink-0 rounded-xl border px-3 text-center transition',
-                    on ? 'border-brand bg-brand-soft text-brand-strong' : 'border-slate-200 bg-white text-ink-3 active:bg-slate-50'
+                    on ? 'border-2 border-brand bg-brand-soft font-black text-brand-strong' : 'border border-slate-200 bg-white text-ink-3 active:bg-slate-50'
                   )}
                 >
                   <span className="block whitespace-nowrap text-sm font-bold">{p.day}일차</span>

@@ -72,7 +72,7 @@ export default function LockScreen({ onUnlock }) {
           <p className="mt-5 text-sm font-semibold text-ink-2">비밀번호 4자리를 눌러 주세요</p>
         </div>
 
-        <div className={cx('mt-5 flex justify-center gap-3.5', error ? 'animate-shake' : '')}>
+        <div role="status" aria-label={error ? '비밀번호가 맞지 않습니다' : `비밀번호 ${pin.length}자리 입력됨`} className={cx('mt-5 flex justify-center gap-3.5', error ? 'animate-shake' : '')}>
           {[0, 1, 2, 3].map((i) => (
             <span
               key={i}
@@ -104,8 +104,9 @@ export default function LockScreen({ onUnlock }) {
                   key={k}
                   type="button"
                   aria-label="지우기"
+                  disabled={trying || lockLeft > 0}
                   onClick={() => { if (!trying && lockLeft <= 0) setPin((p) => p.slice(0, -1)); }}
-                  className="mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full text-ink-3 transition active:bg-white"
+                  className="mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full text-ink-3 transition active:bg-white disabled:opacity-40"
                 >
                   <Delete className="h-5 w-5" strokeWidth={2.2} />
                 </button>
@@ -119,8 +120,9 @@ export default function LockScreen({ onUnlock }) {
                 key={k}
                 type="button"
                 aria-label={`${k} 번`}
+                disabled={trying || lockLeft > 0}
                 onClick={() => press(k)}
-                className="num mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-[1.438rem] font-bold text-ink shadow-card transition active:scale-[0.96] active:bg-slate-50"
+                className="num mx-auto flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-[1.438rem] font-bold text-ink shadow-card transition active:scale-[0.96] active:bg-slate-50 disabled:opacity-40"
               >
                 {k}
               </button>
