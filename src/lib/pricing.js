@@ -16,7 +16,7 @@ import { estimateWorkDays } from './schedule.js';
 import { marketSanity, marketPosition, marketWhy } from './engine/sanity.js';
 import { stripConditionText } from './engine/labels.js';
 import { stripNegatedScope, wholeScopeAdditive, wholeScopeFinishAdditive, normalizeNumerals } from './engine/text.js';
-import { paidOf } from './payments.js';
+import { paidOf, parseManwonInput } from './payments.js';
 import { computeLifting, needsLadder } from './engine/lifting.js';
 import { estimateInterval } from './engine/interval.js';
 import { josa } from './josa.js';
@@ -81,6 +81,11 @@ export function clampPlanPercentInput(raw) {
 // 빈 값은 미입력('') 유지, 소수 첫째 자리까지, 중간 소수점은 그대로 둔다.
 export function clampManInput(raw, max) {
   const cap = Number(max) > 0 ? Number(max) : 10000;
+  // 라운드543: '2천만원·삼십만원'을 붙여 넣으면 숫자만 남아 2만·0으로 깎였다.
+  if (typeof raw === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(raw)) {
+    const parsed = parseManwonInput(raw);
+    return parsed.ok ? String(Math.round(Math.min(cap, parsed.amount) * 10) / 10) : '';
+  }
   const parts = String(raw ?? '').replace(/[^\d.]/g, '').split('.');
   const cleaned = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : parts[0];
   if (!cleaned || cleaned === '.') return '';

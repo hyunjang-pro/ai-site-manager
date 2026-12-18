@@ -341,6 +341,20 @@ const clampNum = (v, min, max, fallback) => {
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
 };
+// 라운드542: 백업·병합으로 온 금액이 '17만원·삼십만원' 문자열이면 0으로
+// 지워져 합의금이 사라졌다. 금액 칸은 공용 파서로 읽는다.
+const manwonOf = (v) => {
+  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+    const parsed = parseManwonInput(v);
+    return parsed.ok ? parsed.amount : NaN;
+  }
+  return Number(v);
+};
+const clampMan = (v, min, max, fallback) => {
+  const n = manwonOf(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+};
 
 export function sanitizeStoredCase(c, rates) {
   if (!isObj(c)) return null;
@@ -430,14 +444,17 @@ export function sanitizeStoredCase(c, rates) {
   // 줄 편집·추가 작업·변동 로그의 금액도 유한하게
   Object.values(merged.lineEdits).forEach((ed) => {
     if (!isObj(ed)) return;
-    ['qty', 'unit', 'people', 'days', 'wage', 'amount', 'engineAmountMan'].forEach((k) => {
+    ['qty', 'people', 'days'].forEach((k) => {
       if (ed[k] !== undefined) ed[k] = clampNum(ed[k], -10000, 10000, 0);
+    });
+    ['unit', 'wage', 'amount', 'engineAmountMan'].forEach((k) => {
+      if (ed[k] !== undefined) ed[k] = clampMan(ed[k], -10000, 10000, 0);
     });
   });
   merged.extraLines = merged.extraLines.slice(0, 50).map((x) => ({
     ...x,
-    amount: clampNum(x.amount, -10000, 10000, 0),
-    ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampNum(x.clientDelta, -10000, 10000, 0) } : {}),
+    amount: clampMan(x.amount, -10000, 10000, 0),
+    ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampMan(x.clientDelta, -10000, 10000, 0) } : {}),
   }));
   // 합산 상한 (라운드14) — 항목당 클램프만으로는 50줄 합산이 억 단위가 된다.
   // 추가 작업 합계(원가·손님 몫 각각)와 답사 조정 합계에 천장을 둔다.
@@ -462,9 +479,9 @@ export function sanitizeStoredCase(c, rates) {
     ...l,
     // 부호는 type이 정한다 — amount에 음수가 들어오면 절댓값으로 읽고, 크기는 10억(10만만원)까지만
     type: l.type === 'decrease' ? 'decrease' : 'increase',
-    amount: clampNum(Math.abs(Number(l.amount) || 0), 0, 100000, 0),
+    amount: clampMan(Math.abs(manwonOf(l.amount) || 0), 0, 100000, 0),
     ...(l.costAmount !== undefined && l.costAmount !== '' && l.costAmount !== null
-      ? { costAmount: clampNum(Math.abs(Number(l.costAmount) || 0), 0, 100000, 0) }
+      ? { costAmount: clampMan(Math.abs(manwonOf(l.costAmount) || 0), 0, 100000, 0) }
       : {}),
     days: clampNum(l.days, -365, 365, 0),
   }));
@@ -599,7 +616,7 @@ export function sanitizeStoredCase(c, rates) {
   [['people', 50], ['days', 90], ['wage', 200], ['material', 10000], ['equip', 10000], ['waste', 10000]].forEach(([k, cap]) => {
     const v = merged.customPlan[k];
     if (v !== '' && v !== null && v !== undefined) {
-      const n = Number(v);
+      const n = ['wage', 'material', 'equip', 'waste'].includes(k) ? manwonOf(v) : Number(v);
       merged.customPlan[k] = Number.isFinite(n) && n >= 0 ? String(Math.min(n, cap)) : '';
     }
   });

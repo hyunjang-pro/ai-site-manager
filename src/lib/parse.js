@@ -1,6 +1,7 @@
 // 통합 입력(숨고·카톡·메모) 자동 분류 — 평수 강제 없이 읽을 수 있는 것만 읽는다.
 import { industryCheckQuestions } from './benchmark.js';
 import { ratesOf } from './rates.js';
+import { parseManwonInput } from './payments.js';
 
 export function parseInput(text = '') {
   const t = String(text || '').toLowerCase();
@@ -242,11 +243,19 @@ export function classifyChange(text = '') {
   const s = String(text || '').trim();
   if (!s) return null;
   const hit = CHANGE_RULES.find((r) => r.re.test(s));
+  // 라운드541 전수 크리틱: 글에 금액을 적어도 프리셋 금액(25만 등)으로
+  // 기록됐다 — "문틀 교체 17만원"이 25만원 추가금으로 들어갔다. 적은 금액·일수가 이긴다.
+  const amtToken = s.match(/(?:\d[\d,]*(?:\.\d+)?\s*(?:억\s*\d[\d,]*\s*천|억|천만|백만|십만|만원|만|원)|[일이삼사오육칠팔구십백천]+\s*만원)/);
+  const parsedAmt = amtToken ? parseManwonInput(amtToken[0].replace(/\s+/g, '')) : null;
+  const explicitAmount = parsedAmt?.ok ? parsedAmt.amount : null;
+  const dayToken = s.match(/(\d+(?:\.\d+)?)\s*일\s*(?:추가|연장|더|늘)/) || s.match(/(?:일정|기간|추가)\s*(\d+(?:\.\d+)?)\s*일/);
+  const explicitDays = dayToken ? Math.min(90, Number(dayToken[1])) : null;
+  const type = /감소|차감|빼\s*주|빼기로|줄여|줄이기로|안\s*하기로/.test(s) ? 'decrease' : 'increase';
   if (hit) {
-    return { item: hit.item, reason: s.slice(0, 60), amount: hit.amount, days: hit.days, type: 'increase' };
+    return { item: hit.item, reason: s.slice(0, 60), amount: explicitAmount ?? hit.amount, days: explicitDays ?? hit.days, type };
   }
   // 규칙에 없으면 문장을 그대로 항목으로 쓰고 기본 금액을 제안한다.
-  return { item: s.split(/[.,\n]/)[0].slice(0, 30), reason: s.slice(0, 60), amount: 20, days: 0, type: 'increase' };
+  return { item: s.split(/[.,\n]/)[0].slice(0, 30), reason: s.slice(0, 60), amount: explicitAmount ?? 20, days: explicitDays ?? 0, type };
 }
 
 // ---- 답사 메모 일상어 인식 ----
