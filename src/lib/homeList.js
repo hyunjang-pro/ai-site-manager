@@ -29,3 +29,22 @@ export function caseMatchesQuery(c, query, tradeLabel = '') {
     return tDigits.length >= 4 && phoneDigits.includes(tDigits);
   });
 }
+
+// 라운드160: 월 그룹이 '최근 손본 달' 기준이라 옛 완료 현장을 고치면 이번 달로 옮겨져
+// 월별 요약이 틀어졌다. 완료 현장은 완료일(없으면 시작일→만든 날), 진행 중은 시작일 기준.
+export function caseMonthDate(c) {
+  const pick = c?.stage === 'closed'
+    ? (c?.completedDate || c?.startDate || c?.createdAt)
+    : (c?.startDate || c?.createdAt || c?.updatedAt);
+  const d = String(pick || '');
+  return /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : '';
+}
+export function monthlySummary(list = []) {
+  const rows = Array.isArray(list) ? list : [];
+  return {
+    count: rows.length,
+    total: rows.reduce((sum, c) => sum + (Number(c?._calc?.finalPrice) || 0), 0),
+    paid: rows.reduce((sum, c) => sum + (Number(c?._calc?.paid) || 0), 0),
+    remaining: rows.reduce((sum, c) => sum + Math.max(0, Number(c?._calc?.remaining) || 0), 0),
+  };
+}

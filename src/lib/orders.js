@@ -632,3 +632,35 @@ export function buildOrderGroups(c, calc, design, mset) {
 
   return groups;
 }
+
+// 발주 완료 지문 (라운드148) — 완료 표시는 업체 id에만 붙어 있었다. AI 재분석으로
+// 업체 순서가 바뀌면 id(ai-order-0)가 다른 업체를 가리켜, 발주 안 한 업체가
+// 완료로 보였다. 규모를 고쳐 수량이 바뀌어도 완료 표시가 그대로였다.
+// 완료할 때 업체·품목·수량 지문과 날짜를 함께 저장하고, 내용이 달라지면
+// '다시 확인'으로 되돌린다. 옛 boolean true는 지문이 없어 완료로 존중한다.
+export function orderFingerprint(group) {
+  const items = (Array.isArray(group?.items) ? group.items : [])
+    .map((it) => `${it?.name || ''}|${it?.spec || ''}|${it?.qty || ''}`)
+    .join(';');
+  return `${group?.vendor || ''}::${items}`;
+}
+
+export function makeOrderCheck(group, dateISO, startDate = '') {
+  // 라운드152: 납기는 시작일 기준이라 시작일을 함께 저장한다. 발주 뒤 시작일이
+  // 바뀌면 업체에 납기 변경을 다시 알려야 하므로 '다시 확인'으로 되돌린다.
+  return { at: String(dateISO || ''), fp: orderFingerprint(group), sd: String(startDate || '') };
+}
+
+// 'done' | 'stale'(내용 바뀜) | 'todo'
+export function orderCheckState(check, group, startDate) {
+  if (!check) return 'todo';
+  if (check === true) return 'done';
+  if (typeof check === 'object' && check.fp) {
+    if (check.fp !== orderFingerprint(group)) return 'stale';
+    // sd 없는 옛 기록은 납기 기준을 알 수 없어 완료로 존중한다.
+    // startDate를 안 넘긴 호출(옛 코드·테스트)도 날짜 비교를 하지 않는다.
+    if (check.sd !== undefined && startDate !== undefined && check.sd !== String(startDate || '')) return 'stale-date';
+    return 'done';
+  }
+  return 'done';
+}

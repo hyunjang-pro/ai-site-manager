@@ -103,7 +103,7 @@ function PaymentLedger({ c, update, calc, showToast }) {
       </div>
       <label className="flex min-h-12 items-center gap-2 text-sm font-semibold text-ink-2">
         <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!c.taxInvoice} onChange={(e) => update({ taxInvoice: e.target.checked })} />
-        세금계산서 발행
+        세금계산서 발행하기로 함 (견적서에 표시됩니다)
       </label>
       <ConfirmSheet
         open={!!deleteTarget}

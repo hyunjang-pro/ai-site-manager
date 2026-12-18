@@ -6,6 +6,7 @@ import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
 import { migratePayments, parseManwonInput } from './payments.js';
 import { kstToday } from './date.js';
 import { inferPlace } from './place.js';
+import { normalizeContactLog } from './contactLog.js';
 
 const todayISO = () => kstToday();
 
@@ -84,6 +85,7 @@ function baseCase(overrides = {}) {
     collection: 'deposit_wait',
     paidAmount: 0,
     paymentsLog: [], // 입금 기록 [{date,amount,memo}] — 있으면 합계가 받은 돈
+    contactLog: [], // 손님 연락 기록 [{id,date,kind,memo}] — 내부 전용, 문서에 안 나감 (라운드155)
     paymentPlan: { deposit: 30, mid: 40, balance: 30 },
     gates: {
       deposit: false,
@@ -319,7 +321,7 @@ export function sanitizeStoredCase(c, rates) {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
   // 객체 배열 — null·문자열·숫자 원소는 버린다
-  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos'].forEach((k) => {
+  ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog'].forEach((k) => {
     merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter(isObj);
   });
   // 문자열 배열
@@ -506,6 +508,7 @@ export function sanitizeStoredCase(c, rates) {
     if (merged[k] && !validISODate(merged[k])) merged[k] = '';
   });
   if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
+  merged.contactLog = normalizeContactLog(merged.contactLog);
   if (Number(merged.workDays) > 365) merged.workDays = '';
   // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
   // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
@@ -615,7 +618,7 @@ export function photoChars(state) {
 
 export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
   const total = photoChars(state);
-  if (total <= budget) return { state, stripped: 0, total };
+  if (total <= budget) return { state, stripped: 0, strippedKeys: [], total };
   let over = total - budget;
   let stripped = 0;
   // 정산 끝난 현장 먼저, 그다음 오래된 순
@@ -655,7 +658,8 @@ export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
       ...(stripPreview.has(`${c.id}:after`) ? { after: '', afterStrippedForStorage: true } : {}),
     } : c.preview,
   }));
-  return { state: { ...state, cases }, stripped, total };
+  // 라운드146: 어떤 사진이 비워졌는지 키로 알려, 새 사진이 비워질 때 다시 안내한다.
+  return { state: { ...state, cases }, stripped, strippedKeys: [...stripIds, ...stripPreview], total };
 }
 
 // 저장 결과 상세 (라운드68) — 사진이 비워졌는지, 왜 실패했는지 화면이 안내할 수 있게.
@@ -664,13 +668,13 @@ export function saveStateDetailed(state) {
   let lastError = null;
   for (const budget of attempts) {
     try {
-      const { state: pruned, stripped } = prunePhotosForStorage(state, budget);
+      const { state: pruned, stripped, strippedKeys } = prunePhotosForStorage(state, budget);
       const previous = localStorage.getItem(STORAGE_KEY);
       if (previous && parseStoredState(previous)) {
         try { localStorage.setItem(BACKUP_STORAGE_KEY, previous); } catch (e) { /* 백업 실패는 본저장을 막지 않는다 */ }
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
-      return { ok: true, strippedPhotos: stripped, budgetUsed: budget };
+      return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: budget };
     } catch (e) {
       lastError = e;
       // 용량 초과면 사진 예산을 줄여 다시 시도한다
@@ -680,14 +684,14 @@ export function saveStateDetailed(state) {
   // 라운드123: 백업 사본이 공간을 차지해 본저장까지 막는 경우, 백업을 비우고
   // 사진 없는 본문만이라도 저장한다 (장부 숫자가 사진·백업보다 먼저다).
   try {
-    const { state: pruned, stripped } = prunePhotosForStorage(state, 0);
+    const { state: pruned, stripped, strippedKeys } = prunePhotosForStorage(state, 0);
     localStorage.removeItem(BACKUP_STORAGE_KEY);
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
-    return { ok: true, strippedPhotos: stripped, budgetUsed: 0, backupDropped: true };
+    return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: 0, backupDropped: true };
   } catch (e) {
     lastError = e;
   }
-  return { ok: false, strippedPhotos: 0, budgetUsed: 0, errorName: lastError?.name || 'unknown' };
+  return { ok: false, strippedPhotos: 0, strippedKeys: [], budgetUsed: 0, errorName: lastError?.name || 'unknown' };
 }
 
 export function saveState(state) {
@@ -755,6 +759,45 @@ export function applyRatesToCases(cases, rates) {
     return { ...c, unitPriceSnapshot: cloneRates(snapshot), bufferRate: Number(snapshot.buffer ?? 6), ratesAppliedAt: new Date().toISOString() };
   });
   return { cases: next, applied };
+}
+
+
+// 현장 복제 (라운드149) — 같은 단지·같은 평형 현장을 템플릿으로 다시 쓴다.
+// 공종·규모·범위 선택·단가 스냅샷만 가져오고, 돈 기록·고객 정보·사진·날짜·
+// 식별 답은 초기화한다. 식별 답을 그대로 가져오면 답사 없이 식별 완료가 돼
+// 최종 견적 게이트가 뚫리고, 입금·실측을 가져오면 지표가 오염된다.
+export function duplicateCase(c) {
+  if (!c || typeof c !== 'object') return null;
+  const next = JSON.parse(JSON.stringify(c));
+  const fresh = baseCase({ trade: next.trade || 'demolition' });
+  next.id = fresh.id;
+  next.createdAt = todayISO();
+  next.updatedAt = todayISO();
+  next.title = /복제/.test(String(next.title || '')) ? next.title : `${next.title || '새 현장'} (복제)`;
+  next.clientName = ''; next.clientPhone = ''; next.location = '';
+  next.notes = ''; next.supplement = ''; next.rawInput = ''; next.ocrRaw = '';
+  next.photos = []; next.preview = null; next.evidence = {};
+  next.startDate = ''; next.orderChecks = {}; next.subsidyCheck = {};
+  next.subsidyApplicant = { shopName: '', owner: '', bizNo: '', closeDate: '', address: '', areaSqm: '' };
+  next.aiAnalysis = null; next.classifyUndo = null; next.ocrSceneNote = '';
+  next.survey = {}; next.surveyAmounts = {};
+  if (next.bathroom) { next.bathroom.methodAnswered = false; next.bathroom.includeAnswered = false; }
+  if (next.wallpaper) next.wallpaper.baseTierAnswered = false;
+  if (next.demolition) next.demolition.scopeConfirmed = false;
+  next.customClientPrice = ''; next.calledPrice = '';
+  next.stage = 'prelim'; next.collection = 'deposit_wait';
+  next.paidAmount = 0; next.paymentsLog = [];
+  next.gates = fresh.gates;
+  next.changeLogs = []; next.extraLines = []; next.quoteVersions = []; next.editJournal = [];
+  next.actuals = fresh.actuals;
+  // 라운드154: 전 손님 할 일·줄 직접수정 금액·거리·공사기간·집결/일당 안내가
+  // 복제본에 남으면 새 손님 견적·인부 문자에 그대로 묻어간다 — 함께 비운다.
+  next.customChecklist = []; next.lineEdits = {}; next.contactLog = [];
+  next.workDays = ''; next.distanceKm = ''; next.scheduleEdit = fresh.scheduleEdit;
+  next.dispatch = { ...fresh.dispatch };
+  next.negotiation = { proposal: '' };
+  next.bid = null; next.archived = false;
+  return next;
 }
 
 export function newCase(trade = 'demolition', rates = null) {

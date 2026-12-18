@@ -15,7 +15,7 @@ import { copyText } from '../lib/clipboard.js';
 import { ensureStagePayment, parseManwonInput, setPaidTotal } from '../lib/payments.js';
 import { kstToday } from '../lib/date.js';
 import { rateGuideStatus } from '../lib/rateGuide.js';
-import { caseActivityDate, caseMatchesQuery, sortHomeCases } from '../lib/homeList.js';
+import { caseActivityDate, caseMatchesQuery, caseMonthDate, monthlySummary, sortHomeCases } from '../lib/homeList.js';
 import {
   BigButton,
   Card,
@@ -52,7 +52,7 @@ function monthKey(dateStr) {
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
 }
 
-export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, savedAt, showToast, bids = { open: 0, soon: 0 }, onOpenBids, settings, onOpenSettings }) {
+export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, onDuplicate, savedAt, showToast, bids = { open: 0, soon: 0 }, onOpenBids, settings, onOpenSettings }) {
   const [view, setView] = useState('active');
   const [stageFilter, setStageFilter] = useState(null);
   const [region, setRegion] = useState('전체');
@@ -116,7 +116,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
   const groups = useMemo(() => {
     const map = {};
     filtered.forEach((c) => {
-      const k = monthKey(caseActivityDate(c));
+      const k = monthKey(caseMonthDate(c)); // 라운드160: 완료일·시작일 기준
       if (!map[k]) map[k] = [];
       map[k].push(c);
     });
@@ -462,7 +462,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
                   className="mb-2 flex min-h-12 w-full items-center justify-between px-1 text-left" aria-expanded={!collapsed}
                 >
                   <span className="text-sm font-semibold text-ink-2">
-                    {month} <span className="text-ink-3">· {list.length}건</span>
+                    {month} <span className="text-ink-3">· {list.length}건 · 합계 {Math.round(monthlySummary(list).total).toLocaleString('ko-KR')}만원{monthlySummary(list).remaining > 0 ? ` · 받을 돈 ${Math.round(monthlySummary(list).remaining).toLocaleString('ko-KR')}만원` : ''}</span>
                   </span>
                   <ChevronDown className={cx('h-4 w-4 text-slate-500 transition', collapsed ? '' : 'rotate-180')} />
                 </button>
@@ -477,6 +477,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
                         onOpen={() => onOpen(c.id)}
                         onUpdate={(patch) => onUpdate(c.id, patch)}
                         onDelete={() => onDelete(c.id)}
+                        onDuplicate={() => onDuplicate?.(c.id)}
                       />
                     ))}
                   </div>
@@ -501,7 +502,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
   );
 }
 
-function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
+function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDuplicate }) {
   const calc = c._calc;
   const [paidText, setPaidText] = useState('');
   const [paidMsg, setPaidMsg] = useState('');
@@ -653,6 +654,15 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete }) {
               총 {Math.round(calc.finalPrice).toLocaleString('ko-KR')}만 중 받은 돈 {Math.round(calc.paid).toLocaleString('ko-KR')}만 · 남은 돈{' '}
               <b className="text-rose-600">{Math.round(calc.remaining).toLocaleString('ko-KR')}만</b>
             </p>
+          </div>
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={onDuplicate}
+              className="min-h-12 w-full rounded-xl bg-white text-sm font-bold text-ink-2 ring-1 ring-slate-200 active:bg-slate-50"
+            >
+              이 현장 복제 (같은 평형 새 손님용 — 고객·입금·사진은 비웁니다)
+            </button>
           </div>
           <div className="mt-6 border-t border-rose-100 pt-3">
             <button

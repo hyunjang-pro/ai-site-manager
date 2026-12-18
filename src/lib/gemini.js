@@ -647,7 +647,7 @@ export async function analyzeCaseWithGemini({ apiKey, text = '', photos = [], tr
     const { data: fixed, notes } = reconcileWithRules(data, text);
     return { ok: true, data: fixed, raw, ruleNotes: notes };
   } catch (e) {
-    return { ok: false, reason: e?.message || 'gemini_failed' };
+    return { ok: false, reason: e?.message || 'gemini_failed', status: e?.status || 0, hint: aiFailureHint(e?.message, e?.status) };
   }
 }
 
@@ -850,7 +850,7 @@ export async function analyzeSurveyWithGemini({ apiKey, memo = '', photos = [], 
       raw,
     };
   } catch (e) {
-    return { ok: false, reason: e?.message || 'gemini_failed' };
+    return { ok: false, reason: e?.message || 'gemini_failed', status: e?.status || 0, hint: aiFailureHint(e?.message, e?.status) };
   }
 }
 
@@ -900,7 +900,7 @@ export async function analyzeSurveyGuideWithGemini({ apiKey, context = '' }) {
       },
     };
   } catch (e) {
-    return { ok: false, reason: e?.message || 'gemini_failed' };
+    return { ok: false, reason: e?.message || 'gemini_failed', status: e?.status || 0, hint: aiFailureHint(e?.message, e?.status) };
   }
 }
 
@@ -950,11 +950,17 @@ export async function analyzeExpertAuditWithGemini({ apiKey, context = '' }) {
       },
     };
   } catch (e) {
-    return { ok: false, reason: e?.message || 'gemini_failed' };
+    return { ok: false, reason: e?.message || 'gemini_failed', status: e?.status || 0, hint: aiFailureHint(e?.message, e?.status) };
   }
 }
 
 // 실패 이유를 사장님이 읽을 수 있는 한 줄로 바꾼다.
+// 라운드147: 분석 실패 화면이 사유를 버리고 'AI 연결 실패'만 보여, 한도(기다리면 됨)와
+// 키 오류(고쳐야 함)를 구분할 수 없었다. 사유를 hint로 실어 화면까지 보낸다.
+export function aiFailureHint(reason, status = 0) {
+  return geminiHint({ message: String(reason || ''), status: Number(status) || 0 });
+}
+
 function geminiHint(e) {
   const status = Number(e?.status) || 0;
   const reason = String(e?.message || '');
@@ -968,6 +974,7 @@ function geminiHint(e) {
   if (/failed to fetch|network|load failed|networkerror/i.test(reason)) {
     return '인터넷이 끊겼거나 이 네트워크가 구글 주소를 막고 있습니다. 다른 와이파이·LTE에서 다시 눌러 주세요.';
   }
+  if (reason === 'empty_response' || reason === 'no_json') return 'AI 답이 비어 왔습니다. 한 번 더 눌러 주세요.';
   return '';
 }
 

@@ -13,7 +13,7 @@ const BidsScreen = lazy(() => import('./components/BidsScreen.jsx'));
 import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
-import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch } from './lib/storage.js';
+import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch, duplicateCase } from './lib/storage.js';
 import { detectExternalChange, storageUsage } from './lib/storageSync.js';
 import { STORAGE_KEY } from './lib/constants.js';
 import { BIDS, bidStats, bidToCase } from './lib/bids.js';
@@ -86,7 +86,7 @@ export default function App() {
   }, []);
   const [externalState, setExternalState] = useState(null); // 다른 화면이 바꾼 장부 (충돌 후보)
   const [saveFailed, setSaveFailed] = useState(false);
-  const strippedToastRef = useRef(false);
+  const strippedKeysRef = useRef(new Set()); // 라운드146: 이미 알린 사진 비움 키
   // 부모님·가족 폰에 보낸 #share= 링크 — 잠금을 풀 때 자동 적용한다
   const [pendingShare, setPendingShare] = useState(() => readShareHash() || readStashedShare());
   // 부모님 폰으로 보낸 AI 키 링크(#key=) — 열자마자 해시를 지우고 확인 화면만 띄운다
@@ -143,8 +143,11 @@ export default function App() {
       if (result.ok) {
         setSaveFailed(false);
         setSavedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
-        if (result.strippedPhotos > 0 && !strippedToastRef.current) {
-          strippedToastRef.current = true;
+        // 라운드146: 처음 비워질 때만 알리면, 나중에 새로 올린 사진이 비워져도
+        // 조용히 사라진다. 새로 비워진 사진이 생길 때마다 다시 알린다.
+        const freshStripped = (result.strippedKeys || []).filter((k) => !strippedKeysRef.current.has(k));
+        (result.strippedKeys || []).forEach((k) => strippedKeysRef.current.add(k));
+        if (freshStripped.length) {
           showToast('저장 공간이 부족해 오래된 현장 사진 본문을 비우고 저장했습니다 — 장부 숫자는 그대로입니다');
         }
       } else {
@@ -166,6 +169,8 @@ export default function App() {
     () => state.cases.find((c) => c.id === activeId) || state.cases[0],
     [state.cases, activeId]
   );
+  // 라운드146: 저장 실패 뒤에야 용량을 알리면 늦다 — 80% 넘으면 미리 알린다.
+  const usage = useMemo(() => storageUsage(state), [state]);
 
   // 잠금 해제 순간, 가족이 보낸 설정 링크(업체 정보·단가표)를 이 기기에 반영한다.
   // 예전 링크에 API 키가 들어 있어도 적용하지 않는다 (링크 유출 시 키가 퍼지는 것을 막기 위해).
@@ -255,6 +260,21 @@ export default function App() {
       showToast('현장을 삭제했습니다');
     },
     [activeId, state.cases, showToast]
+  );
+
+  const handleDuplicate = useCallback(
+    (id) => {
+      const src = state.cases.find((c) => c.id === id);
+      const copy = duplicateCase(src);
+      if (!copy) return;
+      setState((prev) => ({ ...prev, cases: [copy, ...prev.cases] }));
+      setActiveId(copy.id);
+      setTab(1);
+      setScreen('case');
+      window.scrollTo({ top: 0 });
+      showToast('현장을 복제했습니다 — 고객 정보·입금·사진은 비웠으니 새 손님 것으로 채우세요');
+    },
+    [state.cases, showToast]
   );
 
   const openCase = useCallback((id, tab = 1) => {
@@ -394,7 +414,7 @@ export default function App() {
           </p>
         </div>
       ) : null}
-              {externalState || saveFailed ? (
+              {externalState || saveFailed || usage.nearLimit ? (
         <div className="mx-auto max-w-3xl px-4 pt-3 no-print">
           {externalState ? (
             <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300" role="alert">
@@ -422,6 +442,18 @@ export default function App() {
                   showToast('두 화면 장부를 합쳤습니다');
                 }}
               />
+            </div>
+          ) : null}
+          {!saveFailed && usage.nearLimit ? (
+            <div className="mt-2 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300" role="status">
+              <p className="text-base font-medium leading-7 text-ink">이 폰 저장 공간이 거의 찼어요 (장부 크기 약 {usage.pct}%)</p>
+              <p className="mt-1 text-sm font-medium leading-6 text-ink-2">
+                사진이 더 쌓이면 오래된 현장 사진 본문이 비워질 수 있어요. 설정에서 장부 파일로 한 번 저장해 두면 안전합니다.
+              </p>
+              <button type="button" className="mt-3 min-h-12 w-full rounded-2xl bg-white px-3 text-base font-medium text-ink ring-1 ring-amber-300"
+                onClick={() => setSettingsOpen(true)}>
+                설정 열어 장부 파일로 저장하기
+              </button>
             </div>
           ) : null}
           {saveFailed ? (
@@ -452,6 +484,7 @@ export default function App() {
           onUpdate={updateCase}
           onNew={openNewCase}
           onDelete={handleDelete}
+          onDuplicate={handleDuplicate}
           showToast={showToast}
           savedAt={savedAt}
           bids={{ open: bidInfo.open, soon: bidInfo.soon }}

@@ -60,3 +60,27 @@ export function photoAttachToast(okCount, failCount, label = '현장 사진') {
     ? `${label} ${okCount}장을 붙였습니다 (${failCount}장은 읽지 못해 뺐어요)`
     : `${label} ${okCount}장을 붙였습니다`;
 }
+
+// 라운드159: 같은 사진을 두 번 붙이면 6장 한도를 차지하고 전후 사진 자리가 줄었다.
+// 본문(dataUrl)이 같은 사진은 한 번만 넣는다. 빈 본문(용량 비움)은 서로 다른 사진일 수 있어 건드리지 않는다.
+export function appendPhotos(existing, added, max = 6) {
+  const out = [...(Array.isArray(existing) ? existing : [])];
+  const seen = new Set(out.map((p) => String(p?.dataUrl || '')).filter(Boolean));
+  let dup = 0;
+  for (const t of Array.isArray(added) ? added : []) {
+    const key = String(t?.dataUrl || '');
+    if (key && seen.has(key)) { dup += 1; continue; }
+    if (out.length >= max) break;
+    out.push(t);
+    if (key) seen.add(key);
+  }
+  return { photos: out, added: out.length - (Array.isArray(existing) ? existing.length : 0), dup };
+}
+
+// 현장 사진 단계 분류 — 지원금 전후 사진·하자 확인 때 어느 때 사진인지 구분한다
+export const PHOTO_PHASES = ['', 'before', 'during', 'after'];
+export const PHOTO_PHASE_LABEL = { '': '현장', before: '공사 전', during: '공사 중', after: '공사 후' };
+export function nextPhotoPhase(phase) {
+  const i = PHOTO_PHASES.indexOf(phase || '');
+  return PHOTO_PHASES[(i + 1) % PHOTO_PHASES.length];
+}

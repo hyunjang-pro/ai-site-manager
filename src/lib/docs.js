@@ -11,7 +11,7 @@ import { sanitizeCrew } from './dayPlan.js';
 import { combinedScopeSpecs } from './materials.js';
 import { combinedTitle } from './classify.js';
 import { hasScope, hasInteriorStyle, scopeList, workTypeLabel } from './constants.js';
-import { getSupplier } from './supplier.js';
+import { getSupplier, bizNoChecksumOk } from './supplier.js';
 import { resolveSurvey } from './site.js';
 import { josa } from './josa.js';
 import { clientDocForbidden, copyGateForText, sanitizeVendorText } from './copyGuard.js';
@@ -500,9 +500,11 @@ export function buildQuote(c, calc, design, waste) {
     total: calc?.finalPrice || 0,
     // 부가세 토글과 문서 표기를 일치시킨다 — 별도면 '포함 시 총액'까지 적어 모호함을 없앤다
     vatIncluded: !!c?.includeVat,
-    vatNote: c?.includeVat
+    // 라운드158: '세금계산서 발행' 체크가 어디에도 안 나타나 손님과 약속이 문서에 없었다
+    vatNote: (c?.includeVat
       ? '부가세 포함 금액입니다.'
-      : `부가세 별도 금액입니다. 세금계산서 발행 시 부가세 10%가 더해져 총 ${wonFull(Math.round((calc?.clientPrice || 0) * 1.1))}입니다.`,
+      : `부가세 별도 금액입니다. 세금계산서 발행 시 부가세 10%가 더해져 총 ${wonFull(Math.round((calc?.clientPrice || 0) * 1.1))}입니다.`)
+      + (c?.taxInvoice ? ' 세금계산서를 발행해 드립니다.' : ''),
     excluded: excludedFor(c, calc, trade),
     clauses,
     notes,
@@ -855,6 +857,14 @@ export function docGate(c, calc, kind, text = '') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 붙이세요.');
     if (!sup.phone) missing.push('우리 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
   }
+  // 라운드156: 공사 기간이 이미 끝난 날짜의 이웃 인사·안내문이 그대로 나가던 것 차단
+  // (공사 중 재부착은 기간 안이라 허용)
+  if (['neighbor', 'notice'].includes(kind) && start && /^\d{4}-\d{2}-\d{2}$/.test(start)) {
+    try {
+      const endISO = addDaysISO(start, Math.max(1, calendarSchedule(c, calc).calendarDays) - 1);
+      if (endISO < kstToday()) missing.push('공사 기간이 이미 끝난 날짜입니다. 5단계 시공에서 착공 날짜를 다시 확인해 주세요.');
+    } catch (e) { /* 게이트 자체가 죽으면 안 된다 */ }
+  }
   if (kind === 'neighbor') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 날짜를 정한 뒤 보내세요.');
     if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 넣어 주세요.');
@@ -877,6 +887,16 @@ export function docGate(c, calc, kind, text = '') {
     if (!String(ap.closeDate || '').trim()) missing.push('폐업일이 비어 있습니다.');
     if (!String(sup.name || c?.businessName || '').trim()) missing.push('우리 업체 상호가 비어 있습니다.');
     if (!String(sup.bizNo || '').trim()) missing.push('우리 업체 사업자등록번호가 비어 있습니다.');
+    // 라운드157: 비어 있지 않으면 통과해 사업자번호 오타·미래 폐업일이 제출 서류에 그대로 실렸다
+    if (String(ap.bizNo || '').trim() && !bizNoChecksumOk(ap.bizNo)) missing.push('신청인 사업자등록번호가 맞지 않는 것 같아요 — 10자리 숫자를 다시 확인해 주세요. 틀리면 지원금 심사에서 반려됩니다.');
+    if (String(sup.bizNo || '').trim() && !bizNoChecksumOk(sup.bizNo)) missing.push('우리 업체 사업자등록번호가 맞지 않는 것 같아요 — 설정에서 다시 확인해 주세요.');
+    const cd = String(ap.closeDate || '').trim();
+    if (cd && !(/^\d{4}-\d{2}-\d{2}$/.test(cd) && !Number.isNaN(Date.parse(`${cd}T00:00:00Z`)) && new Date(`${cd}T00:00:00Z`).toISOString().slice(0, 10) === cd)) {
+      missing.push('폐업일이 올바른 날짜가 아닙니다. 다시 넣어 주세요.');
+    } else if (cd && cd > kstToday()) {
+      missing.push('폐업일이 미래 날짜입니다. 폐업한 뒤 날짜로 넣어 주세요 — 제출 서류에 미래 날짜가 실리면 반려됩니다.');
+    }
+    if (String(ap.areaSqm || '').trim() && !(Number(ap.areaSqm) > 0)) missing.push('전용면적(㎡)이 0이거나 숫자가 아닙니다. 지원 한도 계산 기준이라 다시 넣어 주세요.');
   }
   // 출력 직전 금지어 검사 — 호출부가 실제 복사할 글을 넘기면 그 글을 검사한다.
   // 글을 안 넘긴 내부 호출(보낸 견적 기록 등)은 종류별 대표 문서를 만들어 검사한다.
@@ -1047,6 +1067,9 @@ export function constructionNotice(c, calc) {
   const end = start ? addDaysISO(start, days - 1) : '';
   const place = placeOf(c);
   const time = c?.dispatch?.time || '08:00';
+  // 라운드156: 종료 시간을 정해 둬도 안내문은 17:00 고정이라 이웃과 약속이 어긋났다
+  const rawEnd = String(c?.dispatch?.endTime || '').trim();
+  const endTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawEnd) && rawEnd > time ? rawEnd : '17:00';
   const trade = calc?.trade || c?.trade;
   const indoor = trade !== 'groundwork' && (trade !== 'combined' || hasInteriorStyle(c));
   // 공사 내용은 공종·세부 공종에서만 만든다 (견적 요약에는 공고 원가 메모가 섞여 있다)
@@ -1058,13 +1081,13 @@ export function constructionNotice(c, calc) {
     ? `${startLabel} 오전은 장비 소음·먼지가 가장 큰 날입니다. 작업은 ${time}부터 시작합니다.`
     : loud
     ? `${startLabel} 오전은 소음·분진이 가장 큰 날입니다. 작업은 ${time}부터 시작합니다.`
-    : `${startLabel}부터 ${days}일간 작업합니다. 작업 시간은 ${time}~17:00입니다.`;
+    : `${startLabel}부터 ${days}일간 작업합니다. 작업 시간은 ${time}~${endTime}입니다.`;
 
   return {
     title: '공 사 안 내',
     site: place,
     period: !start ? `착공일 미정 (${periodDaysLabel(sched)} 예정)` : days > 1 ? `${startLabel} ~ ${endLabel} (${periodDaysLabel(sched)})` : `${startLabel} (${periodDaysLabel(sched)})`,
-    hours: `${time} ~ 17:00`,
+    hours: `${time} ~ ${endTime}`,
     scope,
     company: (() => {
       const sup = getSupplier();
@@ -1530,7 +1553,7 @@ export function orderMessage(c, calc, design) {
     combo.forEach((x) => lines.push(`· ${orderSafeDetail(x) || x}`));
   }
   const unload = c?.lifting?.elevator === 'no' ? '계단 운반(사다리차)' : c?.lifting?.elevator === 'yes' ? '엘리베이터 사용' : '하차 방법은 전화로 확인해 주세요';
-  lines.push('', `납기: ${c?.dispatch?.date || '착공 전'} 오전 / 하차: ${unload}`);
+  lines.push('', `납기: ${c?.startDate || c?.dispatch?.date || '착공 전'} 오전 / 하차: ${unload}`);
   return sanitizeVendorText(lines.join('\n'));
 }
 
@@ -1557,7 +1580,10 @@ export function neighborMessage(c) {
   const sup = getSupplier();
   const who = sup.phone ? josa(sup.phone, '으로/로') : '아래 번호로';
   const when = start ? `${korDateLabel(start)}부터` : '착공 날짜가 정해지면 다시 알려드리겠습니다. 그날부터';
-  return `안녕하세요, ${c?.location || '현장'} 공사 맡은 ${sup.name || '현장 담당'}입니다. ${when} 공사 들어갑니다. 소음이 큰 날은 철거하는 날이라 미리 인사드려요. 불편하시면 ${who} 연락 주세요. 최대한 조정하겠습니다.`;
+  // 라운드156: 도배·필름 현장에도 '철거하는 날 소음'이라 보내던 것 — 공종에 맞는 인사로
+  const loud = c?.trade === 'demolition' || c?.trade === 'waste' || (c?.subScopes || []).includes('demolition');
+  const noise = loud ? '소음이 큰 날은 철거하는 날이라 미리 인사드려요.' : '작업 소리가 날 수 있어 미리 인사드려요.';
+  return `안녕하세요, ${c?.location || '현장'} 공사 맡은 ${sup.name || '현장 담당'}입니다. ${when} 공사 들어갑니다. ${noise} 불편하시면 ${who} 연락 주세요. 최대한 조정하겠습니다.`;
 }
 
 export function waterproofNotice(c) {

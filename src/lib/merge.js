@@ -169,9 +169,12 @@ function unionAppendOnly(chosen, other) {
   };
   const quoteVersions = union(chosen.quoteVersions, other.quoteVersions, versionKey);
   const photos = union(chosen.photos, other.photos, photoKey);
+  // 라운드155: 손님 연락 기록도 쌓이는 기록이라 어느 쪽을 골라도 합쳐 남긴다.
+  const contactLog = union(chosen.contactLog, other.contactLog, (x) => x?.id || `${x?.date || ''}|${x?.kind || ''}|${x?.memo || ''}`);
   if (quoteVersions.length === (chosen.quoteVersions?.length || 0)
-    && photos.length === (chosen.photos?.length || 0)) return chosen;
-  return { ...chosen, quoteVersions, photos };
+    && photos.length === (chosen.photos?.length || 0)
+    && contactLog.length === (chosen.contactLog?.length || 0)) return chosen;
+  return { ...chosen, quoteVersions, photos, contactLog };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

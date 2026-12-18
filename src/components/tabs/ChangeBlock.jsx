@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Camera, Copy, Loader2, Trash2, Wand2 } from 'lucide-react';
 import { classifyChange } from '../../lib/parse.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
-import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast } from '../../lib/image.js';
+import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast, appendPhotos } from '../../lib/image.js';
 import { copyGuardedText } from '../../lib/clipboard.js';
 import { changeMessage } from '../../lib/docs.js';
 import { parseManwonInput } from '../../lib/payments.js';
@@ -112,7 +112,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
               const files = Array.from(e.target.files || []).slice(0, room);
               try {
                 const thumbs = usableThumbs(await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO))));
-                if (thumbs.length) update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) });
+                if (thumbs.length) { const r = appendPhotos(c.photos, thumbs); update({ photos: r.photos }); if (r.dup) showToast(`이미 붙인 사진 ${r.dup}장은 빼고 붙였습니다`); }
                 showToast(photoAttachToast(thumbs.length, files.length - thumbs.length, '사진'));
               } catch (err) {
                 showToast('사진을 붙이지 못했습니다 — 다른 사진으로 다시 해보세요');

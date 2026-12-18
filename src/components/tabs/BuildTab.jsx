@@ -18,7 +18,7 @@ import {
   docGate,
 } from '../../lib/docs.js';
 import { ensureStagePayment, parseManwonInput } from '../../lib/payments.js';
-import { buildOrderGroups } from '../../lib/orders.js';
+import { buildOrderGroups, makeOrderCheck, orderCheckState } from '../../lib/orders.js';
 import { parseRequestSheet, sheetValue } from '../../lib/request.js';
 import { defaultCrew } from '../../lib/docs.js';
 import { wasteVehicle } from '../../lib/waste.js';
@@ -26,7 +26,7 @@ import { materialSetFor, BRAND_PRICES } from '../../lib/materials.js';
 import { hasInteriorStyle, hasScope } from '../../lib/constants.js';
 import { estimateWorkDays, calendarSchedule, periodDaysLabel } from '../../lib/schedule.js';
 import { actualsSummary, answeredAxes, needsActuals, sentPriceOf , collectionAfterBalanceUncheck } from '../../lib/actuals.js';
-import { buildDayPlans, crewTextOf, weekendWorkDays } from '../../lib/dayPlan.js';
+import { buildDayPlans, crewTextOf, weekendWorkDays, holidayWorkDays } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
 import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx } from '../ui.jsx';
@@ -216,13 +216,14 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   // AI가 이 현장에 맞춰 뽑은 발주 리스트가 있으면 그것을 먼저 쓴다. 없을 때만 공종·세부 공종 기준 로컬 목록.
   const aiOrders = Array.isArray(c.aiAnalysis?.materialOrders) ? c.aiAnalysis.materialOrders : [];
   const orderGroups = useMemo(
-    () => (aiOrders.length ? aiOrders : ['waste', 'labor'].includes(trade) ? [] : buildOrderGroups(c, calc, design, mset)),
+    // 라운드151: 인력 현장은 인력사무소 배정 확정 체크가 필요해 발주 그룹을 연다 (폐기물만 제외).
+    () => (aiOrders.length ? aiOrders : trade === 'waste' ? [] : buildOrderGroups(c, calc, design, mset)),
     [c, calc, design, mset, trade, aiOrders]
   );
   const ordersFromAi = aiOrders.length > 0;
   const showOrders = orderGroups.length > 0;
   const orderChecks = c.orderChecks || {};
-  const doneCount = orderGroups.filter((g) => orderChecks[g.id]).length;
+  const doneCount = orderGroups.filter((g) => orderCheckState(orderChecks[g.id], g, c.startDate || '') === 'done').length;
 
   const mgmt = managementChecklist(c, trade);
   const startDate = c.startDate || '';
@@ -243,7 +244,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   const buyAllOrder = () => {
     const next = { ...orderChecks };
     orderGroups.forEach((g) => {
-      next[g.id] = true;
+      next[g.id] = makeOrderCheck(g, kstToday(), c.startDate || '');
     });
     update({ orderChecks: next });
     showToast(`발주 ${orderGroups.length}곳을 모두 완료로 표시했습니다`);
@@ -328,13 +329,18 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             >
               오늘 시작
             </SmallButton>
-            <SmallButton className="flex-1" onClick={() => update({ startDate: '', workDays: '' })}>
+            <SmallButton className="flex-1" onClick={() => update({ startDate: '', workDays: '', dispatch: { ...(c.dispatch || {}), date: '' } })}>
               날짜 지우기
             </SmallButton>
           </div>
           {startDate ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-medium leading-4 text-ink-3">
               {korDateLabel(startDate)} ~ {korDateLabel(endDate)} · {periodDaysLabel(sched)} (한국 시간 기준)
+            </p>
+          ) : null}
+          {holidayWorkDays(dayPlans).length ? (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold leading-5 text-rose-900" role="alert">
+              공휴일 작업일이 들어 있어요 ({holidayWorkDays(dayPlans).map((p) => `${p.dateLabel} ${p.holiday}`).join(', ')}) — 관리사무소·자재상·인부가 쉬는 날이라 공사가 막힐 수 있으니, 약속하기 전에 먼저 확인하세요.
             </p>
           ) : null}
           {weekendWorkDays(dayPlans).length ? (
@@ -671,7 +677,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               </p>
             </div>
             <Pill tone={doneCount === orderGroups.length ? 'ok' : 'warn'}>
-              {doneCount}/{orderGroups.length} 발주
+              {doneCount}/{orderGroups.length} {trade === 'labor' ? '배정' : '발주'}
             </Pill>
           </div>
           {!orderGate.ok ? (
@@ -700,9 +706,13 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
           <div className="mt-3 space-y-2.5">
             {orderGroups.map((g) => {
-              const done = !!orderChecks[g.id];
+              const checkState = orderCheckState(orderChecks[g.id], g, c.startDate || '');
+              const done = checkState === 'done';
+              const stale = checkState === 'stale' || checkState === 'stale-date';
+              const isAgency = g.id === 'agency';
+              const doneAt = typeof orderChecks[g.id] === 'object' ? orderChecks[g.id]?.at : '';
               return (
-                <div key={g.id} className={cx('rounded-2xl border p-3', done ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white')}>
+                <div key={g.id} className={cx('rounded-2xl border p-3', done ? 'border-emerald-200 bg-emerald-50/40' : stale ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200 bg-white')}>
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 flex-1 text-sm font-bold leading-5 text-ink">{g.vendor}</p>
                     <button
@@ -710,11 +720,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                       aria-label={`${g.vendor} 발주 완료`}
                       aria-pressed={done}
                       disabled={!orderGate.ok}
-                      onClick={() => update({ orderChecks: { ...orderChecks, [g.id]: !done } })}
+                      onClick={() => update({ orderChecks: { ...orderChecks, [g.id]: done ? false : makeOrderCheck(g, kstToday(), c.startDate || '') } })}
                       className={cx('flex min-h-12 shrink-0 items-center gap-1 rounded-lg px-2 text-2xs font-medium', done ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-ink-3')}
                     >
                       {done ? <PackageCheck className="h-3.5 w-3.5" /> : null}
-                      {done ? '발주 완료' : '발주 전'}
+                      {done ? `${isAgency ? '배정 확정' : '발주 완료'}${doneAt ? ` ${korDateLabel(doneAt)}` : ''}` : checkState === 'stale-date' ? '시작일 바뀜 · 납기 다시 확인' : stale ? '내용 바뀜 · 다시 확인' : isAgency ? '배정 확정 전' : '발주 전'}
                     </button>
                   </div>
                   <ul className="mt-1.5 space-y-1">

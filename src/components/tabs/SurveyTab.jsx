@@ -12,7 +12,7 @@ import { analyzeSurveyWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { useSurveyGuide } from '../../lib/useSurveyGuide.js';
 import { parseManwonInput } from '../../lib/payments.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
-import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast } from '../../lib/image.js';
+import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast, appendPhotos } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
@@ -708,7 +708,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
           runApply(text, ai.data.items);
           return;
         }
-        if (!ai.ok) showToast('AI 연결 실패 — 로컬 규칙으로 계산했습니다');
+        if (!ai.ok) showToast(ai.hint ? `AI 분석 실패 — ${ai.hint} (일단 로컬 규칙으로 계산했어요)` : 'AI 연결 실패 — 로컬 규칙으로 계산했습니다');
       } finally {
         setReading(false);
       }
@@ -811,7 +811,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
                 }
                 const files = Array.from(e.target.files || []).slice(0, room);
                 const thumbs = usableThumbs(await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO))));
-                if (thumbs.length) { update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) }); setPhoto(true); }
+                if (thumbs.length) { const r = appendPhotos(c.photos, thumbs); update({ photos: r.photos }); setPhoto(true); if (r.dup) showToast(`이미 붙인 사진 ${r.dup}장은 빼고 붙였습니다`); }
                 showToast(thumbs.length ? `${photoAttachToast(thumbs.length, files.length - thumbs.length)} — 글 없이 버튼만 눌러도 읽습니다` : photoAttachToast(0, files.length));
                 e.target.value = '';
               }}
@@ -1335,8 +1335,23 @@ function CustomChecklist({ c, update, showToast }) {
   const aiChecks = c.aiAnalysis?.surveyChecks || [];
   const added = (x) => list.some((it) => it.label === x);
   const addItem = (item) => {
+    // 라운드154: 같은 제목을 두 번 넣으면 금액이 두 줄로 셀 수 있어 막는다.
+    if ((c.customChecklist || []).some((it) => String(it.label || '').trim() === String(item.label || '').trim())) {
+      showToast('같은 제목의 항목이 이미 있어요');
+      return false;
+    }
     update({ customChecklist: [...(c.customChecklist || []), { id: `c-${Date.now()}`, ...item }] });
     showToast('맞춤 체크 항목을 추가했습니다');
+    return true;
+  };
+  const removeItem = (it) => {
+    const key = keyOf(it);
+    const survey = { ...(c.survey || {}) };
+    const surveyAmounts = { ...(c.surveyAmounts || {}) };
+    delete survey[key];
+    delete surveyAmounts[key];
+    update({ customChecklist: list.filter((x) => x.id !== it.id), survey, surveyAmounts });
+    showToast('항목을 지웠습니다');
   };
   const keyOf = (it) => `custom_${it.id || it.label}`;
   return (
@@ -1402,6 +1417,9 @@ function CustomChecklist({ c, update, showToast }) {
                 ) : (
                   <span className="shrink-0 text-sm font-medium text-ink-3">{it.amount ? `+${it.amount}만` : '0만'}</span>
                 )}
+                <button type="button" aria-label={`${it.label} 항목 지우기`} onClick={() => removeItem(it)} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">
+                  지우기
+                </button>
               </div>
             </div>
           );
@@ -1424,7 +1442,9 @@ function CustomChecklist({ c, update, showToast }) {
                 variant="brand"
                 onClick={() => {
                   if (!label.trim()) return showToast('항목 제목을 적어주세요');
-                  addItem({ label: label.trim(), memo: memo.trim(), amount: Math.max(0, Number(amount) || 0) });
+                  const parsedAmt = amount.trim() ? parseManwonInput(amount.trim()) : { ok: true, amount: 0 };
+                  if (!parsedAmt.ok) return showToast('예상 추가금을 숫자로 적어 주세요 (예: 15 또는 15만원)');
+                  if (!addItem({ label: label.trim(), memo: memo.trim(), amount: Math.max(0, parsedAmt.amount) })) return;
                   setLabel('');
                   setMemo('');
                   setAmount('');

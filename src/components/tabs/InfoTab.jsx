@@ -3,7 +3,7 @@ import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Trash2, Wand2 } from 
 import { BATHROOM_METHODS, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
 import { classifyRequest, summarizeRequest, autoCaseTitle, tradeCandidates } from '../../lib/classify.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
-import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT, usableThumbs, photoAttachToast } from '../../lib/image.js';
+import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT, usableThumbs, photoAttachToast, appendPhotos, nextPhotoPhase, PHOTO_PHASE_LABEL } from '../../lib/image.js';
 import {
   BigButton,
   Card,
@@ -26,6 +26,8 @@ import { analyzeCaseWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { ratesOf, LABOR_ROLES } from '../../lib/rates.js';
 import { computeEstimate } from '../../lib/pricing.js';
 import { josa } from '../../lib/josa.js';
+import { CONTACT_KINDS, addContactEntry, removeContactEntry, normalizeContactLog } from '../../lib/contactLog.js';
+import { kstToday, korDateLabel } from '../../lib/date.js';
 
 // 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
 const CLASSIFY_SNAPSHOT_KEYS = [
@@ -58,6 +60,8 @@ const MULTI_SCOPES = [
 export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [pendingApply, setPendingApply] = useState(null);
+  const [contactKind, setContactKind] = useState('전화');
+  const [contactMemo, setContactMemo] = useState('');
   const [recalcAsk, setRecalcAsk] = useState(false);
   const [ocrHint, setOcrHint] = useState('');
   const [newScope, setNewScope] = useState('');
@@ -254,7 +258,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
           if (!String(c.rawInput || '').trim() && text) update({ rawInput: text });
           return;
         }
-        showToast('AI 연결 실패 — 로컬 규칙으로 분류했습니다');
+        showToast(ai.hint ? `AI 분석 실패 — ${ai.hint} (일단 로컬 규칙으로 분류했어요)` : 'AI 연결 실패 — 로컬 규칙으로 분류했습니다');
       }
       if (!text) {
         showToast('현장 사진은 글자를 읽지 않습니다 — 설명을 한 줄 적어주세요');
@@ -304,7 +308,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
     }
     const thumbs = usableThumbs(await Promise.all(list.map((f) => fileToThumb(f, kind === 'screenshot' ? THUMB_SCREENSHOT : THUMB_PHOTO))));
     const tagged = thumbs.map((t) => ({ ...t, kind }));
-    if (tagged.length) update({ photos: [...(c.photos || []), ...tagged].slice(0, 6) });
+    if (tagged.length) { const r = appendPhotos(c.photos, tagged); update({ photos: r.photos }); if (r.dup) showToast(`이미 붙인 사진 ${r.dup}장은 빼고 붙였습니다`); }
     showToast(
       !thumbs.length
         ? photoAttachToast(0, list.length)
@@ -459,14 +463,15 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   ) : (
                     <div className="flex h-24 items-center justify-center text-2xl">🖼️</div>
                   )}
-                  <span
-                    className={cx(
-                      'absolute left-1 top-1 rounded-md px-1.5 py-0.5 text-xs font-bold leading-4 text-white',
-                      p.kind === 'screenshot' ? 'bg-brand' : 'bg-ink/80'
-                    )}
-                  >
-                    {p.kind === 'screenshot' ? '캡처 사진' : p.kind === 'site' ? '현장' : '사진'}
-                  </span>
+                  {p.kind === 'screenshot' ? (
+                    <span className="absolute left-1 top-1 rounded-md bg-brand px-1.5 py-0.5 text-xs font-bold leading-4 text-white">캡처 사진</span>
+                  ) : (
+                    <button type="button" aria-label="사진 단계 바꾸기 (공사 전·중·후)"
+                      onClick={() => update({ photos: c.photos.map((x, idx) => (idx === i ? { ...x, phase: nextPhotoPhase(x.phase) } : x)) })}
+                      className="absolute left-1 top-1 min-h-12 rounded-md bg-ink/80 px-2 py-0.5 text-xs font-bold leading-4 text-white">
+                      {PHOTO_PHASE_LABEL[p.phase || ''] || '현장'} ⇄
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={p.kind === 'screenshot' ? '캡처 사진 삭제' : '현장 사진 삭제'}
@@ -1065,6 +1070,26 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               aria-label="현장까지 거리"
             />
           </Field>
+          {/* 손님 연락 기록 (라운드155) — 내부 기록, 손님 문서에는 안 나간다 */}
+          <div className="rounded-2xl bg-slate-50 p-3">
+            <p className="text-sm font-bold text-ink">손님 연락 기록</p>
+            <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">전화·문자한 날과 한 줄 메모를 남겨 두면 다음에 이어서 말하기 쉽습니다. 손님 문서에는 안 나갑니다.</p>
+            {normalizeContactLog(c.contactLog).slice(-5).reverse().map((x) => (
+              <div key={x.id} className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+                <p className="min-w-0 text-xs font-semibold leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind}{x.memo ? ` — ${x.memo}` : ''}</p>
+                <button type="button" aria-label="연락 기록 지우기" onClick={() => update({ contactLog: removeContactEntry(c.contactLog, x.id) })} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">지우기</button>
+              </div>
+            ))}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {CONTACT_KINDS.map((k) => (
+                <button key={k} type="button" aria-pressed={contactKind === k} onClick={() => setContactKind(k)} className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', contactKind === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <TextInput value={contactMemo} onChange={(e) => setContactMemo(e.target.value)} placeholder="예) 견적 보고 전화, 주말에 답 준다고 함" aria-label="연락 메모" className="min-w-0 flex-1" />
+              <SmallButton variant="dark" className="shrink-0" onClick={() => { update({ contactLog: addContactEntry(c.contactLog, { date: kstToday(), kind: contactKind, memo: contactMemo }) }); setContactMemo(''); showToast('연락 기록을 남겼습니다'); }}>오늘 기록</SmallButton>
+            </div>
+          </div>
         </div>
       </SectionCard>
 

@@ -1,7 +1,7 @@
 // 일차별 시공 브리핑 — 공사기간(일수)만큼 1일차·2일차…를 만들고,
 // 그날 투입할 인원·차량·핵심 작업·챙길 장비를 공종 공정 순서대로 나눈다.
 // (예전에는 첫날 1일치만 보여서 "2일차는 뭐 하냐"를 알 수 없었다)
-import { addDaysISO, korDateLabel, isISODate } from './date.js';
+import { addDaysISO, korDateLabel, isISODate, holidayName } from './date.js';
 import { wasteVehicle } from './waste.js';
 
 const ROLE_HELPER = /보조|보조 인부|인부|조수/;
@@ -332,6 +332,14 @@ function crewText(crew) {
 // 관리사무소 주말 공사 제한을 모르고 손님·인부에게 약속할 수 있었다.
 export function weekendWorkDays(plans) {
   return (Array.isArray(plans) ? plans : []).filter((p) => p && !p.wait && (p.weekday === 0 || p.weekday === 6));
+}
+
+// 공휴일 작업일 (라운드150) — 설·추석·대체공휴일은 관리사무소·자재상·인부가
+// 쉬는 날이라 주말보다 더 막힌다. 대기일은 제외한다.
+export function holidayWorkDays(plans) {
+  return (Array.isArray(plans) ? plans : [])
+    .filter((p) => p && !p.wait && p.iso && holidayName(p.iso))
+    .map((p) => ({ ...p, holiday: holidayName(p.iso) }));
 }
 
 export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {

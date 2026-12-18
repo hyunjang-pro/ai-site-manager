@@ -294,7 +294,15 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
         };
         analyzeCaseWithGemini({ apiKey: key, text: typed, photos: [] })
           .then((ai) => {
-            if (!ai.ok) return;
+            if (!ai.ok) {
+              // 라운드147: 뒤에서 도는 AI가 실패해도 조용하면 부모님은 정밀 분석이
+              // 된 줄 안다. 사유와 함께 로컬 분류 결과임을 알린다.
+              const now2 = fieldsRef.current;
+              if (now2.open && now2.step === 'result') {
+                setSceneNote(ai.hint ? `AI 정밀 분석은 실패했어요 — ${ai.hint} 지금 결과는 로컬 규칙 분류입니다.` : 'AI 정밀 분석은 실패했어요 — 지금 결과는 로컬 규칙 분류입니다. 한 번 더 눌러 보세요.');
+              }
+              return;
+            }
             const now = fieldsRef.current;
             if (!now.open || now.step !== 'result') return; // 이미 만들었거나 닫음
             const edited = now.trade !== snap.trade
