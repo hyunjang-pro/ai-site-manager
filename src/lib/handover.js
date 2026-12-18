@@ -10,6 +10,7 @@ import { materialReturnSummary, crewLogSummary, equipmentSummary } from './siteR
 import { visitSummary, stockSummary } from './opsRecords.js';
 import { diarySummary, optionSummary, delaySummary } from './diaryRecords.js';
 import { finishProgress, keySummary, docSummary } from './closingRecords.js';
+import { complaintSummary, partnerSummary, accessSummary, deliverySummary } from './fieldRecords.js';
 import { kstToday } from './date.js';
 import { korDateLabel } from './date.js';
 import { STAGE_LABEL } from './constants.js';
@@ -65,6 +66,17 @@ export function handoverText(c, calc) {
   const docs = docSummary(c?.docLog, kstToday());
   if (docs.expired > 0) todo.push(`보험·안전 서류 만료 ${docs.expired}건 갱신`);
   else if (docs.soon > 0) todo.push(`보험·안전 서류 30일 이내 만료 ${docs.soon}건`);
+  const complaints = complaintSummary(c?.complaintLog);
+  if (complaints.open > 0) todo.push(`민원·요청 처리 ${complaints.open}건`);
+  const access = accessSummary(c?.accessLog, kstToday());
+  if (access.overdue > 0) todo.push(`주차·엘베 예약 지난 것 ${access.overdue}건 확인`);
+  else if (access.next) lines.push(`다음 예약: ${korDateLabel(access.next.date)}${access.next.time ? ` ${access.next.time}` : ''} ${access.next.kind}`);
+  const delivery = deliverySummary(c?.deliveryLog, kstToday());
+  if (delivery.overdue > 0) todo.push(`자재 납품 늦은 것 ${delivery.overdue}건 확인`);
+  else if (delivery.open > 0) todo.push(`자재 납품 확인 ${delivery.open}건`);
+  const partners = partnerSummary(c?.partnerLog);
+  if (partners.count > 0) lines.push(`협력업체: ${partners.count}곳 기록됨${partners.lowRated > 0 ? ` · 평가 낮은 곳 ${partners.lowRated}곳 주의` : ''}`);
+  if (c?.completedDate && !c?.thanksSentDate) todo.push('완료 감사 문자 보내기');
   if (todo.length) lines.push(`다음 할 일: ${todo.join(' · ')}`);
   const contacts = normalizeContactLog(c?.contactLog).slice(-3);
   if (contacts.length) {

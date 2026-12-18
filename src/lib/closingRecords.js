@@ -7,6 +7,7 @@
 import { addDaysISO, korDateLabel } from './date.js';
 import { openDefectCount } from './defectLog.js';
 import { photoAlbumSummary } from './diaryRecords.js';
+import { complaintSummary } from './fieldRecords.js';
 
 const validISODate = (v) => {
   const s = String(v || '');
@@ -203,6 +204,8 @@ export function closingBlockers(c, calc, today = '') {
   if (keys.open > 0) out.push(`열쇠 미반납 ${keys.open}건`);
   const docs = docSummary(c?.docLog, today);
   if (docs.expired > 0) out.push(`보험·안전 서류 만료 ${docs.expired}건`);
+  const complaints = complaintSummary(c?.complaintLog);
+  if (complaints.open > 0) out.push(`민원·요청 처리 안 된 것 ${complaints.open}건`);
   return out;
 }
 export function closingReportText(c, calc, hasScopeFn, today = '') {

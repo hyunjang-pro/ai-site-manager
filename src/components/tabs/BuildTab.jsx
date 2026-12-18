@@ -58,6 +58,14 @@ import {
   DOC_KINDS, addDocEntry, removeDocEntry, normalizeDocLog, docSummary,
   closingBlockers, closingReportText,
 } from '../../lib/closingRecords.js';
+import {
+  COMPLAINT_KINDS, addComplaintEntry, toggleComplaintDone, removeComplaintEntry, normalizeComplaintLog, complaintSummary,
+  addPartnerEntry, ratePartnerEntry, removePartnerEntry, normalizePartnerLog, partnerSummary,
+  ACCESS_KINDS, addAccessEntry, toggleAccessDone, removeAccessEntry, normalizeAccessLog, accessSummary,
+  addDeliveryEntry, toggleDeliveryReceived, removeDeliveryEntry, normalizeDeliveryLog, deliverySummary,
+  thanksGate, thanksMessageText,
+} from '../../lib/fieldRecords.js';
+import { getSupplier } from '../../lib/supplier.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -215,6 +223,15 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   const [keyLabel, setKeyLabel] = useState('');
   const [docName, setDocName] = useState('');
   const [docExpiry, setDocExpiry] = useState('');
+  const [complaintKind, setComplaintKind] = useState('손님 민원');
+  const [complaintText, setComplaintText] = useState('');
+  const [partnerName, setPartnerName] = useState('');
+  const [partnerTrade, setPartnerTrade] = useState('');
+  const [partnerPhone, setPartnerPhone] = useState('');
+  const [accessKind, setAccessKind] = useState('엘리베이터 예약');
+  const [accessDate, setAccessDate] = useState('');
+  const [deliveryItem, setDeliveryItem] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState('');
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
@@ -1423,6 +1440,176 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           <SmallButton className="w-full" onClick={() => copyGuardedText(closingReportText(c, calc, hasScope, kstToday()), showToast, '현장 종료 보고서를 복사했습니다')}>
             <Copy className="h-4 w-4" /> 종료 보고서 복사 (가족 전용)
           </SmallButton>
+        </div>
+      </SectionCard>
+
+      {/* 손님 민원·요청 기록 (라운드191) — 처리 표시·처리일 */}
+      <SectionCard fold title="손님 민원·요청 기록" subtitle="손님·이웃·관리실 민원이나 요청을 적어 두고, 처리하면 표시하세요. 내부 기록이라 손님 문서에는 안 나갑니다."
+        status={<Pill tone={complaintSummary(c.complaintLog).open ? 'warn' : 'info'}>처리 안 됨 {complaintSummary(c.complaintLog).open}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeComplaintLog(c.complaintLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <button type="button" aria-label={r.done ? '민원 처리 취소' : '민원 처리 완료'} onClick={() => update({ complaintLog: toggleComplaintDone(c.complaintLog, r.id, kstToday()) })}
+                className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.done ? '처리됨' : '처리'}</button>
+              <p className={cx('min-w-0 flex-1 text-sm font-semibold leading-5', r.done ? 'text-ink-3 line-through' : 'text-ink')}>
+                {r.kind} · {r.text}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.done && r.doneDate ? ` · ${korDateLabel(r.doneDate)} 처리` : ''}{r.memo ? ` · ${r.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="민원 기록 삭제" onClick={() => update({ complaintLog: removeComplaintEntry(c.complaintLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeComplaintLog(c.complaintLog).length ? <p className="text-xs font-medium text-ink-3">아직 민원·요청 기록이 없습니다. 손님이 말하면 한 줄씩 적어 두세요.</p> : null}
+          <div className="flex flex-wrap gap-1.5">
+            {COMPLAINT_KINDS.map((k) => (
+              <button key={k} type="button" onClick={() => setComplaintKind(k)}
+                className={cx('min-h-11 rounded-lg px-3 text-sm font-bold ring-1', complaintKind === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-ink-2 ring-slate-200')}>{k}</button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <TextInput value={complaintText} onChange={(e) => setComplaintText(e.target.value)} placeholder="예) 소음 민원, 실리콘 다시 봐 달라는 요청" aria-label="민원·요청 내용" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!complaintText.trim()) { showToast?.('민원·요청 내용을 먼저 적어 주세요'); return; }
+              update({ complaintLog: addComplaintEntry(c.complaintLog, { date: kstToday(), kind: complaintKind, text: complaintText }) });
+              setComplaintText(''); showToast?.('민원·요청을 기록했습니다');
+            }}>기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 협력업체 연락처·평가 (라운드192) — 내부 전용 */}
+      <SectionCard fold title="협력업체 연락처·평가" subtitle="타일·설비·전기 등 협력업체 연락처와 평가를 남겨 두세요. 평가가 낮은 곳은 다음에 부르기 전에 다시 보세요."
+        status={<Pill tone={partnerSummary(c.partnerLog).lowRated ? 'warn' : 'info'}>{partnerSummary(c.partnerLog).count}곳{partnerSummary(c.partnerLog).avgRating ? ` · 평균 ${partnerSummary(c.partnerLog).avgRating}점` : ''}</Pill>}>
+        <div className="space-y-2">
+          {normalizePartnerLog(c.partnerLog).map((r) => (
+            <div key={r.id} className="rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                  {r.name}{r.trade ? ` · ${r.trade}` : ''}
+                  <span className={cx('block text-xs font-medium', r.phone.replace(/\D/g, '').length < 9 ? 'text-rose-700' : 'text-ink-3')}>
+                    {r.phone || '연락처 없음 — 적어 두세요'}{r.memo ? ` · ${r.memo}` : ''}
+                  </span>
+                </p>
+                <button type="button" aria-label="협력업체 기록 삭제" onClick={() => update({ partnerLog: removePartnerEntry(c.partnerLog, r.id) })}
+                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              </div>
+              <div className="mt-1 flex gap-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" aria-label={`평가 ${n}점`} onClick={() => update({ partnerLog: ratePartnerEntry(c.partnerLog, r.id, r.rating === n ? 0 : n) })}
+                    className={cx('min-h-11 min-w-11 rounded-lg text-sm font-bold ring-1', r.rating >= n ? 'bg-amber-400 text-amber-950 ring-amber-400' : 'bg-white text-ink-3 ring-slate-200')}>{n}점</button>
+                ))}
+                {r.rating > 0 && r.rating <= 2 ? <span className="self-center text-xs font-bold text-rose-700">평가 낮음 — 다시 부르기 전 확인</span> : null}
+              </div>
+            </div>
+          ))}
+          {!normalizePartnerLog(c.partnerLog).length ? <p className="text-xs font-medium text-ink-3">아직 협력업체 기록이 없습니다. 업체를 쓰면 연락처와 평가를 남겨 두세요.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={partnerName} onChange={(e) => setPartnerName(e.target.value)} placeholder="업체 이름" aria-label="협력업체 이름" className="min-w-0 flex-1" />
+            <TextInput value={partnerTrade} onChange={(e) => setPartnerTrade(e.target.value)} placeholder="공종 예) 타일" aria-label="협력업체 공종" className="w-24 shrink-0" />
+          </div>
+          <div className="flex gap-2">
+            <TextInput value={partnerPhone} onChange={(e) => setPartnerPhone(e.target.value)} placeholder="연락처" aria-label="협력업체 연락처" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!partnerName.trim()) { showToast?.('업체 이름을 먼저 적어 주세요'); return; }
+              update({ partnerLog: addPartnerEntry(c.partnerLog, { date: kstToday(), name: partnerName, trade: partnerTrade, phone: partnerPhone }) });
+              setPartnerName(''); setPartnerTrade(''); setPartnerPhone(''); showToast?.('협력업체를 기록했습니다');
+            }}>기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 현장 주차·엘베 예약 (라운드193) — 당일 막힘 차단 */}
+      <SectionCard fold title="현장 주차·엘베 예약" subtitle="엘리베이터 예약·주차 등록·관리실 신고를 날짜와 함께 적어 두세요. 안 해 두면 자재 반입 당일 막힙니다."
+        status={<Pill tone={accessSummary(c.accessLog, kstToday()).overdue ? 'warn' : 'info'}>{accessSummary(c.accessLog, kstToday()).overdue ? `지난 예약 ${accessSummary(c.accessLog, kstToday()).overdue}건` : `남은 예약 ${accessSummary(c.accessLog, kstToday()).open}건`}</Pill>}>
+        <div className="space-y-2">
+          {normalizeAccessLog(c.accessLog).map((r) => {
+            const overdue = !r.done && r.date < kstToday();
+            return (
+              <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+                <button type="button" aria-label={r.done ? '예약 완료 취소' : '예약 완료 표시'} onClick={() => update({ accessLog: toggleAccessDone(c.accessLog, r.id) })}
+                  className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.done ? '완료됨' : '완료'}</button>
+                <p className={cx('min-w-0 flex-1 text-sm font-semibold leading-5', overdue ? 'text-rose-700' : r.done ? 'text-ink-3 line-through' : 'text-ink')}>
+                  {r.kind}
+                  <span className="block text-xs font-medium text-ink-3">{korDateLabel(r.date)}{r.time ? ` ${r.time}` : ''}{overdue ? ' · 날짜 지남 — 예약했는지 확인하세요' : ''}{r.memo ? ` · ${r.memo}` : ''}</span>
+                </p>
+                <button type="button" aria-label="예약 기록 삭제" onClick={() => update({ accessLog: removeAccessEntry(c.accessLog, r.id) })}
+                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              </div>
+            );
+          })}
+          {!normalizeAccessLog(c.accessLog).length ? <p className="text-xs font-medium text-ink-3">아직 예약 기록이 없습니다. 엘베·주차 예약을 하면 적어 두세요.</p> : null}
+          <div className="flex flex-wrap gap-1.5">
+            {ACCESS_KINDS.map((k) => (
+              <button key={k} type="button" onClick={() => setAccessKind(k)}
+                className={cx('min-h-11 rounded-lg px-3 text-sm font-bold ring-1', accessKind === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-ink-2 ring-slate-200')}>{k}</button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <KoreanDateInput value={accessDate} onChange={(e) => setAccessDate(e.target.value)} aria-label="예약 날짜" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!accessDate) { showToast?.('예약 날짜를 먼저 골라 주세요'); return; }
+              update({ accessLog: addAccessEntry(c.accessLog, { date: accessDate, kind: accessKind }) });
+              setAccessDate(''); showToast?.('주차·엘베 예약을 기록했습니다');
+            }}>예약 기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 자재 납품 확인 (라운드194) — 예정일·받음·문제 */}
+      <SectionCard fold title="자재 납품 확인" subtitle="주문한 자재가 도착했는지, 수량이 맞는지 확인해 표시하세요. 확인이 안 되면 시공 당일 공정이 멈춥니다."
+        status={<Pill tone={deliverySummary(c.deliveryLog, kstToday()).overdue ? 'warn' : 'info'}>{deliverySummary(c.deliveryLog, kstToday()).overdue ? `납품 늦음 ${deliverySummary(c.deliveryLog, kstToday()).overdue}건` : `받을 자재 ${deliverySummary(c.deliveryLog, kstToday()).open}건`}</Pill>}>
+        <div className="space-y-2">
+          {normalizeDeliveryLog(c.deliveryLog).map((r) => {
+            const overdue = !r.received && r.expectedDate && r.expectedDate < kstToday();
+            return (
+              <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+                <button type="button" aria-label={r.received ? '납품 받음 취소' : '납품 받음 표시'} onClick={() => update({ deliveryLog: toggleDeliveryReceived(c.deliveryLog, r.id, kstToday()) })}
+                  className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.received ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.received ? '받음' : '확인'}</button>
+                <p className={cx('min-w-0 flex-1 text-sm font-semibold leading-5', overdue ? 'text-rose-700' : r.received ? 'text-ink-3' : 'text-ink')}>
+                  {r.item}{r.qty ? ` · ${r.qty}` : ''}
+                  <span className="block text-xs font-medium text-ink-3">
+                    {r.expectedDate ? `${korDateLabel(r.expectedDate)} 예정` : '예정일 없음'}{overdue ? ' · 납품 늦음 — 업체에 확인하세요' : ''}{r.received && r.receivedDate ? ` · ${korDateLabel(r.receivedDate)} 받음` : ''}{r.issue ? ` · 문제: ${r.issue}` : ''}
+                  </span>
+                </p>
+                <button type="button" aria-label="납품 기록 삭제" onClick={() => update({ deliveryLog: removeDeliveryEntry(c.deliveryLog, r.id) })}
+                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              </div>
+            );
+          })}
+          {!normalizeDeliveryLog(c.deliveryLog).length ? <p className="text-xs font-medium text-ink-3">아직 납품 기록이 없습니다. 자재를 주문하면 예정일과 함께 적어 두세요.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={deliveryItem} onChange={(e) => setDeliveryItem(e.target.value)} placeholder="자재 예) 욕실 타일 600각 20박스" aria-label="납품 자재" className="min-w-0 flex-1" />
+            <KoreanDateInput value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} aria-label="납품 예정일" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!deliveryItem.trim()) { showToast?.('자재 이름을 먼저 적어 주세요'); return; }
+              update({ deliveryLog: addDeliveryEntry(c.deliveryLog, { item: deliveryItem, expectedDate: deliveryDate }) });
+              setDeliveryItem(''); setDeliveryDate(''); showToast?.('자재 납품을 기록했습니다');
+            }}>기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 공사 완료 축하·감사 문자 (라운드195) — 완료·정산 후에만 */}
+      <SectionCard fold title="공사 완료 축하·감사 문자" subtitle="공사가 끝나고 잔금 정산까지 마치면 감사 문자를 보내세요. 소개·재방문으로 이어집니다."
+        status={<Pill tone={c.thanksSentDate ? 'ok' : 'info'}>{c.thanksSentDate ? `${korDateLabel(c.thanksSentDate)} 보냄` : '아직 안 보냄'}</Pill>}>
+        <div className="space-y-2">
+          {!thanksGate(c, calc).ok ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+              아직 보낼 수 없습니다 — {thanksGate(c, calc).missing.join(' · ')}
+            </p>
+          ) : (
+            <pre className="whitespace-pre-wrap rounded-xl bg-slate-50 px-3 py-2 text-sm leading-6 text-ink ring-1 ring-slate-200">{thanksMessageText(c, getSupplier().name)}</pre>
+          )}
+          <div className="flex gap-2">
+            <SmallButton className="flex-1" disabled={!thanksGate(c, calc).ok}
+              onClick={() => copyGuardedText(thanksMessageText(c, getSupplier().name), showToast, '감사 문자를 복사했습니다')}>
+              <Copy className="h-4 w-4" /> 감사 문자 복사
+            </SmallButton>
+            <SmallButton className="shrink-0" disabled={!thanksGate(c, calc).ok}
+              onClick={() => { update({ thanksSentDate: c.thanksSentDate ? '' : kstToday() }); showToast?.(c.thanksSentDate ? '감사 문자 보냄 표시를 취소했습니다' : '감사 문자 보냄으로 표시했습니다'); }}>
+              {c.thanksSentDate ? '보냄 취소' : '보냄 표시'}
+            </SmallButton>
+          </div>
         </div>
       </SectionCard>
 
