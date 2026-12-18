@@ -83,7 +83,7 @@ walk(root);
 {
   ok(/while \(node\) \{\s*if \(node\.tagName === 'DETAILS'\) node\.open = true;\s*node = node\.parentElement;\s*\}/.test(ui),
     '229 목표가 접힌 묶음 안에 있어도 조상까지 열어 주고 이동');
-  ok(/prefers-reduced-motion: reduce/.test(ui) && /behavior: reduceMotion \? 'auto' : 'smooth'/.test(ui),
+  ok(/prefers-reduced-motion: reduce/.test(ui) && /behavior: scrollBehavior\(\)/.test(ui), // 라운드246 scrollBehavior로 공통화
     '229 움직임 줄이기 설정이면 부드러운 스크롤 끔');
   ok(/el\.focus\(\{ preventScroll: true \}\)/.test(ui),
     '229 키보드·읽어주기 포커스가 목표 카드로 이동');

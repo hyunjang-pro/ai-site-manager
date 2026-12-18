@@ -29,6 +29,7 @@ import {
   RangeMeter,
   TradeIcon,
   cx,
+  scrollBehavior,
 } from './ui.jsx';
 
 const STAGE_TONE = {
@@ -166,7 +167,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
               onClick={() => {
                 setView('active');
                 setStageFilter(stageFilter === s.id ? null : s.id);
-                window.scrollTo({ top: 240, behavior: 'smooth' });
+                window.scrollTo({ top: 240, behavior: scrollBehavior() }); // 라운드246 움직임 줄이기 존중
               }}
               className={cx(
                 'rounded-xl px-1 py-1.5 text-center transition',

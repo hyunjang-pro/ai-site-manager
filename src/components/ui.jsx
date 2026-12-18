@@ -259,6 +259,11 @@ export function DeleteIconButton({ label = '사진 삭제', onClick, className =
   );
 }
 
+/* 움직임 줄이기 설정이면 부드러운 스크롤을 끈다 (라운드246) */
+export function scrollBehavior() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth';
+}
+
 /* ── 탭 핵심 바로가기 (라운드203) — 접힌 묶음은 열어 주고 이동 ── */
 export function jumpToId(id) {
   const el = document.getElementById(id);
@@ -271,8 +276,7 @@ export function jumpToId(id) {
     if (node.tagName === 'DETAILS') node.open = true;
     node = node.parentElement;
   }
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll: true });
 }
@@ -657,7 +661,22 @@ export function useModalA11y(open, onClose) {
     modalLockCount += 1;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { onClose?.(); return; }
+      // 라운드248: aria-modal인데 Tab이 뒤 화면으로 새어 나가던 것 —
+      // 모달 안에서만 순환하게 가둔다 (읽어주기·키보드 사용자가 길을 잃지 않게).
+      if (e.key !== 'Tab' || !ref.current) return;
+      const focusables = [...ref.current.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !ref.current.contains(document.activeElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !ref.current.contains(document.activeElement))) {
+        e.preventDefault(); first.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
     const t = window.setTimeout(() => {
       const el = ref.current?.querySelector('[data-autofocus]') || ref.current?.querySelector('button, input, textarea, select, a[href]');

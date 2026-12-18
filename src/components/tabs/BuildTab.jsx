@@ -18,6 +18,7 @@ import {
   docGate,
 } from '../../lib/docs.js';
 import { ensureStagePayment, parseManwonInput } from '../../lib/payments.js';
+import { clampCountInput, clampManInput } from '../../lib/pricing.js';
 import { buildOrderGroups, makeOrderCheck, orderCheckState } from '../../lib/orders.js';
 import { parseRequestSheet, sheetValue } from '../../lib/request.js';
 import { defaultCrew } from '../../lib/docs.js';
@@ -29,7 +30,7 @@ import { actualsSummary, answeredAxes, needsActuals, sentPriceOf , collectionAft
 import { buildDayPlans, crewTextOf, weekendWorkDays, holidayWorkDays } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
-import { BigButton, Card, CheckRow, DeleteButton, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx } from '../ui.jsx';
+import { BigButton, Card, CheckRow, DeleteButton, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx, jumpToId } from '../ui.jsx';
 import { copyGuardedText, copyText, copyVendorText } from '../../lib/clipboard.js';
 import { ChangeBlock } from './ChangeBlock.jsx';
 import WeatherStrip from '../WeatherStrip.jsx';
@@ -367,12 +368,9 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   // 라운드196: 기록 그룹 접힌 안에 급한 미처리가 숨지 않게 머리말 배지로 드러낸다
   const duringAlerts = duringRecordAlerts(c, kstToday());
   const closingAlerts = closingRecordAlerts(c, kstToday());
-  const jumpTo = (id) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (el.tagName === 'DETAILS') el.open = true; // 접힌 묶음이면 열어 주고 이동
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  // 라운드246: 공통 jumpToId 사용 — 목표가 접힌 묶음 안에 있으면 조상까지
+  // 열어 주고, 움직임 줄이기 설정을 존중하며, 포커스도 옮긴다.
+  const jumpTo = jumpToId;
 
   return (
     <div className="space-y-4">
@@ -453,7 +451,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               <KoreanTimeInput allowEmpty value={c.dispatch?.endTime || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), endTime: e.target.value } })} aria-label="인부 종료 시간" />
             </Field>
             <Field label="일당 (만원, 있을 때만)">
-              <TextInput inputMode="decimal" value={c.dispatch?.dayPay ?? ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), dayPay: e.target.value } })} placeholder="예: 22" aria-label="일당 만원" />
+              <TextInput inputMode="decimal" value={c.dispatch?.dayPay ?? ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), dayPay: clampManInput(e.target.value, 200) } })} placeholder="예: 22" aria-label="일당 만원" />
             </Field>
             <Field label="지급일 안내 (있을 때만)" className="col-span-2">
               <TextInput value={c.dispatch?.payDay || ''} onChange={(e) => update({ dispatch: { ...(c.dispatch || {}), payDay: e.target.value } })} placeholder="예: 작업 끝난 날 계좌로 바로" aria-label="지급일 안내" />
@@ -953,7 +951,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             ))}
           </div>
           <div className="flex gap-2">
-            <TextInput inputMode="decimal" value={wasteCost} onChange={(e) => setWasteCost(e.target.value)} placeholder="실비 만원 (예) 45, 모르면 비움" aria-label="반출 실비 만원" className="min-w-0 flex-1" />
+            <TextInput inputMode="decimal" value={wasteCost} onChange={(e) => setWasteCost(clampManInput(e.target.value, 10000))} placeholder="실비 만원 (예) 45, 모르면 비움" aria-label="반출 실비 만원" className="min-w-0 flex-1" />
             <SmallButton className="shrink-0" onClick={() => {
               update({ wasteLog: addWasteEntry(c.wasteLog, { date: kstToday(), vehicle: wasteVehiclePick, trips: 1, costMan: Number(wasteCost) || 0 }) });
               setWasteCost(''); showToast?.('반출 기록을 남겼습니다');
@@ -1019,8 +1017,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           ) : null}
           <div className="flex gap-2">
             <TextInput value={crewRole} onChange={(e) => setCrewRole(e.target.value)} placeholder="직종 예) 철거공" aria-label="인부 직종" className="min-w-0 flex-1" />
-            <TextInput inputMode="numeric" value={crewCount} onChange={(e) => setCrewCount(e.target.value)} placeholder="인원" aria-label="인부 인원" className="w-20 shrink-0" />
-            <TextInput inputMode="decimal" value={crewWage} onChange={(e) => setCrewWage(e.target.value)} placeholder="일당 만원" aria-label="1인 일당 만원" className="w-24 shrink-0" />
+            <TextInput inputMode="numeric" value={crewCount} onChange={(e) => setCrewCount(clampCountInput(e.target.value, 50))} placeholder="인원" aria-label="인부 인원" className="w-20 shrink-0" />
+            <TextInput inputMode="decimal" value={crewWage} onChange={(e) => setCrewWage(clampManInput(e.target.value, 200))} placeholder="일당 만원" aria-label="1인 일당 만원" className="w-24 shrink-0" />
           </div>
           <SmallButton className="w-full" onClick={() => {
             update({ crewLog: addCrewEntry(c.crewLog, { date: kstToday(), role: crewRole || '인부', count: Number(crewCount) || 1, wageMan: Number(crewWage) || 0 }) });
@@ -1117,7 +1115,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             ))}
           </div>
           <div className="flex gap-2">
-            <TextInput inputMode="decimal" value={vehicleAmount} onChange={(e) => setVehicleAmount(e.target.value)} placeholder="금액 만원 예) 8" aria-label="차량 비용 만원" className="min-w-0 flex-1" />
+            <TextInput inputMode="decimal" value={vehicleAmount} onChange={(e) => setVehicleAmount(clampManInput(e.target.value, 10000))} placeholder="금액 만원 예) 8" aria-label="차량 비용 만원" className="min-w-0 flex-1" />
             <SmallButton className="shrink-0" onClick={() => {
               if (!(Number(vehicleAmount) > 0)) { showToast?.('금액을 먼저 적어 주세요'); return; }
               update({ vehicleLog: addVehicleEntry(c.vehicleLog, { date: kstToday(), kind: vehicleKind, amountMan: Number(vehicleAmount) }) });
@@ -1538,7 +1536,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             <TextInput value={partnerTrade} onChange={(e) => setPartnerTrade(e.target.value)} placeholder="공종 예) 타일" aria-label="협력업체 공종" className="w-24 shrink-0" />
           </div>
           <div className="flex gap-2">
-            <TextInput value={partnerPhone} onChange={(e) => setPartnerPhone(e.target.value)} placeholder="연락처" aria-label="협력업체 연락처" className="min-w-0 flex-1" />
+            <TextInput inputMode="tel" value={partnerPhone} onChange={(e) => setPartnerPhone(e.target.value)} placeholder="연락처" aria-label="협력업체 연락처" className="min-w-0 flex-1" />
             <SmallButton className="shrink-0" onClick={() => {
               if (!partnerName.trim()) { showToast?.('업체 이름을 먼저 적어 주세요'); return; }
               update({ partnerLog: addPartnerEntry(c.partnerLog, { date: kstToday(), name: partnerName, trade: partnerTrade, phone: partnerPhone }) });
@@ -1695,7 +1693,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             // 라운드91: 보관함으로 옮기기 전에 실측 한 줄을 먼저 받는다 (이 카드가 마지막 기회).
             // 금액을 아예 안 적은 경우만 막는다. 식별 맞음/틀림까지 강제하면 막다른 길이 된다.
             if (!Number(c.actuals?.contractMan) && !Number(c.actuals?.settledMan)) {
-              document.getElementById('actuals-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              jumpToId('actuals-card');
               showToast?.('보관하기 전에 위쪽 실측 기록에 계약 금액 한 줄만 적어 주세요');
               return;
             }

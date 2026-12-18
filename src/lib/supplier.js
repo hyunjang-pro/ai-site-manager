@@ -6,7 +6,17 @@ export function getSupplier() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...EMPTY_SUPPLIER };
-    return { ...EMPTY_SUPPLIER, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    // 라운드249: 깨진 저장값(숫자·배열·숫자 필드)이 문서 생성에서
+    // trim 오류로 화면을 죽이지 않게 문자열 필드만 받아들인다.
+    const out = { ...EMPTY_SUPPLIER };
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const k of Object.keys(EMPTY_SUPPLIER)) {
+        if (typeof parsed[k] === 'string') out[k] = parsed[k];
+        else if (typeof parsed[k] === 'number' && Number.isFinite(parsed[k])) out[k] = String(parsed[k]);
+      }
+    }
+    return out;
   } catch (e) {
     return { ...EMPTY_SUPPLIER };
   }

@@ -85,7 +85,7 @@ const ui = src('../src/components/ui.jsx');
   ok(/자주 쓰는 것 바로 가기/.test(build) && /build-money/.test(build)
     && /build-records-during/.test(build) && /build-finish/.test(build),
   '198 맨 위 바로가기 3개(돈·기록·마무리) 배선');
-  ok(/tagName === 'DETAILS'/.test(build) && /el\.open = true/.test(build),
+  ok(/const jumpTo = jumpToId/.test(build), // 라운드246 공통 jumpToId로 교체 (조상 접힌 묶음까지 열기)
     '198 접힌 묶음은 열어 주고 이동 (막다른 길 없음)');
   ok(/id="build-money"/.test(build) && /id="build-finish"/.test(build),
     '198 돈·마무리 카드 앵커 존재');

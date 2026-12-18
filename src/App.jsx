@@ -270,6 +270,7 @@ export default function App() {
       }));
       if (id === activeId) {
         setScreen('home');
+        window.scrollTo({ top: 0, behavior: 'auto' }); // 라운드246
         setActiveId(state.cases.find((c) => c.id !== id)?.id || '');
       }
       showToast('현장을 삭제했습니다');
@@ -291,6 +292,13 @@ export default function App() {
     },
     [state.cases, showToast]
   );
+
+  // 라운드246: 화면을 바꿀 때 맨 위부터 보여 준다 — 깊은 단계에서 장부로
+  // 돌아오면 목록 중간에 떨어져 부모님이 자리를 잃었다 (현장 열기는 이미 맨 위).
+  const goScreen = useCallback((next) => {
+    setScreen(next);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const openCase = useCallback((id, tab = 1) => {
     setActiveId(id);
@@ -358,7 +366,7 @@ export default function App() {
           {screen === 'case' || screen === 'bids' ? (
             <button
               type="button"
-              onClick={() => setScreen('home')}
+              onClick={() => goScreen('home')}
               aria-label="장부로 돌아가기"
               className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-ink-2 active:bg-slate-200"
             >
@@ -499,7 +507,7 @@ export default function App() {
           showToast={showToast}
           savedAt={savedAt}
           bids={bidInfo === 'error' ? { error: true } : bidInfo ? { open: bidInfo.open, soon: bidInfo.soon } : null}
-          onOpenBids={() => setScreen('bids')}
+          onOpenBids={() => goScreen('bids')}
           settings={state.settings}
           onOpenSettings={() => setSettingsOpen(true)}
         />
@@ -515,7 +523,7 @@ export default function App() {
           apiKey={state.settings.apiKey}
           completedCases={state.cases.filter((x) => x.stage === 'closed')}
           onOpenSettings={() => setSettingsOpen(true)}
-          goHome={() => setScreen('home')}
+          goHome={() => goScreen('home')}
           onMoveToArchive={(id) => {
             updateCase(id, { stage: 'closed', collection: 'settled' });
             showToast('정산 완료 — 보관함으로 옮겼습니다');

@@ -959,7 +959,7 @@ export function dispatchMessage(c, calc) {
   const parking = String(c?.dispatch?.parking || '').trim();
   // 인부가 제일 궁금해하는 것 — 종료 시간·일당·지급일. 적어 둔 것만 넣고 지어내지 않는다 (라운드11)
   const endTime = String(c?.dispatch?.endTime || '').trim();
-  const dayPay = Number(c?.dispatch?.dayPay) > 0 ? Math.round(Number(c.dispatch.dayPay)) : 0;
+  const dayPay = Number(c?.dispatch?.dayPay) > 0 ? Math.min(200, Math.round(Number(c.dispatch.dayPay) * 10) / 10) : 0; // 라운드247: 22.5만원이 23만원으로 바뀌지 않게
   const payDay = String(c?.dispatch?.payDay || '').trim();
   const floorText = lift.floor ? `지상 ${lift.floor}층` : '층수 확인 필요';
   const eveText =

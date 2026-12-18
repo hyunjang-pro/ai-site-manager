@@ -55,6 +55,9 @@ export function shareGuardedText(text, showToast, opts = {}) {
 }
 
 function fallback(text, done, fail) {
+  // 라운드248: 임시 칸으로 포커스를 옮긴 뒤 원래 버튼으로 돌려준다 —
+  // 복사 후 키보드·읽어주기 위치가 화면 맨 위로 튀지 않게 한다.
+  const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
   try {
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -65,9 +68,11 @@ function fallback(text, done, fail) {
     ta.select();
     const okCopy = document.execCommand('copy');
     document.body.removeChild(ta);
+    if (prevFocus && document.contains(prevFocus)) prevFocus.focus?.({ preventScroll: true });
     if (okCopy) done();
     else fail();
   } catch (e) {
+    if (prevFocus && document.contains(prevFocus)) prevFocus.focus?.({ preventScroll: true });
     fail();
   }
 }

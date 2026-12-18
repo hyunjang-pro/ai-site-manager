@@ -75,6 +75,31 @@ export function clampPlanPercentInput(raw) {
   return String(Math.round(Math.min(100, Math.max(0, n)) * 10) / 10);
 }
 
+// 기록 금액 입력 정규화 (라운드247) — 기록 저장은 상한(일당 200만·실비
+// 10,000만 등)으로 조용히 자르는데 입력 칸에는 그보다 큰 값이 그대로 보여
+// 표시와 기록 금액이 어긋났다. 입력 단계에서 같은 상한으로 맞춘다.
+// 빈 값은 미입력('') 유지, 소수 첫째 자리까지, 중간 소수점은 그대로 둔다.
+export function clampManInput(raw, max) {
+  const cap = Number(max) > 0 ? Number(max) : 10000;
+  const parts = String(raw ?? '').replace(/[^\d.]/g, '').split('.');
+  const cleaned = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : parts[0];
+  if (!cleaned || cleaned === '.') return '';
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return '';
+  if (cleaned.endsWith('.') && n <= cap) return cleaned;
+  return String(Math.round(Math.min(cap, Math.max(0, n)) * 10) / 10);
+}
+
+// 인원 입력 정규화 (라운드247) — 저장은 1~50명으로 자르는데 화면에는
+// 100명이 그대로 보였다. 빈 값은 입력 중 상태로 유지한다.
+export function clampCountInput(raw, max = 50) {
+  const cleaned = String(raw ?? '').replace(/[^\d]/g, '');
+  if (!cleaned) return '';
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return '';
+  return String(Math.min(max, Math.max(0, Math.round(n))));
+}
+
 export function won(n) {
   // 만원 단위 숫자를 "1,234만원"으로
   if (!Number.isFinite(n)) return '0만원';

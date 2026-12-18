@@ -33,7 +33,12 @@ export default function BidsScreen({ onImport }) {
   const [selected, setSelected] = useState(null);
   const [favOnly, setFavOnly] = useState(false);
   const [favIds, setFavIds] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('aiSiteManager.bidFavs') || '[]'); } catch { return []; }
+    // 라운드249: 저장값이 배열이 아니면(깨진 값·옛 형식) includes/length에서
+    // 화면이 죽었다 — 문자열 배열만 받아들인다.
+    try {
+      const parsed = JSON.parse(localStorage.getItem('aiSiteManager.bidFavs') || '[]');
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch { return []; }
   });
   const toggleFav = (id) => setFavIds((prev) => {
     const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
