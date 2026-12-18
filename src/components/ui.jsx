@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -182,9 +182,9 @@ export function Details({ label = '자세히 보기', children, className = '', 
 }
 
 /* ── 접히는 카드 — 처음엔 한 줄, 필요할 때만 펼친다 ───────────── */
-export function Fold({ label, hint, children, className = '', defaultOpen = false, badge }) {
+export function Fold({ label, hint, children, className = '', defaultOpen = false, badge, id }) {
   return (
-    <details className={cx('card overflow-hidden', className)} open={defaultOpen}>
+    <details id={id} className={cx('group card scroll-mt-24 overflow-hidden', className)} open={defaultOpen}>
       <summary className="flex min-h-[58px] cursor-pointer items-center justify-between gap-3 px-4 py-3">
         <span className="min-w-0">
           <span className="block text-[0.9375rem] font-bold leading-5 text-ink">{label}</span>
@@ -193,6 +193,7 @@ export function Fold({ label, hint, children, className = '', defaultOpen = fals
         <span className="flex shrink-0 items-center gap-1.5">
           {badge}
           <span className="text-xs font-semibold text-brand-strong group-open:hidden">열기</span>
+          <span className="hidden text-xs font-semibold text-brand-strong group-open:inline">닫기</span>
           <ChevronDown className="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
         </span>
       </summary>
@@ -201,18 +202,51 @@ export function Fold({ label, hint, children, className = '', defaultOpen = fals
   );
 }
 
+/* ── 기록 삭제 — 한 번 누르면 확인 상태, 다시 눌러야 삭제 ─────
+   부모님이 잘못 눌러 돈 기록(일당·환급 등)이 바로 사라지지 않게 한다.
+   3.5초 지나면 원래대로 돌아간다. */
+export function DeleteButton({ label = '기록 삭제', onClick }) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const press = () => {
+    if (armed) {
+      window.clearTimeout(timer.current);
+      setArmed(false);
+      onClick?.();
+      return;
+    }
+    setArmed(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setArmed(false), 3500);
+  };
+  return (
+    <button
+      type="button"
+      aria-label={armed ? `${label} — 정말 삭제하려면 다시 누르세요` : label}
+      onClick={press}
+      className={cx(
+        'flex min-h-12 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-bold',
+        armed ? 'bg-rose-600 text-white' : 'min-w-12 text-rose-700'
+      )}
+    >
+      {armed ? '정말 삭제?' : '삭제'}
+    </button>
+  );
+}
+
 /* ── 섹션 카드 ───────────────────────────────────────────── */
-export function SectionCard({ num, title, subtitle, status, locked, lockHint, children, className = '', icon, fold = false }) {
+export function SectionCard({ num, title, subtitle, status, locked, lockHint, children, className = '', icon, fold = false, id }) {
   // fold — 처음엔 한 줄로 접어 두고, 필요할 때만 펼치는 카드 (같은 제목·상태를 그대로 쓴다)
   if (fold && !locked) {
     return (
-      <Fold label={title} hint={subtitle} badge={status} className={className}>
+      <Fold id={id} label={title} hint={subtitle} badge={status} className={className}>
         {children}
       </Fold>
     );
   }
   return (
-    <Card className={cx('overflow-hidden', className)}>
+    <Card id={id} className={cx('scroll-mt-24 overflow-hidden', className)}>
       <div className="flex items-start gap-3 px-4 pt-4">
         {num ? (
           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-sm font-bold text-brand-strong">

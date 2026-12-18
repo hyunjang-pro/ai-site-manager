@@ -29,7 +29,7 @@ import { actualsSummary, answeredAxes, needsActuals, sentPriceOf , collectionAft
 import { buildDayPlans, crewTextOf, weekendWorkDays, holidayWorkDays } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
-import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx } from '../ui.jsx';
+import { BigButton, Card, CheckRow, DeleteButton, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx } from '../ui.jsx';
 import { copyGuardedText, copyText, copyVendorText } from '../../lib/clipboard.js';
 import { ChangeBlock } from './ChangeBlock.jsx';
 import WeatherStrip from '../WeatherStrip.jsx';
@@ -66,6 +66,7 @@ import {
   thanksGate, thanksMessageText,
 } from '../../lib/fieldRecords.js';
 import { getSupplier } from '../../lib/supplier.js';
+import { duringRecordAlerts, closingRecordAlerts } from '../../lib/recordGroups.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -363,9 +364,33 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   }, [dayPlans.length, dayIdx]);
   const dayPlan = dayPlans[Math.min(dayIdx, dayPlans.length - 1)];
   const proc = { ...processPlan(c, calc), workDays: sched.workDays, cureDays: sched.cureDays, calendarDays: sched.calendarDays };
+  // 라운드196: 기록 그룹 접힌 안에 급한 미처리가 숨지 않게 머리말 배지로 드러낸다
+  const duringAlerts = duringRecordAlerts(c, kstToday());
+  const closingAlerts = closingRecordAlerts(c, kstToday());
+  const jumpTo = (id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.tagName === 'DETAILS') el.open = true; // 접힌 묶음이면 열어 주고 이동
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="space-y-4">
+      {/* 라운드198: 핵심 버튼 바로가기 — 기록 카드에 묻히지 않게 맨 위에서 바로 이동 */}
+      <Card className="p-3.5">
+        <p className="text-sm font-bold text-ink">자주 쓰는 것 바로 가기</p>
+        {(duringAlerts.count > 0 || closingAlerts.count > 0) ? (
+          <p className="mt-1 text-xs font-semibold leading-5 text-rose-700">
+            챙길 것: {[duringAlerts.label, closingAlerts.label].filter(Boolean).join(' · ')}
+          </p>
+        ) : null}
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <SmallButton className="w-full" onClick={() => jumpTo('build-money')}>돈 받기</SmallButton>
+          <SmallButton className="w-full" onClick={() => jumpTo('build-records-during')}>공사 중 기록</SmallButton>
+          <SmallButton className="w-full" onClick={() => jumpTo('build-finish')}>마무리·잔금</SmallButton>
+        </div>
+      </Card>
+
       {/* 1. 시공 일정 */}
       <SectionCard num="1" title="시공 일정" subtitle="시작일을 넣으면 그날부터 공사기간 날씨를 맞춰 보여드립니다." status={<Pill tone={startDate ? 'info' : 'warn'}>{startDate ? `${korDateLabel(startDate)}~ · ${workDays}일` : '날짜 미정'}</Pill>}>
         <div className="space-y-2">
@@ -657,6 +682,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
       {/* 3. 입금 확인 */}
       <SectionCard
+        id="build-money"
         num="3"
         title="계약금·중도금·잔금 받기"
         subtitle="받을 금액이 각각 얼마인지 여기서 바로 보입니다. 입금 확인하면 장부 수금 상태도 같이 바뀝니다."
@@ -896,6 +922,14 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
       </SectionCard>
 
       {/* 폐기물 실제 반출 기록 (라운드166) — 견적 차량값과 실제 대수·실비를 대조한다 */}
+      {/* 라운드196: 공사 중 기록 10종을 한 묶음으로 접는다 — 핵심 카드 사이 기록 벽 제거 */}
+      <Fold
+        id="build-records-during"
+        label="공사 중 기록 모음"
+        hint={duringAlerts.count > 0 ? `챙길 것: ${duringAlerts.label}` : '폐기물·출역·장비·일지 등 10가지 기록 — 필요할 때만 여세요'}
+        badge={duringAlerts.count > 0 ? <Pill tone="warn">챙길 것 {duringAlerts.count}가지</Pill> : null}
+      >
+        <div className="space-y-3">
       <SectionCard fold title="폐기물 반출 기록" subtitle="차가 나갈 때마다 한 줄씩 적어 두세요. 견적 차량값과 실제가 얼마나 다른지 보입니다."
         status={<Pill tone="info">{wasteLogSummary(c.wasteLog).trips}대 기록</Pill>}>
         <div className="space-y-2">
@@ -905,8 +939,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {w.vehicle} {w.trips}대{w.costMan > 0 ? ` · 실비 ${Math.round(w.costMan).toLocaleString('ko-KR')}만원` : ' · 실비 미기록'}
                 <span className="block text-xs font-medium text-ink-3">{w.date ? korDateLabel(w.date) : '날짜 없음'}{w.memo ? ` · ${w.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="반출 기록 삭제" onClick={() => update({ wasteLog: removeWasteEntry(c.wasteLog, w.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="반출 기록 삭제" onClick={() => update({ wasteLog: removeWasteEntry(c.wasteLog, w.id) })} />
             </div>
           ))}
           {!normalizeWasteLog(c.wasteLog).length ? <p className="text-xs font-medium text-ink-3">아직 반출 기록이 없습니다. 차가 나가면 아래에서 오늘 기록을 남기세요.</p> : null}
@@ -941,8 +974,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.kind} · {r.item}{r.qty ? ` ${r.qty}` : ''}{r.amountMan > 0 ? ` · ${Math.round(r.amountMan).toLocaleString('ko-KR')}만원` : ''}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.done && r.doneDate ? ` · ${korDateLabel(r.doneDate)} 처리` : ''}</span>
               </p>
-              <button type="button" aria-label="반품 기록 삭제" onClick={() => update({ materialReturns: removeMaterialReturn(c.materialReturns, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="반품 기록 삭제" onClick={() => update({ materialReturns: removeMaterialReturn(c.materialReturns, r.id) })} />
             </div>
           ))}
           {!normalizeMaterialReturns(c.materialReturns).length ? <p className="text-xs font-medium text-ink-3">아직 반품·교환 기록이 없습니다.</p> : null}
@@ -978,8 +1010,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.role} {r.count}명{r.wageMan > 0 ? ` · 일당 ${r.wageMan}만원씩 ${Math.round(r.count * r.wageMan).toLocaleString('ko-KR')}만원` : ' · 일당 미기록'}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.paid && r.paidDate ? ` · ${korDateLabel(r.paidDate)} 지급` : ''}</span>
               </p>
-              <button type="button" aria-label="출역 기록 삭제" onClick={() => update({ crewLog: removeCrewEntry(c.crewLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="출역 기록 삭제" onClick={() => update({ crewLog: removeCrewEntry(c.crewLog, r.id) })} />
             </div>
           ))}
           {!normalizeCrewLog(c.crewLog).length ? <p className="text-xs font-medium text-ink-3">아직 출역 기록이 없습니다. 인부가 나오면 오늘 기록을 남기세요.</p> : null}
@@ -1014,8 +1045,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                     {r.rentDate ? `${korDateLabel(r.rentDate)} 대여` : '대여일 없음'}{r.dueDate ? ` · ${korDateLabel(r.dueDate)}까지 반납` : ''}{overdue ? ' · 기한 지남' : ''}{r.returned && r.returnedDate ? ` · ${korDateLabel(r.returnedDate)} 반납` : ''}
                   </span>
                 </p>
-                <button type="button" aria-label="장비 기록 삭제" onClick={() => update({ equipmentLog: removeEquipmentEntry(c.equipmentLog, r.id) })}
-                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                <DeleteButton label="장비 기록 삭제" onClick={() => update({ equipmentLog: removeEquipmentEntry(c.equipmentLog, r.id) })} />
               </div>
             );
           })}
@@ -1045,8 +1075,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.item}{r.qty ? ` ${r.qty}` : ''} · {r.place}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.used && r.usedDate ? ` · ${korDateLabel(r.usedDate)} 사용` : ''}</span>
               </p>
-              <button type="button" aria-label="재고 기록 삭제" onClick={() => update({ stockLog: removeStockEntry(c.stockLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="재고 기록 삭제" onClick={() => update({ stockLog: removeStockEntry(c.stockLog, r.id) })} />
             </div>
           ))}
           {!normalizeStockLog(c.stockLog).length ? <p className="text-xs font-medium text-ink-3">아직 재고 기록이 없습니다. 남은 자재를 창고에 넣으면 적어 두세요.</p> : null}
@@ -1077,8 +1106,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.kind}{r.vehicle ? ` · ${r.vehicle}` : ''}{r.amountMan > 0 ? ` · ${r.amountMan.toLocaleString('ko-KR')}만원` : ' · 금액 미기록'}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="차량 기록 삭제" onClick={() => update({ vehicleLog: removeVehicleEntry(c.vehicleLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="차량 기록 삭제" onClick={() => update({ vehicleLog: removeVehicleEntry(c.vehicleLog, r.id) })} />
             </div>
           ))}
           {!normalizeVehicleLog(c.vehicleLog).length ? <p className="text-xs font-medium text-ink-3">아직 차량·유류 기록이 없습니다.</p> : null}
@@ -1110,8 +1138,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.work}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="일지 기록 삭제" onClick={() => update({ diaryLog: removeDiaryEntry(c.diaryLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="일지 기록 삭제" onClick={() => update({ diaryLog: removeDiaryEntry(c.diaryLog, r.id) })} />
             </div>
           ))}
           {!normalizeDiaryLog(c.diaryLog).length ? <p className="text-xs font-medium text-ink-3">아직 일지가 없습니다. 오늘 한 일을 적어 두세요.</p> : null}
@@ -1138,8 +1165,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.item}{r.choice ? ` · ${r.choice}` : ''}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="선택 기록 삭제" onClick={() => update({ optionLog: removeOptionEntry(c.optionLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="선택 기록 삭제" onClick={() => update({ optionLog: removeOptionEntry(c.optionLog, r.id) })} />
             </div>
           ))}
           {!normalizeOptionLog(c.optionLog).length ? <p className="text-xs font-medium text-ink-3">아직 선택 기록이 없습니다. 손님이 고르면 적어 두세요.</p> : null}
@@ -1165,8 +1191,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.item}{r.brand ? ` · ${r.brand}` : ''}{r.model ? ` ${r.model}` : ' · 모델 미기록'}{r.color ? ` · ${r.color}` : ''}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="자재 사양 기록 삭제" onClick={() => update({ materialSpecLog: removeMaterialSpecEntry(c.materialSpecLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="자재 사양 기록 삭제" onClick={() => update({ materialSpecLog: removeMaterialSpecEntry(c.materialSpecLog, r.id) })} />
             </div>
           ))}
           {!normalizeMaterialSpecLog(c.materialSpecLog).length ? <p className="text-xs font-medium text-ink-3">아직 자재 사양 기록이 없습니다.</p> : null}
@@ -1199,8 +1224,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.reason}{r.memo ? ` · ${r.memo}` : ''}
                 <span className="block text-xs font-medium text-ink-3">{r.startDate ? korDateLabel(r.startDate) : '날짜 없음'}{r.endDate ? ` ~ ${korDateLabel(r.endDate)}` : ' ~ 아직 안 끝남'}</span>
               </p>
-              <button type="button" aria-label="중단 기록 삭제" onClick={() => update({ delayLog: removeDelayEntry(c.delayLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="중단 기록 삭제" onClick={() => update({ delayLog: removeDelayEntry(c.delayLog, r.id) })} />
             </div>
           ))}
           {!normalizeDelayLog(c.delayLog).length ? <p className="text-xs font-medium text-ink-3">아직 중단·연기 기록이 없습니다.</p> : null}
@@ -1216,6 +1240,9 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           }}>오늘부터 중단 기록</SmallButton>
         </div>
       </SectionCard>
+
+        </div>
+      </Fold>
 
       {/* 일차별 투입 인원 · 차량 · 현장 브리핑 */}
       <SectionCard fold
@@ -1355,6 +1382,14 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
 
       {/* 입주 청소·마무리 체크 (라운드187) — 넘기기 전 항목별 확인 */}
+      {/* 라운드196: 마무리·운영 기록 9종 묶음 — 7번 마무리 카드가 바로 아래 보이게 */}
+      <Fold
+        id="build-records-closing"
+        label="마무리·운영 기록 모음"
+        hint={closingAlerts.count > 0 ? `챙길 것: ${closingAlerts.label}` : '청소 체크·열쇠·민원·납품 등 9가지 기록 — 필요할 때만 여세요'}
+        badge={closingAlerts.count > 0 ? <Pill tone="warn">챙길 것 {closingAlerts.count}가지</Pill> : null}
+      >
+        <div className="space-y-3">
       <SectionCard fold title="입주 청소·마무리 체크" subtitle="손님에게 넘기기 전에 청소·보양 제거·작동 확인을 항목별로 체크하세요."
         status={<Pill tone={finishProgress(c.finishChecks).open ? 'warn' : 'info'}>{finishProgress(c.finishChecks).done}/{finishProgress(c.finishChecks).total} 완료</Pill>}>
         <div className="space-y-1.5">
@@ -1381,8 +1416,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.label}{r.holder ? ` · ${r.holder} 보관` : ''}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'} 받음{r.returned && r.returnedDate ? ` · ${korDateLabel(r.returnedDate)} 반납` : ''}{r.memo ? ` · ${r.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="열쇠 기록 삭제" onClick={() => update({ keyLog: removeKeyEntry(c.keyLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="열쇠 기록 삭제" onClick={() => update({ keyLog: removeKeyEntry(c.keyLog, r.id) })} />
             </div>
           ))}
           {!normalizeKeyLog(c.keyLog).length ? <p className="text-xs font-medium text-ink-3">아직 열쇠 기록이 없습니다. 열쇠를 받으면 적어 두세요.</p> : null}
@@ -1409,8 +1443,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                   {r.kind} · {r.name}
                   <span className="block text-xs font-medium text-ink-3">{r.expiryDate ? `${korDateLabel(r.expiryDate)}까지${expired ? ' · 만료됨 — 갱신하세요' : ''}` : '만료일 미기록'}{r.memo ? ` · ${r.memo}` : ''}</span>
                 </p>
-                <button type="button" aria-label="서류 기록 삭제" onClick={() => update({ docLog: removeDocEntry(c.docLog, r.id) })}
-                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                <DeleteButton label="서류 기록 삭제" onClick={() => update({ docLog: removeDocEntry(c.docLog, r.id) })} />
               </div>
             );
           })}
@@ -1455,8 +1488,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 {r.kind} · {r.text}
                 <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.done && r.doneDate ? ` · ${korDateLabel(r.doneDate)} 처리` : ''}{r.memo ? ` · ${r.memo}` : ''}</span>
               </p>
-              <button type="button" aria-label="민원 기록 삭제" onClick={() => update({ complaintLog: removeComplaintEntry(c.complaintLog, r.id) })}
-                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              <DeleteButton label="민원 기록 삭제" onClick={() => update({ complaintLog: removeComplaintEntry(c.complaintLog, r.id) })} />
             </div>
           ))}
           {!normalizeComplaintLog(c.complaintLog).length ? <p className="text-xs font-medium text-ink-3">아직 민원·요청 기록이 없습니다. 손님이 말하면 한 줄씩 적어 두세요.</p> : null}
@@ -1490,8 +1522,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                     {r.phone || '연락처 없음 — 적어 두세요'}{r.memo ? ` · ${r.memo}` : ''}
                   </span>
                 </p>
-                <button type="button" aria-label="협력업체 기록 삭제" onClick={() => update({ partnerLog: removePartnerEntry(c.partnerLog, r.id) })}
-                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                <DeleteButton label="협력업체 기록 삭제" onClick={() => update({ partnerLog: removePartnerEntry(c.partnerLog, r.id) })} />
               </div>
               <div className="mt-1 flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -1532,8 +1563,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                   {r.kind}
                   <span className="block text-xs font-medium text-ink-3">{korDateLabel(r.date)}{r.time ? ` ${r.time}` : ''}{overdue ? ' · 날짜 지남 — 예약했는지 확인하세요' : ''}{r.memo ? ` · ${r.memo}` : ''}</span>
                 </p>
-                <button type="button" aria-label="예약 기록 삭제" onClick={() => update({ accessLog: removeAccessEntry(c.accessLog, r.id) })}
-                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                <DeleteButton label="예약 기록 삭제" onClick={() => update({ accessLog: removeAccessEntry(c.accessLog, r.id) })} />
               </div>
             );
           })}
@@ -1571,8 +1601,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                     {r.expectedDate ? `${korDateLabel(r.expectedDate)} 예정` : '예정일 없음'}{overdue ? ' · 납품 늦음 — 업체에 확인하세요' : ''}{r.received && r.receivedDate ? ` · ${korDateLabel(r.receivedDate)} 받음` : ''}{r.issue ? ` · 문제: ${r.issue}` : ''}
                   </span>
                 </p>
-                <button type="button" aria-label="납품 기록 삭제" onClick={() => update({ deliveryLog: removeDeliveryEntry(c.deliveryLog, r.id) })}
-                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                <DeleteButton label="납품 기록 삭제" onClick={() => update({ deliveryLog: removeDeliveryEntry(c.deliveryLog, r.id) })} />
               </div>
             );
           })}
@@ -1613,8 +1642,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         </div>
       </SectionCard>
 
+        </div>
+      </Fold>
+
       {/* 준공 */}
-      <SectionCard fold num="7" title="공사 끝 확인·잔금 받고 마무리" subtitle="끝난 뒤 사진·하자 종결·잔금 입금이 모두 확인되면 정산 완료입니다." status={statusFor(gates[3], 3)}>
+      <SectionCard fold id="build-finish" num="7" title="공사 끝 확인·잔금 받고 마무리" subtitle="끝난 뒤 사진·하자 종결·잔금 입금이 모두 확인되면 정산 완료입니다." status={statusFor(gates[3], 3)}>
         <div className="space-y-3">
           <StepGuide guide={STEP_GUIDES.gate4} />
           <CheckRow checked={!!c.gates?.donePhoto} onChange={(v) => setGate({ donePhoto: v })} label="끝난 뒤 사진 있음" />
@@ -1638,8 +1670,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                     {d.text}
                     <span className="block text-xs font-medium text-ink-3">{d.date || '날짜 없음'}{d.done && d.doneDate ? ` · ${d.doneDate} 처리` : ''}</span>
                   </p>
-                  <button type="button" aria-label="하자 기록 삭제" onClick={() => update({ defectLog: removeDefectEntry(c.defectLog, d.id) })}
-                    className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                  <DeleteButton label="하자 기록 삭제" onClick={() => update({ defectLog: removeDefectEntry(c.defectLog, d.id) })} />
                 </div>
               ))}
               {!normalizeDefectLog(c.defectLog).length ? <p className="text-xs font-medium text-ink-3">아직 적어 둔 하자가 없습니다. 손님이 말한 하자를 한 줄씩 적어 두세요.</p> : null}
