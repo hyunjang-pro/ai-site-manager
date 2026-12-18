@@ -33,7 +33,7 @@ import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, S
 import { copyGuardedText, copyText, copyVendorText } from '../../lib/clipboard.js';
 import { ChangeBlock } from './ChangeBlock.jsx';
 import WeatherStrip from '../WeatherStrip.jsx';
-import { addDefectEntry, normalizeDefectLog, openDefectCount, removeDefectEntry, toggleDefectEntry, warrantyLines } from '../../lib/defectLog.js';
+import { addDefectEntry, normalizeDefectLog, openDefectCount, removeDefectEntry, toggleDefectEntry } from '../../lib/defectLog.js';
 import { WASTE_VEHICLES, addWasteEntry, normalizeWasteLog, removeWasteEntry, wasteLogSummary } from '../../lib/wasteLog.js';
 import { safetyProgress, toggleSafetyCheck } from '../../lib/safetyCheck.js';
 import {
@@ -45,6 +45,19 @@ import {
   STOCK_PLACES, addStockEntry, toggleStockUsed, removeStockEntry, normalizeStockLog, stockSummary,
   VEHICLE_KINDS, addVehicleEntry, removeVehicleEntry, normalizeVehicleLog, vehicleSummary,
 } from '../../lib/opsRecords.js';
+import {
+  addDiaryEntry, removeDiaryEntry, normalizeDiaryLog, diarySummary,
+  addOptionEntry, cycleOptionStatus, removeOptionEntry, normalizeOptionLog, optionSummary,
+  addMaterialSpecEntry, removeMaterialSpecEntry, normalizeMaterialSpecLog, materialSpecSummary,
+  DELAY_REASONS, addDelayEntry, resumeDelayEntry, removeDelayEntry, normalizeDelayLog, delaySummary,
+} from '../../lib/diaryRecords.js';
+import {
+  warrantyAlerts, warrantyAlertLine,
+  FINISH_ITEMS, normalizeFinishChecks, toggleFinishCheck, finishProgress,
+  addKeyEntry, toggleKeyReturned, removeKeyEntry, normalizeKeyLog, keySummary,
+  DOC_KINDS, addDocEntry, removeDocEntry, normalizeDocLog, docSummary,
+  closingBlockers, closingReportText,
+} from '../../lib/closingRecords.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -193,6 +206,15 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   const [stockPlace, setStockPlace] = useState('창고');
   const [vehicleKind, setVehicleKind] = useState('주유');
   const [vehicleAmount, setVehicleAmount] = useState('');
+  const [diaryWork, setDiaryWork] = useState('');
+  const [optionItem, setOptionItem] = useState('');
+  const [optionChoice, setOptionChoice] = useState('');
+  const [specItem, setSpecItem] = useState('');
+  const [specModel, setSpecModel] = useState('');
+  const [delayReason, setDelayReason] = useState('날씨');
+  const [keyLabel, setKeyLabel] = useState('');
+  const [docName, setDocName] = useState('');
+  const [docExpiry, setDocExpiry] = useState('');
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
@@ -1060,6 +1082,124 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         </div>
       </SectionCard>
 
+
+      {/* 현장 일지 (라운드181) — 그날 한 일 한 줄 */}
+      <SectionCard fold title="현장 일지" subtitle="그날 한 일을 한 줄씩 적어 두세요. 하자·추가공사 이야기가 나올 때 근거가 됩니다."
+        status={<Pill tone="info">{diarySummary(c.diaryLog).days}일 기록</Pill>}>
+        <div className="space-y-2">
+          {normalizeDiaryLog(c.diaryLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.work}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="일지 기록 삭제" onClick={() => update({ diaryLog: removeDiaryEntry(c.diaryLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeDiaryLog(c.diaryLog).length ? <p className="text-xs font-medium text-ink-3">아직 일지가 없습니다. 오늘 한 일을 적어 두세요.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={diaryWork} onChange={(e) => setDiaryWork(e.target.value)} placeholder="예) 욕실 방수 1차, 도배 바탕 정리" aria-label="오늘 한 일" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!diaryWork.trim()) { showToast?.('오늘 한 일을 먼저 적어 주세요'); return; }
+              update({ diaryLog: addDiaryEntry(c.diaryLog, { date: kstToday(), work: diaryWork }) });
+              setDiaryWork(''); showToast?.('현장 일지를 남겼습니다');
+            }}>오늘 기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 손님 선택 옵션 기록 (라운드182) — 고른 색·자재·옵션 */}
+      <SectionCard fold title="손님 선택 기록" subtitle="손님이 고른 색·자재·옵션을 적어 두세요. 미정인 것은 눌러서 확정으로 바꿀 수 있습니다."
+        status={<Pill tone="info">미정 {optionSummary(c.optionLog).open}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeOptionLog(c.optionLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <button type="button" aria-label={`선택 상태 바꾸기 (지금 ${r.status})`} onClick={() => update({ optionLog: cycleOptionStatus(c.optionLog, r.id) })}
+                className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.status === '확정' ? 'bg-emerald-100 text-emerald-800' : r.status === '변경됨' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900')}>{r.status}</button>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.item}{r.choice ? ` · ${r.choice}` : ''}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="선택 기록 삭제" onClick={() => update({ optionLog: removeOptionEntry(c.optionLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeOptionLog(c.optionLog).length ? <p className="text-xs font-medium text-ink-3">아직 선택 기록이 없습니다. 손님이 고르면 적어 두세요.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={optionItem} onChange={(e) => setOptionItem(e.target.value)} placeholder="항목 예) 도배지" aria-label="선택 항목" className="min-w-0 flex-1" />
+            <TextInput value={optionChoice} onChange={(e) => setOptionChoice(e.target.value)} placeholder="고른 것 예) 실크 아이보리" aria-label="고른 내용" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!optionItem.trim() && !optionChoice.trim()) { showToast?.('항목이나 고른 것을 적어 주세요'); return; }
+              update({ optionLog: addOptionEntry(c.optionLog, { date: kstToday(), item: optionItem, choice: optionChoice }) });
+              setOptionItem(''); setOptionChoice(''); showToast?.('손님 선택을 기록했습니다');
+            }}>기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 자재 브랜드·모델 기록 (라운드183) — 실제 쓴 자재 */}
+      <SectionCard fold title="자재 브랜드·모델 기록" subtitle="실제 쓴 자재의 브랜드·모델을 적어 두세요. 하자 보수 때 같은 것을 찾으려면 모델명이 필요합니다."
+        status={<Pill tone="info">{materialSpecSummary(c.materialSpecLog).count}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeMaterialSpecLog(c.materialSpecLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.item}{r.brand ? ` · ${r.brand}` : ''}{r.model ? ` ${r.model}` : ' · 모델 미기록'}{r.color ? ` · ${r.color}` : ''}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.memo ? ` · ${r.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="자재 사양 기록 삭제" onClick={() => update({ materialSpecLog: removeMaterialSpecEntry(c.materialSpecLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeMaterialSpecLog(c.materialSpecLog).length ? <p className="text-xs font-medium text-ink-3">아직 자재 사양 기록이 없습니다.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={specItem} onChange={(e) => setSpecItem(e.target.value)} placeholder="자재 예) 변기, 수전, 도배지" aria-label="자재 이름" className="min-w-0 flex-1" />
+            <TextInput value={specModel} onChange={(e) => setSpecModel(e.target.value)} placeholder="브랜드·모델 예) 대림 CC-..." aria-label="브랜드 모델" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!specItem.trim()) { showToast?.('자재를 먼저 적어 주세요'); return; }
+              const parts = specModel.trim().split(/\s+/);
+              update({ materialSpecLog: addMaterialSpecEntry(c.materialSpecLog, { date: kstToday(), item: specItem, brand: parts[0] || '', model: parts.slice(1).join(' ') }) });
+              setSpecItem(''); setSpecModel(''); showToast?.('자재 브랜드·모델을 기록했습니다');
+            }}>기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 공사 중단·연기 기록 (라운드184) — 일정이 밀린 이유 */}
+      <SectionCard fold title="공사 중단·연기 기록" subtitle="공사가 멈추면 이유를 적어 두세요. 다시 시작하면 재개 표시를 하세요. 기간 이야기가 나올 때 근거가 됩니다."
+        status={<Pill tone="info">총 {delaySummary(c.delayLog, kstToday()).totalDays}일</Pill>}>
+        <div className="space-y-2">
+          {normalizeDelayLog(c.delayLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              {!r.resumed ? (
+                <button type="button" aria-label="공사 재개 표시" onClick={() => update({ delayLog: resumeDelayEntry(c.delayLog, r.id, kstToday()) })}
+                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg bg-amber-100 text-sm font-bold text-amber-900">재개</button>
+              ) : (
+                <span className="flex min-h-12 min-w-12 items-center justify-center rounded-lg bg-emerald-100 text-sm font-bold text-emerald-800">재개함</span>
+              )}
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.reason}{r.memo ? ` · ${r.memo}` : ''}
+                <span className="block text-xs font-medium text-ink-3">{r.startDate ? korDateLabel(r.startDate) : '날짜 없음'}{r.endDate ? ` ~ ${korDateLabel(r.endDate)}` : ' ~ 아직 안 끝남'}</span>
+              </p>
+              <button type="button" aria-label="중단 기록 삭제" onClick={() => update({ delayLog: removeDelayEntry(c.delayLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeDelayLog(c.delayLog).length ? <p className="text-xs font-medium text-ink-3">아직 중단·연기 기록이 없습니다.</p> : null}
+          <div className="flex flex-wrap gap-1.5">
+            {DELAY_REASONS.map((k) => (
+              <button key={k} type="button" aria-pressed={delayReason === k} onClick={() => setDelayReason(k)}
+                className={cx('flex min-h-12 items-center rounded-xl px-3 text-sm font-bold', delayReason === k ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-300')}>{k}</button>
+            ))}
+          </div>
+          <SmallButton onClick={() => {
+            update({ delayLog: addDelayEntry(c.delayLog, { startDate: kstToday(), reason: delayReason }) });
+            showToast?.('공사 중단·연기를 기록했습니다');
+          }}>오늘부터 중단 기록</SmallButton>
+        </div>
+      </SectionCard>
+
       {/* 일차별 투입 인원 · 차량 · 현장 브리핑 */}
       <SectionCard fold
         num="5"
@@ -1196,6 +1336,96 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         </div>
       </SectionCard>
 
+
+      {/* 입주 청소·마무리 체크 (라운드187) — 넘기기 전 항목별 확인 */}
+      <SectionCard fold title="입주 청소·마무리 체크" subtitle="손님에게 넘기기 전에 청소·보양 제거·작동 확인을 항목별로 체크하세요."
+        status={<Pill tone={finishProgress(c.finishChecks).open ? 'warn' : 'info'}>{finishProgress(c.finishChecks).done}/{finishProgress(c.finishChecks).total} 완료</Pill>}>
+        <div className="space-y-1.5">
+          {FINISH_ITEMS.map((item) => {
+            const done = !!normalizeFinishChecks(c.finishChecks)[item.id]?.done;
+            return (
+              <CheckRow key={item.id} checked={done}
+                onChange={() => update({ finishChecks: toggleFinishCheck(c.finishChecks, item.id, kstToday()) })}
+                label={item.label} />
+            );
+          })}
+        </div>
+      </SectionCard>
+
+      {/* 열쇠·출입 기록 (라운드188) — 받은 열쇠 반납 표시 */}
+      <SectionCard fold title="열쇠·출입 기록" subtitle="손님 열쇠를 받으면 적어 두고, 돌려주면 반납 표시를 하세요. 비밀번호 자체는 적지 마세요."
+        status={<Pill tone={keySummary(c.keyLog).open ? 'warn' : 'info'}>미반납 {keySummary(c.keyLog).open}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeKeyLog(c.keyLog).map((r) => (
+            <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+              <button type="button" aria-label={r.returned ? '열쇠 반납 취소' : '열쇠 반납 표시'} onClick={() => update({ keyLog: toggleKeyReturned(c.keyLog, r.id, kstToday()) })}
+                className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', r.returned ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>{r.returned ? '반납됨' : '반납'}</button>
+              <p className="min-w-0 flex-1 text-sm font-semibold leading-5 text-ink">
+                {r.label}{r.holder ? ` · ${r.holder} 보관` : ''}
+                <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'} 받음{r.returned && r.returnedDate ? ` · ${korDateLabel(r.returnedDate)} 반납` : ''}{r.memo ? ` · ${r.memo}` : ''}</span>
+              </p>
+              <button type="button" aria-label="열쇠 기록 삭제" onClick={() => update({ keyLog: removeKeyEntry(c.keyLog, r.id) })}
+                className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            </div>
+          ))}
+          {!normalizeKeyLog(c.keyLog).length ? <p className="text-xs font-medium text-ink-3">아직 열쇠 기록이 없습니다. 열쇠를 받으면 적어 두세요.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={keyLabel} onChange={(e) => setKeyLabel(e.target.value)} placeholder="예) 현관 열쇠 1개, 공동현관 카드" aria-label="열쇠 내용" className="min-w-0 flex-1" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!keyLabel.trim()) { showToast?.('열쇠 내용을 먼저 적어 주세요'); return; }
+              update({ keyLog: addKeyEntry(c.keyLog, { date: kstToday(), label: keyLabel }) });
+              setKeyLabel(''); showToast?.('열쇠 받음을 기록했습니다');
+            }}>받음 기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 공사 보험·안전 서류 (라운드189) — 만료일 기록·경고 */}
+      <SectionCard fold title="공사 보험·안전 서류" subtitle="산재·공사보험·안전교육 서류의 만료일을 적어 두세요. 끊긴 채 공사하면 사고 때 보장이 안 됩니다."
+        status={<Pill tone={docSummary(c.docLog, kstToday()).expired ? 'warn' : 'info'}>만료 {docSummary(c.docLog, kstToday()).expired}건</Pill>}>
+        <div className="space-y-2">
+          {normalizeDocLog(c.docLog).map((r) => {
+            const expired = r.expiryDate && r.expiryDate < kstToday();
+            return (
+              <div key={r.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5 ring-1 ring-slate-200">
+                <p className={cx('min-w-0 flex-1 text-sm font-semibold leading-5', expired ? 'text-rose-700' : 'text-ink')}>
+                  {r.kind} · {r.name}
+                  <span className="block text-xs font-medium text-ink-3">{r.expiryDate ? `${korDateLabel(r.expiryDate)}까지${expired ? ' · 만료됨 — 갱신하세요' : ''}` : '만료일 미기록'}{r.memo ? ` · ${r.memo}` : ''}</span>
+                </p>
+                <button type="button" aria-label="서류 기록 삭제" onClick={() => update({ docLog: removeDocEntry(c.docLog, r.id) })}
+                  className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+              </div>
+            );
+          })}
+          {!normalizeDocLog(c.docLog).length ? <p className="text-xs font-medium text-ink-3">아직 서류 기록이 없습니다. 보험·안전 서류 만료일을 적어 두세요.</p> : null}
+          <div className="flex gap-2">
+            <TextInput value={docName} onChange={(e) => setDocName(e.target.value)} placeholder="서류 예) 산재보험, 공사보험" aria-label="서류 이름" className="min-w-0 flex-1" />
+            <KoreanDateInput value={docExpiry} onChange={(e) => setDocExpiry(e.target.value)} aria-label="서류 만료일" />
+            <SmallButton className="shrink-0" onClick={() => {
+              if (!docName.trim()) { showToast?.('서류 이름을 먼저 적어 주세요'); return; }
+              const kind = DOC_KINDS.find((k) => docName.includes(k.split('·')[0])) || '기타 서류';
+              update({ docLog: addDocEntry(c.docLog, { kind, name: docName, expiryDate: docExpiry }) });
+              setDocName(''); setDocExpiry(''); showToast?.('보험·안전 서류를 기록했습니다');
+            }}>기록</SmallButton>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 현장 종료 보고서 (라운드190) — 가족 전용 한 장 복사 */}
+      <SectionCard fold title="현장 종료 보고서" subtitle="돈·하자·열쇠·보증·사진을 한 장으로 정리합니다. 가족 전용이라 손님에게 보내지 마세요."
+        status={<Pill tone={closingBlockers(c, calc, kstToday()).length ? 'warn' : 'info'}>{closingBlockers(c, calc, kstToday()).length ? `남은 것 ${closingBlockers(c, calc, kstToday()).length}건` : '종료 가능'}</Pill>}>
+        <div className="space-y-2">
+          {closingBlockers(c, calc, kstToday()).length ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
+              남은 것: {closingBlockers(c, calc, kstToday()).join(' · ')}
+            </p>
+          ) : <p className="text-xs font-medium text-ink-3">남은 것이 없습니다. 종료 보고서를 복사해 가족과 공유하세요.</p>}
+          <SmallButton className="w-full" onClick={() => copyGuardedText(closingReportText(c, calc, hasScope, kstToday()), showToast, '현장 종료 보고서를 복사했습니다')}>
+            <Copy className="h-4 w-4" /> 종료 보고서 복사 (가족 전용)
+          </SmallButton>
+        </div>
+      </SectionCard>
+
       {/* 준공 */}
       <SectionCard fold num="7" title="공사 끝 확인·잔금 받고 마무리" subtitle="끝난 뒤 사진·하자 종결·잔금 입금이 모두 확인되면 정산 완료입니다." status={statusFor(gates[3], 3)}>
         <div className="space-y-3">
@@ -1205,9 +1435,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               있으면 '처리 끝' 체크를 막아 잔금·정산이 먼저 닫히지 않게 한다. */}
           <div className="rounded-2xl bg-slate-50 p-3">
             <p className="text-sm font-bold text-ink">하자·보증 기록{openDefectCount(c.defectLog) ? ` · 안 끝난 하자 ${openDefectCount(c.defectLog)}건` : ''}</p>
-            {warrantyLines(c, hasScope).length ? (
-              <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">{warrantyLines(c, hasScope).join(' · ')}</p>
-            ) : null}
+            {warrantyAlerts(c, hasScope, kstToday()).map((a) => (
+              <p key={a.label} className={cx('mt-0.5 text-xs font-semibold leading-5', a.status === '만료' ? 'text-rose-700' : a.status === '곧 만료' ? 'text-amber-800' : 'text-ink-2')}>
+                {warrantyAlertLine(a)}
+              </p>
+            ))}
             <div className="mt-2 space-y-1.5">
               {normalizeDefectLog(c.defectLog).map((d) => (
                 <div key={d.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">

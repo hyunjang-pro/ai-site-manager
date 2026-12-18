@@ -5,6 +5,7 @@
 // 먼저 보여 주고 사람이 고른다. 기본값은 이 폰(현재 화면) 유지.
 
 import { mergeSafetyChecks } from './safetyCheck.js';
+import { mergeFinishChecks } from './closingRecords.js';
 import { paidOf, normalizePaymentLog, parseManwonInput } from './payments.js';
 
 // 사진 본문(dataUrl)은 수백 KB라 지문에 그대로 넣으면 병합 비교가 무겁다.
@@ -206,6 +207,15 @@ function unionAppendOnly(chosen, other) {
   const visitLog = unionDone(chosen.visitLog, other.visitLog, 'done');
   const stockLog = unionDone(chosen.stockLog, other.stockLog, 'used');
   const vehicleLog = unionDone(chosen.vehicleLog, other.vehicleLog, 'done');
+  // 라운드181~184: 일지·선택 옵션·자재 사양·중단 기록도 합집합 (재개 표시 보존)
+  const diaryLog = unionDone(chosen.diaryLog, other.diaryLog, 'done');
+  const optionLog = unionDone(chosen.optionLog, other.optionLog, 'done');
+  const materialSpecLog = unionDone(chosen.materialSpecLog, other.materialSpecLog, 'done');
+  const delayLog = unionDone(chosen.delayLog, other.delayLog, 'resumed');
+  // 라운드187~189: 마무리 체크·열쇠·서류 기록도 합집합 (반납 표시 보존)
+  const finishChecks = mergeFinishChecks(chosen.finishChecks, other.finishChecks);
+  const keyLog = unionDone(chosen.keyLog, other.keyLog, 'returned');
+  const docLog = unionDone(chosen.docLog, other.docLog, 'done');
   // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
   const satScore = (v) => (Number(v.score) > 0 ? 2 : 0) + (v.reviewDone ? 1 : 0) + (v.reviewAskedDate ? 1 : 0);
@@ -226,9 +236,16 @@ function unionAppendOnly(chosen, other) {
     && visitLog.length === (chosen.visitLog?.length || 0)
     && stockLog.length === (chosen.stockLog?.length || 0)
     && vehicleLog.length === (chosen.vehicleLog?.length || 0)
+    && diaryLog.length === (chosen.diaryLog?.length || 0)
+    && optionLog.length === (chosen.optionLog?.length || 0)
+    && materialSpecLog.length === (chosen.materialSpecLog?.length || 0)
+    && delayLog.length === (chosen.delayLog?.length || 0)
+    && keyLog.length === (chosen.keyLog?.length || 0)
+    && docLog.length === (chosen.docLog?.length || 0)
+    && Object.keys(finishChecks).length === Object.keys(chosen.finishChecks || {}).length
     && satisfaction === satOf(chosen)
     && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog };
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

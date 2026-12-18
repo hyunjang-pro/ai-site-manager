@@ -37,6 +37,7 @@ import {
   normalizeSatisfaction, reviewRequestText,
 } from '../../lib/siteRecords.js';
 import { VISIT_KINDS, addVisitEntry, toggleVisitDone, removeVisitEntry, normalizeVisitLog, visitSummary } from '../../lib/opsRecords.js';
+import { setPhotoCaption, photoAlbumSummary } from '../../lib/diaryRecords.js';
 
 // 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
 const CLASSIFY_SNAPSHOT_KEYS = [
@@ -496,6 +497,30 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   </button>
                 </div>
               ))}
+            </div>
+          ) : null}
+
+          {photoAlbumSummary(c.photos).total > 0 ? (
+            <div className="space-y-2 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200">
+              <p className="text-xs font-bold leading-5 text-ink">
+                완료 사진 앨범 · 공사 전 {photoAlbumSummary(c.photos).before}장 · 공사 중 {photoAlbumSummary(c.photos).during}장 · 공사 후 {photoAlbumSummary(c.photos).after}장
+                {photoAlbumSummary(c.photos).unphased > 0 ? ` · 단계 미표시 ${photoAlbumSummary(c.photos).unphased}장` : ''}
+              </p>
+              {!photoAlbumSummary(c.photos).hasPair ? (
+                <p className="text-xs font-semibold leading-5 text-amber-800">공사 전·후 사진이 한쪽만 있습니다. 사진을 눌러 단계를 표시하고, 전후 쌍을 맞춰 두세요.</p>
+              ) : null}
+              {photoAlbumSummary(c.photos).noCaption > 0 ? (
+                <p className="text-xs font-semibold leading-5 text-ink-2">설명 없는 사진 {photoAlbumSummary(c.photos).noCaption}장 — 어느 방·무엇인지 한 줄 적어 두세요.</p>
+              ) : null}
+              {(c.photos || []).map((p, i) => (p && p.kind !== 'screenshot' ? (
+                <div key={`cap-${i}`} className="flex items-center gap-2">
+                  <span className="shrink-0 text-xs font-bold text-ink-2">{PHOTO_PHASE_LABEL[p.phase || ''] || '현장'}</span>
+                  <TextInput value={p.caption || ''} aria-label="작업 사진 설명"
+                    placeholder="사진 설명 예) 안방 욕실 방수 후"
+                    onChange={(e) => update({ photos: setPhotoCaption(c.photos, i, e.target.value) })}
+                    className="min-w-0 flex-1" />
+                </div>
+              ) : null))}
             </div>
           ) : null}
 

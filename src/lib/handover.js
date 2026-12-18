@@ -8,6 +8,8 @@ import { wasteLogSummary } from './wasteLog.js';
 import { safetyProgress } from './safetyCheck.js';
 import { materialReturnSummary, crewLogSummary, equipmentSummary } from './siteRecords.js';
 import { visitSummary, stockSummary } from './opsRecords.js';
+import { diarySummary, optionSummary, delaySummary } from './diaryRecords.js';
+import { finishProgress, keySummary, docSummary } from './closingRecords.js';
 import { kstToday } from './date.js';
 import { korDateLabel } from './date.js';
 import { STAGE_LABEL } from './constants.js';
@@ -50,6 +52,19 @@ export function handoverText(c, calc) {
   if (visit.next) lines.push(`다음 방문: ${korDateLabel(visit.next.date)}${visit.next.time ? ` ${visit.next.time}` : ''} ${visit.next.kind}${visit.next.memo ? ` — ${visit.next.memo}` : ''}${visit.overdue > 0 ? ` (지난 약속 ${visit.overdue}건 완료 표시 없음)` : ''}`);
   const stock = stockSummary(c?.stockLog);
   if (stock.held > 0) lines.push(`남은 자재: ${stock.held}건 보관 중 (창고 ${stock.warehouse}건)`);
+  const diary = diarySummary(c?.diaryLog);
+  if (diary.last) lines.push(`현장 일지: ${diary.days}일 기록됨 · 마지막 ${diary.last.date ? korDateLabel(diary.last.date) : '날짜 없음'} ${diary.last.work}`);
+  const options = optionSummary(c?.optionLog);
+  if (options.open > 0) todo.push(`손님 선택 미정 ${options.open}건 확인`);
+  const delays = delaySummary(c?.delayLog, kstToday());
+  if (delays.count > 0) lines.push(`공사 중단·연기: ${delays.count}건 · 총 ${delays.totalDays}일${delays.open > 0 ? ` (아직 재개 안 됨 ${delays.open}건)` : ''}`);
+  const finish = finishProgress(c?.finishChecks);
+  if (c?.completedDate && finish.open > 0) todo.push(`마무리 체크 ${finish.open}개 남음`);
+  const keys = keySummary(c?.keyLog);
+  if (keys.open > 0) todo.push(`열쇠 반납 ${keys.open}건`);
+  const docs = docSummary(c?.docLog, kstToday());
+  if (docs.expired > 0) todo.push(`보험·안전 서류 만료 ${docs.expired}건 갱신`);
+  else if (docs.soon > 0) todo.push(`보험·안전 서류 30일 이내 만료 ${docs.soon}건`);
   if (todo.length) lines.push(`다음 할 일: ${todo.join(' · ')}`);
   const contacts = normalizeContactLog(c?.contactLog).slice(-3);
   if (contacts.length) {
