@@ -40,10 +40,11 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 {
   const c = mk('베란다 확장 24평');
   const calc = computeEstimate(c);
-  ok(tradeOf('베란다 확장 24평') === 'unclassified'
+  // 라운드368: 베란다 확장은 목공 최소 추정으로 열되 범위 확인 게이트로 차단 유지
+  ok(tradeOf('베란다 확장 24평') === 'carpentry'
     && classifyRequest('베란다 확장 24평').patch.scopeCheck
     && docGate(c, calc, 'quote', quoteText(buildQuote(c, calc, null, null), calc)).ok === false,
-  '331 미분류+평수 문서 게이트 차단 (옛 355만 개방 아님)');
+  '331 확장+평수 문서 게이트 차단 (옛 355만 개방 아님)');
   ok(tradeOf('새시 교체 24평') === 'window', '331 새시 표기 변형 창호 (옛 미분류 355만 아님)');
   ok(classifyRequest('석면 철거 24평').patch.scopeCheck?.signals?.includes('asbestos:explicit'),
     '331 석면 명시 확인 게이트 (옛 일반 철거가 개방 아님)');
