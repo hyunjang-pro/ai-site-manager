@@ -1867,6 +1867,16 @@ export function computeEstimate(c, opts = {}) {
     laborTotal += gap;
   }
 
+  // 라운드531 전수 크리틱: 합의 추가작업은 원가(amount)와 손님 합의금
+  // (clientDelta)이 따로 있다. 원가를 가격 산출 원가에 넣고 합의금까지
+  // 더하면 17만 합의가 손님 가격 +40만으로 이중 반영됐다(화면 문구는
+  // "그만큼 더해집니다"). 가격 산출에서는 합의 추가 원가를 빼고,
+  // 손님 가격에는 합의금만 한 번 더한다. 원가·남는 돈·하한에는 그대로 남는다.
+  const agreedExtraLines = items.filter((i) => i.isExtraLine && i.agreed && !excludedIds.includes(i.id) && !excludedIds.includes(i.key));
+  const agreedExtraCost = agreedExtraLines.reduce((sum, i) => sum + Math.max(0, Number(i.amount) || 0), 0);
+  const agreedExtraDeltaEarly = agreedExtraLines.reduce((sum, i) => sum + (Number(i.clientDelta) || 0), 0);
+  const priceBaseCost = Math.max(0, baseDirectCost - agreedExtraCost);
+
   // ---- 관공서 공고: 설계내역서 확인 전까지 실행원가를 수주금액의 80%로 넉넉히 잡는다 ----
   // (일반 15평 공식으로 두면 2,720만짜리 공고가 원가 338만으로 보여 '남는 돈 +2,382만' 착시가 생긴다)
   const bidPriceMan = Math.round(Number(c?.bid?.bidPrice || 0) / 10000) || Math.round(Number(c?.bidBudget) || 0);
@@ -2027,13 +2037,13 @@ export function computeEstimate(c, opts = {}) {
     let v = price;
     if (jumpCap > 0 && v > jumpCap) v = jumpCap;
     // 라운드46 적자 회피: 하한 = 예비비 포함 원가 ÷ (1−최소마진 8%). 신호등 빨강 기준과 같은 값.
-    const defenseFloor = Math.ceil(baseDirectCost * (1 + buf / 100) / 0.92);
+    const defenseFloor = Math.ceil(priceBaseCost * (1 + buf / 100) / 0.92);
     if (v < defenseFloor) v = defenseFloor;
     if (minJob > 0 && v < minJob) v = minJob;
     if (monoFloor > v) v = monoFloor;
     return v;
   };
-  const rawSuggested = applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin));
+  const rawSuggested = applySegmentFactor(suggestedFromCost(priceBaseCost, bufferRate, safeMargin));
   let suggestedPrice = clampSuggested(rawSuggested, bufferRate);
   const minApplied = minJob > 0 && rawSuggested < minJob;
   let quotedLabor = null;
@@ -2042,7 +2052,7 @@ export function computeEstimate(c, opts = {}) {
     const days = Math.min(365, Math.max(1, parseInt(c?.laborDays, 10) || 1));
     quotedLabor = Math.round(people * days * laborChargeOf(rates, notes));
     // 청구 단가가 원가보다 낮으면 원가 최소 금액까지 올린다(적자 확정가 금지)
-    quotedLabor = Math.max(quotedLabor, Math.ceil(baseDirectCost * (1 + bufferRate / 100) / 0.92));
+    quotedLabor = Math.max(quotedLabor, Math.ceil(priceBaseCost * (1 + bufferRate / 100) / 0.92));
   }
   let baseClientPrice = customPrice !== null ? Math.max(customPrice, 0) : quotedLabor !== null ? quotedLabor : suggestedPrice;
 
@@ -2065,8 +2075,7 @@ export function computeEstimate(c, opts = {}) {
   const hasCalledPrice =
     calledRaw !== null && calledRaw !== undefined && String(calledRaw).trim() !== '' && Number.isFinite(Number(calledRaw));
   const calledPrice = hasCalledPrice ? Math.max(0, Math.round(Number(calledRaw))) : null;
-  const agreedExtraDelta = items.filter((i) => i.isExtraLine && i.agreed && !excludedIds.includes(i.id) && !excludedIds.includes(i.key))
-    .reduce((sum, i) => sum + (Number(i.clientDelta) || 0), 0);
+  const agreedExtraDelta = agreedExtraDeltaEarly;
   clientPrice = Math.max(0, finiteMan((calledPrice !== null ? calledPrice : appClientPrice) + agreedExtraDelta));
 
   // ── 시세 상식 검증 (v3.20, engine/sanity.js) ─────────────────────────────
@@ -2108,11 +2117,11 @@ export function computeEstimate(c, opts = {}) {
     tons: wasteTons,
     people: laborPeople,
     days: laborDaysN,
-    baseCost: baseDirectCost,
-    cost: totalDirectCost,
+    baseCost: priceBaseCost,
+    cost: Math.max(0, totalDirectCost - agreedExtraCost),
     bufferRate,
     margin: safeMargin,
-    price: Math.round(clientPrice),
+    price: Math.round(Math.max(0, clientPrice - agreedExtraDelta)),
     disabled: isBid ? 'bid' : '',
     locked: customPrice !== null || hasCalledPrice || bidLocked || quotedLabor !== null,
   });
@@ -2122,7 +2131,7 @@ export function computeEstimate(c, opts = {}) {
     costBuffer = Math.round((totalDirectCost * bufferRate) / 100);
     costWithBuffer = totalDirectCost + costBuffer;
     // 시세 조정으로 다시 계산해도 점프 캡·단조 하한은 같은 규칙으로 적용한다 (라운드12)
-    suggestedPrice = clampSuggested(applySegmentFactor(suggestedFromCost(baseDirectCost, bufferRate, safeMargin)), bufferRate);
+    suggestedPrice = clampSuggested(applySegmentFactor(suggestedFromCost(priceBaseCost, bufferRate, safeMargin)), bufferRate);
     baseClientPrice = customPrice !== null ? Math.max(customPrice, 0) : quotedLabor !== null ? quotedLabor : suggestedPrice;
     appClientPrice = bidLocked ? Math.max(0, bidPriceMan + adjustmentTotal) : Math.max(0, baseClientPrice + adjustmentTotal);
     clientPrice = Math.max(0, finiteMan((calledPrice !== null ? calledPrice : appClientPrice) + agreedExtraDelta));

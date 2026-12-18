@@ -154,8 +154,11 @@ function CompetitorCard({ c, update, calc, showToast }) {
         </div>
         <TextInput value={scopeMemo} onChange={(e) => setScopeMemo(e.target.value)} placeholder="범위 메모 예) 폐기물 별도, 욕실 제외" aria-label="다른 업체 범위 메모" className="w-full" />
         <SmallButton className="w-full" onClick={() => {
-          if (!company.trim() && !(Number(amount) > 0)) { showToast?.('업체 이름이나 금액을 먼저 적어 주세요'); return; }
-          update({ competitorQuotes: addCompetitorQuote(c.competitorQuotes, { date: kstToday(), company, amountMan: Number(amount) || 0, scopeMemo }) });
+          // 라운드535: '1억2천·삼백만'으로 적으면 Number()가 NaN이라 금액이 사라졌다.
+          const parsedAmt = amount.trim() ? parseManwonInput(amount) : { ok: true, amount: 0 };
+          if (!parsedAmt.ok) { showToast?.(parsedAmt.reason); return; }
+          if (!company.trim() && !(parsedAmt.amount > 0)) { showToast?.('업체 이름이나 금액을 먼저 적어 주세요'); return; }
+          update({ competitorQuotes: addCompetitorQuote(c.competitorQuotes, { date: kstToday(), company, amountMan: parsedAmt.amount, scopeMemo }) });
           setCompany(''); setAmount(''); setScopeMemo(''); showToast?.('경쟁 견적 메모를 남겼습니다');
         }}>오늘 기록</SmallButton>
       </div>

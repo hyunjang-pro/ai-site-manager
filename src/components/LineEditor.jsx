@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ConfirmSheet, SectionCard, SmallButton, TextInput, cx } from './ui.jsx';
 import { computeEstimate } from '../lib/pricing.js';
+import { parseManwonInput } from '../lib/payments.js';
 
 // 견적 줄 직접 수정 · 추가 작업 · 바꾼 내역(되돌리기) · 작업일수 3선택
 // 부모님용: 큰 버튼, 쉬운 말. 내부 원가·마진은 이 카드 밖(손님 문서)으로 나가지 않는다.
@@ -43,10 +44,12 @@ export default function LineEditor({ c, update, calc, showToast }) {
   };
 
   const addExtra = () => {
-    if (!extra.name.trim() || !(num(extra.amount) > 0)) { showToast?.('추가 작업 이름과 금액을 적어주세요'); return; }
-    if (num(extra.amount) > 10000) { showToast?.('추가 작업 금액이 1억원을 넘습니다 — 만원 단위인지 확인해 주세요 (300만원이면 300)'); return; }
+    // 라운드532: '1억2천'을 숫자만 추리면 12만원, '2천만원'은 2만원으로 깎여 저장됐다.
+    const parsed = parseManwonInput(extra.amount);
+    if (!extra.name.trim() || !parsed.ok) { showToast?.(parsed.ok ? '추가 작업 이름을 적어주세요' : parsed.reason); return; }
+    if (parsed.amount > 10000) { showToast?.('추가 작업 금액이 1억원을 넘습니다 — 만원 단위인지 확인해 주세요 (300만원이면 300)'); return; }
     if (/원가|마진|순익|이익|수익|업체\s*몫|예비|내부|석면/.test(extra.name)) { showToast?.('손님 문서에 나가는 이름이라 내부 말은 쓸 수 없습니다'); return; }
-    const line = { id: `x${Date.now()}`, name: extra.name.trim(), clientName: extra.name.trim(), axis: extra.axis || 'labor', kind: 'amount', amount: num(extra.amount), agreed: extra.agreed, reason: '현장에서 발견', at: now() };
+    const line = { id: `x${Date.now()}`, name: extra.name.trim(), clientName: extra.name.trim(), axis: extra.axis || 'labor', kind: 'amount', amount: parsed.amount, clientDelta: parsed.amount, agreed: extra.agreed, reason: '현장에서 발견', at: now() };
     update({
       extraLines: [...(c.extraLines || []), line],
       editJournal: pushJournal(`추가 작업 '${line.name}' ${line.amount}만`, { extraLines: c.extraLines || [] }),
@@ -93,14 +96,17 @@ export default function LineEditor({ c, update, calc, showToast }) {
     );
   };
 
-  const items = (calc.items || []).filter((i) => !i.conditional && Number(i.amount) !== 0);
+  // 라운드533: 합의 전 추가작업(답사 빠른 버튼 금액 미정 포함)이 conditional이라
+  // 목록에서 사라져 금액을 정하거나 합의로 바꿀 길이 없었다. 추가작업 줄은 항상 보인다.
+  const items = (calc.items || []).filter((i) => i.isExtraLine || (!i.conditional && Number(i.amount) !== 0));
+  const [extraAmt, setExtraAmt] = useState({});
 
   return (
     <SectionCard fold title="추가 작업 넣기 · 견적 줄 고치기" subtitle="현장에서 발견한 일을 맨 위에서 바로 넣으세요. 고치면 총액·남는 돈이 같이 바뀝니다.">
       <div className="space-y-2">
         {calc.hasCalledPrice ? (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900">
-            손님과 합의한 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원은 그대로입니다. 줄을 고치면 남는 돈만 다시 계산됩니다.
+            손님과 합의한 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원은 그대로입니다. 줄을 고치면 남는 돈만 다시 계산되고, 합의한 추가 작업만 그 금액에 더해집니다.
           </p>
         ) : null}
         <div className="rounded-xl bg-slate-50 px-3 py-3">
@@ -126,9 +132,9 @@ export default function LineEditor({ c, update, calc, showToast }) {
             <input type="checkbox" className="h-6 w-6 shrink-0" checked={extra.agreed} onChange={(e) => setExtra({ ...extra, agreed: e.target.checked })} />
             손님과 금액까지 합의했습니다
           </label>
-          {num(extra.amount) > 0 ? (
+          {parseManwonInput(extra.amount).ok ? (
             <p className="mb-2 rounded-xl bg-white px-3 py-2.5 text-sm font-bold leading-6 text-ink" aria-live="polite">
-              {num(extra.amount).toLocaleString('ko-KR')}만원짜리 추가 작업입니다.
+              {parseManwonInput(extra.amount).amount.toLocaleString('ko-KR')}만원짜리 추가 작업입니다.
               {extra.agreed ? ' 손님 가격에도 그만큼 더해집니다.' : ' 합의 전이라 손님 가격에는 아직 안 더해집니다.'}
             </p>
           ) : null}
@@ -157,7 +163,10 @@ export default function LineEditor({ c, update, calc, showToast }) {
                 {i.isExtraLine ? (
                   <>
                     <button type="button" className="min-h-12 rounded-full border border-slate-300 bg-white px-3 text-xs font-semibold"
-                      onClick={() => update({ extraLines: (c.extraLines || []).map((x) => (`extra_${x.id}` === i.key ? { ...x, agreed: !x.agreed } : x)) })}>
+                      onClick={() => {
+                        if (!i.agreed && !(Number(i.clientDelta) > 0)) { showToast?.('금액을 먼저 정해 주세요 — 아래 칸에 합의 금액을 적고 "금액 정하기"를 누르세요'); return; }
+                        update({ extraLines: (c.extraLines || []).map((x) => (`extra_${x.id}` === i.key ? { ...x, agreed: !x.agreed } : x)) });
+                      }}>
                       {i.agreed ? '합의 취소' : '합의됨으로'}
                     </button>
                     <button type="button" className="min-h-12 rounded-full border border-rose-300 bg-white px-3 text-xs font-semibold text-rose-700"
@@ -173,6 +182,20 @@ export default function LineEditor({ c, update, calc, showToast }) {
                 )}
               </div>
             </div>
+            {i.isExtraLine ? (
+              <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+                <TextInput inputMode="decimal" aria-label="추가 작업 합의 금액(만원)" value={extraAmt[i.key] ?? ''} onChange={(e) => setExtraAmt({ ...extraAmt, [i.key]: e.target.value })} placeholder={Number(i.clientDelta) > 0 ? `합의 ${Math.round(i.clientDelta)}만 — 바꿀 금액` : '합의 금액(만) 예: 30'} className="min-w-0 flex-1" />
+                <SmallButton onClick={() => {
+                  const parsed = parseManwonInput(extraAmt[i.key] || '');
+                  if (!parsed.ok) { showToast?.(parsed.reason); return; }
+                  update({
+                    extraLines: (c.extraLines || []).map((x) => (`extra_${x.id}` === i.key ? { ...x, amount: parsed.amount, clientDelta: parsed.amount, agreed: true } : x)),
+                    editJournal: pushJournal(`추가 작업 '${i.name}' 금액 ${parsed.amount}만 합의`, { extraLines: c.extraLines || [] }),
+                  });
+                  showToast?.(`'${i.name}' ${parsed.amount.toLocaleString('ko-KR')}만원으로 합의해 손님 가격에 더했습니다`);
+                }}>금액 정하기</SmallButton>
+              </div>
+            ) : null}
             {openKey === i.key ? (
               <div className="mt-2 space-y-2 border-t border-slate-100 pt-2">
                 <div className="grid grid-cols-3 gap-1.5">

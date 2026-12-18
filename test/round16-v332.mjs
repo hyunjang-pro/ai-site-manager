@@ -150,7 +150,8 @@ ok('정상 문구 통과', copyGateForText('폐기물 내보내기까지 포함�
     extraLines: Array.from({ length: 50 }, (_, i) => ({ id: `x${i}`, name: '추가', amount: 1e308, clientDelta: 1e308, agreed: true })),
     surveyAmounts: { a: 1000000, b: 1000000, c: 1000000 } });
   const calc = computeEstimate(dirty);
-  ok('오염 계산값 유지', calc.clientPrice > 20000, `${calc.clientPrice}`);
+  // 라운드531: 합의 추가 원가는 가격 산출에서 빠져 합의금(상한 1억)만 더해진다 — 옛 이중 반영 기대값 갱신.
+  ok('오염 계산값 유지', calc.clientPrice > 10000, `${calc.clientPrice}`);
   ok('오염 표시 상한', calc.priceOverBand && calc.displayClientPrice === calc.priceDisplayCap && calc.displayClientPrice < calc.clientPrice,
     `${calc.displayClientPrice}/${calc.priceDisplayCap}`);
   ok('오염 게이트 차단 유지', !docGate(dirty, calc, 'quote').ok);

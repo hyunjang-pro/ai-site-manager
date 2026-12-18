@@ -9,7 +9,8 @@
 import { DEFAULT_RATES, mergeRates } from './rates.js';
 import { normalizeAgencyFeeRate } from './share.js';
 
-const SECRET_KEYS = new Set(['apiKey', 'account', 'bizNo']);
+// 라운드534: 키 이름이 달라도 비밀값은 백업에 실리지 않게 넓힌다.
+const SECRET_KEYS = new Set(['apiKey', 'geminiKey', 'account', 'bizNo', 'pin', 'password', 'token', 'secret']);
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
   if (value && typeof value === 'object') {
@@ -47,9 +48,7 @@ export const BACKUP_PLAINTEXT_WARNING =
 
 export function backupHasSecrets(backup) {
   const text = JSON.stringify(backup || {});
-  return /"apiKey"\s*:\s*"[^"]+"/.test(text)
-    || /"account"\s*:\s*"[^"]+"/.test(text)
-    || /"bizNo"\s*:\s*"[^"]+"/.test(text);
+  return /"(?:apiKey|geminiKey|account|bizNo|pin|password|token|secret)"\s*:\s*"[^"]+"/.test(text);
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.

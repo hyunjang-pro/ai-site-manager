@@ -102,7 +102,7 @@ const EXCLUDED = {
     '급수·배수·가스 배관 옮기기',
     '벽체 철거·구조 변경',
   ],
-  carpentry: ['도장·페인트 마감', '가구 내부 수납 설계', '전기·조명 배선', '철거 후 구조 보강'],
+  carpentry: ['도장·페인트 마감', '가구 속 수납 설계', '전기·조명 배선', '철거 후 구조 보강'],
   electric: ['한전 인입·계량기 증설', '소방 설비', '통신·인터넷 배선', '관공서 허가'],
   plumbing: ['상수도 끌어오는 공사', '가스 배관 옮기기', '보일러 본체 교체', '건물 배관 전체 교체'],
   film: ['유리 교체·샷시 시공', '철거·바탕 보수', '외부 간판 필름'],
@@ -1087,7 +1087,9 @@ export function constructionNotice(c, calc) {
   const time = okTime(c?.dispatch?.time) || '08:00';
   // 라운드156: 종료 시간을 정해 둬도 안내문은 17:00 고정이라 이웃과 약속이 어긋났다
   const rawEnd = String(c?.dispatch?.endTime || '').trim();
-  const endTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawEnd) && rawEnd > time ? rawEnd : '17:00';
+  // 라운드537: 18시에 시작하는데 종료가 17:00 고정으로 나가던 것 — 시작보다 늦게 잡는다.
+  const endTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawEnd) && rawEnd > time ? rawEnd
+    : time < '17:00' ? '17:00' : `${String(Math.min(23, Number(time.slice(0, 2)) + 1)).padStart(2, '0')}:00`;
   const trade = calc?.trade || c?.trade;
   const indoor = trade !== 'groundwork' && (trade !== 'combined' || hasInteriorStyle(c));
   // 공사 내용은 공종·세부 공종에서만 만든다 (견적 요약에는 공고 원가 메모가 섞여 있다)
