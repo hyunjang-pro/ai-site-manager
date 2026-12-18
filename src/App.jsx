@@ -85,6 +85,8 @@ export default function App() {
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []);
   const [externalState, setExternalState] = useState(null); // 다른 화면이 바꾼 장부 (충돌 후보)
+  const externalStateRef = useRef(null);
+  externalStateRef.current = externalState;
   const [saveFailed, setSaveFailed] = useState(false);
   const strippedKeysRef = useRef(new Set()); // 라운드146: 이미 알린 사진 비움 키
   // 부모님·가족 폰에 보낸 #share= 링크 — 잠금을 풀 때 자동 적용한다
@@ -124,7 +126,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const flush = () => saveState(stateRef.current);
+    // 라운드226: 충돌 후보가 떠 있는 동안 앱을 끄거나 다른 앱으로 넘어가면
+    // 이 flush가 다른 화면 장부를 조용히 덮었다. 고르기 전에는 저장하지 않는다.
+    const flush = () => { if (!externalStateRef.current) saveState(stateRef.current); };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', flush);
     return () => {

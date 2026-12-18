@@ -202,7 +202,7 @@ export default function BidsScreen({ onImport }) {
                 ? '지금 접수 중인 공고 중 1,500만원 미만 경미공사는 없습니다. 안동시는 1,500만원 미만을 1인 수의계약으로 집행해 공고가 뜨지 않습니다 — 안동시 계약담당(054-840-5114)에게 직접 문의하세요.'
                 : '필터를 풀거나 마감 지난 공고를 켜 보세요. 공고 목록은 수집한 날짜 기준이라, 새 공고는 나라장터에서 확인하세요.'}
             </p>
-            <button type="button" onClick={reset} className="mt-3 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white">
+            <button type="button" onClick={reset} className="mt-3 min-h-12 rounded-xl bg-slate-900 px-4 py-2.5 text-base font-bold text-white">
               필터 초기화
             </button>
           </Card>

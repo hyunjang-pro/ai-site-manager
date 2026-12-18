@@ -185,6 +185,9 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
   // 금액은 2단계와 같은 상태를 쓴다 — 판단 카드 ± 버튼으로 바로 바꾼다 (라운드13).
   const { commit: commitCalled, appPrice, noCalled, effective: effectiveCalled } = useCalledPrice(c, calc, update);
   const [negoOpen, setNegoOpen] = useState(false);
+  // 라운드227: 남는 비율 슬라이더는 스크롤하다 스치기만 해도 내가 부른 금액을
+  // 지우고 다시 계산했다. 움직인 값은 임시로만 두고, 적용 버튼을 눌러야 반영한다.
+  const [marginDraft, setMarginDraft] = useState(null);
   useEffect(() => {
     // 손님이 실제로 깎자고 했을 때만 펼친다
     if (Number(proposal) < listPrice) setNegoOpen(true);
@@ -842,17 +845,32 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
       {/* 원가·마진·수금 — 숫자를 직접 만질 때만 */}
       <SectionCard fold title="원가·수금 세부 조절" subtitle="남는 비율·단가를 직접 바꿉니다. 안 바꿔도 됩니다.">
         <div className="space-y-3">
-          <Field label={`남는 비율 ${c.marginRate}%`} hint="손님에게 받는 금액 = 원가 ÷ (1 − 남는 비율). 움직이면 ‘내가 부른 금액’을 지우고 이 비율로 다시 계산합니다.">
+          <Field label={`남는 비율 ${marginDraft ?? c.marginRate}%${marginDraft !== null && marginDraft !== c.marginRate ? ' (아직 적용 안 함)' : ''}`} hint="손님에게 받는 금액 = 원가 ÷ (1 − 남는 비율). 슬라이더만 움직여서는 금액이 바뀌지 않습니다. 아래 적용 버튼을 눌러야 ‘내가 부른 금액’을 지우고 이 비율로 다시 계산합니다.">
             <input
               type="range"
               min={5}
               max={55}
               step={1}
-              value={Number(c.marginRate) || 20}
-              onChange={(e) => update({ marginRate: Number(e.target.value), customClientPrice: '', calledPrice: '' })}
+              value={marginDraft ?? (Number(c.marginRate) || 20)}
+              onChange={(e) => setMarginDraft(Number(e.target.value))}
               className="w-full"
+              aria-label="남는 비율"
             />
           </Field>
+          {marginDraft !== null && marginDraft !== c.marginRate ? (
+            <div className="flex gap-2">
+              <SmallButton variant="brand" className="min-h-12 flex-1" onClick={() => {
+                update({ marginRate: marginDraft, customClientPrice: '', calledPrice: '' });
+                setMarginDraft(null);
+                showToast?.(`남는 비율 ${marginDraft}%로 다시 계산했습니다 — 내가 부른 금액은 지웠습니다`);
+              }}>
+                이 비율로 다시 계산 (내가 부른 금액 지움)
+              </SmallButton>
+              <SmallButton className="min-h-12" onClick={() => setMarginDraft(null)}>
+                취소
+              </SmallButton>
+            </div>
+          ) : null}
 
           <div className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-medium leading-4 text-ink-3">
             지금은 <b className="num text-ink-2">{pers(listPrice)}만원</b>으로 계산합니다

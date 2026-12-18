@@ -263,8 +263,18 @@ export function DeleteIconButton({ label = '사진 삭제', onClick, className =
 export function jumpToId(id) {
   const el = document.getElementById(id);
   if (!el) return;
-  if (el.tagName === 'DETAILS') el.open = true;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // 라운드229: 목표가 접힌 묶음 안에 있으면 열어 주지 않아 눌러도 안 움직였다.
+  // 조상 details까지 모두 열고, 움직임 줄이기 설정이면 부드러운 스크롤을 끄고,
+  // 키보드·읽어주기 포커스도 목표 카드로 옮긴다.
+  let node = el;
+  while (node) {
+    if (node.tagName === 'DETAILS') node.open = true;
+    node = node.parentElement;
+  }
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+  el.focus({ preventScroll: true });
 }
 export function JumpCard({ items }) {
   return (

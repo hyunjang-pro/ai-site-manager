@@ -159,5 +159,12 @@
   .print-area {
     box-shadow: none !important;
     border: none !important;
+    /* 라운드228: visibility만 숨기면 숨은 카드들이 자리만 차지해 인쇄·PDF
+       앞뒤로 빈 페이지가 나왔다. 문서 한 장을 맨 위로 올려 빈 장을 없앤다. */
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
   }
 }

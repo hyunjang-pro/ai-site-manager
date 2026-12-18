@@ -60,7 +60,7 @@ const home = src('../src/components/HomeScreen.jsx');
 
 // ── 203 다른 탭 핵심 바로가기 ──
 {
-  ok(/export function JumpCard/.test(ui) && /tagName === 'DETAILS'/.test(ui) && /el\.open = true/.test(ui),
+  ok(/export function JumpCard/.test(ui) && /tagName === 'DETAILS'/.test(ui) && /node\.open = true/.test(ui),
     '203 공통 바로가기 — 접힌 묶음 열어 주고 이동');
   const tabs = [
     ['정보', info, ['info-input', 'info-trade', 'info-client']],
