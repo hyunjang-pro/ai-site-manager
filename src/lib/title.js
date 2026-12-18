@@ -59,7 +59,7 @@ export function wallpaperLabel(raw = '') {
   const floor = /장판|마루|데코타일/.test(t);
   if (wall && !floor) return '도배';
   if (floor && !wall) return /장판|데코타일/.test(t) ? '장판' : '마루';
-  return '도배·장판';
+  return /마루/.test(t) && !/장판/.test(t) ? '도배·마루' : '도배·장판'; // 359 마루 제목 오표기
 }
 export const TRADE_TITLE = {
   demolition: '철거',

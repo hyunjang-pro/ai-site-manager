@@ -518,7 +518,7 @@ export function computeEstimate(c, opts = {}) {
     const is50 = /(?:^|[^0-9.])5(?:\.0)?\s*t|5mm/.test(finishNotes); // 4.5T의 '5t'에 걸리지 않게
     const is45 = !is50 && /4\.5|4\.5t|4\.5mm/.test(finishNotes);
     const isDeco = /데코타일/.test(finishNotes);
-    const isHard = /강마루|원목마루/.test(finishNotes) || (/마루/.test(finishNotes) && !/장판/.test(finishNotes));
+    const isHard = /강마루|원목마루/.test(finishNotes) || (/마루/.test(finishNotes) && !/장판/.test(finishNotes)) || /장판[^,.]{0,6}마루\s*(?:교체|시공|으로)/.test(finishNotes); // 354 장판을 마루로 교체
     const floorUnit = isDeco
       ? getRate(rates, ['material', 'decoTile'], MATERIAL_RATES.wallpaper.decoTile)
       : isHard
@@ -1179,9 +1179,17 @@ export function computeEstimate(c, opts = {}) {
       sizeUnit === 'm' || sizeUnit === '개' || sizeUnit === '개소'
         ? Math.max(1, capQty(sizeVal, 500))
         : Math.max(1, +(toPyung(sizeVal, sizeUnit, 3) * 1.5).toFixed(1));
-    const carpenterCrew = crewLabor(rates, 'carpenter', 30, meters, C.perDay);
+    // 353 문 개수 소실 — '방문 교체 3개'·'문짝 교체 3개'·'도어락 2개'가
+    // 개수를 m로 읽어 최소 출동비(42만) 하나로 열렸다. 문류는 개당 자재로 센다.
+    // 358 붙박이장 m 과소 — '붙박이장 3m 설치'도 최소 출동비로 열렸다.
+    const doorItem = (sizeUnit === '개소' || sizeUnit === '개')
+      && /방문|문짝|문틀|현관문|방화문|도어락|중문/.test(notes) && !/필름|시트지|싱크대|주방/.test(notes);
+    const wardrobeM = sizeUnit === 'm' && /붙박이장|드레스룸|폴딩\s*도어|거실장|tv장/i.test(notes);
+    const carpenterCrew = crewLabor(rates, 'carpenter', 30, meters, doorItem ? 3 : C.perDay);
     const laborCost = carpenterCrew.cost;
-    const matCost = Math.round(meters * C.matPer);
+    const matCost = doorItem ? Math.round(meters * (/도어락/.test(notes) ? 10 : 16))
+      : wardrobeM ? Math.round(meters * 28)
+      : Math.round(meters * C.matPer);
     crewDays += carpenterCrew.days;
     laborTotal += laborCost;
     materialTotal += matCost;
