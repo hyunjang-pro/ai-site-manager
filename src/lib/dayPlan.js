@@ -303,9 +303,35 @@ function phasesOf(c, calc) {
   return [...PHASES.demolition];
 }
 
+// 인력 표시 경계 (라운드141) — AI 분석·옛 저장본 인원이 0명·2.5명·999명으로
+// 브리핑·인부 문자에 그대로 나가던 것을 정수 1~50으로 다듬고, 0 이하는 뺀다.
+export function sanitizeCrew(crew) {
+  if (!Array.isArray(crew)) return [];
+  return crew
+    .filter((p) => p && typeof p === 'object' && String(p.role || '').trim())
+    .map((p) => ({
+      role: String(p.role).trim().slice(0, 20),
+      count: Math.min(50, Math.round(Number(p.count) || 0)),
+      ...(p.unit === '대' ? { unit: '대' } : {}),
+    }))
+    .filter((p) => p.count >= 1)
+    .slice(0, 8);
+}
+
+export function crewTextOf(crew) {
+  const list = sanitizeCrew(crew);
+  if (!list.length) return '인원 미정';
+  return list.map((p) => (p.unit === '대' ? `${p.role} ${p.count}대` : `${p.role} ${p.count}명`)).join(' · ');
+}
+
 function crewText(crew) {
-  if (!crew || !crew.length) return '인원 미정';
-  return crew.map((p) => (p.unit === '대' ? `${p.role} ${p.count}대` : `${p.role} ${p.count}명`)).join(' · ');
+  return crewTextOf(crew);
+}
+
+// 주말 작업일 (라운드141) — 일정이 토·일요일에 걸려도 아무 표시가 없어
+// 관리사무소 주말 공사 제한을 모르고 손님·인부에게 약속할 수 있었다.
+export function weekendWorkDays(plans) {
+  return (Array.isArray(plans) ? plans : []).filter((p) => p && !p.wait && (p.weekday === 0 || p.weekday === 6));
 }
 
 export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
@@ -320,7 +346,7 @@ export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
   // 대기 없는 공종은 단계 합치기로 작업일수에 맞추고, 대기 공종은 단계 수가 하한이다
   const days = Math.max(waitSum ? expanded.length : 0, Math.ceil(Number(workDays) || 1) + cureDays);
   const phases = fitPhases(expanded, days);
-  const base = Array.isArray(crew) && crew.length ? crew : [];
+  const base = sanitizeCrew(crew);
   const skilled = base.filter((p) => !ROLE_HELPER.test(String(p.role || '')));
   const start = isISODate(startDate) ? startDate : '';
 
@@ -358,6 +384,7 @@ export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
       crew: dayCrew,
       crewText: p.wait ? '대기 — 인원 투입 없음 (누수·건조만 확인)' : crewText(dayCrew),
       wait: !!p.wait,
+      weekday: iso ? new Date(`${iso}T00:00:00Z`).getUTCDay() : null,
       vehicle,
       work: p.work,
       prep: p.prep,

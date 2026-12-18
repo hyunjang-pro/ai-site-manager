@@ -707,7 +707,7 @@ export function normalizeCaseAnalysis(data = {}) {
     materials: Array.isArray(data.materials) ? data.materials.map(String).slice(0, 6) : [],
     crew: Array.isArray(data.crew)
       ? data.crew
-          .map((x) => ({ role: String(x?.role || '').slice(0, 20), count: Math.max(1, parseInt(x?.count, 10) || 1) }))
+          .map((x) => ({ role: String(x?.role || '').slice(0, 20), count: Math.min(50, Math.max(1, parseInt(x?.count, 10) || 1)) }))
           .filter((x) => x.role)
       : [],
     priceRange: {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Building2, CalendarClock, ExternalLink, FileDown, Filter, Landmark, ShieldCheck, ShieldOff, X } from 'lucide-react';
+import { Building2, CalendarClock, ExternalLink, FileDown, Filter, Landmark, ShieldCheck, ShieldOff, Star, X } from 'lucide-react';
 import { BIDS, BIDS_META, bidPreview, bidRegionLabel, bidStats, bidStatus, dLabel, daysLeft, filterBids, wonText } from '../lib/bids.js';
 import { WORK_TYPES } from '../lib/constants.js';
 import { AlertCard, BigButton, Card, Hero, Modal, Pill, SectionLabel, cx } from './ui.jsx';
@@ -13,7 +13,7 @@ const PRICE_FILTERS = [
 const REGION_FILTERS = [
   { id: 'all', label: '전체' },
   { id: 'andong', label: '안동시' },
-  { id: 'gyeongbuk', label: '경북·인근' },
+  { id: 'gyeongbuk', label: '안동 밖 경북' },
 ];
 
 function statusTone(bid) {
@@ -31,14 +31,23 @@ export default function BidsScreen({ onImport }) {
   const [hideRestricted, setHideRestricted] = useState(false);
   const [openOnly, setOpenOnly] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [favOnly, setFavOnly] = useState(false);
+  const [favIds, setFavIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('aiSiteManager.bidFavs') || '[]'); } catch { return []; }
+  });
+  const toggleFav = (id) => setFavIds((prev) => {
+    const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+    try { localStorage.setItem('aiSiteManager.bidFavs', JSON.stringify(next)); } catch { /* 저장 실패해도 화면 표시는 유지 */ }
+    return next;
+  });
   const [visibleCount, setVisibleCount] = useState(10);
 
   const stats = useMemo(() => bidStats(BIDS), []);
   const list = useMemo(
-    () => filterBids(BIDS, { region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly }),
-    [region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly]
+    () => filterBids(BIDS, { region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly, favOnly, favIds }),
+    [region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly, favOnly, favIds]
   );
-  useEffect(() => { setVisibleCount(10); }, [region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly]);
+  useEffect(() => { setVisibleCount(10); }, [region, work, maxPrice, noLicenseOnly, hideRestricted, openOnly, favOnly]);
   const visibleList = list.slice(0, visibleCount);
   const reset = () => {
     setRegion('all');
@@ -47,8 +56,9 @@ export default function BidsScreen({ onImport }) {
     setNoLicenseOnly(false);
     setHideRestricted(false);
     setOpenOnly(true);
+    setFavOnly(false);
   };
-  const activeFilters = (region !== 'all' ? 1 : 0) + (work !== 'all' ? 1 : 0) + (maxPrice ? 1 : 0) + (noLicenseOnly ? 1 : 0) + (hideRestricted ? 1 : 0);
+  const activeFilters = (region !== 'all' ? 1 : 0) + (work !== 'all' ? 1 : 0) + (maxPrice ? 1 : 0) + (noLicenseOnly ? 1 : 0) + (hideRestricted ? 1 : 0) + (favOnly ? 1 : 0);
 
   return (
     <main className="mx-auto max-w-3xl px-4 pb-32 pt-4">
@@ -65,7 +75,7 @@ export default function BidsScreen({ onImport }) {
             <p className="num text-lg font-black text-ink">{stats.andong}</p>
           </div>
           <div>
-            <p className="text-xs font-medium text-ink-3">경북·인근</p>
+            <p className="text-xs font-medium text-ink-3">안동 밖 경북</p>
             <p className="num text-lg font-black text-ink">{stats.open - stats.andong}</p>
           </div>
           <div>
@@ -145,6 +155,17 @@ export default function BidsScreen({ onImport }) {
         >
           특수 제한 제외
         </button>
+        <button
+          type="button"
+          onClick={() => setFavOnly((v) => !v)}
+          className={cx(
+            'inline-flex min-h-12 items-center gap-1 rounded-xl border px-3 text-sm font-bold',
+            favOnly ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 bg-white text-ink-2'
+          )}
+        >
+          <Star className="h-3.5 w-3.5" fill={favOnly ? 'currentColor' : 'none'} />
+          찜한 공고만{favIds.length ? ` (${favIds.length})` : ''}
+        </button>
       </div>
 
       <div className="mt-3 flex items-center justify-between px-0.5">
@@ -175,7 +196,9 @@ export default function BidsScreen({ onImport }) {
             </div>
             <p className="mt-3 text-base font-bold text-ink">조건에 맞는 공고가 없습니다</p>
             <p className="mt-1 text-sm leading-5 text-ink-3">
-              {noLicenseOnly
+              {favOnly
+                ? '찜한 공고가 없거나, 찜한 공고가 모두 마감됐습니다. 공고 오른쪽 별을 눌러 찜해 두면 여기 모아 볼 수 있어요.'
+                : noLicenseOnly
                 ? '지금 접수 중인 공고 중 1,500만원 미만 경미공사는 없습니다. 안동시는 1,500만원 미만을 1인 수의계약으로 집행해 공고가 뜨지 않습니다 — 안동시 계약담당(054-840-5114)에게 직접 문의하세요.'
                 : '필터를 풀거나 마감 지난 공고를 켜 보세요. 공고 목록은 수집한 날짜 기준이라, 새 공고는 나라장터에서 확인하세요.'}
             </p>
@@ -185,7 +208,7 @@ export default function BidsScreen({ onImport }) {
           </Card>
         ) : (
           <>
-            {visibleList.map((bid) => <BidRow key={bid.id} bid={bid} onOpen={() => setSelected(bid)} />)}
+            {visibleList.map((bid) => <BidRow key={bid.id} bid={bid} fav={favIds.includes(bid.id)} onFav={() => toggleFav(bid.id)} onOpen={() => setSelected(bid)} />)}
             {list.length > visibleList.length ? (
               <button type="button" onClick={() => setVisibleCount((n) => n + 10)} className="min-h-14 w-full rounded-2xl bg-slate-900 text-base font-bold text-white">
                 공고 10건 더 보기 ({visibleList.length}/{list.length}건)
@@ -204,10 +227,11 @@ export default function BidsScreen({ onImport }) {
   );
 }
 
-function BidRow({ bid, onOpen }) {
+function BidRow({ bid, onOpen, fav, onFav }) {
   const p = bidPreview(bid);
   const closed = bidStatus(bid) === 'closed';
   return (
+    <div className="relative">
     <button type="button" onClick={onOpen} className="w-full text-left">
       <Card className={cx('overflow-hidden px-4 py-3.5', closed && 'opacity-80')}>
         <div className="flex items-start justify-between gap-2">
@@ -227,7 +251,7 @@ function BidRow({ bid, onOpen }) {
               {bid.restrictionNote ? ` · ${bid.restrictionNote}` : ''}
             </p>
           </div>
-          <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-slate-300" />
+          <span className="mt-1 w-12 shrink-0" aria-hidden />
         </div>
 
         <div className="mt-2.5 flex items-end justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
@@ -250,6 +274,16 @@ function BidRow({ bid, onOpen }) {
         </p>
       </Card>
     </button>
+    <button
+      type="button"
+      onClick={onFav}
+      aria-label={fav ? '찜 해제' : '찜하기'}
+      aria-pressed={!!fav}
+      className={cx('absolute right-2 top-2 flex h-12 w-12 items-center justify-center rounded-full', fav ? 'text-amber-500' : 'text-slate-300')}
+    >
+      <Star className="h-6 w-6" fill={fav ? 'currentColor' : 'none'} />
+    </button>
+    </div>
   );
 }
 

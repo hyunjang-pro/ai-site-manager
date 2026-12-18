@@ -95,6 +95,9 @@ export function filterBids(list, f = {}, now = new Date()) {
   const noLicenseOnly = !!f.noLicenseOnly;
   const hideRestricted = !!f.hideRestricted;
   const openOnly = f.openOnly !== false;
+  // 즐겨찾기 (라운드144) — 찜한 공고만 모아 보기. id 목록은 화면이 보관한다.
+  const favOnly = !!f.favOnly;
+  const favIds = new Set(Array.isArray(f.favIds) ? f.favIds : []);
 
   return list
     .filter((b) => (openOnly ? bidStatus(b, now) === 'open' : true))
@@ -103,6 +106,7 @@ export function filterBids(list, f = {}, now = new Date()) {
     .filter((b) => (max ? Number(b.price) <= max : true))
     .filter((b) => (noLicenseOnly ? !b.licenseRequired || Number(b.price) < 15000000 : true))
     .filter((b) => (hideRestricted ? !b.preference : true))
+    .filter((b) => (favOnly ? favIds.has(b.id) : true))
     // 접수 중 먼저, 그 안에서 마감 임박 순. 마감된 공고는 맨 뒤(최근 마감부터).
     .sort((a, b) => {
       const ao = bidStatus(a, now) === 'open' ? 0 : 1;

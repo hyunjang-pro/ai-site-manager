@@ -20,3 +20,13 @@ export function setUnlocked(value) {
     // sessionStorage를 못 쓰는 환경이면 잠금 없이 동작한다
   }
 }
+
+// PIN 실패 대기 (라운드144) — 횟수 제한 없이 계속 눌러 볼 수 있던 것을,
+// 5번 틀리면 잠깐 기다리게 한다. 부모님 오타 몇 번으로는 걸리지 않는다.
+export function pinLockoutSeconds(attempts) {
+  const n = Number(attempts) || 0;
+  if (n < 5) return 0;
+  if (n === 5) return 15;
+  if (n === 6) return 30;
+  return 60;
+}

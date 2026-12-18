@@ -26,7 +26,7 @@ import { materialSetFor, BRAND_PRICES } from '../../lib/materials.js';
 import { hasInteriorStyle, hasScope } from '../../lib/constants.js';
 import { estimateWorkDays, calendarSchedule, periodDaysLabel } from '../../lib/schedule.js';
 import { actualsSummary, answeredAxes, needsActuals, sentPriceOf , collectionAfterBalanceUncheck } from '../../lib/actuals.js';
-import { buildDayPlans } from '../../lib/dayPlan.js';
+import { buildDayPlans, crewTextOf, weekendWorkDays } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
 import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, SectionCard, SmallButton, TextInput, WarningBox, KoreanDateInput, KoreanTimeInput, cx } from '../ui.jsx';
@@ -258,7 +258,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
 
   const aiCrew = c.aiAnalysis?.crew || [];
   const crew = c.crew && c.crew.length ? c.crew : defaultCrew(trade, c, calc);
-  const crewLine = crew.map((p) => (p.unit === '대' ? `${p.role} ${p.count}대` : `${p.role} ${p.count}명`)).join(' · ');
+  const crewLine = crewTextOf(crew);
   const vehicleLine =
     trade === 'waste'
       ? `${wasteVehicle(c).label} 1대 (약 ${wasteVehicle(c).tons}톤)`
@@ -335,6 +335,11 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {startDate ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-medium leading-4 text-ink-3">
               {korDateLabel(startDate)} ~ {korDateLabel(endDate)} · {periodDaysLabel(sched)} (한국 시간 기준)
+            </p>
+          ) : null}
+          {weekendWorkDays(dayPlans).length ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900" role="alert">
+              주말 작업일이 들어 있어요 ({weekendWorkDays(dayPlans).map((p) => p.dateLabel).join(', ')}) — 아파트·상가는 관리사무소가 토·일요일 공사를 막는 곳이 많으니, 손님·인부에게 약속하기 전에 먼저 확인하세요.
             </p>
           ) : null}
           <Fold label="인부 안내에 넣을 것 (있을 때만)" hint="출근·종료 시간 · 집결 · 주차 · 일당 · 지급일 — 적어 둔 것만 인부 문자에 들어갑니다">

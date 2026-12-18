@@ -7,6 +7,7 @@ import { cleanOcrText } from './ocr.js';
 import { korDateLabel, addDaysISO, kstToday } from './date.js';
 import { wasteVehicle } from './waste.js';
 import { calendarSchedule, periodDaysLabel } from './schedule.js';
+import { sanitizeCrew } from './dayPlan.js';
 import { combinedScopeSpecs } from './materials.js';
 import { combinedTitle } from './classify.js';
 import { hasScope, hasInteriorStyle, scopeList, workTypeLabel } from './constants.js';
@@ -936,7 +937,7 @@ export function dispatchMessage(c, calc) {
       : lift.elevator === 'no'
       ? '엘리베이터 없음(계단 운반)'
       : '엘리베이터 확인 필요';
-  const crew = Array.isArray(c?.crew) && c.crew.filter((x) => x && typeof x === 'object').length ? c.crew.filter((x) => x && typeof x === 'object') : defaultCrew(calc?.trade, c, calc);
+  const crew = sanitizeCrew(c?.crew).length ? sanitizeCrew(c?.crew) : sanitizeCrew(defaultCrew(calc?.trade, c, calc));
   const people = crew.map((p) => (p.unit === '대' ? `${p.role} ${p.count}대` : `${p.role} ${p.count}명`)).join(', ');
 
   const workLine = {
@@ -1317,8 +1318,11 @@ export function clientQuoteMessage(c, calc) {
   ].filter(Boolean);
   const includeLine = goods.length ? `${goods.join('·')}까지 다 포함한 금액입니다.` : '부가세를 뺀 금액입니다.';
   // '1.5일'은 사장님이 쓰는 말이 아니다 — 반나절·하루·하루 반나절로 바꿔 쓴다.
-  const rawDays = calendarSchedule(c, calc).calendarDays;
+  const sched = calendarSchedule(c, calc);
+  const rawDays = sched.calendarDays;
   const dayText = rawDays <= 0.5 ? '반나절' : rawDays <= 1 ? '하루' : rawDays <= 1.5 ? '하루 반나절' : rawDays % 1 ? `${Math.floor(rawDays)}~${Math.ceil(rawDays)}일` : `${Math.round(rawDays)}일`;
+  // 라운드143: 달력일만 말하면 대기일이 작업일처럼 읽힌다 — 견적서 기간 표기와 같은 분리로 적는다.
+  const cureNote = sched.cureDays > 0 ? ` (작업 ${sched.workDays}일 + 굳히기·담수 대기 ${sched.cureDays}일)` : '';
   const vat = c?.includeVat ? '부가세 포함' : `부가세 별도, 포함하면 ${won(Math.round(price * 1.1))}`;
   const where = place ? `${place} ` : '';
   const ask = soomgo ? '숨고 채팅으로' : '문자나 전화로';
@@ -1332,7 +1336,7 @@ export function clientQuoteMessage(c, calc) {
   if (trade === 'labor') {
     lines.push('인건비와 4대보험까지 넣은 금액이라, 인원이나 날짜가 바뀌면 그만큼 조정됩니다.');
   } else {
-    lines.push(`기간은 ${dayText} 정도 생각하고 있고, 현장 사정에 따라 하루 이틀은 달라질 수 있습니다.`);
+    lines.push(`기간은 ${dayText} 정도 생각하고 있고${cureNote}, 현장 사정에 따라 하루 이틀은 달라질 수 있습니다.`);
   }
   // 규모 미정 안내는 맨 뒤가 아니라 금액 바로 앞에 둔다 — 가정 금액이 확정처럼 읽히지 않게 (라운드11)
   if (calc?.sizeUnknown) {
@@ -1382,7 +1386,12 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
     has((i) => i.category === '폐기물') ? '폐기물 내보내기' : '',
     has((i) => i.category === '자재') ? '자재' : '',
     has((i) => i.category === '노무') ? '인력' : '',
+    Number(calc?.lifting?.cost) > 0 ? '운반' : '',
   ].filter(Boolean);
+  const smsSched = calendarSchedule(c, calc);
+  const smsPeriod = trade === 'labor'
+    ? ''
+    : `기간은 ${smsSched.calendarDays}일 정도 생각하고 있습니다${smsSched.cureDays > 0 ? ` (작업 ${smsSched.workDays}일 + 굳히기·담수 대기 ${smsSched.cureDays}일)` : ''}.`;
   // 제목이 '안동 주방'이고 공종 이름이 '주방·싱크대'면 '안동 주방 주방·싱크대'로 겹치지 않게 (라운드12)
   const labelTokens = label.split(/[·\s()]+/).filter((x) => x.length >= 2);
   const labelHead = label.split(/[·\s]/)[0];
@@ -1401,6 +1410,7 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
     `${placeLine} 건을 ${won(price)}으로 보고 있습니다. (${vat})`,
     `${scope}이고, ${goods.length ? `${goods.join('·')}까지 포함했습니다.` : '부가세를 뺀 금액입니다.'} 현장 한번 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 무료입니다.`,
     ...subsidyDisplayLines(c, calc),
+    ...(smsPeriod ? [smsPeriod] : []),
   ];
   if (useStrength) lines.push('', ...strengthLines(c, calc, completedCases));
   lines.push('', '궁금하신 점은 편하게 연락 주세요.');

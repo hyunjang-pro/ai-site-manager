@@ -11,6 +11,7 @@ import { getSupplier, saveSupplier } from '../../lib/supplier.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
 import { makeGateBypass, gateBypassValid } from '../../lib/gateBypass.js';
+import { versionLabelFor, displayVersionLabel, isDuplicateVersion } from '../../lib/quoteVersion.js';
 
 const LETTERS = [
   { id: 'estimate', label: '견적 안내 문자', build: (c, calc, design, completedCases, useStrength) => estimateSms(c, calc, completedCases, useStrength) },
@@ -70,7 +71,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
     if (sent && !sentAsk) { setSentAsk(true); return; }
     setSentAsk(false);
     const no = versions.reduce((m, v) => Math.max(m, Number(v?.no) || 0), 0) + 1; // 라운드84: 불러온 기록 번호가 겹쳐도 새 판 번호는 겹치지 않게
-    const label = c.stage === 'prelim' ? '가견적' : no === 1 ? '가견적' : '수정본';
+    const label = versionLabelFor(c, no);
     // 스냅샷은 손님 문서 그대로만 저장한다 — 내부 원가 줄 저장 금지
     const snap = {
       no, label, issuedAt: new Date().toISOString(), sent: !!sent,
@@ -82,6 +83,10 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       identifyComplete: calc.identifyComplete === true, identifyMissing: calc.identifyMissing || [],
       finalQuote: c.finalQuote === true, gateBypass: gateBypassValid(c, calc) ? { reason: c.gateBypass.reason, at: c.gateBypass.at || '', signature: c.gateBypass.signature } : null,
     };
+    if (isDuplicateVersion(versions, snap)) {
+      showToast?.('직전 기록과 같은 내용이라 새로 쌓지 않았습니다 — 금액·범위가 바뀌면 다시 기록하세요');
+      return;
+    }
     if (sent) recordFunnel({ type: gateBypassValid(c, calc) ? 'gate-bypass' : 'sent', caseId: c.id, trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
     update({ quoteVersions: [...versions, snap] });
     showToast?.(sent ? `${no}번째 견적을 보낸 것으로 기록했습니다` : `${no}번째 견적을 저장했습니다`);
@@ -188,8 +193,8 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       <SectionCard fold title="보낸 견적 기록" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새로 보내 기록하세요.">
         <div className="space-y-2">
           {versions.length ? versions.slice().reverse().map((v) => (
-            <div key={v.no} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-              <p className="text-xs font-semibold text-ink">{v.no}번째로 보낸 견적 · {v.label} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
+            <div key={`${v.no}-${v.issuedAt || ''}`} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+              <p className="text-xs font-semibold text-ink">{v.no}번째 견적 · {displayVersionLabel(v)} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
               <p className="num text-xs font-semibold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
             </div>
           )) : <p className="text-xs font-medium text-ink-3">아직 보낸 견적 기록이 없습니다.</p>}

@@ -5,7 +5,7 @@ import { DEFAULT_RATES, RATE_FIELDS, cloneRates, diffRateFields, getRate, mergeR
 import { protectRateWarning } from '../lib/benchmark.js';
 import { resetState, sanitizeStoredCase, dedupeCaseIds, applyRatesToCases } from '../lib/storage.js';
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
-import { getSupplier, saveSupplier } from '../lib/supplier.js';
+import { getSupplier, saveSupplier, validateSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare, normalizeAgencyFeeRate } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
 import { buildBackup, supplierFromBackup, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js';
@@ -166,9 +166,11 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
     // 라운드72: 적용 범위를 실제 동작 그대로 말한다 — 켜면 정산 안 끝난
     // 이미 만든 현장 전부(지금 현장 포함), 끄면 새 현장부터.
     const appliedCount = applyToExisting ? applyRatesToCases(state.cases, normalizedRates).applied : 0;
-    showToast(applyToExisting
+    const supplierWarn = validateSupplier(supplierInfo);
+    showToast((applyToExisting
       ? `설정을 저장했습니다 — 정산 안 끝난 현장 ${appliedCount}곳 금액이 새 단가로 다시 계산됩니다`
-      : '설정을 저장했습니다 — 앞으로 새로 만드는 현장부터 새 단가가 적용됩니다');
+      : '설정을 저장했습니다 — 앞으로 새로 만드는 현장부터 새 단가가 적용됩니다')
+      + (supplierWarn.length ? ' 다만 업체 정보에 확인이 필요한 칸이 있어요 — 설정에서 봐 주세요.' : ''));
     onClose();
   };
 
@@ -218,6 +220,9 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           <Field label="주소" className="col-span-2"><TextInput value={supplier.address} onChange={(e) => setSupplier({ ...supplier, address: e.target.value })} aria-label="업체 주소" /></Field>
           <Field label="입금 계좌" className="col-span-2"><TextInput value={supplier.account || ''} onChange={(e) => setSupplier({ ...supplier, account: e.target.value })} placeholder="예) 농협 123-4567-8901 (예금주)" aria-label="업체 계좌" /></Field>
         </div>
+        {validateSupplier(supplier).map((w) => (
+          <p key={w.field} className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900" role="alert">{w.message}</p>
+        ))}
       </div>
 
       </Fold>
