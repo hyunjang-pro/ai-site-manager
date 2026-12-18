@@ -297,6 +297,23 @@ export const ZERO_INVALID_RATE_PATHS = new Set([
   'material.silkRoll', 'material.paperRoll', 'material.sinkPerM', 'material.fixture', 'material.bathTile',
 ]);
 
+// 라운드122 단가 상한 — 만원 단위 칸에 원 단위(기공 일당 220000)를 넣으면
+// 견적이 폭발한다. 칸마다 현실 상한을 두고, 넘는 값은 받지 않고 기본/기존 값을 지킨다.
+const RATE_CAP_OVERRIDES = {
+  buffer: 15, // 예비비 % (계산 쪽 상한과 동일)
+  'travel.baseKm': 200, 'travel.perWorker': 10, 'meal.perWorker': 10,
+  'site.overhead': 500, 'waste.woodTruck': 500,
+  'partial.ceiling': 50, 'partial.wall': 50, 'partial.floor': 50, 'partial.kitchen': 200,
+  minimumJob: 1000, minimumDemolitionSmall: 2000, elevator: 100,
+};
+export function rateCap(path) {
+  const key = (Array.isArray(path) ? path : String(path).split('.')).join('.');
+  if (RATE_CAP_OVERRIDES[key] !== undefined) return RATE_CAP_OVERRIDES[key];
+  if (key.startsWith('labor.') || key.startsWith('laborSupply.')) return 100; // 일당 만원
+  const def = getRate(DEFAULT_RATES, key.split('.'), 0);
+  return Math.max(100, def * 10);
+}
+
 export function mergeRates(base, patch) {
   const merged = cloneRates(DEFAULT_RATES);
   const apply = (target, source, prefix = '') => {
@@ -310,7 +327,7 @@ export function mergeRates(base, patch) {
         // 음수·과대 단가는 기본값을 유지한다 (백업 오염으로 원가가 음수가 되는 경로 차단)
         const n = Number(v);
         if (n === 0 && ZERO_INVALID_RATE_PATHS.has(path)) return;
-        if (n >= 0 && n <= 100000) target[k] = n;
+        if (n >= 0 && n <= rateCap(path)) target[k] = n;
       }
     });
   };
@@ -372,18 +389,8 @@ export function diffRateFields(rates) {
   return out;
 }
 
-// 저장 직전 정리 — 비어 있거나 숫자가 아닌 칸은 기본 단가표 값으로 되돌린다.
+// 저장 직전 정리 — 비어 있거나 숫자가 아니거나 상한을 넘는 칸은 기본 단가로 되돌린다.
+// mergeRates와 같은 규칙을 써서 미리보기 금액과 저장 후 금액이 어긋나지 않게 한다 (라운드122).
 export function normalizeRates(rates) {
-  // 깨진 백업의 settings.rates가 문자열·숫자여도 설정 화면이 죽지 않게
-  let next = cloneRates(rates && typeof rates === 'object' && !Array.isArray(rates) ? rates : DEFAULT_RATES);
-  const fix = (path) => {
-    const raw = rateRaw(next, path);
-    if (raw === '' || !Number.isFinite(Number(raw))
-      || (Number(raw) === 0 && ZERO_INVALID_RATE_PATHS.has(path.join('.')))) {
-      next = setRate(next, path, getRate(DEFAULT_RATES, path, 0));
-    }
-  };
-  RATE_FIELDS.forEach((group) => group.fields.forEach((f) => fix(f.path)));
-  [['buffer'], ['elevator'], ['minimumJob'], ['minimumDemolitionSmall'], ['waste', 'grappleTruck']].forEach(fix);
-  return next;
+  return mergeRates(DEFAULT_RATES, rates && typeof rates === 'object' && !Array.isArray(rates) ? rates : {});
 }

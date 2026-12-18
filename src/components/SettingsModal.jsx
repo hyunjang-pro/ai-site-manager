@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpFromLine, Copy, ExternalLink, HardHat, Loader2, MapPin, Truck } from 'lucide-react';
 import { BUFFER_OPTIONS, REGIONS } from '../lib/constants.js';
-import { DEFAULT_RATES, RATE_FIELDS, cloneRates, diffRateFields, getRate, mergeRates, normalizeRates, perPyeong, rateRaw, setRate } from '../lib/rates.js';
+import { DEFAULT_RATES, RATE_FIELDS, cloneRates, diffRateFields, getRate, mergeRates, normalizeRates, perPyeong, rateCap, rateRaw, setRate } from '../lib/rates.js';
 import { protectRateWarning } from '../lib/benchmark.js';
 import { resetState, sanitizeStoredCase, dedupeCaseIds, applyRatesToCases } from '../lib/storage.js';
 import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../lib/gemini.js';
@@ -457,6 +457,11 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                         >
                           기본 {getRate(DEFAULT_RATES, f.path, 0)}만과 다름 · 기본값으로
                         </button>
+                      ) : null}
+                      {Number(rateRaw(rates, f.path)) > rateCap(f.path) ? (
+                        <span className="mt-0.5 block text-xs font-medium leading-4 text-rose-700">
+                          만원 단위예요 — 이 값은 너무 커서 저장하면 기본 {getRate(DEFAULT_RATES, f.path, 0)}만으로 돌아갑니다. (예: 25만원이면 25)
+                        </span>
                       ) : null}
                       {String(f.unit).includes('㎡') ? (
                         <span className="mt-0.5 block text-xs font-semibold leading-3 text-brand-strong/80">

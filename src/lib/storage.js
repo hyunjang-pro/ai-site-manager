@@ -507,6 +507,23 @@ export function sanitizeStoredCase(c, rates) {
   });
   if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
   if (Number(merged.workDays) > 365) merged.workDays = '';
+  // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
+  // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
+  merged.scheduleEdit = { ...base.scheduleEdit, ...merged.scheduleEdit };
+  if (!['people', 'wait', 'faster', ''].includes(merged.scheduleEdit.mode)) merged.scheduleEdit.mode = '';
+  {
+    const d = Number(merged.scheduleEdit.days);
+    merged.scheduleEdit.days = Number.isFinite(d) && d > 0 ? Math.min(90, d) : '';
+    if (!merged.scheduleEdit.days) merged.scheduleEdit.mode = '';
+  }
+  merged.customPlan = { ...base.customPlan, ...merged.customPlan };
+  [['people', 50], ['days', 90], ['wage', 200], ['material', 10000], ['equip', 10000], ['waste', 10000]].forEach(([k, cap]) => {
+    const v = merged.customPlan[k];
+    if (v !== '' && v !== null && v !== undefined) {
+      const n = Number(v);
+      merged.customPlan[k] = Number.isFinite(n) && n >= 0 ? String(Math.min(n, cap)) : '';
+    }
+  });
   merged.unitPriceSnapshot = isObj(merged.unitPriceSnapshot)
     ? mergeRates(DEFAULT_RATES, merged.unitPriceSnapshot)
     : mergeRates(DEFAULT_RATES, isObj(rates) ? rates : {});
@@ -539,7 +556,11 @@ function parseStoredState(raw) {
     const deletedCases = (Array.isArray(parsed.deletedCases) ? parsed.deletedCases : [])
       .filter((x) => x && typeof x.id === 'string' && x.id)
       .slice(-200);
-    return cases.length ? { ...defaultState(), ...parsed, settings, cases, deletedCases } : null;
+    // 라운드123: 현장을 전부 지운 빈 장부(cases:[])는 깨진 저장본이 아니다.
+    // 예전엔 null로 떨어져 백업/예시 6건이 되살아났다. 원래 현장이 있었는데
+    // 전부 깨져 걸러진 경우만 깨진 것으로 본다.
+    if (!cases.length && parsed.cases.length) return null;
+    return { ...defaultState(), ...parsed, settings, cases, deletedCases };
   } catch (e) {
     return null;
   }
@@ -553,6 +574,12 @@ export function loadState() {
     if (raw) {
       const corruptKey = `${STORAGE_KEY}.corrupt-${new Date().toISOString().slice(0, 10)}`;
       if (!localStorage.getItem(corruptKey)) localStorage.setItem(corruptKey, raw);
+      // 라운드123: 날짜별 깨진 사본이 쌓여 저장 공간을 먹지 않게 최신 1개만 남긴다.
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith(`${STORAGE_KEY}.corrupt-`) && k !== corruptKey)
+          .forEach((k) => localStorage.removeItem(k));
+      } catch (e) { /* 정리 실패는 읽기를 막지 않는다 */ }
     }
     return parseStoredState(localStorage.getItem(BACKUP_STORAGE_KEY)) || defaultState();
   } catch (e) {
@@ -649,6 +676,16 @@ export function saveStateDetailed(state) {
       // 용량 초과면 사진 예산을 줄여 다시 시도한다
       if (budget === 0) console.warn('저장 실패', e);
     }
+  }
+  // 라운드123: 백업 사본이 공간을 차지해 본저장까지 막는 경우, 백업을 비우고
+  // 사진 없는 본문만이라도 저장한다 (장부 숫자가 사진·백업보다 먼저다).
+  try {
+    const { state: pruned, stripped } = prunePhotosForStorage(state, 0);
+    localStorage.removeItem(BACKUP_STORAGE_KEY);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
+    return { ok: true, strippedPhotos: stripped, budgetUsed: 0, backupDropped: true };
+  } catch (e) {
+    lastError = e;
   }
   return { ok: false, strippedPhotos: 0, budgetUsed: 0, errorName: lastError?.name || 'unknown' };
 }

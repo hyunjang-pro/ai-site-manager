@@ -29,6 +29,11 @@ import { baseIncludedInfo, baseIncludedLabel } from './baseIncluded.js';
 export { computeLifting, needsLadder };
 
 export const MAN = 10000; // 원 → 만원
+// 라운드121 입력 경계 — 가족 현장 규모를 넘는 값은 오입력으로 보고 돈 계산에서 자른다.
+export const MAX_SCHEDULE_DAYS = 90;
+export const MAX_PLAN_PEOPLE = 50;
+export const MAX_PLAN_WAGE_MAN = 200; // 일당 만원 단위 (원 단위 250000 오입력 차단)
+export const MAX_LINE_MAN = 10000; // 줄 하나 1억원 상한 (추가 작업 줄과 동일)
 export { MATERIAL_RATES }; // 단가표는 engine/rate-book.js 한 곳에 있다
 
 // 직종 일당 × 작업일수. '하루 처리량(perDay)'은 지금 단가 수준이 그대로 유지되게 잡은 값이다.
@@ -1386,12 +1391,13 @@ export function computeEstimate(c, opts = {}) {
   } else {
     // 기타/미분류 — 만능 인력·자재 직접 견적 모드
     const plan = c?.customPlan || {};
-    const ppl = Math.max(0, toNum(plan.people));
-    const days = Math.max(0, toNum(plan.days));
-    const wage = plan.wage === '' || plan.wage === undefined ? getRate(rates, ['labor', 'helper'], 17) : Math.max(0, toNum(plan.wage));
-    const materialIn = Math.max(0, toNum(plan.material));
-    const equipIn = Math.max(0, toNum(plan.equip));
-    const wasteIn = Math.max(0, toNum(plan.waste));
+    // 라운드121: 인원·일수·일당·자재비 경계 — 999명×999일×25만(원 단위 오입력)이 억 단위 견적이 되던 경로 차단.
+    const ppl = Math.min(MAX_PLAN_PEOPLE, Math.max(0, toNum(plan.people)));
+    const days = Math.min(MAX_SCHEDULE_DAYS, Math.max(0, toNum(plan.days)));
+    const wage = plan.wage === '' || plan.wage === undefined ? getRate(rates, ['labor', 'helper'], 17) : Math.min(MAX_PLAN_WAGE_MAN, Math.max(0, toNum(plan.wage)));
+    const materialIn = Math.min(MAX_LINE_MAN, Math.max(0, toNum(plan.material)));
+    const equipIn = Math.min(MAX_LINE_MAN, Math.max(0, toNum(plan.equip)));
+    const wasteIn = Math.min(MAX_LINE_MAN, Math.max(0, toNum(plan.waste)));
     const hasPlan = ppl > 0 || days > 0 || materialIn > 0 || equipIn > 0 || wasteIn > 0;
     const label = c?.tradeName
       ? String(c.tradeName).slice(0, 24)
@@ -1400,7 +1406,7 @@ export function computeEstimate(c, opts = {}) {
       : '직접 입력 현장';
 
     if (hasPlan) {
-      const laborCost = Math.round(ppl * days * wage);
+      const laborCost = Math.min(MAX_LINE_MAN, Math.round(ppl * days * wage)); // 라운드121: 곱셈 폭발 상한
       crewDays += ppl * days;
       if (laborCost) items.push({ id: 'labor', category: '노무', name: `인부 ${ppl}명 × ${days}일`, detail: `일당 ${wage}만`, amount: laborCost });
       if (materialIn) items.push({ id: 'mat', category: '자재', name: '자재비 (직접 입력)', detail: `${label} 자재`, amount: materialIn });
@@ -1622,7 +1628,8 @@ export function computeEstimate(c, opts = {}) {
   // '사람이 더 들어갑니다'(people)만 인건비·식비·교통비가 일수만큼 늘고 준다.
   // '기다리는 날'(wait)은 비용 그대로, '빨리 끝냅니다'(faster)는 같은 연인원을 압축 투입이라 비용 그대로.
   const schedEdit = c?.scheduleEdit && typeof c.scheduleEdit === 'object' ? c.scheduleEdit : {};
-  const schedToDays = Number(schedEdit.days);
+  // 라운드121: 일수 오입력(3650일)이 인건비를 그대로 곱하던 경로 차단 — 표시 일수와 같은 상한을 돈 계산에도 쓴다.
+  const schedToDays = Math.min(MAX_SCHEDULE_DAYS, Number(schedEdit.days) || 0);
   const schedFromDays = Math.max(0.5, Math.round(((workDays || 1) + adjustDays) * 10) / 10);
   let scheduleDelta = 0;
   if (schedEdit.mode === 'people' && Number.isFinite(schedToDays) && schedToDays > 0 && Math.abs(schedToDays - schedFromDays) >= 0.1) {
@@ -1632,6 +1639,7 @@ export function computeEstimate(c, opts = {}) {
     const crewPerDay = crewDayCount > 0 ? crewDayCount / schedFromDays : 1;
     const extraCrewDays = crewPerDay * deltaDays;
     scheduleDelta = Math.round(perDayLabor * deltaDays + extraCrewDays * (mealPer + travelUnits * travelPer));
+    scheduleDelta = Math.min(MAX_LINE_MAN, scheduleDelta); // 라운드121: 일수 변경 줄도 한 줄 상한
     if (scheduleDelta < 0) scheduleDelta = Math.max(scheduleDelta, -Math.round(laborBase * 0.8));
     if (scheduleDelta !== 0) {
       items.push({
@@ -1686,7 +1694,7 @@ export function computeEstimate(c, opts = {}) {
       const amt = ed.kind === 'qty' ? Math.round((Number(ed.qty) || 0) * (Number(ed.unit) || 0))
         : ed.kind === 'labor' ? Math.round((Number(ed.people) || 0) * (Number(ed.days) || 0) * (Number(ed.wage) || 0))
         : Math.round(Number(ed.amount) || 0);
-      it.amount = Math.max(0, amt); // 음수 줄 수정은 견적을 음수로 만들지 않는다(할인은 답사 변동으로)
+      it.amount = Math.min(MAX_LINE_MAN, Math.max(0, amt)); // 음수·과대 줄 수정 차단 (수량×단가 곱셈 폭발 포함)
       it.edited = true;
       it.editStale = ed.engineAmountMan != null && Math.abs(it.engineAmount - Number(ed.engineAmountMan)) >= Math.max(5, Math.abs(it.engineAmount) * 0.1);
       it.detail = `${it.detail || ''} · 직접 수정${ed.reason ? ` (${ed.reason})` : ''}`.trim();
@@ -1797,10 +1805,21 @@ export function computeEstimate(c, opts = {}) {
       const amt = Number(i.amount) || 0;
       if (amt < 0) return [`'${i.name}' 줄을 음수(${amt}만원)로 고쳤습니다 (원래 ${eng}만원). 실수면 되돌려 주세요.`];
       if (amt === 0 && eng > 0) return [`'${i.name}' 줄을 0원으로 고쳤습니다 (원래 ${eng}만원). 실수면 되돌려 주세요.`];
-      if (eng >= 20 && (amt <= eng * 0.05 || amt >= eng * 10 || amt >= 10000)) return [`'${i.name}' 줄을 ${eng}만원에서 ${amt}만원으로 극단적으로 고쳤습니다. 오타가 아닌지 확인해 주세요.`];
+      // 라운드122: 원래 줄이 작아도(20만 미만) 극단 편집은 경고한다 — 소모품 10만→9,999만이 경고 없이 나가던 구멍.
+      if (amt >= MAX_LINE_MAN || (amt >= eng * 10 && amt - eng >= 50) || (eng >= 20 && amt <= eng * 0.05)) return [`'${i.name}' 줄을 ${eng}만원에서 ${amt}만원으로 극단적으로 고쳤습니다. 오타가 아닌지 확인해 주세요.`];
       if (eng >= 20 && Math.abs(amt - eng) >= Math.max(50, eng * 0.6)) return [`'${i.name}' 줄을 ${eng}만원에서 ${amt}만원으로 크게 고쳤습니다. 맞는 금액인지 확인해 주세요.`];
       return [];
     });
+  // 라운드122: 합의 추가 작업이 상한(1억)에 닿으면 입력 오타 가능성을 문서 게이트에서 막는다.
+  markedItems.filter((i) => i.isExtraLine && i.agreed && !i.excluded && Number(i.amount) >= MAX_LINE_MAN)
+    .forEach((i) => lineEditWarnings.push(`추가 작업 '${i.name}' 금액이 ${Number(i.amount).toLocaleString('ko-KR')}만원으로 극단적으로 큽니다. 오타가 아닌지 확인해 주세요.`));
+  // 라운드121: 직접 계획·일수 변경으로 만든 줄이 상한에 닿아도 같은 게이트로 막는다.
+  markedItems.filter((i) => !i.isExtraLine && !i.edited && !i.conditional && !i.excluded && Number(i.amount) >= MAX_LINE_MAN)
+    .forEach((i) => lineEditWarnings.push(`'${i.name}' 금액이 ${Number(i.amount).toLocaleString('ko-KR')}만원으로 극단적으로 큽니다. 인원·일수·단가(만원 단위)를 확인해 주세요.`));
+  // 라운드121: 원래 일수의 6배를 넘는 일수 변경(3650일 오입력 등)은 최종 문서 전에 확인받는다.
+  if (schedEdit.mode === 'people' && schedToDays >= 30 && schedToDays > schedFromDays * 6) {
+    lineEditWarnings.push(`작업일수를 ${schedFromDays}일에서 ${schedToDays}일로 극단적으로 늘렸습니다. 숫자가 맞는지 확인해 주세요.`);
+  }
   const lineEditSevereWarnings = lineEditWarnings.filter((w) => /0원으로|음수|극단적으로/.test(w));
 
   // ── 마진·예비비 ──────────────────────────────────────────────
@@ -2079,7 +2098,7 @@ export function computeEstimate(c, opts = {}) {
   const baseWorkDays = workDays > 0 ? workDays : estimateWorkDays(c, { trade });
   workDays = Math.max(0.5, Math.round((baseWorkDays + adjustDays) * 10) / 10);
   const schedDays = Number(c?.scheduleEdit?.days);
-  if (Number.isFinite(schedDays) && schedDays > 0) workDays = Math.max(0.5, Math.round(schedDays * 10) / 10);
+  if (Number.isFinite(schedDays) && schedDays > 0) workDays = Math.max(0.5, Math.min(MAX_SCHEDULE_DAYS, Math.round(schedDays * 10) / 10));
   if (!Number.isFinite(workDays) || workDays <= 0) workDays = 1;
   workDays = Math.min(365, workDays);
 

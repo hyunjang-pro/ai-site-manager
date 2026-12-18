@@ -30,6 +30,10 @@ export default function LineEditor({ c, update, calc, showToast }) {
     else edit.amount = num(draft.amount);
     const amt = edit.kind === 'qty' ? edit.qty * edit.unit : edit.kind === 'labor' ? edit.people * edit.days * edit.wage : edit.amount;
     if (!(amt > 0)) { showToast?.('금액이 0원입니다 — 값을 채워주세요. 0원으로 바꾸려면 포함/제외를 쓰세요'); return; }
+    // 라운드122 입력 경계 — 일당·단가는 만원 단위다 (25만원이면 25). 원 단위로 넣으면 여기서 막는다.
+    if (kind === 'labor' && (edit.people > 50 || edit.days > 90 || edit.wage > 200)) { showToast?.('인원은 50명, 일수는 90일, 일당은 만원 단위(예: 25만원이면 25)로 적어 주세요'); return; }
+    if (kind === 'qty' && (edit.qty > 10000 || edit.unit > 1000)) { showToast?.('수량과 단가(만원 단위)를 다시 확인해 주세요'); return; }
+    if (amt > 10000) { showToast?.('한 줄이 1억원을 넘습니다 — 만원 단위인지 확인해 주세요 (300만원이면 300)'); return; }
     update({
       lineEdits: { ...(c.lineEdits || {}), [item.key]: edit },
       editJournal: pushJournal(`'${item.name}' 줄 수정`, { lineEdits: c.lineEdits || {} }),
@@ -40,6 +44,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
 
   const addExtra = () => {
     if (!extra.name.trim() || !(num(extra.amount) > 0)) { showToast?.('추가 작업 이름과 금액을 적어주세요'); return; }
+    if (num(extra.amount) > 10000) { showToast?.('추가 작업 금액이 1억원을 넘습니다 — 만원 단위인지 확인해 주세요 (300만원이면 300)'); return; }
     if (/원가|마진|순익|이익|수익|업체\s*몫|예비|내부|석면/.test(extra.name)) { showToast?.('손님 문서에 나가는 이름이라 내부 말은 쓸 수 없습니다'); return; }
     const line = { id: `x${Date.now()}`, name: extra.name.trim(), clientName: extra.name.trim(), axis: extra.axis || 'labor', kind: 'amount', amount: num(extra.amount), agreed: extra.agreed, reason: '현장에서 발견', at: now() };
     update({
@@ -71,6 +76,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
   const applyDays = () => {
     const days = num(dayDraft);
     if (!(days > 0)) { showToast?.('며칠인지 숫자로 적어 주세요'); return; }
+    if (days > 90) { showToast?.('작업일수는 90일까지만 바꿀 수 있습니다 — 숫자를 다시 확인해 주세요'); return; }
     const cur = calc.workDays || 1;
     update({
       scheduleEdit: { days, mode: dayMode },
@@ -221,7 +227,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
               onClick={() => setDayDraft(String(Math.max(0.5, (num(dayDraft) || 1) - 1)))}>−</button>
             <TextInput inputMode="decimal" aria-label="작업일수(일)" value={dayDraft} onChange={(e) => setDayDraft(e.target.value)} placeholder="며칠" className="text-center" />
             <button type="button" aria-label="일수 늘리기" className="h-12 w-12 shrink-0 rounded-xl bg-white text-xl font-black ring-1 ring-slate-300"
-              onClick={() => setDayDraft(String((num(dayDraft) || 0) + 1))}>+</button>
+              onClick={() => setDayDraft(String(Math.min(90, (num(dayDraft) || 0) + 1)))}>+</button>
             <span className="shrink-0 text-sm font-semibold text-ink-2">일</span>
           </div>
           {dayPreview ? (
