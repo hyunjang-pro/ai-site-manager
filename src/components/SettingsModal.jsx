@@ -452,7 +452,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                       {Number(rateRaw(rates, f.path)) !== getRate(DEFAULT_RATES, f.path, 0) ? (
                         <button
                           type="button"
-                          className="mt-0.5 block min-h-8 text-left text-xs font-bold text-brand-strong"
+                          className="mt-0.5 flex min-h-12 items-center text-left text-sm font-bold text-brand-strong"
                           onClick={() => setRates((prev) => setRate(prev, f.path, getRate(DEFAULT_RATES, f.path, 0)))}
                         >
                           기본 {getRate(DEFAULT_RATES, f.path, 0)}만과 다름 · 기본값으로

@@ -459,7 +459,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, s
                 <button
                   type="button"
                   onClick={() => setClosedMonths((p) => ({ ...p, [month]: !p[month] }))}
-                  className="mb-2 flex w-full items-center justify-between px-1 py-1 text-left"
+                  className="mb-2 flex min-h-12 w-full items-center justify-between px-1 text-left" aria-expanded={!collapsed}
                 >
                   <span className="text-sm font-semibold text-ink-2">
                     {month} <span className="text-ink-3">· {list.length}건</span>

@@ -828,7 +828,7 @@ function VerifyCard({ verify, calc, c, update, showToast, completedCases = [] })
             )}
           </p>
           {aiOn ? (
-            <button type="button" onClick={retry} className="text-2xs font-semibold text-brand-strong underline underline-offset-2">
+            <button type="button" onClick={retry} className="inline-flex min-h-12 shrink-0 items-center px-2 text-sm font-semibold text-brand-strong underline underline-offset-2">
               AI로 다시 검증
             </button>
           ) : null}
@@ -1333,7 +1333,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
             <span className="text-xs font-semibold text-ink-2">예상 일수</span>
             <input
               type="number" inputMode="numeric" min="0" max="30"
-              className="min-h-11 w-20 rounded-xl px-2 text-sm font-bold ring-1 ring-slate-200"
+              className="min-h-12 w-20 rounded-xl px-2 text-sm font-bold ring-1 ring-slate-200"
               value={c.demolition?.expectedDays ?? ''}
               placeholder="예: 4"
               aria-label="예상 일수"

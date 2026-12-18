@@ -256,7 +256,7 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         <Btn active={c.lifting?.elevator === 'unknown'} onClick={() => tap('lifting', { lifting: { ...(c.lifting || {}), elevator: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
       </Row>) });
   }
-  if (SITE_CONDITION_TRADES.includes(trade) || scopes.some((x) => SITE_CONDITION_TRADES.includes(x))) {
+  if (SITE_CONDITION_TRADES.includes(trade) || scopes.some((x) => SITE_CONDITION_TRADES.includes(x) || String(x).startsWith('x:'))) {
     rows.push({ id: 'siteCondition', answered: c.survey?.siteConditionAnswered === true, node: (
       <Row label="현장 조건(층수·작업 공간·설비 위치)을 봤어요?">
         <Btn active={c.survey?.siteConditionAnswered === true} onClick={() => tap('siteCondition', { survey: { ...(c.survey || {}), siteConditionAnswered: true, siteConditionUnknown: false } })}>눈으로 확인했어요</Btn>
@@ -333,7 +333,7 @@ function SurveyGuideCard({ c, update, calc }) {
           확인한 내용은 위 <b>1. 답사 메모</b>에 한 줄로 적으면 최종 견적에 바로 반영됩니다. (예: “폐기물 두 차는 나올듯”, “벽에 물기 많아 방수 필요”)
         </p>
         {aiOn ? (
-          <button type="button" onClick={retry} className="text-2xs font-semibold text-brand-strong underline underline-offset-2">
+          <button type="button" onClick={retry} className="inline-flex min-h-12 shrink-0 items-center px-2 text-sm font-semibold text-brand-strong underline underline-offset-2">
             {guide.source === 'ai' ? 'AI로 이 현장 다시 뽑기' : 'AI로 이 현장에 맞춰 뽑기'}
           </button>
         ) : (

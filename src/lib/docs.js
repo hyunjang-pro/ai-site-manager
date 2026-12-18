@@ -6,7 +6,7 @@ import { subsidyInfo, SUBSIDY_DOCS, SUBSIDY_AGENCY, SUBSIDY_RULES } from './subs
 import { cleanOcrText } from './ocr.js';
 import { korDateLabel, addDaysISO, kstToday } from './date.js';
 import { wasteVehicle } from './waste.js';
-import { estimateWorkDays } from './schedule.js';
+import { calendarSchedule, periodDaysLabel } from './schedule.js';
 import { combinedScopeSpecs } from './materials.js';
 import { combinedTitle } from './classify.js';
 import { hasScope, hasInteriorStyle, scopeList, workTypeLabel } from './constants.js';
@@ -460,13 +460,11 @@ export function buildQuote(c, calc, design, waste) {
 
   // 견적서 기본정보 — 실제 업체 견적서처럼 견적번호·유효기간·공사기간을 적는다
   const issueDate = c?.quoteIssuedAt || c?.createdAt || kstToday();
-  const workDays = Math.max(1, parseInt(c?.workDays, 10) || estimateWorkDays(c, calc));
+  const sched = calendarSchedule(c, calc, design?.days || 0);
   const startISO = c?.startDate || c?.dispatch?.date || '';
   const periodText = startISO
-    ? `${korDateLabel(startISO)}${workDays ? ` ~ ${korDateLabel(addDaysISO(startISO, workDays - 1))} (${workDays}일)` : ''}`
-    : workDays
-    ? `${workDays}일 (일정 협의)`
-    : '일정 협의';
+    ? `${korDateLabel(startISO)} ~ ${korDateLabel(addDaysISO(startISO, sched.calendarDays - 1))} (${periodDaysLabel(sched)})`
+    : `${periodDaysLabel(sched)} (일정 협의)`;
   const idHash = Array.from(String(c?.id || c?.title || 'ASM')).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1000, 7);
   const quoteNo = `Q-${String(issueDate).replace(/-/g, '').slice(2, 8)}-${String(idHash).padStart(3, '0')}`;
 
@@ -1043,7 +1041,8 @@ function noticeScope(c, calc) {
 export function constructionNotice(c, calc) {
   // 착공일을 오늘로 지어내지 않는다. 비어 있으면 '미정'으로 보이고 복사가 막힌다(docGate).
   const start = c?.startDate || c?.dispatch?.date || '';
-  const days = Math.max(1, Math.round(Number(c?.workDays) || Number(calc?.workDays) || estimateWorkDays(c, calc) || 1));
+  const sched = calendarSchedule(c, calc);
+  const days = sched.calendarDays;
   const end = start ? addDaysISO(start, days - 1) : '';
   const place = placeOf(c);
   const time = c?.dispatch?.time || '08:00';
@@ -1063,7 +1062,7 @@ export function constructionNotice(c, calc) {
   return {
     title: '공 사 안 내',
     site: place,
-    period: !start ? `착공일 미정 (${days}일 예정)` : days > 1 ? `${startLabel} ~ ${endLabel} (${days}일)` : `${startLabel} (${days}일)`,
+    period: !start ? `착공일 미정 (${periodDaysLabel(sched)} 예정)` : days > 1 ? `${startLabel} ~ ${endLabel} (${periodDaysLabel(sched)})` : `${startLabel} (${periodDaysLabel(sched)})`,
     hours: `${time} ~ 17:00`,
     scope,
     company: (() => {
@@ -1318,7 +1317,7 @@ export function clientQuoteMessage(c, calc) {
   ].filter(Boolean);
   const includeLine = goods.length ? `${goods.join('·')}까지 다 포함한 금액입니다.` : '부가세를 뺀 금액입니다.';
   // '1.5일'은 사장님이 쓰는 말이 아니다 — 반나절·하루·하루 반나절로 바꿔 쓴다.
-  const rawDays = Number(c?.workDays) || estimateWorkDays(c, calc);
+  const rawDays = calendarSchedule(c, calc).calendarDays;
   const dayText = rawDays <= 0.5 ? '반나절' : rawDays <= 1 ? '하루' : rawDays <= 1.5 ? '하루 반나절' : rawDays % 1 ? `${Math.floor(rawDays)}~${Math.ceil(rawDays)}일` : `${Math.round(rawDays)}일`;
   const vat = c?.includeVat ? '부가세 포함' : `부가세 별도, 포함하면 ${won(Math.round(price * 1.1))}`;
   const where = place ? `${place} ` : '';
@@ -1664,8 +1663,8 @@ export function buildSubsidySheet(c, calc) {
     period: (() => {
       const start = c?.startDate || c?.dispatch?.date || '';
       if (!start) return '미정';
-      const days = Math.max(1, parseInt(c?.workDays, 10) || 1);
-      return `${start} ~ ${addDaysISO(start, days - 1)} (${days}일)`;
+      const sched = calendarSchedule(c, calc);
+      return `${start} ~ ${addDaysISO(start, sched.calendarDays - 1)} (${periodDaysLabel(sched)})`;
     })(),
     applicant: {
       shopName: c?.subsidyApplicant?.shopName || c?.clientName || '',

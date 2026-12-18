@@ -13,6 +13,9 @@ import { normalizeNumerals } from './engine/text.js';
 export const SITE_CONDITION_TRADES = [
   'tilewaterproof', 'plaster', 'film', 'window', 'carpentry', 'electric',
   'plumbing', 'groundwork', 'waste', 'labor', 'repair', 'custom',
+  // 복합 하위 공종 도장·현관도 전용 질문이 없다 — 예전에는 이 둘만 켜면
+  // 아무 확인 없이 식별 완료(최종 가능)로 굳었다 (라운드127)
+  'paint', 'entrance',
 ];
 
 export function identifyMissingAxes(c, {
@@ -86,7 +89,7 @@ export function identifyMissingAxes(c, {
 
   // 전용 축 없는 공종·복합 하위 공종: 현장 조건 확인 전에는 거짓 완료 금지 (P0-2)
   const needsSiteCondition = SITE_CONDITION_TRADES.includes(trade)
-    || scopes.some((s) => SITE_CONDITION_TRADES.includes(s));
+    || scopes.some((s) => SITE_CONDITION_TRADES.includes(s) || String(s).startsWith('x:'));
   if (needsSiteCondition && c?.survey?.siteConditionAnswered !== true) missing.push('현장 조건');
 
   return [...new Set(missing)];

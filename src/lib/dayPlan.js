@@ -48,6 +48,7 @@ const PHASES = {
       prep: ['마대·보양재', '방수재·롤러', '커터·그라인더', '배수구 마감재'],
     },
     {
+      waitDays: 2,
       label: '담수 대기 (48시간)',
       work: ['물 채워 담수 시작', '아래층 누수 확인', '타일 붙이지 않음 (48시간 대기)'],
       prep: ['수위선 표시', '아래층 연락', '촬영용 휴대폰'],
@@ -70,6 +71,7 @@ const PHASES = {
       prep: ['마대·보양재', '방수재·롤러', '커터·그라인더'],
     },
     {
+      waitDays: 2,
       label: '담수 대기 (48시간)',
       work: ['물 채워 담수 시작', '아래층 누수 확인', '타일 붙이지 않음 (48시간 대기)'],
       prep: ['수위선 표시', '아래층 연락', '촬영용 휴대폰'],
@@ -102,6 +104,12 @@ const PHASES = {
       label: '바탕·미장',
       work: ['바탕 정리·프라이머', '몰탈 미장', '평탄·다짐 작업'],
       prep: ['몰탈·모래', '흙손·레벨', '보양재'],
+    },
+    {
+      waitDays: 2,
+      label: '굳히기(양생) 대기',
+      work: ['미장 굳히기(양생) — 밟지 않기', '마르기 전 타일·바닥·도배 불가'],
+      prep: ['출입 막기 표시'],
     },
     {
       label: '굳히기(양생)·검수',
@@ -230,18 +238,34 @@ function mergePhases(list) {
 export function fitPhases(phases, days) {
   const n = Math.max(1, Math.round(days));
   if (!phases.length) return [{ label: '현장 작업', work: ['현장 작업'], prep: [] }];
-  if (n === 1) return [mergePhases(phases)];
+  // 대기(담수·양생) 단계는 달력일 고정 — 합쳐서 하루로 줄이면 48시간이 깨진다 (라운드126)
+  const hasWait = phases.some((p) => p.wait);
+  if (n === 1 && !hasWait) return [mergePhases(phases)];
   if (phases.length === n) return phases;
   const last = phases[phases.length - 1];
   if (phases.length < n) {
-    // 공정보다 날짜가 많으면 마지막 '마감·검수' 전까지 이어서 작업으로 채운다
-    const body = phases.slice(0, -1);
+    // 날짜가 많으면 마지막 작업 단계(대기 제외)를 이어서로 늘린다.
+    // 미장은 대기 앞 단계가 늘어나고, 욕실은 타일 단계가 늘어난다.
+    const extra = n - phases.length;
+    let repeatIdx = phases.length - 2;
+    while (repeatIdx > 0 && phases[repeatIdx].wait) repeatIdx -= 1;
+    const base = phases[repeatIdx] || last;
+    const repeats = Array.from({ length: extra }, () => ({
+      ...base,
+      label: `${base.label} (이어서)`,
+      work: base.work.filter((w) => !/담수.*확인/.test(w)),
+    }));
+    return [...phases.slice(0, repeatIdx + 1), ...repeats, ...phases.slice(repeatIdx + 1)];
+  }
+  if (hasWait) {
+    // 대기를 지켜야 하므로 작업 단계만 줄여 맞춘다 (최소 단계 수 아래로는 못 줄임)
+    const waits = phases.filter((p) => p.wait);
+    const work = phases.filter((p) => !p.wait);
+    const fitted = fitPhases(work, Math.max(work.length, n - waits.length));
     const out = [];
-    for (let i = 0; i < n - 1; i += 1) {
-      const p = body[Math.min(i, body.length - 1)] || last;
-      out.push(i < body.length ? p : { ...p, label: `${p.label} (이어서)`, work: p.work.filter((w) => !/담수.*확인/.test(w)) });
-    }
-    out.push(last);
+    let wi = 0;
+    phases.forEach((p) => { out.push(p.wait ? p : fitted[wi++]); });
+    while (wi < fitted.length) out.splice(out.length - 1, 0, fitted[wi++]);
     return out;
   }
   // 공정이 날짜보다 많으면 앞 공정을 날짜 수에 맞춰 묶는다
@@ -267,6 +291,7 @@ function phasesOf(c, calc) {
     const out = [];
     ORDER.filter((sc) => scopes.includes(sc)).forEach((sc) => {
       if (sc === 'bathroom' || sc === 'tilewaterproof') out.push(...PHASES[sc].slice(0, 3));
+      else if (sc === 'plaster') out.push(PHASES.plaster[0], PHASES.plaster[1]);
       else if (SCOPE_PHASE[sc]) out.push(SCOPE_PHASE[sc]);
       else if (sc === 'floor') out.push({ label: '바닥 마감', work: ['장판·마루 깔기', '걸레받이 마감'], prep: ['바닥재', '롤러'] });
       else if (sc === 'window') out.push(...PHASES.window);
@@ -285,10 +310,16 @@ function crewText(crew) {
 
 export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
   const rawPhases = phasesOf(c, calc);
-  const hasCureWait = rawPhases.some((p) => /담수 대기/.test(p.label));
-  // 담수 48시간 대기는 달력일이다 — 작업일수에 맞춰 단계를 합치면 다음날 타일이 된다 (라운드13 QA)
-  const days = Math.max(1, Math.round(Number(workDays) || 1), hasCureWait ? rawPhases.length : 0);
-  const phases = fitPhases(rawPhases, days);
+  // 대기 단계는 waitDays만큼 달력일로 펼친다 (담수 48시간=대기 2일, 라운드126).
+  // 예전에는 대기 1단계라 작업일수에 맞추면 타일이 24시간 뒤로 앞당겨졌다.
+  const expanded = rawPhases.flatMap((p) => (p.waitDays
+    ? Array.from({ length: p.waitDays }, (_, i) => ({ ...p, wait: true, label: `${p.label} ${i + 1}일차` }))
+    : [p]));
+  const waitSum = expanded.filter((p) => p.wait).length;
+  const cureDays = Math.max(waitSum, Math.round(Number(calc?.cureDays)) || 0);
+  // 대기 없는 공종은 단계 합치기로 작업일수에 맞추고, 대기 공종은 단계 수가 하한이다
+  const days = Math.max(waitSum ? expanded.length : 0, Math.ceil(Number(workDays) || 1) + cureDays);
+  const phases = fitPhases(expanded, days);
   const base = Array.isArray(crew) && crew.length ? crew : [];
   const skilled = base.filter((p) => !ROLE_HELPER.test(String(p.role || '')));
   const start = isISODate(startDate) ? startDate : '';
@@ -307,10 +338,11 @@ export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
     const isLast = day === days;
     const iso = start ? addDaysISO(start, i) : '';
     // 마감·검수 날은 기공만 남긴다 (보조·보조 인부는 철수) — 단 하루짜리 현장은 그날이 전부라 그대로 투입한다
-    const dayCrew = isLast && days > 1 && skilled.length && !['labor', 'waste'].includes(trade) ? skilled : base;
+    const dayCrew = p.wait ? [] : isLast && days > 1 && skilled.length && !['labor', 'waste'].includes(trade) ? skilled : base;
 
     let vehicle;
-    if (trade === 'labor') vehicle = '차량 없음 (현장 집결)';
+    if (p.wait) vehicle = '차량 없음 (대기일 — 확인만)';
+    else if (trade === 'labor') vehicle = '차량 없음 (현장 집결)';
     else if (trade === 'waste') vehicle = `${wasteLabel} 1대`;
     else if (days === 1) vehicle = `${c?.dispatch?.vehicle || '1톤 카고'} 1대 (자재·공구·폐기물)`;
     else if (isLast) vehicle = '1톤 카고 1대 (잔재·장비 회수)';
@@ -324,7 +356,8 @@ export function buildDayPlans({ c, calc, workDays, startDate, crew, trade }) {
       dateLabel: iso ? korDateLabel(iso) : '날짜 미정',
       phase: p.label,
       crew: dayCrew,
-      crewText: crewText(dayCrew),
+      crewText: p.wait ? '대기 — 인원 투입 없음 (누수·건조만 확인)' : crewText(dayCrew),
+      wait: !!p.wait,
       vehicle,
       work: p.work,
       prep: p.prep,

@@ -13,12 +13,14 @@ export const BID_TRADE_TO_WORK = {
   interior: 'repair',
 };
 
+// 마감까지 남은 '달력일'(한국 날짜 기준). 예전 ceil(남은시간/24h)은 오늘
+// 18시 마감을 오전에 봐도 '1일 남음'이라 '오늘 마감'이 절대 안 떴다 (라운드128).
 export function daysLeft(deadline, now = new Date()) {
   if (!deadline) return null;
   const end = new Date(deadline);
   if (Number.isNaN(end.getTime())) return null;
-  const ms = end.getTime() - now.getTime();
-  return Math.ceil(ms / 864e5);
+  const kstDay = (d) => Math.floor((d.getTime() + 9 * 3600e3) / 864e5);
+  return kstDay(end) - kstDay(now);
 }
 
 // 공고 상태는 수집 당시 status가 아니라 마감일로 매번 다시 계산한다.

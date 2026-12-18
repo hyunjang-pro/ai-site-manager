@@ -24,7 +24,7 @@ import { defaultCrew } from '../../lib/docs.js';
 import { wasteVehicle } from '../../lib/waste.js';
 import { materialSetFor, BRAND_PRICES } from '../../lib/materials.js';
 import { hasInteriorStyle, hasScope } from '../../lib/constants.js';
-import { estimateWorkDays } from '../../lib/schedule.js';
+import { estimateWorkDays, calendarSchedule, periodDaysLabel } from '../../lib/schedule.js';
 import { actualsSummary, answeredAxes, needsActuals, sentPriceOf } from '../../lib/actuals.js';
 import { buildDayPlans } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
@@ -237,7 +237,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
   }, [c, calc, gates, aiPlan]);
   // 타임라인은 3묶음(사전 준비·시공 당일·완료)이라 '0/4 완료'로 보이면 목록과 숫자가 안 맞는다
   const phaseDone = timeline.filter((p) => p.done).length;
-  const endDate = startDate ? addDaysISO(startDate, workDays - 1) : '';
+  const sched = calendarSchedule(c, calc, design?.days || 0);
+  const endDate = startDate ? addDaysISO(startDate, sched.calendarDays - 1) : '';
 
   const buyAllOrder = () => {
     const next = { ...orderChecks };
@@ -295,7 +296,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
     if (dayIdx > dayPlans.length - 1) setDayIdx(0);
   }, [dayPlans.length, dayIdx]);
   const dayPlan = dayPlans[Math.min(dayIdx, dayPlans.length - 1)];
-  const proc = processPlan(c, calc);
+  const proc = { ...processPlan(c, calc), workDays: sched.workDays, cureDays: sched.cureDays, calendarDays: sched.calendarDays };
 
   return (
     <div className="space-y-4">
@@ -333,7 +334,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           </div>
           {startDate ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-2xs font-medium leading-4 text-ink-3">
-              {korDateLabel(startDate)} ~ {korDateLabel(endDate)} · {workDays}일 (한국 시간 기준)
+              {korDateLabel(startDate)} ~ {korDateLabel(endDate)} · {periodDaysLabel(sched)} (한국 시간 기준)
             </p>
           ) : null}
           <Fold label="인부 안내에 넣을 것 (있을 때만)" hint="출근·종료 시간 · 집결 · 주차 · 일당 · 지급일 — 적어 둔 것만 인부 문자에 들어갑니다">
@@ -828,8 +829,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
             })}
           </div>
           <p className="text-2xs font-medium leading-4 text-ink-3">
-            {workDays > 1
-              ? `공사 ${workDays}일 — 일차를 누르면 그날 브리핑으로 바뀝니다. 오늘 공정: ${dayPlan?.phase || ''}`
+            {dayPlans.length > 1
+              ? `${periodDaysLabel(sched)} — 일차를 누르면 그날 브리핑으로 바뀝니다. 오늘 공정: ${dayPlan?.phase || ''}`
               : '1일 공사 — 1일차 브리핑만 나옵니다.'}
           </p>
 
@@ -843,6 +844,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
                 ? '요청 인원 그대로 파견'
                 : trade === 'waste'
                 ? '상차·분리 인부'
+                : dayPlan?.wait
+                ? '대기일 — 사람 보내지 마세요'
                 : dayPlan?.isLast
                 ? '마감·검수 — 보조 인력은 철수'
                 : '기공 + 보조 구성'}

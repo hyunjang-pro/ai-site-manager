@@ -233,7 +233,7 @@ export default function AfterPreview({
             <button
               type="button"
               onClick={() => setShowFull((v) => !v)}
-              className="mt-1 w-full text-left text-xs font-semibold text-brand-strong underline decoration-dotted underline-offset-2"
+              className="mt-1 flex min-h-12 w-full items-center text-left text-sm font-semibold text-brand-strong underline decoration-dotted underline-offset-2"
               aria-expanded={showFull}
             >
               복사될 설명 {showFull ? '접기' : '미리 보기'}

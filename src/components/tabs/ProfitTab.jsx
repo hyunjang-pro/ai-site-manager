@@ -351,7 +351,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
           {/* 2단계와 같은 상태 — 여기서 바꾸면 판단·남는 돈이 바로 바뀐다 (라운드13) */}
           <div className="mt-2.5 grid grid-cols-4 gap-1.5" aria-label="부를 금액 조절">
             {[-10, -5, 5, 10].map((d) => (
-              <SmallButton key={d} variant="white" className="min-h-11" onClick={() => commitCalled(String(Math.max(0, effectiveCalled + d)))}>
+              <SmallButton key={d} variant="white" onClick={() => commitCalled(String(Math.max(0, effectiveCalled + d)))}>
                 {d > 0 ? `+${d}만` : `${d}만`}
               </SmallButton>
             ))}
@@ -855,7 +855,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
                 <button
                   type="button"
                   onClick={() => applyPlan(30, 40, 30)}
-                  className="ml-2 rounded-lg bg-white px-2 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200"
+                  className="ml-2 inline-flex min-h-12 items-center rounded-lg bg-white px-3 text-sm font-semibold text-rose-700 ring-1 ring-rose-200"
                 >
                   30/40/30으로 맞추기
                 </button>

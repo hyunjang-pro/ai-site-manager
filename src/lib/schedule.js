@@ -1,5 +1,6 @@
 // 공사일수 — 견적 엔진이 계산한 일수(calc.workDays)를 먼저 쓴다.
 // 화면마다 다른 일수를 보여 주면(가견적 '하루 96만' vs 최종 '하루 32만') 사장님이 손해 본다.
+import { processPlan } from './process.js';
 export function estimateWorkDays(c, calc, designDays = 0) {
   const fromCalc = Number(calc?.workDays);
   if (Number.isFinite(fromCalc) && fromCalc > 0) return Math.max(1, Math.round((fromCalc + (Number(designDays) || 0)) * 10) / 10);
@@ -57,4 +58,27 @@ export function estimateWorkDays(c, calc, designDays = 0) {
   }
   const total = days + (Number.isFinite(Number(designDays)) ? Number(designDays) : 0);
   return Number.isFinite(total) ? Math.min(365, Math.max(1, total)) : 1;
+}
+
+// 달력 일정 단일 기준 (라운드126) — 작업일(사람 나가는 날)과 달력일(굳히기·담수
+// 대기 포함)을 모든 화면·문서가 같은 값으로 쓴다. 예전에는 공정 카드만 달력
+// 7일, 견적서·공사안내·일차 브리핑은 작업 5일이라 손님 약속 종료일이 달랐고
+// 담수 48시간이 일정표에서 하루 대기로 줄어 타일이 앞당겨졌다.
+export function calendarSchedule(c, calc, designDays = 0) {
+  const userDays = Number(c?.workDays);
+  const workDays = Number.isFinite(userDays) && userDays > 0
+    ? Math.min(365, Math.round(userDays * 10) / 10)
+    : estimateWorkDays(c, calc, designDays);
+  const cureRaw = Number(calc?.cureDays);
+  const cureDays = Number.isFinite(cureRaw) && cureRaw >= 0
+    ? Math.round(cureRaw)
+    : processPlan(c, calc).cureDays;
+  const calendarDays = Math.ceil(workDays) + cureDays;
+  return { workDays, cureDays, calendarDays };
+}
+
+// 손님 문서용 기간 표기 — 대기가 있으면 달력일과 작업일을 나눠 적는다.
+export function periodDaysLabel({ workDays, cureDays, calendarDays }) {
+  if (cureDays > 0) return `달력 ${calendarDays}일 · 작업 ${workDays}일 · 굳히기·담수 대기 ${cureDays}일`;
+  return workDays % 1 ? `작업 ${workDays}일` : `${calendarDays}일`;
 }
