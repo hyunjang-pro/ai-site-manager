@@ -36,7 +36,10 @@ export function isFixtureOnlyText(text = '') {
 const KOR_QTY = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6 };
 export function singleFixtureOf(text = '', opts = {}) {
   const t = clean(text);
-  if (!/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
+  // 라운드504: 동사 없는 bare 품목("욕실 변기"·"세면대")이 욕실 전체
+  // 389만·부분수선으로 열렸다. 욕조 bare(475)와 같은 단독 교체로 읽는다.
+  const bareFixture = /^\s*(?:욕실|화장실)?\s*(?:양변기|변기|세면대|세면기)\s*(?:\d+\s*개)?\s*$/.test(t);
+  if (!bareFixture && !/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
   if (/리모델링|올\s*수리|올수리|덧방|도기\s*만/.test(t)) return null;
   // 타일·방수 공사를 긍정으로 말하면 단독이 아니다 ("타일은 그대로"는 통과)
   if (/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|해체|새로|붙이|갈아|바꾸)|방수\s*(?:공사|시공|해\s*주세요|해주세요|까지)/.test(t)) return null;

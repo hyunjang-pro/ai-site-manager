@@ -4,9 +4,13 @@ import { parseManwonInput } from './payments.js';
 // 라운드112: 부른 금액 칸에 "1억2천"이라 적으면 예전엔 글자가 지워져 12만원이 됐다.
 // 억·천 표기는 만원으로 읽고, 읽을 수 없는 글은 저장값을 건드리지 않는다.
 export function parseCalledPriceDraft(v) {
-  const raw = String(v ?? '').replace(/[^\d.억천만백원,\s]/g, '').slice(0, 16);
+  // 라운드503: 한글 숫자말이 지워져 '삼백만원'이 100만원, '오천만원'이
+  // 1,000만원으로 깎여 저장됐다. 숫자말을 살려 금액 파서로 읽고, 음수
+  // 표기와 원 단위 표기('10,000,000원')도 만원으로 잘못 읽지 않는다.
+  if (/^\s*-/.test(String(v ?? ''))) return { draft: String(v).slice(0, 16), amount: null, invalid: true };
+  const raw = String(v ?? '').replace(/[^\d.억천만백십일이삼사오육칠팔구원,\s]/g, '').slice(0, 16);
   if (!raw.trim()) return { draft: '', amount: null };
-  if (!/[억천만]/.test(raw)) {
+  if (!/[억천만백십일이삼사오육칠팔구원]/.test(raw)) {
     const clean = raw.replace(/[^0-9]/g, '').slice(0, 7);
     return { draft: clean, amount: clean === '' ? null : Number(clean) };
   }

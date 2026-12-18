@@ -162,8 +162,23 @@ export function setPaidTotal(log, total, date = '') {
 // 표기로 바꾼다. 손님 예산 문장·부모님 입금 입력에서 거절·0으로 읽히던 것.
 // 단위(십·백·천·만·억) 앞의 숫자말만 바꾸므로 '일요일·삼일'은 건드리지 않는다.
 const KOR_DIGIT_WORD = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+// 라운드502: '삼백오십만원·백오십만원·십오만원'처럼 십·백 자리가 섞인
+// 한글 금액이 거절돼 입금·예산 기록이 막혔다. 한자어 수사를 통째로 읽어
+// 만원 표기로 바꾼다. '만원' 단독(단위 안내문)과 '일요일'은 건드리지 않는다.
+function sinoWonValue(seq) {
+  let total = 0; let section = 0; let num = null;
+  for (const ch of seq) {
+    if (KOR_DIGIT_WORD[ch]) num = KOR_DIGIT_WORD[ch];
+    else if (ch === '십' || ch === '백' || ch === '천') { section += (num ?? 1) * { 십: 10, 백: 100, 천: 1000 }[ch]; num = null; }
+    else if (ch === '만' || ch === '억') { section += num || 0; total += (section || 1) * (ch === '만' ? 10000 : 100000000); section = 0; num = null; }
+  }
+  return total + section + (num || 0);
+}
 export function normalizeKorAmountText(text = '') {
   return String(text || '')
+    .replace(/(?<![\d일이삼사오육칠팔구십백천만억])([일이삼사오육칠팔구십백천만억]+)원/g, (m, seq) =>
+      (/[만억]/.test(seq) && seq.length >= 2 ? `${sinoWonValue(seq) / 10000}만원` : m))
+    .replace(/(?<![\d일이삼사오육칠팔구십백천만억])([일이삼사오육칠팔구십백천]+만)(?![가-힣])/g, (m, seq) => `${sinoWonValue(seq) / 10000}만원`)
     // 라운드306: '천이백만원'(1200만)·'천백만원'·'억이천'처럼 1을 생략한
     // 표기가 거절돼 입금 기록이 막혔다. 단위 앞 생략된 1을 먼저 채운다.
     .replace(/(?<=^|\s|억|만|천)(천|백)(?=[일이삼사오육칠팔구천백\d]|만)/g, (m, unit) => `1${unit}`)
