@@ -20,6 +20,13 @@ export function parseBudget(text = '') {
     const hi = parseManwonInput(String(range[3]).replace(/\s+/g, ''));
     if (lo.ok && hi.ok) return cap(Math.max(lo.amount, hi.amount));
   }
+  // 라운드517: 원 단위 예산('예산 5,000,000원')을 못 읽어 0이 됐다.
+  const won = t.match(/(?:예산|희망가|희망 금액)(?:은|는|이|가)?\s*(?:최대|최고)?\s*[:：]?\s*([\d,]{5,})\s*원/)
+    || t.match(/([\d,]{5,})\s*원\s*(?:미만|이하|내외|정도|까지)/);
+  if (won) {
+    const parsedWon = parseManwonInput(`${won[1].replace(/,/g, '')}원`);
+    if (parsedWon.ok) return cap(parsedWon.amount);
+  }
   const m = t.match(new RegExp(`(?:예산|희망가|희망 금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*${AMOUNT}`))
     || t.match(new RegExp(`${AMOUNT}\\s*(?:미만|이하|내외|정도|까지)`));
   if (!m) return 0;
