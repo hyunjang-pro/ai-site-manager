@@ -88,7 +88,7 @@ function PaymentLedger({ c, update, calc, showToast }) {
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1.5">
           {PAYMENT_KINDS.map((k) => (
-            <button key={k.id} type="button" onClick={() => setKind(k.id)}
+            <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}
               className={cx('min-h-12 rounded-xl px-1 text-xs font-semibold', kind === k.id ? 'bg-brand text-white' : 'bg-white text-ink-2 ring-1 ring-slate-200')}>
               {k.label}
             </button>
@@ -514,7 +514,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
               inputMode="numeric"
               value={proposal}
               onChange={(e) => setProposal(e.target.value)}
-              onBlur={() => update({ negotiation: { ...c.negotiation, proposal: Number(proposal) || 0 } })}
+              aria-label="손님이 부른 금액(만원)"
             />
           </Field>
 
@@ -524,11 +524,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
             max={sliderMax}
             step={1}
             value={Number(proposal) || 0}
-            onChange={(e) => {
-              const next = Number(e.target.value) || 0;
-              setProposal(next);
-              update({ negotiation: { ...c.negotiation, proposal: next } });
-            }}
+            onChange={(e) => setProposal(Number(e.target.value) || 0)}
             className="w-full"
             aria-label="제안 금액"
           />
@@ -537,18 +533,32 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
             {[5, 10, 20].map((d) => (
               <SmallButton
                 key={d}
-                onClick={() => {
-                  const next = Math.max(0, listPrice - d);
-                  setProposal(next);
-                  update({ negotiation: { ...c.negotiation, proposal: next } });
-                }}
+                onClick={() => setProposal(Math.max(0, listPrice - d))}
               >
                 -{d}만
               </SmallButton>
             ))}
-            <SmallButton onClick={() => { setProposal(listPrice); update({ negotiation: { ...c.negotiation, proposal: listPrice } }); }}>
+            <SmallButton onClick={() => setProposal(listPrice)}>
               원래 값
             </SmallButton>
+          </div>
+          {/* 라운드231: 슬라이더 스침·낡은 제안이 최종 판단을 가로채지 않게,
+              움직인 값은 임시로만 두고 적용 버튼을 눌러야 저장된다. */}
+          <p className="text-sm font-semibold leading-6 text-ink-2" aria-live="polite">
+            {Number(c.negotiation?.proposal) > 0
+              ? `지금 최종 판단은 손님 제안 ${Math.round(Number(c.negotiation.proposal)).toLocaleString('ko-KR')}만원 기준입니다.${Number(proposal) !== Number(c.negotiation.proposal) ? ' 위 숫자는 아직 적용 안 함입니다.' : ''}`
+              : '지금 최종 판단은 내가 부른 금액 기준입니다. 위 숫자는 아직 적용 안 함입니다.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <SmallButton variant="brand" disabled={!(Number(proposal) > 0) || Number(proposal) === Number(c.negotiation?.proposal)}
+              onClick={() => update({ negotiation: { ...c.negotiation, proposal: Number(proposal) || 0 } })}>
+              이 금액으로 최종 판단
+            </SmallButton>
+            {Number(c.negotiation?.proposal) > 0 ? (
+              <SmallButton onClick={() => { update({ negotiation: { ...c.negotiation, proposal: '' } }); setProposal(listPrice); }}>
+                제안 지우고 내 금액으로 판단
+              </SmallButton>
+            ) : null}
           </div>
 
           <div

@@ -118,7 +118,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
           </div>
           <div className="mt-2 grid grid-cols-4 gap-1.5">
             {[['labor', '인건비'], ['material', '자재'], ['waste', '폐기물'], ['equip', '장비']].map(([k, label]) => (
-              <button key={k} type="button" onClick={() => setExtra({ ...extra, axis: k })}
+              <button key={k} type="button" aria-pressed={(extra.axis || 'labor') === k} onClick={() => setExtra({ ...extra, axis: k })}
                 className={cx('min-h-12 rounded-xl border text-xs font-semibold', (extra.axis || 'labor') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>{label}</button>
             ))}
           </div>
@@ -177,7 +177,7 @@ export default function LineEditor({ c, update, calc, showToast }) {
               <div className="mt-2 space-y-2 border-t border-slate-100 pt-2">
                 <div className="grid grid-cols-3 gap-1.5">
                   {[['amount', '금액 직접'], ['qty', '수량 × 단가'], ['labor', '명 × 일 × 일당']].map(([k, label]) => (
-                    <button key={k} type="button" onClick={() => setDraft({ ...draft, kind: k })}
+                    <button key={k} type="button" aria-pressed={(draft.kind || 'amount') === k} onClick={() => setDraft({ ...draft, kind: k })}
                       className={cx('min-h-12 rounded-xl border text-xs font-semibold', (draft.kind || 'amount') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>
                       {label}
                     </button>

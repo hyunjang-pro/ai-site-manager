@@ -102,8 +102,8 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       ]} />
       <SectionCard num="1" title="어떤 견적으로 보낼까요?" subtitle="확인 전이면 가견적으로, 현장 확인이 끝났으면 최종 견적으로 보내세요." className="no-print">
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => update({ finalQuote: false })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', !c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>확인 전 가견적</button>
-          <button type="button" onClick={() => update({ finalQuote: true })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>최종 견적</button>
+          <button type="button" aria-pressed={!c.finalQuote} onClick={() => update({ finalQuote: false })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', !c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>확인 전 가견적</button>
+          <button type="button" aria-pressed={!!c.finalQuote} onClick={() => update({ finalQuote: true })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>최종 견적</button>
         </div>
         {!calc.identifyComplete ? <p className="mt-2 text-sm font-semibold leading-6 text-amber-900">남은 확인: {(calc.identifyMissing || []).join(', ') || '현장 확인'} — 최종 견적은 확인을 끝내거나 아래 우회 사유를 남겨야 보낼 수 있어요.</p> : <p className="mt-2 text-sm font-semibold text-emerald-800">현장 식별이 끝나 최종 견적으로 보낼 수 있어요.</p>}
         {c.gateBypass?.reason && !gateBypassValid(c, calc) ? (
@@ -114,7 +114,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             <p className="mb-1.5 text-sm font-bold text-ink">급해서 그대로 보내야 하면 사유를 골라 주세요 (지금 금액·범위에만 적용되고, 금액을 더 깎으면 다시 골라야 해요)</p>
             <div className="flex flex-wrap gap-2">
               {['손님이 급하다고 함', '현장에서 눈으로 확인함', '금액을 다시 확인함', '기타 사유'].map((r) => (
-                <button key={r} type="button" onClick={() => update({ gateBypass: (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? null : makeGateBypass(c, calc, r) })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
+                <button key={r} type="button" aria-pressed={c.gateBypass?.reason === r && gateBypassValid(c, calc)} onClick={() => update({ gateBypass: (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? null : makeGateBypass(c, calc, r) })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
               ))}
             </div>
           </div>
@@ -134,6 +134,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             <button
               key={l.id}
               type="button"
+              aria-pressed={letter === l.id}
               onClick={() => setLetter(letter === l.id ? null : l.id)}
               className={cx(
                 'min-h-14 rounded-xl border px-2 text-sm font-bold',
@@ -232,6 +233,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             <button
               key={v.id}
               type="button"
+              aria-pressed={activeView === v.id}
               onClick={() => changeView(v.id)}
               className={cx('min-h-12 rounded-lg px-1 text-xs font-medium', activeView === v.id ? 'bg-white text-ink shadow-card' : 'text-ink-3')}
             >

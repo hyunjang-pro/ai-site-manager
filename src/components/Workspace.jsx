@@ -195,6 +195,7 @@ export default function Workspace({
                   <button
                     key={s.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       if (active) { setStageSheet(false); return; }
                       if (s.id === 'closed') { setPendingStage(s); return; }

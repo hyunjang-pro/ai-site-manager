@@ -94,9 +94,12 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
     );
   }
 
-  const rainy = inRange.filter((d) => d.pop >= 50);
-  const cold = inRange.filter((d) => d.tMin <= 0);
-  const hot = inRange.filter((d) => d.tMax >= 33); // 라운드163 폭염
+  // 라운드234: 경고는 앞으로 남은 날짜만으로 판단한다 (지난 비로 주의 표시 금지)
+  const today0 = kstToday();
+  const upcoming = inRange.filter((d) => d.date >= today0);
+  const rainy = upcoming.filter((d) => d.pop !== null && d.pop >= 50);
+  const cold = upcoming.filter((d) => d.tMin <= 0);
+  const hot = upcoming.filter((d) => d.tMax >= 33); // 라운드163 폭염
   const alert = rainy.length
     ? { tone: 'warn', text: `비 올 확률 ${Math.max(...rainy.map((d) => d.pop))}% — 사다리차·폐기물 상차·방수/타일 굳히기(양생) 일정을 조정하세요.` }
     : hot.length
@@ -117,7 +120,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
         <p className="min-w-0 truncate text-base font-bold text-ink">
           {data.region} 시공일 날씨 · {fmt(startDate)}~{fmt(endDate)}
         </p>
-        <Pill tone={alert ? 'warn' : 'ok'}>{alert ? '일정 주의' : '작업 무난'}</Pill>
+        <Pill tone={alert ? 'warn' : shown.length ? 'ok' : 'warn'}>{alert ? '일정 주의' : shown.length ? '작업 무난' : '지난 날짜'}</Pill>
       </div>
 
       <div className={`mt-3 grid gap-1.5 ${shown.length >= 4 ? 'grid-cols-4' : shown.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
@@ -130,16 +133,20 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
             <p className="text-sm font-semibold tabular-nums text-slate-800">
               {d.tMax}°<span className="text-slate-500">/{d.tMin}°</span>
             </p>
-            <p className={`text-xs font-bold ${d.pop >= 50 ? 'text-sky-700' : 'text-slate-500'}`}>비 {d.pop}%</p>
+            <p className={`text-xs font-bold ${d.pop !== null && d.pop >= 50 ? 'text-sky-700' : 'text-slate-500'}`}>{d.pop === null ? '비 확인 안 됨' : `비 ${d.pop}%`}</p>
           </div>
         ))}
       </div>
 
       {alert ? (
         <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900">{alert.text}</p>
-      ) : (
+      ) : shown.length ? (
         <p className="mt-2 text-xs font-medium leading-5 text-ink-3">
           비·한파·폭염 특이사항이 없습니다. 그래도 방수·타일 굳히기(양생)은 기온을 한 번 더 확인하세요.
+        </p>
+      ) : (
+        <p className="mt-2 text-xs font-semibold leading-5 text-amber-800">
+          공사기간이 모두 지나 예보로 판단할 수 없습니다. 날짜를 다시 확인하세요.
         </p>
       )}
       {past.length ? (

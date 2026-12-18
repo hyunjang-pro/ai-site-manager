@@ -91,6 +91,7 @@ export default function BidsScreen({ onImport }) {
           <button
             key={r.id}
             type="button"
+            aria-pressed={region === r.id}
             onClick={() => setRegion(r.id)}
             className={cx(
               'min-h-12 rounded-lg text-sm font-bold transition',
@@ -108,6 +109,7 @@ export default function BidsScreen({ onImport }) {
           <button
             key={w.id}
             type="button"
+            aria-pressed={work === w.id}
             onClick={() => setWork(w.id)}
             className={cx(
               'min-h-12 rounded-xl border px-3 text-sm font-bold',
@@ -125,6 +127,7 @@ export default function BidsScreen({ onImport }) {
           <button
             key={p.id}
             type="button"
+            aria-pressed={maxPrice === p.id}
             onClick={() => setMaxPrice(p.id)}
             className={cx(
               'min-h-12 rounded-xl border px-3 text-sm font-bold',
@@ -136,6 +139,7 @@ export default function BidsScreen({ onImport }) {
         ))}
         <button
           type="button"
+          aria-pressed={noLicenseOnly}
           onClick={() => setNoLicenseOnly((v) => !v)}
           className={cx(
             'inline-flex min-h-12 items-center gap-1 rounded-xl border px-3 text-sm font-bold',
@@ -147,6 +151,7 @@ export default function BidsScreen({ onImport }) {
         </button>
         <button
           type="button"
+          aria-pressed={hideRestricted}
           onClick={() => setHideRestricted((v) => !v)}
           className={cx(
             'min-h-12 rounded-xl border px-3 text-sm font-bold',
@@ -157,6 +162,7 @@ export default function BidsScreen({ onImport }) {
         </button>
         <button
           type="button"
+          aria-pressed={favOnly}
           onClick={() => setFavOnly((v) => !v)}
           className={cx(
             'inline-flex min-h-12 items-center gap-1 rounded-xl border px-3 text-sm font-bold',

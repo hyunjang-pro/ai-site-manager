@@ -78,17 +78,23 @@ export async function fetchWeather(region, { days = 4 } = {}) {
     const daily = json?.daily;
     if (!daily?.time?.length) throw new Error('no_data');
 
-    const list = daily.time.map((date, i) => ({
-      date,
-      label: dayLabel(date, i),
-      code: daily.weather_code?.[i],
-      emoji: emojiFor(daily.weather_code?.[i]),
-      tMax: Math.round(daily.temperature_2m_max?.[i]),
-      tMin: Math.round(daily.temperature_2m_min?.[i]),
-      pop: Math.round(daily.precipitation_probability_max?.[i] ?? 0),
-    }));
+    // 라운드234: 빠진 값을 NaN℃·비 0%로 지어내지 않는다. 기온이 없는 날은
+    // 빼고, 비 확률이 없으면 null로 둬 화면이 '확인 안 됨'으로 적게 한다.
+    const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+    const list = daily.time
+      .map((date, i) => ({
+        date,
+        label: dayLabel(date, i),
+        code: daily.weather_code?.[i],
+        emoji: typeof daily.weather_code?.[i] === 'number' ? emojiFor(daily.weather_code[i]) : '❔',
+        tMax: numOrNull(daily.temperature_2m_max?.[i]),
+        tMin: numOrNull(daily.temperature_2m_min?.[i]),
+        pop: numOrNull(daily.precipitation_probability_max?.[i]),
+      }))
+      .filter((d) => d.tMax !== null && d.tMin !== null);
+    if (!list.length) throw new Error('no_data');
 
-    const rainy = list.filter((d) => d.pop >= 50);
+    const rainy = list.filter((d) => d.pop !== null && d.pop >= 50);
     const cold = list.filter((d) => d.tMin <= 0);
     // 라운드163: 폭염(33℃ 이상) 경고가 없어 여름 철거 열사병 주의가 안 떴다
     const hot = list.filter((d) => d.tMax >= 33);

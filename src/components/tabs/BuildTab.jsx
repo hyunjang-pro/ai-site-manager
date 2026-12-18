@@ -1494,8 +1494,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {!normalizeComplaintLog(c.complaintLog).length ? <p className="text-xs font-medium text-ink-3">아직 민원·요청 기록이 없습니다. 손님이 말하면 한 줄씩 적어 두세요.</p> : null}
           <div className="flex flex-wrap gap-1.5">
             {COMPLAINT_KINDS.map((k) => (
-              <button key={k} type="button" onClick={() => setComplaintKind(k)}
-                className={cx('min-h-11 rounded-lg px-3 text-sm font-bold ring-1', complaintKind === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-ink-2 ring-slate-200')}>{k}</button>
+              <button key={k} type="button" aria-pressed={complaintKind === k} onClick={() => setComplaintKind(k)}
+                className={cx('min-h-12 rounded-lg px-3 text-sm font-bold ring-1', complaintKind === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-ink-2 ring-slate-200')}>{k}</button>
             ))}
           </div>
           <div className="flex gap-2">
@@ -1526,8 +1526,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               </div>
               <div className="mt-1 flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((n) => (
-                  <button key={n} type="button" aria-label={`평가 ${n}점`} onClick={() => update({ partnerLog: ratePartnerEntry(c.partnerLog, r.id, r.rating === n ? 0 : n) })}
-                    className={cx('min-h-11 min-w-11 rounded-lg text-sm font-bold ring-1', r.rating >= n ? 'bg-amber-400 text-amber-950 ring-amber-400' : 'bg-white text-ink-3 ring-slate-200')}>{n}점</button>
+                  <button key={n} type="button" aria-label={`평가 ${n}점`} aria-pressed={r.rating === n} onClick={() => update({ partnerLog: ratePartnerEntry(c.partnerLog, r.id, r.rating === n ? 0 : n) })}
+                    className={cx('min-h-12 min-w-12 rounded-lg text-sm font-bold ring-1', r.rating >= n ? 'bg-amber-400 text-amber-950 ring-amber-400' : 'bg-white text-ink-3 ring-slate-200')}>{n}점</button>
                 ))}
                 {r.rating > 0 && r.rating <= 2 ? <span className="self-center text-xs font-bold text-rose-700">평가 낮음 — 다시 부르기 전 확인</span> : null}
               </div>
@@ -1570,8 +1570,8 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
           {!normalizeAccessLog(c.accessLog).length ? <p className="text-xs font-medium text-ink-3">아직 예약 기록이 없습니다. 엘베·주차 예약을 하면 적어 두세요.</p> : null}
           <div className="flex flex-wrap gap-1.5">
             {ACCESS_KINDS.map((k) => (
-              <button key={k} type="button" onClick={() => setAccessKind(k)}
-                className={cx('min-h-11 rounded-lg px-3 text-sm font-bold ring-1', accessKind === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-ink-2 ring-slate-200')}>{k}</button>
+              <button key={k} type="button" aria-pressed={accessKind === k} onClick={() => setAccessKind(k)}
+                className={cx('min-h-12 rounded-lg px-3 text-sm font-bold ring-1', accessKind === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-ink-2 ring-slate-200')}>{k}</button>
             ))}
           </div>
           <div className="flex gap-2">

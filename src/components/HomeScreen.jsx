@@ -162,6 +162,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
             <button
               key={s.id}
               type="button"
+              aria-pressed={stageFilter === s.id}
               onClick={() => {
                 setView('active');
                 setStageFilter(stageFilter === s.id ? null : s.id);
@@ -641,6 +642,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDup
                 <button
                   key={s.id}
                   type="button"
+                  aria-pressed={c.collection === s.id}
                   onClick={() => {
                     onUpdate({ collection: s.id, paymentsLog: logForStage(s.id), paidAmount: 0 });
                     onTogglePick();

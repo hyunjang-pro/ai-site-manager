@@ -87,8 +87,10 @@ walk(root);
 {
   ok(!/onMouseUp|onTouchEnd/.test(profit),
     '224 마우스·터치 뗄 때만 저장하던 경로 제거 (키보드·밖에서 놓기·취소 시 누락)');
-  ok(/onChange=\{\(e\) => \{\s*const next = Number\(e\.target\.value\) \|\| 0;\s*setProposal\(next\);\s*update\(\{ negotiation: \{ \.\.\.c\.negotiation, proposal: next \} \}\);/.test(profit),
-    '224 슬라이더 움직이는 즉시 화면·저장 동시 반영 (최종 신호 판정과 일치)');
+  // 라운드231에서 스침 사고·낡은 제안 차단을 위해 임시값+적용 버튼으로 교체됨
+  ok(/onChange=\{\(e\) => setProposal\(Number\(e\.target\.value\) \|\| 0\)\}/.test(profit)
+    && /이 금액으로 최종 판단/.test(profit),
+    '224→231 슬라이더는 임시값, 적용 버튼으로 저장 (스침·낡은 제안 차단)');
 }
 
 // ── 225 케이스 0건 ──
