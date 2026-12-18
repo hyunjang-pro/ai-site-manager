@@ -644,6 +644,164 @@ export function classifyRequest(rawText = '', opts = {}) {
   }
   const wasteVehicleLabel = { half: '반차(0.5톤)', ton1: '1톤 1차', ton25: '2.5톤' }[wasteVehicle] || '';
 
+  // ── 라운드321~329 단독 품목·복합 소실·일상어 오독 차단 ──────
+  // 공간명(주방·욕실)이 붙은 품목 하나가 그 공간 전체 공사로 열리거나,
+  // 두 공종을 말했는데 한쪽이 소실되거나, 일상어(잡부·청소·가구 폐기)가
+  // 미분류 기본값으로 열리던 실제 결함만 바로잡는다. 매칭은 부정 제거된
+  // workText 기준이라 '후드 제외' 같은 문장은 건드리지 않는다.
+  let forcedTitle = '';
+  let forcedKnown = false;
+  let forcedFull = false;
+  {
+    const wt = workText.toLowerCase();
+    const py = facts.pyung || (facts.sqm ? Math.round(facts.sqm / 3.3) : 0);
+    const qtyAfter = (itemRe) => {
+      const m = wt.match(new RegExp(`(?:${itemRe})\\s*(?:교체|설치|제작|시공|이전|갈아|바꾸|새로)?\\s*(\\d+)\\s*(?:개|대|짝|틀|곳)`));
+      const n = m ? Number(m[1]) : 1;
+      return n >= 1 && n <= 50 ? n : 1;
+    };
+    const otherWork = /도배|장판|마루|타일|방수|철거|해체|창호|샷시|리모델링|인테리어|올수리|몰딩|걸레받이|붙박이|가벽|칸막이|페인트|도장|단열|미장/;
+    const force = (newTrade, value, unit, title, hint, check = false) => {
+      trade = newTrade;
+      sizeValue = value;
+      sizeUnit = unit;
+      forcedTitle = title;
+      forcedKnown = value !== '';
+      if (check) sizeNeedsCheck = true;
+      if (partial.on) partial = { on: false };
+      finalScopes = [];
+      subScopes.splice(0, subScopes.length);
+      if (hint) hints.push(hint);
+    };
+    const forceCombined = (scopes, title, hint, check = false) => {
+      trade = 'combined';
+      sizeValue = py;
+      sizeUnit = '평';
+      forcedTitle = title;
+      forcedKnown = true;
+      if (check) sizeNeedsCheck = true;
+      if (partial.on) partial = { on: false };
+      finalScopes = scopes.slice();
+      subScopes.splice(0, subScopes.length, ...scopes);
+      if (hint) hints.push(hint);
+    };
+
+    // 326 철거 후 인테리어 — 철거만으로 열려 인테리어 금액이 통째로 빠지던 과소(P0)
+    if (trade === 'demolition' && py
+      && /철거\s*(?:후|하고|다음|뒤)[^,.]{0,10}(?:인테리어|리모델링|올수리)/.test(wt)
+      && !/도배|장판|타일|욕실|주방|싱크대|창호/.test(wt.replace(/철거\s*(?:후|하고|다음|뒤)[^,.]{0,10}(?:인테리어|리모델링|올수리)/, ''))) {
+      forcedFull = true;
+      forceCombined(['demolition', 'wallpaper', 'floor', 'bathroom', 'kitchen', 'entrance', 'plaster'],
+        `${py}평 전체 인테리어`,
+        '철거 후 인테리어까지 맡는 현장으로 읽어 전체 인테리어 범위로 계산했습니다 — 상가·사무실이면 포함 범위(욕실·주방 등)가 다를 수 있어 보내기 전에 확인해 주세요.', true);
+    }
+    // 325 복합 소실 — 두 공종을 말했는데 한쪽만으로 열리던 과소(P0)
+    else if (py && trade === 'bathroom' && /주방|부엌|싱크대/.test(wt) && !/싱크대\s*철거|주방\s*철거/.test(wt)) {
+      forceCombined(['bathroom', 'kitchen'], `${py}평 욕실·주방`,
+        '욕실과 주방을 함께 하는 현장으로 읽었습니다 — 주방 길이를 말하지 않아 싱크대 3.2m 가정입니다. 실제 길이가 다르면 금액이 달라지니 확인해 주세요.', true);
+    } else if (py && trade === 'kitchen' && /욕실|화장실/.test(wt) && !/욕실\s*철거|화장실\s*철거/.test(wt)) {
+      forceCombined(['bathroom', 'kitchen'], `${py}평 욕실·주방`,
+        '주방과 욕실을 함께 하는 현장으로 읽었습니다 — 욕실 칸수를 말하지 않아 1칸 가정입니다. 실제 칸수가 다르면 금액이 달라지니 확인해 주세요.', true);
+    } else if (py && trade === 'wallpaper' && /창호|샷시|샤시/.test(wt)) {
+      const scopes = ['wallpaper'];
+      if (/장판|마루|바닥/.test(wt)) scopes.push('floor');
+      scopes.push('window');
+      forceCombined(scopes, `${py}평 ${scopes.includes('floor') ? '도배·장판·창호' : '도배·창호'}`,
+        '창호까지 함께 하는 현장으로 읽어 창호 금액을 넣었습니다 — 창 짝수·등급에 따라 금액이 달라지니 확인해 주세요.', true);
+    }
+    // 323 청소 — 미분류 기본값(24평 355만)으로 열리던 과대. 청소 인원으로 환산한다.
+    else if (['unclassified', 'custom'].includes(trade)
+      && /(?:이사|입주|준공|상가|사무실|매장)?\s*청소/.test(wt)
+      && !otherWork.test(wt) && !/욕실|주방|싱크대/.test(wt)) {
+      const people = py ? Math.max(1, Math.ceil(py / 15)) : 2;
+      const kind = /준공/.test(wt) ? '준공 청소' : /입주/.test(wt) ? '입주 청소' : /이사/.test(wt) ? '이사 청소' : '청소';
+      force('labor', people, '명', py ? `${py}평 ${kind}` : kind,
+        py
+          ? `${kind}로 읽어 청소 인원 ${people}명(15평당 1명 추정)으로 계산했습니다 — 오염도·짐 양에 따라 인원이 달라지니 확인해 주세요.`
+          : `${kind}로 읽어 청소 인원 2명으로 가정했습니다 — 평수를 넣으면 인원이 맞아집니다.`, true);
+    }
+    // 321 단독 품목 공간명 과대 — 주방 수전·욕실 환풍기·필름 방문·LED·에어컨 이전
+    else if (/수전|수도꼭지/.test(wt) && /교체|설치|갈아|바꾸/.test(wt)
+      && !/싱크대\s*(?:교체|설치|전체)|주방\s*(?:공사|리모델링)|욕실\s*(?:공사|리모델링)|변기|세면대|타일|배관|보일러|누수/.test(wt)
+      && trade !== 'plumbing') {
+      const n = qtyAfter('수전|수도꼭지');
+      force('plumbing', n, '개소', `수전 교체 ${n}개`, '수전만 교체하는 현장으로 읽었습니다 — 싱크대·욕실 전체 공사가 아니라고 보고 개수 기준으로 계산합니다.');
+    } else if (/환풍기/.test(wt) && /교체|설치|갈아|바꾸/.test(wt) && !otherWork.test(wt) && !/변기|세면대|싱크대/.test(wt)) {
+      const n = qtyAfter('환풍기');
+      force('electric', n, '개소', `환풍기 교체 ${n}개`, '환풍기만 교체하는 현장으로 읽었습니다 — 욕실 전체 공사가 아니라고 보고 개수 기준으로 계산합니다.');
+    } else if (/필름|시트지/.test(wt) && /(?:방문|현관문|중문|문짝)/.test(wt) && !/도배|장판|타일|싱크대\s*교체|욕실|화장실|올수리|리모델링|창호|샷시|철거/.test(wt) && trade === 'combined') {
+      const doors = qtyAfter('방문|현관문|중문|문짝');
+      force('film', +(doors * 3.6).toFixed(1), '㎡', `문 필름 ${doors}짝`,
+        `문 ${doors}짝 필름으로 읽어 양면+문틀 표면적(${+(doors * 3.6).toFixed(1)}㎡)으로 계산했습니다 — 문 크기가 다르면 면적을 고쳐 주세요.`, true);
+    } else if (/(?:led|엘이디)\s*(?:등|조명)?\s*(?:교체|설치|갈아|바꾸)/i.test(wt) && !otherWork.test(wt)) {
+      const n = qtyAfter('led\\s*(?:등|조명)?|엘이디\\s*(?:등|조명)?');
+      force('electric', n, '개소', `LED등 교체 ${n}개`, 'LED등만 교체하는 현장으로 읽어 개수 기준으로 계산합니다.');
+    } else if (/(?:에어컨|실외기)\s*(?:이전|옮기|옮겨|이동)/.test(wt) && !/철거|해체/.test(wt)) {
+      const n = qtyAfter('에어컨|실외기');
+      force('repair', n, '개소', `에어컨 이전 ${n}대`, '에어컨 이전 설치로 읽었습니다 — 철거가 아니라고 보고 대수 기준으로 계산합니다. 배관 연장·냉매 충전이 필요하면 금액이 달라집니다.', true);
+    }
+    // 322 주방 단독 품목 — 후드 하나가 주방 전체(358만), 가스레인지·인덕션은 미분류(264만)
+    else if (/(?:후드|가스레인지|인덕션|쿡탑|식기세척기)/.test(wt)
+      && /교체|설치|갈아|바꾸|새로/.test(wt)
+      && !/싱크대\s*(?:교체|설치|전체|통째)|주방\s*(?:공사|리모델링|전체)|상판|상부장|하부장|타일|도배|철거/.test(wt)) {
+      const item = /후드/.test(wt) ? '후드' : /가스레인지/.test(wt) ? '가스레인지' : /인덕션/.test(wt) ? '인덕션' : /쿡탑/.test(wt) ? '쿡탑' : '식기세척기';
+      const n = qtyAfter('후드|가스레인지|인덕션|쿡탑|식기세척기');
+      force('repair', n, '개소', `${item} 교체 ${n}개`,
+        `${item}만 교체·설치하는 현장으로 읽었습니다 — 주방 전체 공사가 아니라고 보고 개수 기준으로 계산합니다. 자재 등급(저가형·직접 구매)에 따라 금액이 달라지니 확인해 주세요.`, true);
+    }
+    // 327 창호 부속 과대 — 커튼·블라인드·유리가 창호 전체(274만)로 열리던 것
+    else if (/(?:커튼|커텐|블라인드|롤스크린|창유리|유리\s*교체)/.test(wt)
+      && /교체|설치|달아|갈아|바꾸|새로/.test(wt)
+      && !/창호|샷시|샤시|창문\s*(?:교체|설치)|도배|장판|타일|철거/.test(wt)) {
+      const item = /블라인드/.test(wt) ? '블라인드' : /롤스크린/.test(wt) ? '롤스크린' : /유리/.test(wt) ? '유리' : '커튼';
+      const n = qtyAfter('커튼|커텐|블라인드|롤스크린|창유리|유리');
+      force('repair', n, '개소', `${item} ${item === '유리' ? '교체' : '설치'} ${n}개`,
+        `${item}만 ${item === '유리' ? '교체' : '설치'}하는 현장으로 읽었습니다 — 창호 전체 공사가 아니라고 보고 개수 기준으로 계산합니다. 크기·자재에 따라 금액이 달라지니 확인해 주세요.`, true);
+    }
+    // 328 인력·폐기 일상어 — 잡부·용역·작업자, 가구·가전 폐기
+    else if (/(?:잡부|용역|작업자)\s*\d+\s*명/.test(wt) && !/철거\s*\d+\s*평|도배|타일|욕실|주방/.test(wt)) {
+      const n = Number((wt.match(/(?:잡부|용역|작업자)\s*(\d+)\s*명/) || [])[1]) || 1;
+      force('labor', Math.min(n, 100), '명', `${Math.min(n, 100)}명 인력 지원`, '인력 지원으로 읽어 명수 기준으로 계산합니다.');
+    } else if (/(?:장롱|침대|소파|가구|냉장고|세탁기|책상|옷장|피아노|화장대)\s*(?:폐기|버리|버려|치워|수거|처리)/.test(wt)
+      && !/철거|도배|장판|타일|욕실|주방|인테리어/.test(wt)) {
+      force('waste', '', '톤', '가구·가전 폐기',
+        '가구·가전 폐기 수거로 읽었습니다 — 양(몇 톤·차량 크기)을 넣으면 금액이 확정됩니다. 양을 모르면 사진으로 먼저 확인하세요.', true);
+    }
+    // 329 제작 가구·정수기·오븐 — 미분류(264만)나 주방 전체로 열리던 것
+    else if (/(?:책장|카운터|진열장|냉장고장|키큰장|화장대|수납장|계산대)\s*(?:제작|설치|만들)/.test(wt)
+      && !/싱크대|주방\s*(?:공사|리모델링)|도배|타일|철거|욕실/.test(wt)) {
+      const item = (wt.match(/책장|카운터|진열장|냉장고장|키큰장|화장대|수납장|계산대/) || ['가구'])[0];
+      const n = qtyAfter('책장|카운터|진열장|냉장고장|키큰장|화장대|수납장|계산대');
+      force('carpentry', n, '개소', `${item} 제작 ${n}개`,
+        `${item} 제작으로 읽어 개수 기준으로 계산합니다 — 크기·자재에 따라 금액이 크게 달라지니 답사 때 치수를 확인해 주세요.`, true);
+    } else if (/정수기\s*(?:설치|이전|교체)/.test(wt) && !otherWork.test(wt)) {
+      force('plumbing', 1, '개소', '정수기 설치 1개', '정수기 설치만으로 읽어 1개소 기준으로 계산합니다.');
+    } else if (/오븐\s*(?:설치|교체)/.test(wt) && !/싱크대|주방\s*(?:공사|리모델링)|타일|철거/.test(wt)) {
+      force('repair', 1, '개소', '오븐 설치 1개', '오븐만 설치하는 현장으로 읽었습니다 — 자재 등급에 따라 금액이 달라지니 확인해 주세요.', true);
+    }
+    // 328 부분 공간 도배·장판·마루 — 방 하나가 집 전체 기본값으로 열리던 과대 (317 확장)
+    else if (trade === 'wallpaper' && !/전체|집\s*전부|모두|전부|철거/.test(wt)) {
+      if (/벽\s*(?:도배\s*)?만|벽만\s*도배/.test(wt) && py) {
+        sizeValue = Math.max(4, Math.round((py * 2) / 3));
+        sizeUnit = '평';
+        forcedKnown = true;
+        hints.push(`벽만 도배로 읽어 집 전체의 약 2/3 면적(${sizeValue}평)으로 추정했습니다 — 실제 벽 면적이 다르면 평수를 고쳐 주세요.`);
+      } else if (!py) {
+        const roomPy = [['안방', 5], ['거실', 8], ['작은방', 4], ['아이방', 4]]
+          .filter(([name]) => wt.includes(name));
+        const kinds = /도배|벽지/.test(wt) ? '도배' : /장판/.test(wt) ? '장판' : /마루/.test(wt) ? '마루' : '';
+        if (roomPy.length && kinds && !/욕실|주방|싱크대|창호|샷시/.test(wt)) {
+          const est = roomPy.reduce((s, [, v]) => s + v, 0);
+          sizeValue = est;
+          sizeUnit = '평';
+          forcedKnown = true;
+          forcedTitle = `${roomPy.map(([name]) => name).join('·')} ${kinds}`;
+          hints.push(`${roomPy.map(([name]) => name).join('·')}만으로 읽어 약 ${est}평으로 추정했습니다 — 집 전체면 전체 평수를 적어 주세요.`);
+        }
+      }
+    }
+  }
+
   // ── 안내 행 ────────────────────────────────────────────
   const rows = [
     {
@@ -691,6 +849,7 @@ export function classifyRequest(rawText = '', opts = {}) {
     const label = singleFixture.fixture === 'both' ? '양변기·세면대만' : singleFixture.fixture === 'basin' ? '세면대만' : singleFixture.fixture === 'showerbooth' ? '샤워부스만' : singleFixture.fixture === 'bathtub' ? '욕조만' : '변기만';
     suggestTitle = `${label} 교체 ${singleFixture.count}개`;
   }
+  if (forcedTitle) suggestTitle = region && !forcedTitle.startsWith(region) ? `${region} ${forcedTitle}` : forcedTitle; // 라운드321~329
 
   // ── patch ─────────────────────────────────────────────
   const patch = {
@@ -722,8 +881,8 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (phoneMatch) patch.clientPhone = `${phoneMatch[1]}-${phoneMatch[2]}-${phoneMatch[3]}`;
   if (trade === 'labor') {
     // 인원을 안 말했으면 가정 1명을 규모로 채우지 않는다 — 규모 미정으로 게이트가 막는다 (라운드12)
-    if (!unitDefaulted) {
-      patch.sizeValue = String(facts.people || 1);
+    if (!unitDefaulted || forcedKnown) {
+      patch.sizeValue = String(forcedKnown && sizeValue ? sizeValue : facts.people || 1);
       patch.sizeUnit = '명';
     }
     patch.laborDays = Math.max(1, facts.days || 1);
@@ -770,7 +929,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (/지원금(?:은|는|이|가)?\s*(?:빼고|차감하고|제외하고|뺀)|차감\s*(?:후|하고)\s*(?:금액|견적)/.test(text)) survey.subsidyBasis = 'net';
   else if (/지원금(?:은|는|이|가)?\s*(?:빼기\s*전|신청)|총액으로|총공사비로/.test(text)) survey.subsidyBasis = 'gross';
   else if (/지원금(?:은|는|이|가)?\s*(?:없|못\s*받|해당\s*없|신청\s*안|안\s*받)/.test(text)) survey.subsidyBasis = 'none';
-  if (facts.fullInterior) patch.fullInterior = true;
+  if (facts.fullInterior || forcedFull) patch.fullInterior = true;
   if (spec.flags.tileRemain) patch.tileRemain = true;
   if (trade === 'tilewaterproof') patch.tileWork = { mode: tileMode };
   if (trade === 'plaster') patch.plaster = { heating: extraWorks.includes('난방 보강'), tile: extraWorks.includes('타일') };
@@ -899,7 +1058,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (sizeNeedsCheck) patch.needsCheck = true;
   if (combinedAssumedNote) patch.needsCheck = true; // 복합 한쪽 가정은 확인 필요로 표시 (라운드35)
   if (hints.some((h) => /욕실 칸수를 말하지 않아 1칸으로 가정/.test(h))) patch.needsCheck = true;
-  if (unitDefaulted) {
+  if (unitDefaulted && !forcedKnown) {
     // 가정 규모 표시를 게이트가 보는 플래그까지 연결한다 (라운드12) — sizeEstimated만으로는
     // 게이트가 안 막혔다. 규모를 실제로 입력하면 mergeCasePatch가 이 플래그들을 지운다.
     patch.sizeEstimated = true;
