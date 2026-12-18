@@ -488,7 +488,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               {c.photos.map((p, i) => (
                 <div key={`${p.name}-${i}`} className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
                   {p.dataUrl ? (
-                    <img src={p.dataUrl} alt={p.name} className="h-24 w-full object-cover" />
+                    <img src={p.dataUrl} alt={p.name || `현장 사진 ${i + 1}`} decoding="async" className="h-24 w-full object-cover" />
                   ) : (
                     <div className="flex h-24 items-center justify-center text-2xl">🖼️</div>
                   )}

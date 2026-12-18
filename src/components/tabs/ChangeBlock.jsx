@@ -7,6 +7,7 @@ import { copyGuardedText } from '../../lib/clipboard.js';
 import { changeMessage } from '../../lib/docs.js';
 import { parseManwonInput } from '../../lib/payments.js';
 import { BigButton, Details, Field, Pill, SectionCard, SmallButton, TextArea, TextInput } from '../ui.jsx';
+import { kstToday } from '../../lib/date.js';
 
 // 시공 중 추가 공사 — 사진·사유·금액·일정 4가지를 남긴다.
 export function ChangeBlock({ c, update, showToast, num = '4' }) {
@@ -66,7 +67,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
       days: Number(picked.days) || 0,
       photo: !!c.photos?.length,
       agreed: false,
-      at: new Date().toISOString().slice(0, 10),
+      at: kstToday(),
       source: 'formal',
       type: picked.type || 'increase',
     };

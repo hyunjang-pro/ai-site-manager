@@ -1,6 +1,8 @@
 // 답사 추가작업 큰 버튼 (라운드66) — 타이핑 없이 발견만 기록한다.
 // 금액은 지어내지 않는다: 합의 전(agreed:false)이라 원가·손님 가격에서 빠지고,
 // 4단계에서 금액을 넣어 합의로 바꿔야 반영된다.
+import { kstDateOf } from './date.js';
+
 export const SURVEY_QUICK_EXTRAS = [
   { id: 'outlet', name: '콘센트 추가' },
   { id: 'molding', name: '몰딩·걸레받이 추가' },
@@ -20,7 +22,7 @@ export function quickExtraLine(preset, now = Date.now()) {
     clientDelta: 0,
     agreed: false,
     reason: '답사에서 발견 — 금액은 4단계에서 정해 합의',
-    at: new Date(now).toISOString().slice(0, 10),
+    at: kstDateOf(now),
     source: 'survey-quick',
   };
 }

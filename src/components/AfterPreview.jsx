@@ -126,7 +126,7 @@ export default function AfterPreview({
           after: res.dataUrl,
           model: res.model,
           source: 'api',
-          at: new Date().toISOString().slice(0, 10),
+          at: kstToday(),
         },
       });
       showToast('공사 후 예상 사진을 만들었습니다');

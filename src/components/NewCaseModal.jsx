@@ -317,7 +317,13 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             }
             applyAi(ai.data, typed);
           })
-          .catch(() => {});
+          .catch(() => {
+            // 라운드241: 예외로 끝나도 무음이면 부모님은 정밀 분석이 된 줄 안다
+            const now3 = fieldsRef.current;
+            if (now3.open && now3.step === 'result') {
+              setSceneNote('AI 정밀 분석은 실패했어요 — 지금 결과는 로컬 규칙 분류입니다. 한 번 더 눌러 보세요.');
+            }
+          });
       }
     } catch (e) {
       // 영어 라이브러리 오류문을 부모님께 그대로 보여주지 않는다
@@ -630,7 +636,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           ) : null}
 
           {sceneNote ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
+            <p role="status" className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
               <ScanText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
               <span>{sceneNote}</span>
             </p>
@@ -652,7 +658,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           ) : null}
 
           {progress ? (
-            <div className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-bold text-blue-800">
+            <div role="status" className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-bold text-blue-800">
               <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> {progress}
             </div>
           ) : null}
@@ -721,7 +727,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           {customerFields}
 
           {sceneNote ? (
-            <p className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
+            <p role="status" className="flex items-start gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold leading-5 text-ink-2">
               <ScanText className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
               <span>{sceneNote}</span>
             </p>

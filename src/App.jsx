@@ -23,6 +23,7 @@ import { clearShareHash, decodeShare, normalizeAgencyFeeRate, readShareHash, rea
 import { decodeKeyLink, readKeyHash } from './lib/keyShare.js';
 import { navSnapshot, parseNavSnapshot } from './lib/navHistory.js';
 import { toastDurationMs } from './lib/toastTone.js';
+import { kstToday } from './lib/date.js';
 
 export default function App() {
   const [state, setState] = useState(() => loadState());
@@ -222,7 +223,7 @@ export default function App() {
       cases: prev.cases.map((c) => {
         if (c.id !== id) return c;
         const next = mergeCasePatch(c, patch);
-        return { ...next, updatedAt: new Date().toISOString().slice(0, 10) };
+        return { ...next, updatedAt: kstToday() };
       }),
     }));
   }, []);
@@ -265,7 +266,7 @@ export default function App() {
         ...prev,
         cases: prev.cases.filter((c) => c.id !== id),
         // 삭제 기록 — 다른 폰 백업을 합칠 때 지운 현장이 되살아나지 않게 (라운드76)
-        deletedCases: [...(prev.deletedCases || []).filter((x) => x.id !== id), { id, at: new Date().toISOString().slice(0, 10) }].slice(-200),
+        deletedCases: [...(prev.deletedCases || []).filter((x) => x.id !== id), { id, at: kstToday() }].slice(-200),
       }));
       if (id === activeId) {
         setScreen('home');
@@ -369,13 +370,9 @@ export default function App() {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <div
-              className={
-                'truncate text-[0.9375rem] font-bold tracking-tight text-ink'
-              }
-            >
+            <h1 className="truncate text-[0.9375rem] font-bold tracking-tight text-ink">
               {screen === 'case' ? activeCase?.title || '현장' : screen === 'bids' ? '관공서 일감' : 'AI 현장 매니저'}
-            </div>
+            </h1>
             {(
             <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink-3">
 

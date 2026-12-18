@@ -21,6 +21,7 @@ import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast } from '../../lib/image.js';
 import { copyGuardedText, copyVendorText } from '../../lib/clipboard.js';
 import { useSurveyGuide } from '../../lib/useSurveyGuide.js';
+import { kstToday } from '../../lib/date.js';
 import {
   BigButton,
   Card,
@@ -198,7 +199,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
             value={called.draft}
             onChange={(e) => called.commit(e.target.value)}
             onBlur={() => called.settle()}
-            className="num w-full min-w-0 border-b-2 border-slate-200 bg-transparent pb-1 text-right text-[1.875rem] font-black leading-none tracking-tight text-ink outline-none placeholder:text-slate-500 focus:border-brand"
+            className="num min-h-12 w-full min-w-0 border-b-2 border-slate-200 bg-transparent pb-1 text-right text-[1.875rem] font-black leading-none tracking-tight text-ink outline-none placeholder:text-slate-500 focus:border-brand"
             placeholder={String(called.appPrice)}
           />
           <span className="shrink-0 pb-1.5 text-sm font-medium text-ink-3">만원</span>
@@ -568,7 +569,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                           days: 0,
                           photo: false,
                           agreed: false,
-                          at: new Date().toISOString().slice(0, 10),
+                          at: kstToday(),
                           before,
                           after: before + amount,
                           source: 'quick',

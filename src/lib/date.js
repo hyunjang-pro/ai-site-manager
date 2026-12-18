@@ -15,6 +15,12 @@ export function kstToday() {
   return ISO_FMT.format(new Date());
 }
 
+// 임의 시각의 한국 날짜 (라운드243: 기록 날짜를 UTC로 찍으면 새벽 0~9시에 어제로 남는다)
+export function kstDateOf(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  return Number.isNaN(d.getTime()) ? kstToday() : ISO_FMT.format(d);
+}
+
 // 'YYYY-MM-DD' → UTC 자정 타임스탬프. 형식이 틀리거나 없는 날짜(2월 30일 등)면 null.
 function parseISO(iso) {
   const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);

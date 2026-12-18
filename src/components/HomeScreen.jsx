@@ -250,7 +250,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
                     frozen: measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS),
                     cases,
                     funnelRows: Array.isArray(funnelRows) ? funnelRows : [],
-                    at: new Date().toISOString().slice(0, 10),
+                    at: kstToday(),
                   });
                   copyText(report, showToast, '지표 3층 보고를 복사했습니다 (내부 전용)');
                 }}
@@ -671,7 +671,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDup
                 placeholder={String(Math.round(calc.paid))}
                 onChange={(e) => { setPaidText(e.target.value); setPaidMsg(''); }}
                 aria-label="실제로 받은 돈"
-                className="num mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-bold text-ink outline-none focus:border-brand focus:bg-white"
+                className="num mt-1 min-h-12 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-base font-bold text-ink outline-none focus:border-brand focus:bg-white"
               />
             </label>
             <button
@@ -692,7 +692,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDup
             >
               이 금액으로 맞추기
             </button>
-            {paidMsg ? <p className="mt-1.5 text-xs font-semibold leading-5 text-amber-800">{paidMsg}</p> : null}
+            {paidMsg ? <p role="status" className="mt-1.5 text-xs font-semibold leading-5 text-amber-800">{paidMsg}</p> : null}
             <p className="mt-1 text-xs font-medium text-ink-3">
               총 {Math.round(calc.finalPrice).toLocaleString('ko-KR')}만 중 받은 돈 {Math.round(calc.paid).toLocaleString('ko-KR')}만 · 남은 돈{' '}
               <b className="text-rose-600">{Math.round(calc.remaining).toLocaleString('ko-KR')}만</b>

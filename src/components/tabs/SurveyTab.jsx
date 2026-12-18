@@ -20,6 +20,7 @@ import { constructionPatch, applicableBathroomIncludes, bathroomIncludeLabel, sh
 import { kitchenDemoOnly } from '../../lib/scope.js';
 import { SURVEY_QUICK_EXTRAS, addQuickExtra } from '../../lib/surveyQuick.js';
 import { SITE_CONDITION_TRADES } from '../../lib/identifyAxes.js';
+import { kstToday } from '../../lib/date.js';
 import {
   AlertCard,
   BigButton,
@@ -625,7 +626,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
         days: Number(days) || 0,
         photo,
         agreed: false,
-        at: new Date().toISOString().slice(0, 10),
+        at: kstToday(),
         before,
         after: Math.max(0, before + sign * amountNum),
         source: 'quick',
@@ -657,7 +658,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
         days: a.days || 0,
         photo: hasPhotos,
         agreed: false,
-        at: new Date().toISOString().slice(0, 10),
+        at: kstToday(),
         before: running,
         after: running + signed,
         source: provided ? 'gemini' : 'survey-auto',

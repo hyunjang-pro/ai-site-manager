@@ -15,6 +15,7 @@ import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, splitR
 import { computeEstimate } from '../lib/pricing.js';
 import { BigButton, ConfirmSheet, Details, Field, Fold, Modal, Segmented, Select, SmallButton, TextInput, Toggle, cx } from './ui.jsx';
 import MergePanel from './MergePanel.jsx';
+import { kstToday } from '../lib/date.js';
 
 const GROUP_ICON = {
   '인건비 — 철거·기본 인부': HardHat,
@@ -100,7 +101,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
     const blob = new Blob([JSON.stringify(buildBackup(state, supplier), null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `현장장부-불러오기전-백업-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `현장장부-불러오기전-백업-${kstToday()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -663,7 +664,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
           const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
-          a.download = `현장장부-백업-${new Date().toISOString().slice(0, 10)}.json`;
+          a.download = `현장장부-백업-${kstToday()}.json`;
           a.click();
           URL.revokeObjectURL(a.href);
           setExportAsk(false);
