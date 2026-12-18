@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Wand2 } from 'lucide-react';
 import { BATHROOM_METHODS, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
 import { classifyRequest, summarizeRequest, autoCaseTitle, tradeCandidates } from '../../lib/classify.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
@@ -9,6 +9,9 @@ import {
   Card,
   CheckRow,
   ConfirmSheet,
+  DeleteButton,
+  DeleteIconButton,
+  JumpCard,
   Details,
   Field,
   Pill,
@@ -335,8 +338,15 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
 
   return (
     <div className="space-y-4">
+      {/* 라운드203: 고객 정보·전화가 긴 공종 입력 아래 묻히지 않게 바로가기 */}
+      <JumpCard items={[
+        { id: 'info-input', label: '받은 내용' },
+        { id: 'info-trade', label: '공종·규모' },
+        { id: 'info-client', label: '고객·전화' },
+      ]} />
       {/* 1. 받은 내용 */}
       <SectionCard
+        id="info-input"
         num="1"
         title="받은 내용"
         subtitle="숨고 요청서·카톡·메모를 그대로 붙여넣거나 사진으로 올리세요. 글자가 있으면 공종·규모를 알아서 잡습니다."
@@ -487,14 +497,11 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                       {PHOTO_PHASE_LABEL[p.phase || ''] || '현장'} ⇄
                     </button>
                   )}
-                  <button
-                    type="button"
-                    aria-label={p.kind === 'screenshot' ? '캡처 사진 삭제' : '현장 사진 삭제'}
+                  <DeleteIconButton
+                    label={p.kind === 'screenshot' ? '캡처 사진 삭제' : '현장 사진 삭제'}
                     onClick={() => update({ photos: c.photos.filter((_, idx) => idx !== i) })}
-                    className="absolute right-1 top-1 flex h-12 w-12 items-center justify-center rounded-lg bg-white/90 text-rose-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    className="absolute right-1 top-1"
+                  />
                 </div>
               ))}
             </div>
@@ -538,6 +545,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
 
       {/* 2. 공종·규모 */}
       <SectionCard
+        id="info-trade"
         num="2"
         title="공종·규모"
         subtitle="자동으로 잡힌 값입니다. 다르면 눌러서 바꾸세요."
@@ -1060,7 +1068,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
       ) : null}
 
       {/* 3. 고객 정보 */}
-      <SectionCard num={customMode ? "5" : "3"} title="고객 정보" subtitle="견적서·안내 문자에 들어갈 이름과 현장 주소입니다.">
+      <SectionCard id="info-client" num={customMode ? "5" : "3"} title="고객 정보" subtitle="견적서·안내 문자에 들어갈 이름과 현장 주소입니다.">
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label="고객 이름">
@@ -1116,7 +1124,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
             {normalizeContactLog(c.contactLog).slice(-5).reverse().map((x) => (
               <div key={x.id} className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
                 <p className="min-w-0 text-xs font-semibold leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind}{x.memo ? ` — ${x.memo}` : ''}</p>
-                <button type="button" aria-label="연락 기록 지우기" onClick={() => update({ contactLog: removeContactEntry(c.contactLog, x.id) })} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">지우기</button>
+                <DeleteButton label="연락 기록 삭제" onClick={() => update({ contactLog: removeContactEntry(c.contactLog, x.id) })} />
               </div>
             ))}
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1149,7 +1157,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                   <p className={cx('min-w-0 flex-1 text-xs font-semibold leading-5', overdue ? 'font-bold text-rose-700' : 'text-ink-2')}>
                     {x.date ? korDateLabel(x.date) : '날짜 없음'}{x.time ? ` ${x.time}` : ''} · {x.kind}{x.memo ? ` — ${x.memo}` : ''}{overdue ? ' · 지난 약속' : isToday ? ' · 오늘' : ''}
                   </p>
-                  <button type="button" aria-label="방문 예약 지우기" onClick={() => update({ visitLog: removeVisitEntry(c.visitLog, x.id) })} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">지우기</button>
+                  <DeleteButton label="방문 예약 삭제" onClick={() => update({ visitLog: removeVisitEntry(c.visitLog, x.id) })} />
                 </div>
               );
             })}
@@ -1203,7 +1211,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 <button type="button" aria-label={x.converted ? '계약 표시 취소' : '계약으로 이어짐 표시'} onClick={() => update({ referralLog: toggleReferralConverted(c.referralLog, x.id) })}
                   className={cx('flex min-h-12 shrink-0 items-center rounded-lg px-2 text-xs font-bold', x.converted ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-ink-2')}>{x.converted ? '계약됨' : '계약?'}</button>
                 <p className="min-w-0 flex-1 text-xs font-semibold leading-5 text-ink-2">{x.date ? korDateLabel(x.date) : '날짜 없음'} · {x.kind} — {x.memo}</p>
-                <button type="button" aria-label="소개 기록 지우기" onClick={() => update({ referralLog: removeReferralEntry(c.referralLog, x.id) })} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">지우기</button>
+                <DeleteButton label="소개 기록 삭제" onClick={() => update({ referralLog: removeReferralEntry(c.referralLog, x.id) })} />
               </div>
             ))}
             <div className="mt-2 flex flex-wrap gap-1.5">

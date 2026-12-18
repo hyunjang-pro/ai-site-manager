@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Camera, Check, Copy, Info, Landmark, Plus, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Copy, Info, Landmark, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { TRADES, hasInteriorStyle } from '../../lib/constants.js';
 import { DESIGN_PRESETS } from '../../lib/design.js';
 import { gradeChangeLabel, gradeChangeReason } from '../../lib/changelog.js';
@@ -25,8 +25,10 @@ import {
   BigButton,
   Card,
   CheckRow,
+  DeleteIconButton,
   Details,
   Field,
+  JumpCard,
   Fold,
   Hero,
   Metric,
@@ -120,6 +122,11 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
     <div className="space-y-4">
       {/* 판단 배너는 4단계에만 둔다 (라운드9) — 2단계는 금액 정해 보내기, 4단계는 판단하기 */}
 
+      <JumpCard items={[
+        { id: 'estimate-price', label: '부를 금액' },
+        { id: 'estimate-costs', label: '부대비용·항목' },
+        { id: 'estimate-send', label: '견적 글 복사' },
+      ]} />
       {calc.trade === 'waste' ? <WasteVehicleSwitch c={c} update={update} showToast={showToast} /> : null}
       <CheckCard c={c} calc={calc} update={update} onGoInfo={onGoInfo} showToast={showToast} />
 
@@ -179,7 +186,7 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
 
 
       {/* 내가 부를 가견적 — 숨고·카톡에 보낼 금액. 4단계 '내가 부른 금액'과 같은 값 */}
-      <Card className="p-3.5">
+      <Card id="estimate-price" className="scroll-mt-24 p-3.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-base font-bold text-ink">내가 부를 금액 정하기</p>
           <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-2xs font-semibold text-brand-strong">{isSoomgo ? '숨고·카톡에 보낼 금액' : '카톡·문자로 보낼 금액'}</span>
@@ -227,8 +234,15 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         </p>
       </Card>
 
+      {/* 라운드202: 부대비용·항목 편집을 복사보다 먼저 — 복사한 뒤 금액을 바꾸면
+          손님에게 보낸 글과 장부 금액이 어긋나는 사고를 막는다 */}
+      <div id="estimate-costs" className="scroll-mt-24 space-y-4">
+        <SiteCostCard verify={verify} c={c} update={update} showToast={showToast} />
+        <LineEditor c={c} update={update} calc={calc} showToast={showToast} />
+      </div>
+
       {/* 견적 발송 보낼 글 — 숨고 요청서면 숨고용, 일반 문의면 고객님/사장님 호칭으로 */}
-      <Card className="p-3.5" data-testid="quote-msg-card">
+      <Card id="estimate-send" className="scroll-mt-24 p-3.5" data-testid="quote-msg-card">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-base font-bold text-ink">{msgTitle}</p>
@@ -261,10 +275,6 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
         </BigButton>
         <p className="mt-1.5 text-xs font-medium leading-5 text-ink-3">손님에게 보이는 글입니다 — 원가·남는 돈·소개비는 넣지 않습니다. 복사한 뒤 카톡·문자에 붙여넣으세요. 다른 손님 글은 6단계 문서에 모아 두었습니다.</p>
       </Card>
-
-      {/* 부대비용 포함 여부 + 추가 작업 — 보내기 전에 여기서 정한다 */}
-      <SiteCostCard verify={verify} c={c} update={update} showToast={showToast} />
-      <LineEditor c={c} update={update} calc={calc} showToast={showToast} />
 
       {calc.isBid ? (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900 ring-1 ring-amber-200">
@@ -635,14 +645,11 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                 {(c.design?.refPhotos || []).map((ph, i) => (
                   <div key={i} className="relative overflow-hidden rounded-lg bg-slate-100">
                     <img src={ph.dataUrl} alt={ph.name || '참고'} className="h-16 w-full object-cover" />
-                    <button
-                      type="button"
-                      aria-label="참고 사진 삭제"
+                    <DeleteIconButton
+                      label="참고 사진 삭제"
                       onClick={() => update({ design: { ...(c.design || {}), refPhotos: (c.design.refPhotos || []).filter((_, idx) => idx !== i) } })}
-                      className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded bg-white/90 text-rose-600"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                      className="absolute right-0.5 top-0.5"
+                    />
                   </div>
                 ))}
               </div>

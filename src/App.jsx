@@ -16,7 +16,6 @@ import { Toast, cx } from './components/ui.jsx';
 import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch, duplicateCase } from './lib/storage.js';
 import { detectExternalChange, storageUsage } from './lib/storageSync.js';
 import { STORAGE_KEY } from './lib/constants.js';
-import { BIDS, bidStats, bidToCase } from './lib/bids.js';
 import { setGeminiKey } from './lib/geminiKey.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
 import { getSupplier, saveSupplier } from './lib/supplier.js';
@@ -97,7 +96,16 @@ export default function App() {
   useEffect(() => {
     if (readKeyHash()) clearShareHash();
   }, []);
-  const bidInfo = useMemo(() => bidStats(BIDS), []);
+  // 라운드204: 공고 데이터(72KB)는 초기 번들에서 빼고 홈 건수만 늦게 불러온다.
+  // 불러오기 전에는 null — '공고 없음'으로 거짓 표시하지 않는다.
+  const [bidInfo, setBidInfo] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    import('./lib/bids.js')
+      .then((m) => { if (alive) setBidInfo(m.bidStats(m.BIDS)); })
+      .catch(() => { if (alive) setBidInfo({ open: 0, soon: 0 }); });
+    return () => { alive = false; };
+  }, []);
 
   // 주소창의 #share= 를 읽어 두고(아직 잠겨 있으면 풀릴 때까지 보관) 해시는 지운다
   useEffect(() => {
@@ -233,7 +241,8 @@ export default function App() {
   );
 
   const handleImportBid = useCallback(
-    (bid) => {
+    async (bid) => {
+      const { bidToCase } = await import('./lib/bids.js');
       const patch = bidToCase(bid, state.settings.rates);
       const created = { ...newCase(patch.trade, state.settings.rates), ...patch, agencyFeeRate: state.settings.agencyFeeRate ?? 10 };
       setState((prev) => ({ ...prev, cases: [created, ...prev.cases] }));
@@ -487,7 +496,7 @@ export default function App() {
           onDuplicate={handleDuplicate}
           showToast={showToast}
           savedAt={savedAt}
-          bids={{ open: bidInfo.open, soon: bidInfo.soon }}
+          bids={bidInfo ? { open: bidInfo.open, soon: bidInfo.soon } : null}
           onOpenBids={() => setScreen('bids')}
           settings={state.settings}
           onOpenSettings={() => setSettingsOpen(true)}

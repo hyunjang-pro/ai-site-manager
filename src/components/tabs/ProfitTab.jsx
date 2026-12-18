@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Info, TrendingDown, Wallet } from 'lucide-react';
 import { won } from '../../lib/pricing.js';
-import { BigButton, Card, ConfirmSheet, Details, Field, Metric, Money, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, WarningBox, cx } from '../ui.jsx';
+import { BigButton, Card, ConfirmSheet, DeleteButton, JumpCard, Details, Field, Metric, Money, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, WarningBox, cx } from '../ui.jsx';
 import { copyGuardedText } from '../../lib/clipboard.js';
 import { ratesOf } from '../../lib/rates.js';
 import { resolveSurvey } from '../../lib/site.js';
@@ -137,8 +137,7 @@ function CompetitorCard({ c, update, calc, showToast }) {
               {r.company}{r.amountMan > 0 ? ` · ${Math.round(r.amountMan).toLocaleString('ko-KR')}만원` : ' · 금액 미기록'}
               <span className="block text-xs font-medium text-ink-3">{r.date ? korDateLabel(r.date) : '날짜 없음'}{r.scopeMemo ? ` · 범위: ${r.scopeMemo}` : ' · 범위 미확인 — 비교 주의'}</span>
             </p>
-            <button type="button" aria-label="경쟁 견적 기록 삭제" onClick={() => update({ competitorQuotes: removeCompetitorQuote(c.competitorQuotes, r.id) })}
-              className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+            <DeleteButton label="경쟁 견적 기록 삭제" onClick={() => update({ competitorQuotes: removeCompetitorQuote(c.competitorQuotes, r.id) })} />
           </div>
         ))}
         {!rows.length ? <p className="text-xs font-medium text-ink-3">아직 경쟁 견적 기록이 없습니다. 손님이 다른 업체 금액을 말하면 적어 두세요.</p> : null}
@@ -355,10 +354,15 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
 
   return (
     <div className="space-y-4">
+      <JumpCard items={[
+        { id: 'profit-amount', label: '금액 판단' },
+        { id: 'profit-payments', label: '입금 기록' },
+        { id: 'profit-nego', label: '깎자고 할 때' },
+      ]} />
       <SignalBanner signal={aiSignalOf(c.aiSurveySignal, calc, c) || aiSignalOf(c.aiAnalysis, calc, c) || finalSignal(calc, c)} caption="금액 판단은 여기서 합니다. 아래 ± 버튼으로 바로 바꿔 보세요." />
       {/* 안전빵 근거 (라운드51) — 원가 합산·목표 마진·안전선·위험 요인을 한눈에 */}
       {calc.safetyExplain ? (
-        <SectionCard title={`왜 이 금액이 안전빵인가요 · ${calc.estimateStage?.label || ''}`} subtitle={calc.safetyMessage}>
+        <SectionCard fold title={`왜 이 금액이 안전빵인가요 · ${calc.estimateStage?.label || ''}`} subtitle={calc.safetyMessage}>
           <div className="space-y-2 text-sm leading-6 text-ink-2">
             <p>원가 합산 <b className="text-ink">{calc.safetyExplain.cost.toLocaleString('ko-KR')}만원</b>
               {' '}(인건비 {calc.safetyExplain.axis.labor.toLocaleString('ko-KR')} · 자재 {calc.safetyExplain.axis.material.toLocaleString('ko-KR')} · 폐기물 {calc.safetyExplain.axis.waste.toLocaleString('ko-KR')} · 장비 {calc.safetyExplain.axis.equip.toLocaleString('ko-KR')})</p>
@@ -375,7 +379,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
         </SectionCard>
       ) : null}
       {/* ① 최종 금액 — 4단계의 기준 금액. 바꾸면 순익·수금·홈 카드·견적서가 같이 바뀐다 */}
-      <Card className="overflow-hidden p-0 ring-2 ring-brand/30">
+      <Card id="profit-amount" className="scroll-mt-24 overflow-hidden p-0 ring-2 ring-brand/30">
         <div className="flex items-center justify-between gap-2 bg-brand-soft px-4 pb-2 pt-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-brand-strong">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-2xs font-bold text-white">1</span>
@@ -494,13 +498,13 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
       </Card>
 
       {/* 보통 시세 안내 — 최종 금액을 정하기 전에 '이 정도가 보통'을 확인한다 */}
-      <SectionCard title="입금 기록 · 받을 돈" subtitle={`받은 돈 ${Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 돈 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원`}>
+      <SectionCard id="profit-payments" title="입금 기록 · 받을 돈" subtitle={`받은 돈 ${Math.round(calc.paid).toLocaleString('ko-KR')}만원 · 남은 돈 ${Math.round(calc.remaining).toLocaleString('ko-KR')}만원`}>
         <PaymentLedger c={c} update={update} calc={calc} showToast={showToast} />
       </SectionCard>
 
       <CompetitorCard c={c} update={update} calc={calc} showToast={showToast} />
 
-      <SectionCard num="3" title="③ 손님이 깎자고 할 때" subtitle="숫자를 바꾸면 남는 돈이 바로 바뀝니다. 가격만 깎지 말고 범위·자재로 맞추세요.">
+      <SectionCard id="profit-nego" num="3" title="③ 손님이 깎자고 할 때" subtitle="숫자를 바꾸면 남는 돈이 바로 바뀝니다. 가격만 깎지 말고 범위·자재로 맞추세요.">
         <div className="space-y-3">
           <Field label="손님이 부른 금액 (만원)">
             <TextInput

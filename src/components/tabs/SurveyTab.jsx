@@ -25,7 +25,9 @@ import {
   BigButton,
   Card,
   CheckRow,
+  DeleteButton,
   Details,
+  JumpCard,
   Field,
   Fold,
   Pill,
@@ -50,6 +52,11 @@ export default function SurveyTab({ c, update, calc, showToast }) {
 
   return (
     <div className="space-y-4">
+      <JumpCard items={[
+        { id: 'survey-identify', label: '현장 식별' },
+        { id: 'survey-memo', label: '답사 메모' },
+        { id: 'survey-check', label: '현장 점검' },
+      ]} />
       <SiteIdentifyCard c={c} update={update} calc={calc} showToast={showToast} />
 
       <ChangeQuick c={c} update={update} calc={calc} showToast={showToast} />
@@ -57,6 +64,7 @@ export default function SurveyTab({ c, update, calc, showToast }) {
       <SurveyGuideCard c={c} update={update} calc={calc} />
 
       <Fold
+        id="survey-check"
         label="현장 점검 (운반·현장 확인·폐기물)"
         hint="층수·엘리베이터·폐기물만 확인하면 됩니다"
         badge={<Pill tone={calc.lifting.warnings.length ? 'warn' : 'ok'}>{calc.lifting.warnings.length ? '확인 필요' : '기본'}</Pill>}
@@ -266,7 +274,7 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
   const ordered = [...rows].sort((a, b) => Number(a.answered) - Number(b.answered));
   const doneCount = rows.filter((r) => r.answered).length;
   return (
-    <SectionCard title="현장 식별 — 여기서 확정해요" subtitle={calc.estimateStage?.note}>
+    <SectionCard id="survey-identify" title="현장 식별 — 여기서 확정해요" subtitle={calc.estimateStage?.note}>
       <div className="space-y-4">
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-base font-semibold leading-7 text-ink-2">
           {calc.estimateStage?.label} · 지금 금액 {Math.round(calc.clientPrice).toLocaleString('ko-KR')}만원
@@ -736,6 +744,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
 
   return (
     <SectionCard
+      id="survey-memo"
       num="1"
       title="답사 메모·사진"
       subtitle={`글·사진만 넣으면 항목·금액·일정을 앱이 잡습니다. 예) ${
@@ -1417,9 +1426,7 @@ function CustomChecklist({ c, update, showToast }) {
                 ) : (
                   <span className="shrink-0 text-sm font-medium text-ink-3">{it.amount ? `+${it.amount}만` : '0만'}</span>
                 )}
-                <button type="button" aria-label={`${it.label} 항목 지우기`} onClick={() => removeItem(it)} className="flex min-h-12 shrink-0 items-center rounded-lg px-2 text-2xs font-semibold text-rose-700">
-                  지우기
-                </button>
+                <DeleteButton label={`${it.label} 항목 삭제`} onClick={() => removeItem(it)} />
               </div>
             </div>
           );

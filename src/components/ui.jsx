@@ -16,6 +16,7 @@ import {
   PaintBucket,
   Paintbrush,
   PenLine,
+  Trash2,
   Truck,
   Users,
   Wrench,
@@ -232,6 +233,48 @@ export function DeleteButton({ label = '기록 삭제', onClick }) {
     >
       {armed ? '정말 삭제?' : '삭제'}
     </button>
+  );
+}
+
+/* 사진 위 삭제 — 48px 터치 + 2단계 확인 (라운드201).
+   증거 사진·참고 사진이 한 번 잘못 눌러 사라지지 않게 한다. */
+export function DeleteIconButton({ label = '사진 삭제', onClick, className = '' }) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const press = () => {
+    if (armed) { window.clearTimeout(timer.current); setArmed(false); onClick?.(); return; }
+    setArmed(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setArmed(false), 3500);
+  };
+  return (
+    <button type="button" onClick={press}
+      aria-label={armed ? `${label} — 정말 삭제하려면 다시 누르세요` : label}
+      className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg px-2 text-sm font-bold',
+        armed ? 'bg-rose-600 text-white' : 'bg-white/90 text-rose-600', className)}>
+      {armed ? '정말 삭제?' : <Trash2 className="h-4 w-4" />}
+    </button>
+  );
+}
+
+/* ── 탭 핵심 바로가기 (라운드203) — 접힌 묶음은 열어 주고 이동 ── */
+export function jumpToId(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el.tagName === 'DETAILS') el.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+export function JumpCard({ items }) {
+  return (
+    <Card className="p-3.5 no-print">
+      <p className="text-sm font-bold text-ink">자주 쓰는 것 바로 가기</p>
+      <div className={cx('mt-2 grid gap-2', items.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+        {items.map((it) => (
+          <SmallButton key={it.id} className="w-full" onClick={() => jumpToId(it.id)}>{it.label}</SmallButton>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -570,11 +613,41 @@ export function Toast({ message }) {
   );
 }
 
+/* 모달 접근성 (라운드205): Esc 닫기·배경 스크롤 잠금·첫 포커스·닫은 뒤 포커스 복귀.
+   중첩 모달에서도 잠금이 풀리지 않게 개수를 센다. */
+let modalLockCount = 0;
+function useModalA11y(open, onClose) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const prevFocus = document.activeElement;
+    modalLockCount += 1;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    document.addEventListener('keydown', onKey);
+    const t = window.setTimeout(() => {
+      const el = ref.current?.querySelector('[data-autofocus]') || ref.current?.querySelector('button, input, textarea, select, a[href]');
+      el?.focus?.();
+    }, 30);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener('keydown', onKey);
+      modalLockCount = Math.max(0, modalLockCount - 1);
+      if (modalLockCount === 0) document.body.style.overflow = prevOverflow;
+      if (prevFocus && document.contains(prevFocus)) prevFocus.focus?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return ref;
+}
+
 export function Modal({ open, onClose, title, children, footer, subtitle, onBack, backLabel = '뒤로', hideBack = false }) {
+  const dialogRef = useModalA11y(open, onClose);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/50 backdrop-blur-[2px] sm:items-center sm:p-6 no-print">
-      <div role="dialog" aria-modal="true" aria-label={title} className="animate-rise modal-sheet flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-float sm:max-h-[88dvh] sm:rounded-3xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="animate-rise modal-sheet flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-float sm:max-h-[88dvh] sm:rounded-3xl">
         {/* 상단 바 — 스크롤해도 절대 가려지지 않는다 */}
         <div className="modal-top flex shrink-0 items-center gap-2 border-b border-slate-200/70 bg-white/95 px-3 py-2.5 backdrop-blur">
           {hideBack ? null : (
@@ -659,9 +732,10 @@ export function AlertCard({ tone = 'warn', title, children, icon: Icon = AlertTr
 
 /* ── 자체 확인 시트 — window.confirm 대체. 큰 글자, 56px 버튼, 위험 동작 분리 ── */
 export function ConfirmSheet({ open, title, body, confirmLabel = '그대로 하기', cancelLabel = '그만두기', danger = false, onConfirm, onClose }) {
+  const dialogRef = useModalA11y(open, onClose);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-900/50 no-print" role="alertdialog" aria-modal="true" aria-label={title}>
+    <div ref={dialogRef} className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-900/50 no-print" role="alertdialog" aria-modal="true" aria-label={title}>
       <div className="animate-rise w-full max-w-lg rounded-t-3xl bg-white px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-5 shadow-float">
         <p className="text-lg font-bold leading-7 text-ink">{title}</p>
         {body ? <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium leading-6 text-ink-2">{body}</p> : null}
@@ -669,7 +743,7 @@ export function ConfirmSheet({ open, title, body, confirmLabel = '그대로 하�
           <BigButton variant={danger ? 'danger' : 'primary'} className="w-full" onClick={onConfirm}>
             {confirmLabel}
           </BigButton>
-          <BigButton variant="ghost" className="w-full" onClick={onClose}>
+          <BigButton variant="ghost" className="w-full" onClick={onClose} data-autofocus>
             {cancelLabel}
           </BigButton>
         </div>

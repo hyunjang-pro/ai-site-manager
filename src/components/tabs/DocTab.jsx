@@ -4,7 +4,7 @@ import { TRADES, hasScope, workTypeLabel } from '../../lib/constants.js';
 import { tradeShortOf } from '../../lib/docs.js';
 import { buildQuote, buildSubsidySheet, contentCertDraft, constructionNotice, constructionNoticeText, changeMessage, dispatchMessage, docGate, estimateSms, neighborMessage, quoteText, subsidyNotice, subsidySheetText, tileWalkNotice, waterproofNotice, contractText } from '../../lib/docs.js';
 import { subsidyInfo, SUBSIDY_DOCS } from '../../lib/subsidy.js';
-import { BigButton, Card, ConfirmSheet, Details, Field, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, cx } from '../ui.jsx';
+import { BigButton, Card, ConfirmSheet, Details, Field, JumpCard, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, cx } from '../ui.jsx';
 import { copyGuardedText, shareGuardedText } from '../../lib/clipboard.js';
 import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import { getSupplier, saveSupplier } from '../../lib/supplier.js';
@@ -95,6 +95,11 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
 
   return (
     <div className="space-y-4">
+      <JumpCard items={[
+        { id: 'doc-send', label: '견적 보내기' },
+        { id: 'doc-preview', label: '미리보기' },
+        { id: 'doc-sent', label: '보낸 기록' },
+      ]} />
       <SectionCard num="1" title="어떤 견적으로 보낼까요?" subtitle="확인 전이면 가견적으로, 현장 확인이 끝났으면 최종 견적으로 보내세요." className="no-print">
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => update({ finalQuote: false })} className={cx('min-h-14 rounded-xl border px-2 text-base font-bold', !c.finalQuote ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700')}>확인 전 가견적</button>
@@ -199,7 +204,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         </Details>
       </SectionCard>
 
-      <SectionCard fold title="보낸 견적 기록" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새로 보내 기록하세요.">
+      <SectionCard fold id="doc-sent" title="보낸 견적 기록" subtitle="보낸 견적은 고칠 수 없습니다. 바꾸면 새로 보내 기록하세요.">
         <div className="space-y-2">
           {versions.length ? versions.slice().reverse().map((v) => (
             <div key={`${v.no}-${v.issuedAt || ''}`} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
@@ -221,7 +226,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
           />
         </div>
       </SectionCard>
-      <Card className="p-4 no-print">
+      <Card id="doc-send" className="scroll-mt-24 p-4 no-print">
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/60 p-1">
           {views.map((v) => (
             <button
@@ -285,6 +290,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       </Card>
 
 
+      <span id="doc-preview" className="block scroll-mt-24" />
       {/* 견적서 미리보기 */}
       {activeView === 'notice' ? (
         <NoticeSheet notice={notice} showToast={showToast} text={noticeTextOut} gate={bodyGate} />

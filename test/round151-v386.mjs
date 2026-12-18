@@ -75,7 +75,7 @@ const mk = (text) => {
 // ── 154 현장 메모·할 일 — 삭제·중복·복제 잔여 ──
 {
   const survey = src('../src/components/tabs/SurveyTab.jsx');
-  ok(/removeItem/.test(survey) && /항목 지우기/.test(survey), '154 맞춤 체크 항목 삭제 가능 (이전엔 삭제 불가)');
+  ok(/removeItem/.test(survey) && /항목 삭제/  /* 라운드201: 2단계 확인 DeleteButton으로 교체 */.test(survey), '154 맞춤 체크 항목 삭제 가능 (이전엔 삭제 불가)');
   ok(/같은 제목의 항목이 이미 있어요/.test(survey), '154 같은 제목 중복 추가 차단 (금액 두 줄 방지)');
   ok(/parseManwonInput\(amount\.trim\(\)\)/.test(survey), '154 예상 추가금 억천 표기 파싱 (15만원→0 방지)');
   const c = mk('안동 24평 아파트 도배 장판 해주세요 실크벽지로요');

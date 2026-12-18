@@ -54,7 +54,7 @@ function monthKey(dateStr) {
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
 }
 
-export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, onDuplicate, savedAt, showToast, bids = { open: 0, soon: 0 }, onOpenBids, settings, onOpenSettings }) {
+export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, onDuplicate, savedAt, showToast, bids = null, onOpenBids, settings, onOpenSettings }) {
   const [view, setView] = useState('active');
   const [stageFilter, setStageFilter] = useState(null);
   const [region, setRegion] = useState('전체');
@@ -286,11 +286,11 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
             <span className="flex items-center gap-1.5 text-[0.9375rem] font-bold text-ink">
               관공서 일감
               <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-semibold text-rose-600">
-                {bids.soon > 0 ? `5일 안에 마감 ${bids.soon}건` : bids.open > 0 ? `접수 중 ${bids.open}건` : '지금 접수 중인 공고 없음'}
+                {!bids ? '공고 확인 중…' : bids.soon > 0 ? `5일 안에 마감 ${bids.soon}건` : bids.open > 0 ? `접수 중 ${bids.open}건` : '지금 접수 중인 공고 없음'}
               </span>
             </span>
             <span className="mt-0.5 block truncate text-xs font-medium text-ink-3">
-              안동·경북 접수 중 {bids.open}건
+              {bids ? `안동·경북 접수 중 ${bids.open}건` : '나라장터 공고를 불러오는 중입니다'}
             </span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
