@@ -401,7 +401,11 @@ export function sanitizeStoredCase(c, rates) {
   merged.agencyFeeRate = clampNum(merged.agencyFeeRate, 0, 10, 10); // 소개비 상한 10% (라운드134)
   ['customClientPrice', 'calledPrice'].forEach((k) => {
     if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
-      const n = Number(merged[k]);
+      // 라운드527: '삼백만원'·'1억2천'으로 저장된 부른 금액이 복구 때
+      // 지워져 앱 계산가로 되돌아갔다. 금액 표기는 파서로 읽는다.
+      const parsed = typeof merged[k] === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged[k])
+        ? parseManwonInput(merged[k]) : null;
+      const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(merged[k]);
       // 0·음수·비유한 호출가는 '안 부른 것'으로 되돌린다 — 0원 견적서가 나가는 경로 차단
       merged[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }

@@ -23,6 +23,12 @@ export function kindOfMemo(memo) {
 }
 
 const finiteAmount = (v) => {
+  // 라운드527: 백업·병합으로 온 입금 금액이 '100만원'·'삼백만원' 문자열이면
+  // NaN으로 버려져 받은 돈이 사라졌다. 금액 표기는 파서로 읽는다.
+  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+    const parsed = parseManwonInput(v);
+    return parsed.ok ? parsed.amount : NaN;
+  }
   const n = Number(v);
   return Number.isFinite(n) ? n : NaN;
 };

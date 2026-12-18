@@ -36,13 +36,15 @@ for (const [text, trade] of [
   ['문 교체 견적', 'carpentry'],
   ['창문 교체', 'window'], ['전등 교체', 'electric'], ['조명등 교체', 'electric'],
   ['형광등 교체', 'electric'],
-  ['에어컨 설치', 'repair'], ['곰팡이 제거', 'repair'],
+  ['곰팡이 제거', 'repair'],
   ['싱크대 문짝 교체', 'carpentry'],
 ]) {
   const { r, calc } = intake(text);
   ok(`분류 ${text}`, r.trade === trade, `${r.trade}!=${trade}`);
   ok(`규모미정 ${text}`, calc.sizeUnknown === true);
 }
+// 라운드521: 에어컨 설치도 1개 함의로 규모 확정+확인 필요 (커튼·욕실 문 전례)
+ok('에어컨 1개 함의', (() => { const { r, calc } = intake('에어컨 설치'); return r.trade === 'repair' && !calc.sizeUnknown && r.patch.needsCheck === true; })());
 // 라운드495: 욕실 문은 1개 함의로 규모 확정+확인 필요 (방문·현관문 전례, 옛 389만 과대 해소)
 ok('욕실 문 1개 함의', (() => { const { r, calc } = intake('욕실 문 교체'); return r.trade === 'carpentry' && !calc.sizeUnknown && r.patch.needsCheck === true; })());
 ok('에어컨 철거는 철거', intake('에어컨 철거').r.trade === 'demolition');

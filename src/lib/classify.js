@@ -113,7 +113,10 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 욕실 세부 범위로 남기고, 단독이면 욕실 공종으로 잡는다.
   // 라운드314: 샤워부스·욕조 단독 설치/교체도 같은 단독 모델로 연다
   const singleFixture = singleFixtureOf(text) || singleBathItemOf(text) || (trade === 'combined' ? singleFixtureOf(text, { allowOtherScopes: true }) : null);
-  if (singleFixture && ['repair', 'plumbing', 'unclassified'].includes(trade)) trade = 'bathroom';
+  // 라운드526: '드레스룸 변기'처럼 공간 접두 bare 도기는 복합으로 열려
+  // 359만이 됐다 — 품목만 말한 문장은 단독 도기다.
+  const bareFixtureText = /^\s*(?:[가-힣]{2,6}\s+)?(?:양변기|변기|세면대|세면기)\s*(?:\d+\s*개)?\s*$/.test(text);
+  if (singleFixture && (['repair', 'plumbing', 'unclassified'].includes(trade) || bareFixtureText)) trade = 'bathroom';
 
   const hints = [];
   const extraWorks = [];
@@ -2431,6 +2434,33 @@ export function classifyRequest(rawText = '', opts = {}) {
       const n = qtyAfter('발판|수건|칫솔|휴지|행주|도마');
       force('repair', n, '개소', `${item} 교체 ${n}개`,
         `${item} 교체·설치로 읽어 개수 기준으로 계산합니다 — 공간 전체 공사가 아닙니다.`, true);
+    }
+    // 521~526 공간+품목 bare 일반형 — 팬트리·창고·지하실·다락·옥상·마당·
+    // 복도·계단·사무실·상가·카페 등 공간을 하나씩 열거하는 대신, 공간명+
+    // 품목만 말한 문장은 품목 기준으로 읽는다. 미분류 174~287만·주방
+    // 358만·창호 274만·집 전체 마루 351만으로 열리던 부류 전체를 막는다.
+    else if (/^(?:[가-힣A-Za-z0-9]+\s+)?(?:천장|바닥|벽|문|난방|온수|에어컨|냉장고|세탁기|건조기|정수기|TV|티비|환풍기|유리|거울|침대|소파|식탁|책상|테이블|수납장|마루|콘센트|스위치)\s*(?:공사|시공|교체|설치)?\s*$/.test(wt.trim())
+      && !/도배|장판|타일|철거|인테리어|리모델링|올수리|폐기물|수거|벽지|유리문|파티션|거울장|TV장|티비장/.test(wt)) {
+      const item = (wt.match(/천장|바닥|벽|문|난방|온수|에어컨|냉장고|세탁기|건조기|정수기|TV|티비|환풍기|유리|거울|침대|소파|식탁|책상|테이블|수납장|마루|콘센트|스위치/i) || [''])[0];
+      const place = wt.trim().split(/\s+/)[0] === item ? '' : wt.trim().split(/\s+/)[0];
+      const label = place ? `${place} ${item}` : item;
+      if (['천장', '바닥', '벽'].includes(item)) {
+        force('repair', '', '모름', `${label} 공사`, `${label}만 공사하는 현장으로 읽었습니다 — 면적을 모르니 규모를 확인해 주세요. 공간 전체 공사가 아닙니다.`, true);
+      } else if (item === '문') {
+        force('carpentry', 1, '개소', `${label} 설치 1개`, `${label} 설치·교체로 읽어 개수 기준으로 계산합니다.`, true);
+      } else if (item === '난방') {
+        force('plumbing', '', '모름', `${label} 공사`, `${label} 공사로 읽었습니다 — 면적을 모르니 규모를 확인해 주세요.`, true);
+      } else if (item === '온수') {
+        force('plumbing', 1, '개소', `${label} 공사 1곳`, `${label} 공사로 읽어 1곳 기준으로 계산합니다 — 공간 전체 공사가 아닙니다.`, true);
+      } else if (['침대', '소파', '식탁', '책상', '테이블', '수납장'].includes(item)) {
+        force('carpentry', 1, '개소', `${item} 제작 1개`, `${item} 제작·설치로 읽어 개수 기준으로 계산합니다 — 공간 전체 공사가 아닙니다.`, true);
+      } else if (item === '마루') {
+        force('wallpaper', 4, '평', `${label} 약 4평`, `${label}만으로 읽어 약 4평으로 추정했습니다 — 집·매장 전체가 아닙니다. 실제 면적이 다르면 고쳐 주세요.`, true);
+      } else if (['콘센트', '스위치', '환풍기'].includes(item)) {
+        force('electric', 1, '개소', `${item} 교체 1개`, `${item} 교체로 읽어 개수 기준으로 계산합니다 — 공간 전체 공사가 아닙니다.`, true);
+      } else {
+        force('repair', 1, '개소', `${item} 설치 1개`, `${item} 설치·교체로 읽어 개수 기준으로 계산합니다 — 공간 전체 공사가 아닙니다.`, true);
+      }
     }
     // 328 부분 공간 도배·장판·마루 — 방 하나가 집 전체 기본값으로 열리던 과대 (317 확장)
     else if (trade === 'wallpaper' && !/전체|집\s*전부|모두|전부|철거/.test(wt)) {
