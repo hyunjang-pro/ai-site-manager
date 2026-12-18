@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Building2, CalendarClock, ExternalLink, FileDown, Filter, Landmark, ShieldCheck, ShieldOff, X } from 'lucide-react';
-import { BIDS, BIDS_META, bidPreview, bidStats, bidStatus, dLabel, daysLeft, filterBids, wonText } from '../lib/bids.js';
+import { BIDS, BIDS_META, bidPreview, bidRegionLabel, bidStats, bidStatus, dLabel, daysLeft, filterBids, wonText } from '../lib/bids.js';
 import { WORK_TYPES } from '../lib/constants.js';
 import { AlertCard, BigButton, Card, Hero, Modal, Pill, SectionLabel, cx } from './ui.jsx';
 
@@ -271,7 +271,7 @@ function BidDetail({ bid, onClose, onImport }) {
       <div className="flex flex-wrap gap-1.5">
         <Pill tone={statusTone(bid)}>{closed ? '마감된 공고' : dLabel(bid.deadline)}</Pill>
         <Pill tone="plain" icon={false}>{bid.trade}</Pill>
-        <Pill tone="info" icon={false}>{bid.region}</Pill>
+        <Pill tone="info" icon={false}>{bidRegionLabel(bid)}</Pill>
         {bid.competition ? <Pill tone="plain" icon={false}>보통 {bid.competition}개사</Pill> : null}
       </div>
 

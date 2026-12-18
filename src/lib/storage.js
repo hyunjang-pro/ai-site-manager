@@ -747,9 +747,12 @@ export function applyRatesToCases(cases, rates) {
   const snapshot = mergeRates(DEFAULT_RATES, rates || {});
   let applied = 0;
   const next = (Array.isArray(cases) ? cases : []).map((c) => {
-    if (!c || c.stage === 'closed' || c.archived) return c;
+    // 라운드140: 잔금까지 받아 정산 완료(collection settled)인 현장도 제외한다.
+    // stage만 보면 시공 중 정산 끝난 현장 금액이 새 단가로 바뀌어 받을 돈이 되살아난다.
+    // 예비비(bufferRate)도 스냅샷과 함께 맞춘다 — 안 맞추면 새 예비비가 적용 안 된다.
+    if (!c || c.stage === 'closed' || c.collection === 'settled' || c.archived) return c;
     applied += 1;
-    return { ...c, unitPriceSnapshot: cloneRates(snapshot), ratesAppliedAt: new Date().toISOString() };
+    return { ...c, unitPriceSnapshot: cloneRates(snapshot), bufferRate: Number(snapshot.buffer ?? 6), ratesAppliedAt: new Date().toISOString() };
   });
   return { cases: next, applied };
 }

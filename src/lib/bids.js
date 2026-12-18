@@ -39,6 +39,24 @@ export function dLabel(deadline, now = new Date()) {
   return `${d}일 남음`;
 }
 
+// 라운드140 공고 지역 표시 정합 — 수집 데이터에 '경상북도구'(구미가 잘린 값)나
+// 뭉뚱그린 '경북'만 남은 공고가 있다. 발주처·현장 글의 '경상북도○○교육(지원)청'
+// 에서 실제 시·군을 복원해 표시와 장부 지역이 어긋나지 않게 한다.
+const GB_CITIES = ['포항', '경주', '김천', '안동', '구미', '영주', '영천', '상주', '문경', '경산'];
+const GB_COUNTIES = ['군위', '의성', '청송', '영양', '영덕', '청도', '고령', '성주', '칠곡', '예천', '봉화', '울진', '울릉'];
+export function bidRegionLabel(bid) {
+  const raw = String(bid?.region || '').trim();
+  if (raw && raw !== '경북' && raw !== '경상북도' && !raw.startsWith('경상북도')) return raw;
+  const text = `${bid?.org || ''} ${bid?.site || ''}`;
+  const m = text.match(/경상북도([가-힣]{2,3})(?:교육지원청|교육청)/);
+  if (m) {
+    if (GB_CITIES.includes(m[1])) return `${m[1]}시`;
+    if (GB_COUNTIES.includes(m[1])) return `${m[1]}군`;
+  }
+  if (raw.startsWith('경상북도') && raw.length > 4) return '경북';
+  return raw || '경북';
+}
+
 export function wonText(n) {
   const v = Number(n) || 0;
   if (v >= 100000000) return `${(v / 100000000).toFixed(2)}억`;
@@ -122,7 +140,7 @@ export function bidToCase(bid, rates = DEFAULT_RATES) {
     `공고에 적힌 가격: ${manwon(p.est)} (부가세 포함 ${manwon(p.est + p.vat)})`,
     `이 가격으로 입찰하면: ${manwon(p.bidPrice)} (공고 가격의 88%) · 이 아래면 탈락하는 선 ${manwon(p.floor)}`,
     `마감일: ${deadline || '-'}${bidStatus(bid) === 'closed' ? ' (이미 마감)' : ''}`,
-    `지역: ${bid.region || '-'}${bid.site ? ` · 현장: ${bid.site}` : ''}`,
+    `지역: ${bidRegionLabel(bid)}${bid.site ? ` · 현장: ${bid.site}` : ''}`,
     `공사 종류: ${(bid.workTypes || []).join(', ') || '-'}`,
     `면허: ${(bid.licenses || []).join(', ') || '제한 없음'}`,
     bid.restrictionNote ? `입찰 제한: ${bid.restrictionNote}` : '',
@@ -135,7 +153,7 @@ export function bidToCase(bid, rates = DEFAULT_RATES) {
     title: bid.title,
     clientName: bid.org,
     location: bid.site || '',
-    region: bid.regionKey === 'andong' ? '안동' : (bid.region || '').replace(/시$|군$/, ''),
+    region: bid.regionKey === 'andong' ? '안동' : bidRegionLabel(bid).replace(/시$|군$/, ''),
     trade,
     sizeValue: '',
     sizeUnit: info.defaultUnit,
@@ -155,7 +173,7 @@ export function bidToCase(bid, rates = DEFAULT_RATES) {
       url: bid.url,
       g2b: bid.g2b,
       site: bid.site || '',
-      region: bid.region || '',
+      region: bidRegionLabel(bid),
       workTypes: bid.workTypes || [],
       status: bidStatus(bid),
       estPrice: p.est,

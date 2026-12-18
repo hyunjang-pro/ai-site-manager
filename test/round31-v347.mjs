@@ -180,7 +180,8 @@ for (const text of [
   ok('답 안 한 현장은 축 없음', answeredAxes(bare).length === 0 && !actualsSummary(bare).usable);
   const manual = { ...bare, actuals: { sentMan: '300', contractMan: '330', identify: { waste: 'no' } } };
   ok('수동 발송가 우선', sentPriceOf(manual).man === 300 && actualsSummary(manual).contractDiffPct === 10);
-  const acc = identifyAccuracy([c, manual, bare]);
+  // 라운드136: 정답률은 완료 현장만 — c를 완료로 표시해야 표본에 들어간다
+  const acc = identifyAccuracy([{ ...c, stage: 'closed', collection: 'settled' }, manual, bare]);
   // 라운드32: 안 답한 축(manual의 waste) 기록은 집계 제외 — 표본은 답한 현장만
   ok('정답률 집계', acc.usableCases === 2 && acc.axes.waste.n === 1 && acc.axes.waste.rate === 100 && acc.axes.baseline.rate === 0, JSON.stringify(acc));
   // 저장 정규화

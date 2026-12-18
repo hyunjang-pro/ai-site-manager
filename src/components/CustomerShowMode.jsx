@@ -40,6 +40,9 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
             <span className="num text-3xl font-bold tracking-tight text-ink">{won(model.total)}</span>
           </div>
           <p className="mt-2 text-sm leading-6 text-ink-3">{model.vatNote}</p>
+          {(model.subsidyLines || []).map((l, i) => (
+            <p key={i} className="mt-1 text-sm font-semibold leading-6 text-ink-2">{l}</p>
+          ))}
           <p className="mt-1 text-sm leading-6 text-ink-3">공사 기간: {model.periodText}</p>
           <p className="mt-1 text-sm leading-6 text-ink-3">결제: {model.paymentText}</p>
           {model.validUntil ? <p className="mt-1 text-sm leading-6 text-ink-3">이 견적은 {model.validUntil}까지 유효합니다.</p> : null}
@@ -53,7 +56,7 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
                 <p className="text-base font-medium text-ink">{l.name}</p>
                 {l.detail ? <p className="mt-0.5 text-sm leading-6 text-ink-3">{l.detail}</p> : null}
               </div>
-              {l.amount > 0 ? <p className="num shrink-0 text-base font-medium text-ink">{won(l.amount)}</p> : null}
+              {l.amount !== 0 ? <p className="num shrink-0 text-base font-medium text-ink">{l.amount < 0 ? `-${won(-l.amount)}` : won(l.amount)}</p> : null}
             </div>
           ))}
         </div>
@@ -64,6 +67,16 @@ export default function CustomerShowMode({ c, calc, design, waste, onExit }) {
             <ul className="mt-2 space-y-1">
               {model.excluded.map((x, i) => (
                 <li key={i} className="text-base leading-7 text-ink-2">· {x}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {(model.clauses || []).length ? (
+          <div className="mt-5">
+            <p className="text-base font-medium text-ink">꼭 확인해 주세요</p>
+            <ul className="mt-2 space-y-1">
+              {model.clauses.map((x, i) => (
+                <li key={i} className="text-sm leading-6 text-ink-2">· {x}</li>
               ))}
             </ul>
           </div>

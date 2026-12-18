@@ -95,10 +95,13 @@ export function needsActuals(c) {
 // 답하지 않은 축에 심어 둔 기록은 집계하지 않는다 (라운드32 P2 오염 방지).
 export function identifyAccuracy(cases = []) {
   const out = {};
+  // 라운드136: 식별 정답률도 완료 현장만 센다. 진행 중 현장에 미리 찍은
+  // 맞음/틀림이 섞이면 표본이 부풀어 정확도 판단이 오염된다 (차이율과 동일 기준).
+  const completedOnly = (cases || []).filter((c) => isCompletedCase(c));
   for (const axis of IDENTIFY_AXES) {
     let n = 0;
     let correct = 0;
-    for (const c of cases || []) {
+    for (const c of completedOnly) {
       if (!answeredAxes(c).some((a) => a.id === axis.id)) continue;
       const v = c?.actuals?.identify?.[axis.id];
       if (v === 'yes' || v === 'no') {
@@ -175,4 +178,23 @@ export function actualsExportText(cases = []) {
     );
   }
   return lines.join('\n');
+}
+
+// 라운드139 상태 전이 경계 — 정산 완료 현장을 다시 진행으로 되돌리면
+// 수금 상태도 '잔금 대기'로 함께 되돌린다. collection='settled'가 남으면
+// 홈에서는 진행 중인데 실측·지표 집계에서는 완료로 세어 오염되고,
+// 받을 돈이 남았다는 경고가 계속 뜬다. 입금 원장(돈 기록)은 건드리지 않는다.
+export function stageTransitionPatch(c, nextStage) {
+  if (!nextStage || nextStage === c?.stage) return {};
+  if (nextStage === 'closed') return { stage: 'closed', collection: 'settled' };
+  if (c?.stage === 'closed' && c?.collection === 'settled') {
+    return { stage: nextStage, collection: 'balance_wait' };
+  }
+  return { stage: nextStage };
+}
+
+// 잔금 입금 확인 체크를 풀면 수금 상태도 정산 완료에서 되돌린다.
+// (돈 기록 자체는 지우지 않는다 — 잘못 넣은 돈은 입금 기록에서 고친다.)
+export function collectionAfterBalanceUncheck(c) {
+  return c?.collection === 'settled' && c?.stage !== 'closed' ? 'balance_wait' : c?.collection;
 }

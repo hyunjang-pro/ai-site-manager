@@ -25,7 +25,7 @@ import { wasteVehicle } from '../../lib/waste.js';
 import { materialSetFor, BRAND_PRICES } from '../../lib/materials.js';
 import { hasInteriorStyle, hasScope } from '../../lib/constants.js';
 import { estimateWorkDays, calendarSchedule, periodDaysLabel } from '../../lib/schedule.js';
-import { actualsSummary, answeredAxes, needsActuals, sentPriceOf } from '../../lib/actuals.js';
+import { actualsSummary, answeredAxes, needsActuals, sentPriceOf , collectionAfterBalanceUncheck } from '../../lib/actuals.js';
 import { buildDayPlans } from '../../lib/dayPlan.js';
 import { processPlan, checkParallel, spaceWarning } from '../../lib/process.js';
 import { kstToday, addDaysISO, korDateLabel } from '../../lib/date.js';
@@ -632,7 +632,7 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
               checked={!!c.gates?.balancePaid}
               onChange={(v) => {
                 if (v) confirmPayment('balance', 'balancePaid', 'settled');
-                else setGate({ balancePaid: false });
+                else { setGate({ balancePaid: false }); const col = collectionAfterBalanceUncheck(c); if (col !== c.collection) update({ collection: col }); }
               }}
               label={`잔금 ${Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인`}
               hint="공사 끝나고 확인한 뒤 받습니다"

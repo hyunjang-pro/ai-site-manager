@@ -18,7 +18,7 @@ import { pickActiveQuestion } from '../../lib/identifyFlow.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
 import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
-import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
+import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast } from '../../lib/image.js';
 import { copyGuardedText, copyVendorText } from '../../lib/clipboard.js';
 import { useSurveyGuide } from '../../lib/useSurveyGuide.js';
 import {
@@ -623,9 +623,9 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
                 aria-label="디테일 참고 사진"
                 onChange={async (e) => {
                   const files = Array.from(e.target.files || []).slice(0, 3 - (c.design?.refPhotos || []).length);
-                  const thumbs = await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO)));
-                  update({ design: { ...(c.design || {}), refPhotos: [...(c.design?.refPhotos || []), ...thumbs].slice(0, 3) } });
-                  showToast(`참고 사진 ${thumbs.length}장을 붙였습니다`);
+                  const thumbs = usableThumbs(await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO))));
+                  if (thumbs.length) update({ design: { ...(c.design || {}), refPhotos: [...(c.design?.refPhotos || []), ...thumbs].slice(0, 3) } });
+                  showToast(photoAttachToast(thumbs.length, files.length - thumbs.length, '참고 사진'));
                   e.target.value = '';
                 }}
               />

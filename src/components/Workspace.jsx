@@ -7,7 +7,7 @@ import { computeWaste } from '../lib/waste.js';
 import { translateDesign } from '../lib/design.js';
 import { buildGates } from '../lib/gates.js';
 import { combinedTitle } from '../lib/classify.js';
-import { needsActuals } from '../lib/actuals.js';
+import { needsActuals, stageTransitionPatch } from '../lib/actuals.js';
 import InfoTab from './tabs/InfoTab.jsx';
 import EstimateTab from './tabs/EstimateTab.jsx';
 import SurveyTab from './tabs/SurveyTab.jsx';
@@ -188,7 +188,7 @@ export default function Workspace({
                     onClick={() => {
                       if (active) { setStageSheet(false); return; }
                       if (s.id === 'closed') { setPendingStage(s); return; }
-                      updateCase({ stage: s.id });
+                      updateCase(stageTransitionPatch(activeCase, s.id));
                       setStageSheet(false);
                       showToast?.(`상태를 '${s.label}'로 바꿨습니다`);
                     }}

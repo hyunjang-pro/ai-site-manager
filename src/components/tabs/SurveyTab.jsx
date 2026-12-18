@@ -12,7 +12,7 @@ import { analyzeSurveyWithGemini, getGeminiKey } from '../../lib/gemini.js';
 import { useSurveyGuide } from '../../lib/useSurveyGuide.js';
 import { parseManwonInput } from '../../lib/payments.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
-import { fileToThumb, THUMB_PHOTO } from '../../lib/image.js';
+import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
@@ -810,10 +810,9 @@ function ChangeQuick({ c, update, calc, showToast }) {
                   return;
                 }
                 const files = Array.from(e.target.files || []).slice(0, room);
-                const thumbs = await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO)));
-                update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) });
-                setPhoto(true);
-                showToast(`현장 사진 ${thumbs.length}장을 붙였습니다 — 글 없이 버튼만 눌러도 읽습니다`);
+                const thumbs = usableThumbs(await Promise.all(files.map((f) => fileToThumb(f, THUMB_PHOTO))));
+                if (thumbs.length) { update({ photos: [...(c.photos || []), ...thumbs].slice(0, 6) }); setPhoto(true); }
+                showToast(thumbs.length ? `${photoAttachToast(thumbs.length, files.length - thumbs.length)} — 글 없이 버튼만 눌러도 읽습니다` : photoAttachToast(0, files.length));
                 e.target.value = '';
               }}
             />
@@ -854,6 +853,7 @@ function ChangeQuick({ c, update, calc, showToast }) {
         {deletedPhoto ? (
           <button type="button" className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 text-base font-medium text-white"
             onClick={() => {
+              if ((c.photos || []).length >= 6) { showToast('사진이 6장 가득 찼습니다 — 한 장 지우고 되돌리세요'); return; }
               const next = [...(c.photos || [])];
               next.splice(Math.min(deletedPhoto.index, next.length), 0, deletedPhoto.photo);
               update({ photos: next.slice(0, 6) });

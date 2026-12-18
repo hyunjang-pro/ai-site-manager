@@ -3,7 +3,7 @@ import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Trash2, Wand2 } from 
 import { BATHROOM_METHODS, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
 import { classifyRequest, summarizeRequest, autoCaseTitle, tradeCandidates } from '../../lib/classify.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
-import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT } from '../../lib/image.js';
+import { fileToThumb, THUMB_PHOTO, THUMB_SCREENSHOT, usableThumbs, photoAttachToast } from '../../lib/image.js';
 import {
   BigButton,
   Card,
@@ -302,13 +302,15 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
       showToast('사진은 6장까지 올릴 수 있습니다 — 한 장 지우고 올려주세요');
       return;
     }
-    const thumbs = await Promise.all(list.map((f) => fileToThumb(f, kind === 'screenshot' ? THUMB_SCREENSHOT : THUMB_PHOTO)));
+    const thumbs = usableThumbs(await Promise.all(list.map((f) => fileToThumb(f, kind === 'screenshot' ? THUMB_SCREENSHOT : THUMB_PHOTO))));
     const tagged = thumbs.map((t) => ({ ...t, kind }));
-    update({ photos: [...(c.photos || []), ...tagged].slice(0, 6) });
+    if (tagged.length) update({ photos: [...(c.photos || []), ...tagged].slice(0, 6) });
     showToast(
-      kind === 'screenshot'
-        ? `캡처 사진 ${thumbs.length}장을 붙였습니다 — ‘AI 정밀 분석’을 누르면 글자를 읽어 채웁니다`
-        : `현장 사진 ${thumbs.length}장을 붙였습니다 — 글자를 읽지 않고 그대로 저장합니다`
+      !thumbs.length
+        ? photoAttachToast(0, list.length)
+        : kind === 'screenshot'
+          ? `${photoAttachToast(thumbs.length, list.length - thumbs.length, '캡처 사진')} — ‘AI 정밀 분석’을 누르면 글자를 읽어 채웁니다`
+          : `${photoAttachToast(thumbs.length, list.length - thumbs.length)} — 글자를 읽지 않고 그대로 저장합니다`
     );
   };
 

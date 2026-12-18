@@ -47,3 +47,16 @@ export function fileToThumb(file, max = THUMB_DEFAULT, quality = 0.72) {
     reader.readAsDataURL(file);
   });
 }
+
+// 라운드138: 변환에 실패한 사진(dataUrl 빈 값)은 붙인 것으로 세지 않는다.
+// HEIC 등 못 읽는 파일이 6장 한도를 차지하고 '붙였습니다' 안내만 나가면
+// 부모님은 사진이 들어간 줄 알고 AI 분석·답사 기록이 빈 채로 남는다.
+export function usableThumbs(thumbs) {
+  return (Array.isArray(thumbs) ? thumbs : []).filter((t) => t && String(t.dataUrl || '').length > 0);
+}
+export function photoAttachToast(okCount, failCount, label = '현장 사진') {
+  if (!okCount) return '사진을 읽지 못했습니다 — 다른 사진으로 다시 붙여 주세요';
+  return failCount > 0
+    ? `${label} ${okCount}장을 붙였습니다 (${failCount}장은 읽지 못해 뺐어요)`
+    : `${label} ${okCount}장을 붙였습니다`;
+}

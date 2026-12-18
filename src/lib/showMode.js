@@ -25,6 +25,10 @@ export function buildShowModel(c, calc, design, waste) {
     summary: doc.summary || '',
     lines,
     excluded: Array.isArray(doc.excluded) ? doc.excluded.map(String) : [],
+    // 라운드137 문서 일관성: 견적서·복사 글에 있는 지원금 분리 표시와 특약이
+    // 보여주기 화면에만 빠져 손님이 다른 조건으로 읽던 것을 맞춘다.
+    subsidyLines: Array.isArray(doc.subsidyLines) ? doc.subsidyLines.map(String) : [],
+    clauses: Array.isArray(doc.clauses) ? doc.clauses.map(String) : [],
     periodText: doc.periodText,
     paymentText: doc.paymentText,
     validUntil: doc.validUntil || '',
