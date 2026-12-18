@@ -23,3 +23,13 @@ export function pickActiveQuestion(blocks = [], openId = '') {
   const remaining = ordered.filter((b) => b !== active);
   return { active, remaining, total: ordered.length };
 }
+
+// 예상 작업일수 입력 정규화 (라운드217) — 계산·저장은 0~30일로 자르는데
+// 화면에는 999·-3이 그대로 보여 표시와 계산이 어긋났다. 입력 단계에서 같은
+// 범위로 맞춘다. 빈 값은 미확인('')으로 유지한다.
+export function clampExpectedDaysInput(raw) {
+  if (raw === '' || raw == null) return '';
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return '';
+  return Math.min(30, Math.max(0, n));
+}

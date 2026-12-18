@@ -401,7 +401,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             value={customer.name}
             onChange={(e) => setCustomer((v) => ({ ...v, name: e.target.value }))}
             placeholder="예) 김 사장님"
-            className="field-input min-h-12 text-sm"
+            className="field-input min-h-12"
             aria-label="고객 이름"
           />
         </label>
@@ -412,7 +412,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
             value={customer.phone}
             onChange={(e) => setCustomer((v) => ({ ...v, phone: e.target.value }))}
             placeholder="010-0000-0000"
-            className="field-input min-h-12 text-sm"
+            className="field-input min-h-12"
             aria-label="고객 연락처"
           />
         </label>
@@ -423,7 +423,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           value={customer.location}
           onChange={(e) => setCustomer((v) => ({ ...v, location: e.target.value }))}
           placeholder="예) 안동시 풍산읍 상가 2층"
-          className="field-input min-h-12 text-sm"
+          className="field-input min-h-12"
           aria-label="현장 주소"
         />
       </label>
@@ -434,7 +434,7 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
           value={customer.km}
           onChange={(e) => setCustomer((v) => ({ ...v, km: e.target.value }))}
           placeholder="예) 40 (모르면 비워두세요)"
-          className="field-input min-h-12 text-sm"
+          className="field-input min-h-12"
           aria-label="현장까지 거리"
         />
       </label>
@@ -813,13 +813,13 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 value={sizeValue}
                 onChange={(e) => setSizeValue(e.target.value)}
                 placeholder="예) 15"
-                className="field-input min-h-12 text-sm"
+                className="field-input min-h-12"
                 aria-label="규모"
               />
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink-2">단위</span>
-              <Select value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value)} className="min-h-12 text-sm" aria-label="단위">
+              <Select value={sizeUnit} onChange={(e) => setSizeUnit(e.target.value)} className="min-h-12" aria-label="단위">
                 {SIZE_UNITS.map((u) => (
                   <option key={u} value={u}>{u}</option>
                 ))}
@@ -832,13 +832,13 @@ export default function NewCaseModal({ open, onClose, onCreate, settings }) {
                 value={floor}
                 onChange={(e) => setFloor(e.target.value)}
                 placeholder="예) 3"
-                className="field-input min-h-12 text-sm"
+                className="field-input min-h-12"
                 aria-label="층수"
               />
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink-2">엘리베이터</span>
-              <Select value={elevator} onChange={(e) => setElevator(e.target.value)} className="min-h-12 text-sm" aria-label="엘리베이터">
+              <Select value={elevator} onChange={(e) => setElevator(e.target.value)} className="min-h-12" aria-label="엘리베이터">
                 <option value="unknown">확인 필요</option>
                 <option value="yes">있음</option>
                 <option value="no">없음</option>

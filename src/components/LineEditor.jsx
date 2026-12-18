@@ -122,8 +122,8 @@ export default function LineEditor({ c, update, calc, showToast }) {
                 className={cx('min-h-12 rounded-xl border text-xs font-semibold', (extra.axis || 'labor') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white')}>{label}</button>
             ))}
           </div>
-          <label className="mt-2 flex min-h-12 items-center gap-2 text-xs font-semibold text-ink-2">
-            <input type="checkbox" checked={extra.agreed} onChange={(e) => setExtra({ ...extra, agreed: e.target.checked })} />
+          <label className="mt-2 flex min-h-12 items-center gap-2.5 text-sm font-bold text-ink">
+            <input type="checkbox" className="h-6 w-6 shrink-0" checked={extra.agreed} onChange={(e) => setExtra({ ...extra, agreed: e.target.checked })} />
             손님과 금액까지 합의했습니다
           </label>
           {num(extra.amount) > 0 ? (

@@ -1,3 +1,4 @@
+import { clampExpectedDaysInput } from '../../lib/identifyFlow.js';
 import React, { useRef, useState } from 'react';
 import { Camera, Check, Copy, Loader2, ScanText, Sparkles, Wand2 } from 'lucide-react';
 import { BATHROOM_METHODS, SIZE_UNITS, TRADES, TRADE_LIST } from '../../lib/constants.js';
@@ -707,7 +708,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
                 <TextInput
                   inputMode="decimal"
                   value={c.demolition?.expectedDays ?? ''}
-                  onChange={(e) => update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: e.target.value } })}
+                  onChange={(e) => update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: clampExpectedDaysInput(e.target.value) } })}
                   placeholder="예) 3"
                   aria-label="예상 작업일수"
                 />

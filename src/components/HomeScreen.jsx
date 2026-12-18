@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, ChevronDown, ChevronRight, Plus, Search, SlidersHorizontal, Wallet, X } from 'lucide-react';
 import {
   COLLECTION_LABEL,
@@ -64,6 +64,17 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
   const [pickFor, setPickFor] = useState(null);
   const [closedMonths, setClosedMonths] = useState({});
   const [showSearch, setShowSearch] = useState(false);
+  // 필터 팝오버 (라운드219): details는 밖을 눌러도 안 닫혀 목록을 덮은 채 남았다.
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef(null);
+  useEffect(() => {
+    if (!filterOpen) return undefined;
+    const onDown = (e) => { if (filterRef.current && !filterRef.current.contains(e.target)) setFilterOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setFilterOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [filterOpen]);
 
   const withCalc = useMemo(() => cases.map((c) => ({ ...c, _calc: computeEstimate(c) })), [cases]);
 
@@ -348,7 +359,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="현장·손님·전화 뒷자리 검색"
-            className="field-input min-h-12 pl-10 pr-10 text-sm"
+            className="field-input min-h-12 pl-10 pr-10"
             aria-label="검색"
           />
           {query ? (
@@ -363,8 +374,12 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
           ) : null}
         </div>
 
-        <details className="group relative">
-          <summary
+        <div className="relative" ref={filterRef}>
+          <button
+            type="button"
+            aria-expanded={filterOpen}
+            aria-haspopup="true"
+            onClick={() => setFilterOpen((v) => !v)}
             className={cx(
               'chip min-h-12 cursor-pointer gap-1.5 px-3',
               activeFilterCount
@@ -374,12 +389,13 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
           >
             <SlidersHorizontal className="h-4 w-4" />
             필터{activeFilterCount ? ` ${activeFilterCount}` : ''}
-            <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
-          </summary>
-          <div className="absolute right-0 z-30 mt-2 w-72 space-y-3 rounded-2xl bg-white p-4 shadow-float ring-1 ring-slate-200/70">
+            <ChevronDown className={cx('h-3.5 w-3.5 transition', filterOpen && 'rotate-180')} />
+          </button>
+          {filterOpen ? (
+          <div className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl bg-white p-4 shadow-float ring-1 ring-slate-200/70">
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink-2">지역</span>
-              <select className="field-input min-h-12 text-sm" value={region} onChange={(e) => setRegion(e.target.value)}>
+              <select className="field-input min-h-12" value={region} onChange={(e) => setRegion(e.target.value)}>
                 <option value="전체">전체 지역</option>
                 {REGIONS.map((r) => (
                   <option key={r} value={r}>
@@ -390,7 +406,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink-2">공사 종류</span>
-              <select className="field-input min-h-12 text-sm" value={tradeF} onChange={(e) => setTradeF(e.target.value)}>
+              <select className="field-input min-h-12" value={tradeF} onChange={(e) => setTradeF(e.target.value)}>
                 <option value="전체">전체 공사 종류</option>
                 {TRADE_LIST.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -401,7 +417,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-ink-2">수금 상태</span>
-              <select className="field-input min-h-12 text-sm" value={collection} onChange={(e) => setCollection(e.target.value)}>
+              <select className="field-input min-h-12" value={collection} onChange={(e) => setCollection(e.target.value)}>
                 <option value="전체">전체</option>
                 {COLLECTION_STAGES.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -412,13 +428,14 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
             </label>
             <button
               type="button"
-              onClick={resetFilters}
+              onClick={() => { resetFilters(); setFilterOpen(false); }}
               className="chip min-h-12 w-full border-slate-200 bg-slate-50 text-ink-2"
             >
               필터 초기화
             </button>
           </div>
-        </details>
+          ) : null}
+        </div>
       </div>
       ) : null}
 

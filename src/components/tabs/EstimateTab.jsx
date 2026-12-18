@@ -14,7 +14,7 @@ import { subsidyInfo, SUBSIDY_CHECKS, SUBSIDY_DOCS, SUBSIDY_AGENCY, subsidyLimit
 import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate, coherenceIssues, coherenceSignature, restoreAckSignature } from '../../lib/docs.js';
 import { computeEstimate } from '../../lib/pricing.js';
 import { identifyGate } from '../../lib/place.js';
-import { pickActiveQuestion } from '../../lib/identifyFlow.js';
+import {pickActiveQuestion, clampExpectedDaysInput } from '../../lib/identifyFlow.js';
 import { recordFunnel } from '../../lib/identifyStage.js';
 import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
@@ -1344,7 +1344,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
               value={c.demolition?.expectedDays ?? ''}
               placeholder="예: 4"
               aria-label="예상 일수"
-              onChange={(e) => update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: e.target.value === '' ? '' : Number(e.target.value) } })}
+              onChange={(e) => update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: clampExpectedDaysInput(e.target.value) } })}
             />
             <span className="text-2xs font-medium text-ink-3">일 — 4일 이상이면 금액에 반영됩니다 (3일 이하는 그대로)</span>
           </div>
