@@ -77,7 +77,8 @@ const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 {
   const src = read('src/components/tabs/SurveyTab.jsx');
   ok('스테퍼 2열 배치 (3열 눌림 해소)', src.includes('grid grid-cols-2 gap-2'));
-  ok('스테퍼 버튼 shrink-0 w-12', (src.match(/h-12 w-12 shrink-0/g) || []).length >= 4);
+  // 라운드271 죽은 트럭 입력 제거로 스테퍼 한 쌍이 사라져 4→2 (버튼 자체는 48px 유지)
+  ok('스테퍼 버튼 shrink-0 w-12', (src.match(/h-12 w-12 shrink-0/g) || []).length >= 2);
 }
 
 // ── P1-5 유효기간 지난 견적서 경고 + 게이트 + 다시 발행 ──

@@ -158,13 +158,23 @@ export function setPaidTotal(log, total, date = '') {
   return [...clean, { id: 'pay-adjust', date, amount: diff, memo: '받은 돈 직접 입력', kind: 'manual' }];
 }
 
+// 라운드296: 한글 숫자 금액('삼천만원'·'오백만원'·'일억'·'십만원')을 숫자
+// 표기로 바꾼다. 손님 예산 문장·부모님 입금 입력에서 거절·0으로 읽히던 것.
+// 단위(십·백·천·만·억) 앞의 숫자말만 바꾸므로 '일요일·삼일'은 건드리지 않는다.
+const KOR_DIGIT_WORD = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+export function normalizeKorAmountText(text = '') {
+  return String(text || '')
+    .replace(/([일이삼사오육칠팔구])(?=[십백천만억])/g, (m, w) => String(KOR_DIGIT_WORD[w]))
+    .replace(/(\d)십(\d)(?=만)/g, (m, a, b) => String(Number(a) * 10 + Number(b)))
+    .replace(/(^|[^\d])(십|백|천)(?=만|억)/g, (m, pre, unit) => `${pre}${{ 십: 10, 백: 100, 천: 1000 }[unit]}`);
+}
+
 // 금액 입력 파싱 — "1,000,000"·"100만원"·"100"을 모두 만원 숫자로 읽는다.
 // 원 단위로 적은 큰 숫자는 만원으로 나눠 읽되, 화면이 결과를 보여 주고 확인받게 한다.
 // 라운드106: 부모님이 실제로 적는 "1억2천"·"120만5천원"·"2천만원"·전각 숫자·
 // "100 만원"·₩ 표기도 읽는다. 단위 없는 숫자는 기존 규칙(만원, 5자리 이상 확인 요구) 유지.
 export function parseManwonInput(raw) {
-  const s = String(raw ?? '')
-    .normalize('NFKC')
+  const s = normalizeKorAmountText(String(raw ?? '').normalize('NFKC'))
     .replace(/[₩,\s]/g, '')
     .trim();
   if (!s) return { ok: false, reason: '금액을 적어주세요.' };

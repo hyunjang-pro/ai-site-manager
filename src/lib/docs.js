@@ -4,7 +4,7 @@ import { wonFull, won, sizeText, clientSafeText } from './pricing.js';
 import { assessAsbestos } from './asbestos.js';
 import { subsidyInfo, SUBSIDY_DOCS, SUBSIDY_AGENCY, SUBSIDY_RULES } from './subsidy.js';
 import { cleanOcrText } from './ocr.js';
-import { korDateLabel, addDaysISO, kstToday } from './date.js';
+import { korDateLabel, addDaysISO, kstToday, isISODate } from './date.js';
 import { wasteVehicle } from './waste.js';
 import { calendarSchedule, periodDaysLabel } from './schedule.js';
 import { sanitizeCrew } from './dayPlan.js';
@@ -1770,6 +1770,8 @@ export function buildSubsidySheet(c, calc) {
     period: (() => {
       const start = c?.startDate || c?.dispatch?.date || '';
       if (!start) return '미정';
+      // 라운드297: 없는 날짜(2월 30일)가 제출 서류에 원문 그대로 나가던 것
+      if (!isISODate(start)) return '날짜 확인 필요';
       const sched = calendarSchedule(c, calc);
       return `${start} ~ ${addDaysISO(start, sched.calendarDays - 1)} (${periodDaysLabel(sched)})`;
     })(),

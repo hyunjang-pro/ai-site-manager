@@ -1,20 +1,30 @@
 // 손님 예산 · 넉넉히 잡은 원가 · 마진으로 '이 일을 잡을지' 판단 표시을 만든다.
 import { estimateWorkDays } from './schedule.js';
 import { identifyBlockers } from './place.js';
-import { parseManwonInput } from './payments.js';
+import { parseManwonInput, normalizeKorAmountText } from './payments.js';
 
 // 라운드281: '예산 1억'·'예산 최대 3000만원'·'예산: 5천만원'·'희망가 3000만원'을
 // 못 읽어 예산이 0이 되고, 예산 초과 견적에도 초록 신호가 떴다. 금액 표기는
 // 입금 입력과 같은 파서(parseManwonInput)로 읽어 억·천만 표기를 통일한다.
 const AMOUNT = String.raw`([\d,]+(?:\.\d+)?\s*(?:억|천만|백만|십만|만|천)(?:\s*[\d,]+(?:\.\d+)?\s*(?:천만|백만|십만|만|천|백))*\s*원?)`;
 export function parseBudget(text = '') {
-  const t = String(text || '').replace(/\s+/g, ' ');
+  const t = normalizeKorAmountText(String(text || '')).replace(/\s+/g, ' '); // 라운드296 한글 숫자 예산
+  const cap = (n) => Math.min(100000, Math.max(0, n)); // 10억(10만만원) 상한 — 오타·과대 숫자 방어
+  // 라운드294: 범위 예산('예산 500~1000만원'·'500만원에서 1000만원 사이')은
+  // 상한이 예산이다. 예전에는 못 읽어 0(초록 거짓 신호)이거나 하한 500을
+  // 상한으로 읽어 빨간 오경보가 떴다. 예산·희망 맥락이 있을 때만 범위로 본다.
+  const range = t.match(new RegExp(`(?:예산|희망가|희망 금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(만원|만|억)?\\s*(?:~|∼|-|–|에서|부터)\\s*${AMOUNT}`))
+    || t.match(new RegExp(`([\\d,]+(?:\\.\\d+)?)\\s*(만원|만|억)?\\s*(?:~|∼|-|–|에서|부터)\\s*${AMOUNT}\\s*(?:사이|이하|까지|내외|정도)`));
+  if (range) {
+    const lo = parseManwonInput(`${range[1].replace(/,/g, '')}${range[2] || '만원'}`);
+    const hi = parseManwonInput(String(range[3]).replace(/\s+/g, ''));
+    if (lo.ok && hi.ok) return cap(Math.max(lo.amount, hi.amount));
+  }
   const m = t.match(new RegExp(`(?:예산|희망가|희망 금액)(?:은|는|이|가)?\\s*(?:최대|최고)?\\s*[:：]?\\s*${AMOUNT}`))
     || t.match(new RegExp(`${AMOUNT}\\s*(?:미만|이하|내외|정도|까지)`));
   if (!m) return 0;
   const parsed = parseManwonInput(String(m[1]).replace(/\s+/g, ''));
-  // 10억(10만만원) 상한 — 오타·과대 숫자 방어
-  return parsed.ok ? Math.min(100000, Math.max(0, parsed.amount)) : 0;
+  return parsed.ok ? cap(parsed.amount) : 0;
 }
 
 const pct = (n) => `${Number.isFinite(n) ? Math.round(n) : 0}%`;

@@ -59,7 +59,11 @@ export function clientDocForbidden(text, { client = true } = {}) {
     })
     // 'cost-price'·'m-a-r-g-i-n' 영문 쪼개기도 붙인다
     .replace(/(?<=[A-Za-z])[^\p{L}\p{N}\s]+(?=[A-Za-z])/gu, '')
-    .replace(/\s+/g, '');
+    .replace(/\s+/g, '')
+    // 라운드298: 상호·지명에 내부말이 들어간 경우('원가상사'·'하한동'·'마진인테리어')는
+    // 내부 정보가 아닌데 복사가 막혀 손님 상호를 고치라는 막다른 길이 됐다.
+    // 상호·지명 접미가 붙은 경우만 걷어내고, 금액과 함께 나가는 내부말은 그대로 막는다.
+    .replace(/(?:원가|마진|하한|안전선|목표가|순익|순이익|이익|수익|이윤|적자|손해|예비비|소개비|수수료|양중|로스|본전|신호등)(?=(?:상사|건설|종합건설|인테리어|부동산|산업|기업|동|로|길|마을|아파트|빌딩|타워|센터|마트|상가|주택|오피스텔))/g, '');
   const list = client ? [...FORBIDDEN, ...CLIENT_ONLY] : FORBIDDEN;
   return list.filter(([, re]) => re.test(t)).map(([label]) => label);
 }

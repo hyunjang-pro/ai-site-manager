@@ -169,7 +169,10 @@ export function korNumber(word) {
 // 단위별로 따로 뽑고, 품목과의 거리로 짝을 정한다.
 const UNIT_PATTERNS = [
   { key: 'pyung', re: /(\d+(?:\.\d+)?)\s*평(?:형|대|타입)?/g, unit: '평' },
-  { key: 'sqm', re: /(\d+(?:\.\d+)?)\s*(?:㎡|m2|m²|제곱미터)/g, unit: '㎡' },
+  { key: 'sqm', re: /(\d+(?:\.\d+)?)\s*(?:㎡|m2|m²|제곱미터|제곱)/g, unit: '㎡' },
+  // 라운드292: '84타입·84A타입'은 전용면적(㎡) 표기다. 규모를 못 읽어 도배가
+  // 미분류·가정 규모로 열리던 것을 전용 ㎡로 읽는다 (아래 값 범위 필터와 한 쌍).
+  { key: 'sqm', re: /(\d+(?:\.\d+)?)\s*[A-Za-z]?\s*타입/g, unit: '㎡' },
   { key: 'meter', re: /(\d+(?:\.\d+)?)\s*(?:m|미터)(?!\s*[2²])/g, unit: 'm' },
   { key: 'kan', re: /(\d+)\s*칸/g, unit: '칸' },
   { key: 'count', re: /(\d+(?:\.\d+)?)\s*(?:개소|군데|곳|개)(?![가-힣])/g, unit: '개' },
@@ -191,7 +194,10 @@ export function findQuantities(text = '') {
     const rx = new RegExp(re.source, 'g');
     let m;
     while ((m = rx.exec(t))) {
-      out.push({ key, unit, value: parseFloat(m[1]), start: m.index, end: m.index + m[0].length });
+      const value = parseFloat(m[1]);
+      // '1타입·2타입'(폐기물·차량 종류)은 면적이 아니다 — 아파트 타입 범위만 받는다
+      if (/타입/.test(m[0]) && !(value >= 30 && value <= 300)) continue;
+      out.push({ key, unit, value, start: m.index, end: m.index + m[0].length });
     }
   }
   // "반차"는 0.5톤
@@ -321,7 +327,7 @@ export function prohibitDecisions(raw = '') {
   return out;
 }
 
-export function stripNegatedScope(raw = '') {
+function stripNegatedScopeInner(raw = '') {
   const negated = [];
   // 전언·제거 대상으로 격리한 주어 — 범위 부정이 아니므로 미지 주어 게이트 대상이 아니다
   const transferred = [];
@@ -603,6 +609,21 @@ const WHOLE_DECL_RE = new RegExp(
   + '\\s*(?:전체|전부|올)?\\s*(?:철거|해체)(?:하고|해서|해)?'
   + '|(?:전체|전부|올)?\\s*(?:철거|해체)\\s*(\\d+(?:\\.\\d+)?)\\s*(평(?:형|대|타입)?|㎡|m2|제곱미터)'
 );
+// 라운드299: 같은 손님 글을 견적 계산·분류·문서가 반복해서 부정 절단하는데
+// 한 번에 수십 ms가 걸려, 홈 목록(현장마다 견적 계산)이 수십 건이면 화면이
+// 몇 초씩 멈췄다. 순수 함수라 입력 글자 기준 캐시로 같은 결과를 돌려준다.
+// 배열은 복사해 돌려줘 호출부가 고쳐도 캐시가 오염되지 않게 한다.
+const NEG_CACHE = new Map();
+export function stripNegatedScope(raw = '') {
+  const key = String(raw || '');
+  const hit = NEG_CACHE.get(key);
+  if (hit) return { text: hit.text, negated: [...hit.negated], transferred: [...hit.transferred] };
+  const out = stripNegatedScopeInner(key);
+  if (NEG_CACHE.size >= 300) NEG_CACHE.clear();
+  NEG_CACHE.set(key, out);
+  return { text: out.text, negated: [...out.negated], transferred: [...out.transferred] };
+}
+
 // 평수+전체 공종 선언의 평수 — 범위 우선순위 가드·제목-가격 정합 게이트가 공유한다 (라운드28)
 export function wholeScopeDeclaration(raw = '') {
   const m = WHOLE_DECL_RE.exec(normalizeNumerals(String(raw || '')));

@@ -67,7 +67,11 @@ export function classifyRequest(rawText = '', opts = {}) {
   workText = workText
     .replace(/(\d+)\s*(칸|개|평|짝)\s*중\s*(?:에\s*)?(\d+)\s*\2\s*만/g, '$3$2만')
     .replace(/(한|두|세|네|다섯|여섯)\s*(칸|개)\s*중\s*(?:에\s*)?(한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b]}${u}만`)
-    .replace(/(\d+(?:\.\d+)?)\s*cm/gi, (m, n) => (Number(n) >= 100 ? `${Math.round(Number(n)) / 100}m` : m));
+    .replace(/(\d+(?:\.\d+)?)\s*cm/gi, (m, n) => (Number(n) >= 100 ? `${Math.round(Number(n)) / 100}m` : m))
+    // 라운드293: '싱크대 3200mm'가 3200m로 읽혀 규모가 폭발했다. mm·센치도
+    // cm와 같은 기준으로 m로 바꾼다 (타일 600mm처럼 작은 규격은 그대로 둔다).
+    .replace(/(\d+(?:\.\d+)?)\s*mm/gi, (m, n) => (Number(n) >= 1000 ? `${Math.round(Number(n)) / 1000}m` : m))
+    .replace(/(\d+(?:\.\d+)?)\s*(?:센티미터|센치|센티)/g, (m, n) => (Number(n) >= 100 ? `${Math.round(Number(n)) / 100}m` : m));
   // ── 문장 해석 + 의도·공종 결정 (구조화 엔진) ──────────────
   const spec = buildJobSpec(workText, { sheet, signals });
   const parsed = spec.parsed;

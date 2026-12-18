@@ -95,6 +95,10 @@ function looksLikeConditionValue(value = '') {
   if (PROSE_VALUE.test(v)) return false;
   // '엘베 없는 5층 24평 철거' — 조건 낱말로 시작해도 규모+공사 동작이 있으면 본문이다 (라운드13)
   if (/(?:철거|도배|장판|타일|교체|설치|시공|리모델링)/.test(v) && /\d+\s*(?:평|칸|㎡)/.test(v)) return false;
+  // 라운드291: 규모 없이 공사 명사로 끝나는 줄('엘리베이터 없는 5층 상가 철거'·
+  // '84타입 아파트 전체 도배 장판')도 본문이다. 조건 칸 값은 '네·있음·진입 가능'처럼
+  // 상태로 끝나지 공사 이름으로 끝나지 않는데, 이 줄을 통째로 지워 공종이 미분류가 됐다.
+  if (/(?:철거|원상복구|해체|도배|장판|타일|교체|설치|시공|리모델링)\s*$/.test(v)) return false;
   return CONDITION_VALUE_WORD.test(v);
 }
 
@@ -146,7 +150,8 @@ export function labelInfo(line = '') {
   const pair = splitLabelValue(s);
   if (pair) {
     const endsCondition = CONDITION_TAIL.test(pair.label) && !/분야|종류\s*$/.test(pair.label);
-    const workWithSize = /(?:철거|도배|장판|타일|교체|설치|시공|리모델링)/.test(pair.value) && /\d+\s*(?:평|칸|㎡)/.test(pair.value);
+    const workWithSize = (/(?:철거|도배|장판|타일|교체|설치|시공|리모델링)/.test(pair.value) && /\d+\s*(?:평|칸|㎡)/.test(pair.value))
+      || /(?:철거|원상복구|해체|도배|장판|타일|교체|설치|시공|리모델링)\s*$/.test(pair.value.trim()); // 라운드291
     if (!workWithSize && (YES_NO_VALUE.test(pair.value) || endsCondition)) return { role: 'condition', label: pair.label, value: pair.value };
   }
   return { role: 'content', label: '', value: s };
