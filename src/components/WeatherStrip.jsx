@@ -96,8 +96,11 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
 
   const rainy = inRange.filter((d) => d.pop >= 50);
   const cold = inRange.filter((d) => d.tMin <= 0);
+  const hot = inRange.filter((d) => d.tMax >= 33); // 라운드163 폭염
   const alert = rainy.length
     ? { tone: 'warn', text: `비 올 확률 ${Math.max(...rainy.map((d) => d.pop))}% — 사다리차·폐기물 상차·방수/타일 굳히기(양생) 일정을 조정하세요.` }
+    : hot.length
+    ? { tone: 'warn', text: `최고 ${Math.max(...hot.map((d) => d.tMax))}℃ 폭염 — 오후 2~4시 철거·외부 작업은 피하고 물·그늘·휴식을 챙기세요.` }
     : cold.length
     ? { tone: 'bad', text: `최저 ${Math.min(...cold.map((d) => d.tMin))}℃ — 방수·미장 굳히기(양생)에 난방이 필요합니다.` }
     : null;
@@ -136,7 +139,7 @@ export default function WeatherStrip({ region, startDate, days = 3 }) {
         <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold leading-6 text-amber-900">{alert.text}</p>
       ) : (
         <p className="mt-2 text-xs font-medium leading-5 text-ink-3">
-          비·한파 특이사항이 없습니다. 그래도 방수·타일 굳히기(양생)은 기온을 한 번 더 확인하세요.
+          비·한파·폭염 특이사항이 없습니다. 그래도 방수·타일 굳히기(양생)은 기온을 한 번 더 확인하세요.
         </p>
       )}
       {past.length ? (

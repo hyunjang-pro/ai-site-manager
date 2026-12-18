@@ -33,6 +33,7 @@ import { BigButton, Card, CheckRow, Details, Field, Fold, Pill, ProgressTrack, S
 import { copyGuardedText, copyText, copyVendorText } from '../../lib/clipboard.js';
 import { ChangeBlock } from './ChangeBlock.jsx';
 import WeatherStrip from '../WeatherStrip.jsx';
+import { addDefectEntry, normalizeDefectLog, openDefectCount, removeDefectEntry, toggleDefectEntry, warrantyLines } from '../../lib/defectLog.js';
 
 const toLocalInput = (iso) => {
   if (!iso) return '';
@@ -167,6 +168,7 @@ function EvidenceBlock({ c, update, calc, showToast }) {
 // 5단계 — 시공: 일정·날씨 → 타임라인 → 입금 → 발주 → 출근 안내 → 사진 체크 → 추가금
 export default function BuildTab({ c, update, calc, gates, design, showToast, onMoveToArchive, onOpenNotice }) {
   const [tick, setTick] = useState(0);
+  const [defectText, setDefectText] = useState('');
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 30000);
     return () => clearInterval(timer);
@@ -951,7 +953,43 @@ export default function BuildTab({ c, update, calc, gates, design, showToast, on
         <div className="space-y-3">
           <StepGuide guide={STEP_GUIDES.gate4} />
           <CheckRow checked={!!c.gates?.donePhoto} onChange={(v) => setGate({ donePhoto: v })} label="끝난 뒤 사진 있음" />
-          <CheckRow checked={!!c.gates?.defect} onChange={(v) => setGate({ defect: v })} label="하자 리스트 처리 끝" />
+          {/* 라운드164: 하자를 항목별로 적어 처리 기록을 남긴다. 안 끝난 하자가
+              있으면 '처리 끝' 체크를 막아 잔금·정산이 먼저 닫히지 않게 한다. */}
+          <div className="rounded-2xl bg-slate-50 p-3">
+            <p className="text-sm font-bold text-ink">하자·보증 기록{openDefectCount(c.defectLog) ? ` · 안 끝난 하자 ${openDefectCount(c.defectLog)}건` : ''}</p>
+            {warrantyLines(c, hasScope).length ? (
+              <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-2">{warrantyLines(c, hasScope).join(' · ')}</p>
+            ) : null}
+            <div className="mt-2 space-y-1.5">
+              {normalizeDefectLog(c.defectLog).map((d) => (
+                <div key={d.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+                  <button type="button" aria-label={d.done ? '하자 처리 취소' : '하자 처리 완료'} onClick={() => update({ defectLog: toggleDefectEntry(c.defectLog, d.id, kstToday()) })}
+                    className={cx('flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold', d.done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>
+                    {d.done ? '처리됨' : '처리'}
+                  </button>
+                  <p className={cx('min-w-0 flex-1 text-sm font-semibold leading-5', d.done ? 'text-ink-3 line-through' : 'text-ink')}>
+                    {d.text}
+                    <span className="block text-xs font-medium text-ink-3">{d.date || '날짜 없음'}{d.done && d.doneDate ? ` · ${d.doneDate} 처리` : ''}</span>
+                  </p>
+                  <button type="button" aria-label="하자 기록 삭제" onClick={() => update({ defectLog: removeDefectEntry(c.defectLog, d.id) })}
+                    className="flex min-h-12 min-w-12 items-center justify-center rounded-lg text-sm font-bold text-rose-700">삭제</button>
+                </div>
+              ))}
+              {!normalizeDefectLog(c.defectLog).length ? <p className="text-xs font-medium text-ink-3">아직 적어 둔 하자가 없습니다. 손님이 말한 하자를 한 줄씩 적어 두세요.</p> : null}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <TextInput value={defectText} onChange={(e) => setDefectText(e.target.value)} placeholder="예) 욕실 줄눈 갈라짐" aria-label="새 하자 내용" className="min-w-0 flex-1" />
+              <SmallButton onClick={() => {
+                if (!defectText.trim()) { showToast?.('하자 내용을 먼저 적어 주세요'); return; }
+                update({ defectLog: addDefectEntry(c.defectLog, { date: kstToday(), text: defectText }) });
+                setDefectText('');
+              }}>하자 적기</SmallButton>
+            </div>
+          </div>
+          <CheckRow checked={!!c.gates?.defect} onChange={(v) => {
+            if (v && openDefectCount(c.defectLog) > 0) { showToast?.(`안 끝난 하자 ${openDefectCount(c.defectLog)}건이 있어요 — 처리 표시를 먼저 하세요`); return; }
+            setGate({ defect: v });
+          }} label="하자 리스트 처리 끝" />
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-ink-2">
             잔금 {Math.round(pay.balance.amount).toLocaleString('ko-KR')}만원 입금 확인은 위 <b>계약금·중도금·잔금 받기</b> 카드에서 체크하세요. 입금 기록은 4단계와 같은 하나의 원장입니다.
             {c.gates?.balancePaid ? ' (지금은 입금 확인됨)' : ''}

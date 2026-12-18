@@ -28,6 +28,7 @@ import { computeEstimate } from '../../lib/pricing.js';
 import { josa } from '../../lib/josa.js';
 import { CONTACT_KINDS, addContactEntry, removeContactEntry, normalizeContactLog } from '../../lib/contactLog.js';
 import { kstToday, korDateLabel } from '../../lib/date.js';
+import { mapLinkFor } from '../../lib/mapLink.js';
 
 // 자동 분류가 바꿀 수 있는 값들 — 되돌리기용으로 이 값들만 보관한다 (사진은 건드리지 않는다)
 const CLASSIFY_SNAPSHOT_KEYS = [
@@ -1055,7 +1056,7 @@ export default function InfoTab({ c, update, calc, showToast, onGoEstimate }) {
               <a href={`tel:${String(c.clientPhone).replace(/[^\d+]/g, '')}`} className="flex min-h-12 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">손님에게 전화 걸기</a>
             ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-ink-3">연락처를 넣으면 전화 버튼이 생깁니다</span>}
             {c.location ? (
-              <a href={`https://map.kakao.com/?q=${encodeURIComponent(c.location)}`} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-bold">지도에서 현장 보기</a>
+              <a href={mapLinkFor(c)} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-bold">지도에서 현장 보기</a>
             ) : <span className="flex min-h-12 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-ink-3">주소를 넣으면 지도 버튼이 생깁니다</span>}
           </div>
           <Field

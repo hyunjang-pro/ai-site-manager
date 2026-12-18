@@ -33,6 +33,9 @@ export function coordsFor(region) {
 }
 
 const cache = new Map();
+// 라운드163: 캐시가 영원히 살아 앱을 며칠 켜 두면 옛 예보를 오늘 예보처럼
+// 보여줬다. 1시간이 지나면 다시 불러온다.
+const CACHE_TTL_MS = 60 * 60 * 1000;
 
 function emojiFor(code) {
   if (code === 0) return '☀️';
@@ -54,9 +57,11 @@ const dayLabel = (iso, idx) => {
 };
 
 export async function fetchWeather(region, { days = 4 } = {}) {
-  const regionKey = REGIONS.includes(region) ? region : '경북';
+  // 모르는 지역은 안동 좌표로 조회하므로 표시도 '안동 기준'으로 정직하게 적는다
+  const regionKey = REGIONS.includes(region) ? region : '안동 기준';
   const key = `${regionKey}:${days}`;
-  if (cache.has(key)) return cache.get(key);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.result;
 
   const { lat, lon } = coordsFor(region);
   const url =
@@ -85,19 +90,22 @@ export async function fetchWeather(region, { days = 4 } = {}) {
 
     const rainy = list.filter((d) => d.pop >= 50);
     const cold = list.filter((d) => d.tMin <= 0);
+    // 라운드163: 폭염(33℃ 이상) 경고가 없어 여름 철거 열사병 주의가 안 떴다
+    const hot = list.filter((d) => d.tMax >= 33);
     let alert = null;
-    if (rainy.length || cold.length) {
+    if (rainy.length || cold.length || hot.length) {
       const parts = [];
       if (rainy.length) parts.push(`비 올 확률 ${Math.max(...rainy.map((d) => d.pop))}%`);
       if (cold.length) parts.push(`최저 ${Math.min(...cold.map((d) => d.tMin))}℃`);
+      if (hot.length) parts.push(`최고 ${Math.max(...hot.map((d) => d.tMax))}℃ 폭염`);
       alert = {
-        tone: rainy.length ? 'warn' : 'bad',
-        text: `🌧️ 비/한파 예보(${parts.join(' · ')}): 사다리차 작업·폐기물 상차·방수/타일 굳히기(양생) 일정 주의`,
+        tone: rainy.length || hot.length ? 'warn' : 'bad',
+        text: `날씨 주의(${parts.join(' · ')}): 사다리차·폐기물 상차·양생 일정과 폭염 시간대 작업 조정`,
       };
     }
 
     const result = { ok: true, region: regionKey, list, alert, fetchedAt: new Date().toISOString() };
-    cache.set(key, result);
+    cache.set(key, { at: Date.now(), result });
     return result;
   } catch (e) {
     // 실패는 조용히 넘긴다 (앱 동작에 영향 없음)
@@ -109,6 +117,8 @@ export async function fetchWeather(region, { days = 4 } = {}) {
 
 // 예보 범위(16일)를 벗어난 시공일은 계절·기온 기준으로 주의사항을 안내한다.
 export function seasonalNote(month) {
+  // 깨진 날짜(month 0·13)가 겨울 안내로 둔갑하지 않게 한다 (라운드163)
+  if (!(month >= 1 && month <= 12)) return { label: '계절 확인 필요', lines: ['시공 날짜를 확인한 뒤 계절 주의사항을 보세요.'] };
   if (month === 12 || month <= 2) {
     return {
       label: '겨울철 시공',

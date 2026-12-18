@@ -15,7 +15,7 @@ import { copyText } from '../lib/clipboard.js';
 import { ensureStagePayment, parseManwonInput, setPaidTotal } from '../lib/payments.js';
 import { kstToday } from '../lib/date.js';
 import { rateGuideStatus } from '../lib/rateGuide.js';
-import { caseActivityDate, caseMatchesQuery, caseMonthDate, monthlySummary, sortHomeCases } from '../lib/homeList.js';
+import { caseActivityDate, caseMatchesQuery, caseMonthDate, monthlySummary, settlementReportText, sortHomeCases } from '../lib/homeList.js';
 import {
   BigButton,
   Card,
@@ -199,6 +199,13 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-ink">끝난 현장 실측</p>
             <div className="flex shrink-0 gap-1.5">
+              <button
+                type="button"
+                onClick={() => copyText(settlementReportText(withCalc, '정산 보고서'), showToast, '정산 보고서를 복사했습니다')}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                정산 보고서 복사
+              </button>
               <button
                 type="button"
                 onClick={() => copyText(actualsExportText(cases), showToast, '실측 기록을 복사했습니다')}
@@ -462,7 +469,7 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
                   className="mb-2 flex min-h-12 w-full items-center justify-between px-1 text-left" aria-expanded={!collapsed}
                 >
                   <span className="text-sm font-semibold text-ink-2">
-                    {month} <span className="text-ink-3">· {list.length}건 · 합계 {Math.round(monthlySummary(list).total).toLocaleString('ko-KR')}만원{monthlySummary(list).remaining > 0 ? ` · 받을 돈 ${Math.round(monthlySummary(list).remaining).toLocaleString('ko-KR')}만원` : ''}</span>
+                    {month} <span className="text-ink-3">· {list.length}건 · 합계 {Math.round(monthlySummary(list).total).toLocaleString('ko-KR')}만원{monthlySummary(list).paid > 0 ? ` · 받은 돈 ${Math.round(monthlySummary(list).paid).toLocaleString('ko-KR')}만원` : ''}{monthlySummary(list).remaining > 0 ? ` · 받을 돈 ${Math.round(monthlySummary(list).remaining).toLocaleString('ko-KR')}만원` : ''}{monthlySummary(list).overpaid > 0 ? ` · 초과 입금 ${Math.round(monthlySummary(list).overpaid).toLocaleString('ko-KR')}만원` : ''}</span>
                   </span>
                   <ChevronDown className={cx('h-4 w-4 text-slate-500 transition', collapsed ? '' : 'rotate-180')} />
                 </button>

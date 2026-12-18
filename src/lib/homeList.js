@@ -46,5 +46,27 @@ export function monthlySummary(list = []) {
     total: rows.reduce((sum, c) => sum + (Number(c?._calc?.finalPrice) || 0), 0),
     paid: rows.reduce((sum, c) => sum + (Number(c?._calc?.paid) || 0), 0),
     remaining: rows.reduce((sum, c) => sum + Math.max(0, Number(c?._calc?.remaining) || 0), 0),
+    // 라운드165: 초과 입금(받은 돈 > 최종 금액)은 remaining이 0으로 잘려
+    // 어디에도 안 보였다 — 돌려줄 돈이 숨어 있었다. 따로 센다.
+    overpaid: rows.reduce((sum, c) => sum + Math.max(0, (Number(c?._calc?.paid) || 0) - (Number(c?._calc?.finalPrice) || 0)), 0),
+    settledCount: rows.filter((c) => c?.stage === 'closed').length,
   };
+}
+
+// 정산 보고서 (라운드165) — 내부용 한 장. 원가·마진은 넣지 않고
+// 현장별 최종 금액·받은 돈·받을 돈·초과 입금만 적는다.
+export function settlementReportText(rows = [], title = '정산 보고서') {
+  const list = Array.isArray(rows) ? rows : [];
+  const s = monthlySummary(list);
+  const lines = [`[${title}]`, `현장 ${s.count}건 (정산 완료 ${s.settledCount}건)`,
+    `최종 금액 합계 ${Math.round(s.total).toLocaleString('ko-KR')}만원 · 받은 돈 ${Math.round(s.paid).toLocaleString('ko-KR')}만원 · 받을 돈 ${Math.round(s.remaining).toLocaleString('ko-KR')}만원`];
+  if (s.overpaid > 0) lines.push(`초과 입금 ${Math.round(s.overpaid).toLocaleString('ko-KR')}만원 — 돌려주거나 다음 공사와 정산하세요.`);
+  lines.push('');
+  list.forEach((c) => {
+    const final = Math.round(Number(c?._calc?.finalPrice) || 0);
+    const paid = Math.round(Number(c?._calc?.paid) || 0);
+    const rem = Math.round(Number(c?._calc?.remaining) || 0);
+    lines.push(`· ${c?.title || '현장'} — 최종 ${final.toLocaleString('ko-KR')}만 · 받음 ${paid.toLocaleString('ko-KR')}만 · ${rem > 0 ? `받을 돈 ${rem.toLocaleString('ko-KR')}만` : rem < 0 ? `초과 ${Math.abs(rem).toLocaleString('ko-KR')}만` : '정산 완료'}`);
+  });
+  return lines.join('\n');
 }

@@ -20,6 +20,7 @@ import { identifyGate, restoreAckSignature } from './place.js';
 import { gateBypassValid } from './gateBypass.js';
 import { asbestosGateBlocked } from './identifyAxes.js';
 import { baseIncludedFromCalc, baseIncludedClientDesc } from './baseIncluded.js';
+import { mapLinkFor } from './mapLink.js';
 export { restoreAckSignature };
 
 export { clientDocForbidden, copyGateForText, sanitizeVendorText };
@@ -460,7 +461,10 @@ export function buildQuote(c, calc, design, waste) {
   const balanceRatio = pay.balance.ratio;
 
   // 견적서 기본정보 — 실제 업체 견적서처럼 견적번호·유효기간·공사기간을 적는다
-  const issueDate = c?.quoteIssuedAt || c?.createdAt || kstToday();
+  // 라운드161: 불러온 저장본·기기 시계 오류로 발행일이 미래면 작성일이 미래인
+  // 견적서가 나가고 유효기간도 그만큼 늘어난다 — 오늘로 당긴다.
+  const rawIssue = c?.quoteIssuedAt || c?.createdAt || kstToday();
+  const issueDate = String(rawIssue) > kstToday() ? kstToday() : rawIssue;
   const sched = calendarSchedule(c, calc, design?.days || 0);
   const startISO = c?.startDate || c?.dispatch?.date || '';
   const periodText = startISO
@@ -1009,6 +1013,8 @@ export function dispatchMessage(c, calc) {
     `· 날짜·시간: ${start ? `${dateText} ${time}${endTime ? `~${endTime}` : ''}` : '날짜 미정 (정해지면 다시 보냅니다)'}`,
     ...(dayPay || payDay ? [`· 일당·지급: ${[dayPay ? `일당 ${dayPay.toLocaleString('ko-KR')}만원` : '', payDay ? `지급 ${payDay}` : ''].filter(Boolean).join(' · ')}`] : []),
     `· 현장 주소: ${place} (${floorText} · ${eveText})`,
+    // 라운드162: 인부가 주소만 보고 헤매지 않게 지도 링크를 함께 보낸다
+    ...(mapLinkFor(c) ? [`· 지도: ${mapLinkFor(c)}`] : []),
     ...(meeting ? [`· 집결 장소: ${meeting}`] : []),
     ...(parking ? [`· 주차: ${parking}`] : []),
     `· 담당 연락처: ${contact || '연락처 미입력'}`,

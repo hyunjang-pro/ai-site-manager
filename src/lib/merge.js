@@ -171,10 +171,23 @@ function unionAppendOnly(chosen, other) {
   const photos = union(chosen.photos, other.photos, photoKey);
   // 라운드155: 손님 연락 기록도 쌓이는 기록이라 어느 쪽을 골라도 합쳐 남긴다.
   const contactLog = union(chosen.contactLog, other.contactLog, (x) => x?.id || `${x?.date || ''}|${x?.kind || ''}|${x?.memo || ''}`);
+  // 라운드164: 하자 기록도 쌓이는 기록 — 합집합으로 남기고, 한쪽에서 처리
+  // 표시한 하자는 처리됨으로 합친다 (처리 기록이 사라지면 다시 가야 한다).
+  const defectById = new Map();
+  [...(Array.isArray(other.defectLog) ? other.defectLog : []), ...(Array.isArray(chosen.defectLog) ? chosen.defectLog : [])]
+    .forEach((x) => {
+      if (!x || typeof x !== 'object') return;
+      const k = x.id || `${x.date || ''}|${x.text || ''}`;
+      const prev = defectById.get(k);
+      defectById.set(k, prev && prev.done && !x.done ? { ...x, done: true, doneDate: prev.doneDate || '' } : x);
+    });
+  const defectLog = [...defectById.values()];
   if (quoteVersions.length === (chosen.quoteVersions?.length || 0)
     && photos.length === (chosen.photos?.length || 0)
-    && contactLog.length === (chosen.contactLog?.length || 0)) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog };
+    && contactLog.length === (chosen.contactLog?.length || 0)
+    && defectLog.length === (chosen.defectLog?.length || 0)
+    && defectLog.every((x, i) => x.done === chosen.defectLog?.[i]?.done)) return chosen;
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

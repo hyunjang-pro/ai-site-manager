@@ -159,6 +159,14 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
                     <li key={i}>{m}</li>
                   ))}
                 </ul>
+                {/* 라운드161: 유효기간이 지난 견적 문자는 막히는데 다시 발행 버튼은
+                    아래 견적서 카드에만 있어 문자 화면에서 막다른 길이었다 */}
+                {letterGate.missing.some((m) => m.includes('유효기간')) ? (
+                  <SmallButton variant="brand" className="mt-2 w-full" onClick={() => {
+                    update({ quoteIssuedAt: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) });
+                    showToast?.('오늘 날짜로 견적서를 다시 발행했습니다');
+                  }}>오늘 날짜로 다시 발행</SmallButton>
+                ) : null}
               </div>
             ) : null}
             <BigButton
@@ -194,7 +202,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
         <div className="space-y-2">
           {versions.length ? versions.slice().reverse().map((v) => (
             <div key={`${v.no}-${v.issuedAt || ''}`} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-              <p className="text-xs font-semibold text-ink">{v.no}번째 견적 · {displayVersionLabel(v)} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}</p>
+              <p className="text-xs font-semibold text-ink">{v.no}번째 견적 · {displayVersionLabel(v)} · {String(v.issuedAt || '').slice(0, 10)}{v.sent ? ' · 보냄' : ''}{v.validUntil ? ` · 유효 ${v.validUntil}까지` : ''}</p>
               <p className="num text-xs font-semibold text-ink-2">{Number(v.finalPrice || v.clientPrice || 0).toLocaleString('ko-KR')}만원</p>
             </div>
           )) : <p className="text-xs font-medium text-ink-3">아직 보낸 견적 기록이 없습니다.</p>}

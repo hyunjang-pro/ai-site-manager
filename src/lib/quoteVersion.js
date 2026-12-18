@@ -22,6 +22,10 @@ const contentKey = (v) => JSON.stringify({
   vatNote: v?.vatNote || '',
   paymentText: v?.paymentText || '',
   periodText: v?.periodText || '',
+  // 라운드161: 유효기간이 지난 견적을 다시 발행해 재발송하면 내용이 같아도
+  // 새 판이다. 특약이 바뀐 판도 마찬가지 — 둘 다 중복으로 막으면 안 된다.
+  validUntil: v?.validUntil || '',
+  clauses: Array.isArray(v?.clauses) ? v.clauses : [],
   lines: (Array.isArray(v?.lines) ? v.lines : []).map((l) => [l?.name || '', Math.round(Number(l?.amount) || 0)]),
   excluded: Array.isArray(v?.excluded) ? v.excluded : [],
 });
