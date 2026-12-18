@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, Copy, Info, TrendingDown, Wallet } from 'lucide-react';
-import { won } from '../../lib/pricing.js';
+import { clampPlanPercentInput, won } from '../../lib/pricing.js';
 import { BigButton, Card, ConfirmSheet, DeleteButton, JumpCard, Details, Field, Metric, Money, Pill, SectionCard, SmallButton, TextInput, Toggle, KoreanDateInput, WarningBox, cx } from '../ui.jsx';
 import { copyGuardedText } from '../../lib/clipboard.js';
 import { ratesOf } from '../../lib/rates.js';
@@ -521,9 +521,11 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
             max={sliderMax}
             step={1}
             value={Number(proposal) || 0}
-            onChange={(e) => setProposal(Number(e.target.value))}
-            onMouseUp={() => update({ negotiation: { ...c.negotiation, proposal: Number(proposal) || 0 } })}
-            onTouchEnd={() => update({ negotiation: { ...c.negotiation, proposal: Number(proposal) || 0 } })}
+            onChange={(e) => {
+              const next = Number(e.target.value) || 0;
+              setProposal(next);
+              update({ negotiation: { ...c.negotiation, proposal: next } });
+            }}
             className="w-full"
             aria-label="제안 금액"
           />
@@ -889,7 +891,7 @@ export default function ProfitTab({ c, update, calc, design, showToast, onOpenSe
                       value={c.paymentPlan?.[p.key] ?? ''}
                       placeholder="0"
                       onChange={(e) =>
-                        update({ paymentPlan: { ...(c.paymentPlan || {}), [p.key]: e.target.value.replace(/[^\d.]/g, '') } })
+                        update({ paymentPlan: { ...(c.paymentPlan || {}), [p.key]: clampPlanPercentInput(e.target.value) } })
                       }
                       aria-label={`${p.label} 비율`}
                     />

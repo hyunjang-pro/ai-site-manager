@@ -61,6 +61,20 @@ export function finiteMan(v, fallback = 0) {
   return Number.isFinite(n) ? Math.min(1e7, Math.max(-1e7, n)) : fallback;
 }
 
+// 수금 비율 입력 정규화 (라운드223) — 계산은 0~100%로 자르는데 화면에는
+// 999%가 그대로 보여 표시와 금액 근거가 어긋났다. 입력 단계에서 같은 범위로
+// 맞춘다. 빈 값은 미입력('') 유지, 소수 첫째 자리까지(합계 표시와 동일),
+// '30.'처럼 소수점을 막 찍은 중간 상태는 그대로 둔다.
+export function clampPlanPercentInput(raw) {
+  const parts = String(raw ?? '').replace(/[^\d.]/g, '').split('.');
+  const cleaned = parts.length > 1 ? `${parts[0]}.${parts.slice(1).join('')}` : parts[0];
+  if (!cleaned || cleaned === '.') return '';
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return '';
+  if (cleaned.endsWith('.') && n <= 100) return cleaned;
+  return String(Math.round(Math.min(100, Math.max(0, n)) * 10) / 10);
+}
+
 export function won(n) {
   // 만원 단위 숫자를 "1,234만원"으로
   if (!Number.isFinite(n)) return '0만원';

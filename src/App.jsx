@@ -98,13 +98,13 @@ export default function App() {
     if (readKeyHash()) clearShareHash();
   }, []);
   // 라운드204: 공고 데이터(72KB)는 초기 번들에서 빼고 홈 건수만 늦게 불러온다.
-  // 불러오기 전에는 null — '공고 없음'으로 거짓 표시하지 않는다.
+  // 불러오기 전에는 null, 실패하면 'error' — '공고 없음'으로 거짓 표시하지 않는다(라운드222).
   const [bidInfo, setBidInfo] = useState(null);
   useEffect(() => {
     let alive = true;
     import('./lib/bids.js')
       .then((m) => { if (alive) setBidInfo(m.bidStats(m.BIDS)); })
-      .catch(() => { if (alive) setBidInfo({ open: 0, soon: 0 }); });
+      .catch(() => { if (alive) setBidInfo('error'); });
     return () => { alive = false; };
   }, []);
 
@@ -497,7 +497,7 @@ export default function App() {
           onDuplicate={handleDuplicate}
           showToast={showToast}
           savedAt={savedAt}
-          bids={bidInfo ? { open: bidInfo.open, soon: bidInfo.soon } : null}
+          bids={bidInfo === 'error' ? { error: true } : bidInfo ? { open: bidInfo.open, soon: bidInfo.soon } : null}
           onOpenBids={() => setScreen('bids')}
           settings={state.settings}
           onOpenSettings={() => setSettingsOpen(true)}
