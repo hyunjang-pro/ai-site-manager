@@ -66,7 +66,9 @@ export function singleFixtureOf(text = '', opts = {}) {
   if (!wantToilet && !wantBasin) return null;
   const fixture = wantToilet && wantBasin ? 'both' : wantToilet ? 'toilet' : 'basin';
   // 개수: 품목 뒤 개수가 우선, 없으면 욕실 칸수, 둘 다 없으면 1개 함의
-  const qtyM = t.match(/(?:양변기|변기|세면대|세면기)\s*(\d+|한|두|세|네|다섯|여섯)\s*개/);
+  // 라운드313: '변기 교체 3개'처럼 품목과 개수 사이에 동사가 있으면 개수가
+  // 소실돼 1개 가격·제목으로 나가던 것 (라운드304 방문 개수와 같은 패턴)
+  const qtyM = t.match(/(?:양변기|변기|세면대|세면기)\s*(?:교체|설치|갈아|바꾸|새로)?\s*(\d+|한|두|세|네|다섯|여섯)\s*개/);
   const kansM = t.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+|한|두|세|네)\s*칸/)
     || t.match(/(\d+|한|두|세|네)\s*칸\s*(?:욕실|화장실)/);
   const toNum = (v) => (v ? (KOR_QTY[v] || Number(v) || 0) : 0);
@@ -75,6 +77,29 @@ export function singleFixtureOf(text = '', opts = {}) {
   const count = qty || kans || 1;
   if (!(count >= 1 && count <= 20)) return null;
   return { fixture, count, implied: !qty && !kans };
+}
+
+// 샤워부스·욕조 단독 설치/교체 (라운드314) — 품목 하나가 욕실 1칸 올수리
+// 389만으로 열리던 과대. 타일 공사·리모델링·다른 도기가 섞이면 단독이 아니다.
+export function singleBathItemOf(text = '') {
+  const t = clean(text);
+  if (!/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
+  if (/철거|해체|리모델링|올\s*수리|올수리|덧방|도기\s*만/.test(t)) return null;
+  if (/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|해체|새로|붙이|갈아|바꾸)|방수\s*(?:공사|시공|해\s*주세요|해주세요|까지)/.test(t)) return null;
+  if (/변기|세면대|세면기|수전|거울장|돔천장|젠다이|도배|장판|싱크대|창호|샷시/.test(t)) return null;
+  const booth = /샤워\s*부스|샤워부스/.test(t);
+  const tub = /욕조/.test(t);
+  if (booth === tub) return null; // 둘 다면 단독 품목이 아니다
+  const item = booth ? '샤워\\s*부스' : '욕조';
+  const qtyM = t.match(new RegExp(`(?:${item})\\s*(?:교체|설치|갈아|바꾸|새로)?\\s*(\\d+|한|두|세|네|다섯|여섯)\\s*개`));
+  const kansM = t.match(/(?:욕실|화장실)[^,.]{0,6}?(\d+|한|두|세|네)\s*칸/)
+    || t.match(/(\d+|한|두|세|네)\s*칸\s*(?:욕실|화장실)/);
+  const toNum = (v) => (v ? (KOR_QTY[v] || Number(v) || 0) : 0);
+  const qty = toNum(qtyM?.[1]);
+  const kans = toNum(kansM?.[1]);
+  const count = qty || kans || 1;
+  if (!(count >= 1 && count <= 20)) return null;
+  return { fixture: booth ? 'showerbooth' : 'bathtub', count, implied: !qty && !kans };
 }
 
 export function isTileOnlyText(text = '') {
@@ -117,7 +142,7 @@ export function effectiveBathroomMode(c) {
   if (c?.bathroom?.mode === 'fixtureOnly') return 'fixtureOnly';
   if (c?.bathroom?.mode === 'tileOnly') return 'tileOnly';
   const notes = `${c?.notes || ''} ${c?.supplement || ''}`;
-  if (singleFixtureOf(notes)) return 'singleFixture';
+  if (singleFixtureOf(notes) || singleBathItemOf(notes)) return 'singleFixture';
   if (isFixtureOnlyText(notes)) return 'fixtureOnly';
   if (isTileOnlyText(notes)) return 'tileOnly';
   if (c?.bathroom?.method === 'overlay' || c?.tileRemain) return 'overlay';

@@ -107,7 +107,7 @@ export const ITEMS = [
 
   // ── 설비·배관 ────────────────────────────────────
   { id: 'pipe', label: '배관', scope: 'plumbing', role: 'scope', authority: 3, unit: '개소', defaultQty: 2, install: true, replace: true,
-    terms: /배관|급수|배수|수도|보일러|하수구|막힘|누수\s*(?:배관|수리)/ },
+    terms: /배관|급수|배수|수도|보일러|온수기|하수구|막힘|누수\s*(?:배관|수리)/ },
 
   // ── 목공·단열 ────────────────────────────────────
   { id: 'partition', label: '가벽·칸막이', scope: 'carpentry', role: 'object', authority: 2, unit: 'm', defaultQty: 3, partialId: 'partition', demo: true, install: true,
@@ -146,7 +146,8 @@ export const ITEMS = [
 
   // ── 폐기물·인력 ──────────────────────────────────
   { id: 'waste', label: '폐기물', scope: 'waste', role: 'scope', authority: 3, unit: '톤', defaultQty: 1, demo: true, defaultAction: 'collect',
-    terms: /폐기물|쓰레기|수거|배출|반출|마대|처리장|집기|비품|살림|폐업\s*정리|짐[^.。\n,·]{0,8}(?:정리|처리|버리|버려|빼|치우|반출)/ },
+    // 라운드315: '폐기물 처리 5톤'처럼 처리가 톤수 앞에 오면 ops가 비어 미분류였다
+    terms: /폐기물\s*(?:처리|수거)|폐기물|쓰레기|수거|배출|반출|마대|처리장|집기|비품|살림|폐업\s*정리|짐[^.。\n,·]{0,8}(?:정리|처리|버리|버려|빼|치우|반출)/ },
   { id: 'labor', label: '인력', scope: 'labor', role: 'scope', authority: 2, unit: '명', defaultQty: 2, demo: false,
     terms: /인부|일용|인력|보조 인부|기공|철거공|타일공|목수|미장공|용접공|설비공|전기공|도배공|사람\s*\d*\s*명|사람/ },
 ];

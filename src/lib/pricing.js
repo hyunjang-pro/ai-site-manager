@@ -21,7 +21,7 @@ import { computeLifting, needsLadder } from './engine/lifting.js';
 import { estimateInterval } from './engine/interval.js';
 import { josa } from './josa.js';
 import { resolvePlace } from './place.js';
-import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, effectiveBathroomMode, singleFixtureOf, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from './construction.js';
+import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, effectiveBathroomMode, singleFixtureOf, singleBathItemOf, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from './construction.js';
 import { processPlan } from './process.js';
 import { customerQuestions, siteChecklist, estimateStage } from './identifyStage.js';
 import { identifyMissingAxes } from './identifyAxes.js';
@@ -650,11 +650,13 @@ export function computeEstimate(c, opts = {}) {
     // X2-F08 + 단가 DB BTH-TOILET/BASIN), 설치 설비공 반일×개수(일당 32만,
     // BTH-PLUMBER·X4-003), 기존 도기 반출 5만/개(도기만 모드와 동일).
     // 예전에는 부분 수선 일반 모델(자재 5만)로 42만이 열려 자재값도 안 나왔다.
-    const single = singleFixtureOf(ownNotes) || {};
-    const fixtureKind = ['toilet', 'basin', 'both'].includes(c?.bathroom?.fixture) ? c.bathroom.fixture : single.fixture || 'toilet';
+    const single = singleFixtureOf(ownNotes) || singleBathItemOf(ownNotes) || {};
+    const fixtureKind = ['toilet', 'basin', 'both', 'showerbooth', 'bathtub'].includes(c?.bathroom?.fixture) ? c.bathroom.fixture : single.fixture || 'toilet';
     const fixtureCount = Math.max(1, Math.min(20, Math.round(Number(c?.bathroom?.fixtureCount) || single.count || kans)));
-    const matPer = fixtureKind === 'both' ? 45 : fixtureKind === 'basin' ? 20 : 25;
-    const fixtureLabel = fixtureKind === 'both' ? '양변기·세면대' : fixtureKind === 'basin' ? '세면대' : '양변기';
+    // 라운드314: 샤워부스·욕조 단독 — 자재는 중급 기준 가정(등급 안내 힌트 병행),
+    // 설치 설비공 반일·기존 반출 5만은 도기 단독과 같은 방식
+    const matPer = fixtureKind === 'both' ? 45 : fixtureKind === 'basin' ? 20 : fixtureKind === 'showerbooth' ? 40 : fixtureKind === 'bathtub' ? 30 : 25;
+    const fixtureLabel = fixtureKind === 'both' ? '양변기·세면대' : fixtureKind === 'basin' ? '세면대' : fixtureKind === 'showerbooth' ? '샤워부스' : fixtureKind === 'bathtub' ? '욕조' : '양변기';
     const installDays = 0.5 * fixtureCount;
     const plumberRate = getRate(rates, ['labor', 'plumber'], 32);
     const wastePerS = c?.bathroom?.includeWaste === false ? 0 : 5;

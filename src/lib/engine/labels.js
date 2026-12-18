@@ -140,7 +140,10 @@ export function labelInfo(line = '') {
     const label = s.slice(0, s.length - (cond[1] || '').length - (cond[2] || '').length).trim();
     const value = (cond[2] || '').trim();
     const explicitSep = /[:：_|]|-{1,2}/.test(cond[1] || '');
-    if (explicitSep || looksLikeConditionValue(value)) return { role: 'condition', label, value };
+    // 라운드315: '폐기물 처리 5톤'은 조건 칸이 아니라 톤수를 말한 수거 의뢰다.
+    // '폐기물 양 1톤'(양 라벨)·'폐기물 처리 여부 네'는 조건으로 유지한다.
+    const wasteWork = /^폐기물\s*처리$/.test(label) && !explicitSep && /^\d+(?:\.\d+)?\s*(?:톤|㎥|차)/.test(value);
+    if (!wasteWork && (explicitSep || looksLikeConditionValue(value))) return { role: 'condition', label, value };
   }
   const meas = s.match(MEASURE_LABEL);
   if (meas && (meas[0].length < s.length || meas[1])) {

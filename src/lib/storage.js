@@ -372,7 +372,8 @@ export function sanitizeStoredCase(c, rates) {
   // 시공 식별 답 정규화 (라운드34 교차검수) — 깨진 값은 기본값으로 되돌리고,
   // 도기만 모드에 남은 프리미엄처럼 죽은 상태는 저장 단계에서 정리한다.
   if (!['', 'fixtureOnly', 'tileOnly', 'singleFixture'].includes(merged.bathroom.mode)) merged.bathroom.mode = '';
-  if (!['toilet', 'basin', 'both'].includes(merged.bathroom.fixture)) merged.bathroom.fixture = '';
+  // 라운드319: 샤워부스·욕조 단독(314)이 저장 정화에서 지워져 올수리로 되살아나던 것
+  if (!['toilet', 'basin', 'both', 'showerbooth', 'bathtub'].includes(merged.bathroom.fixture)) merged.bathroom.fixture = '';
   merged.bathroom.fixtureCount = Math.max(0, Math.min(20, Math.round(Number(merged.bathroom.fixtureCount) || 0)));
   if (merged.bathroom.mode !== 'singleFixture') { merged.bathroom.fixture = ''; merged.bathroom.fixtureCount = 0; }
   if (!['', 'full', 'overlay', 'ubr'].includes(merged.bathroom.method)) merged.bathroom.method = '';
@@ -396,7 +397,7 @@ export function sanitizeStoredCase(c, rates) {
   // 숫자 칸 유한성 — NaN/Infinity가 판단 표시·문서에 그대로 찍히지 않게
   merged.marginRate = clampNum(merged.marginRate, 0, 90, base.marginRate);
   if (merged.bufferRate !== undefined) merged.bufferRate = clampNum(merged.bufferRate, 0, 30, undefined);
-  merged.laborDays = clampNum(merged.laborDays, 0, 365, 1);
+  merged.laborDays = clampNum(merged.laborDays, 1, 365, 1); // 라운드319: 0일 인력 견적 차단
   merged.agencyFeeRate = clampNum(merged.agencyFeeRate, 0, 10, 10); // 소개비 상한 10% (라운드134)
   ['customClientPrice', 'calledPrice'].forEach((k) => {
     if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
@@ -462,6 +463,14 @@ export function sanitizeStoredCase(c, rates) {
       ? { costAmount: clampNum(Math.abs(Number(l.costAmount) || 0), 0, 100000, 0) }
       : {}),
     days: clampNum(l.days, -365, 365, 0),
+  }));
+  // 라운드319: 보낸 견적 판 스냅샷 금액 — 음수·거대값이 이력·비교 표시에 남지 않게
+  merged.quoteVersions = merged.quoteVersions.slice(-50).map((v) => ({
+    ...v,
+    clientPrice: clampNum(v.clientPrice, 0, 1000000, 0),
+    finalPrice: clampNum(v.finalPrice, 0, 1000000, 0),
+    lines: (Array.isArray(v.lines) ? v.lines : []).filter(isObj).slice(0, 100)
+      .map((l) => ({ ...l, amount: clampNum(l.amount, -100000, 100000, 0) })),
   }));
   // 입금 단일 원장 — 옛 paidAmount를 원장 항목으로 옮기고 비운다(이중 합산 차단)
   merged.paymentsLog = migratePayments(merged);

@@ -1225,7 +1225,7 @@ export function clientScopeText(c, calc) {
     // 타일만 교체 — 방수·도기까지 새로 한다고 말하지 않는다 (라운드15: 방수 안 하고 타일만)
     if (/타일만/.test(calc?.targetSummary || '')) return kans ? `욕실 ${kans}칸 타일만 새로 붙이는 작업 (도기·수전은 기존 사용)` : '욕실 타일만 새로 붙이는 작업 (도기·수전은 기존 사용)';
     // 변기만·세면대만 단독 (라운드37) — 올수리처럼 말하지 않는다
-    const singleM = (calc?.targetSummary || '').match(/^(양변기·세면대|양변기|세면대)만 교체 (\d+)개/);
+    const singleM = (calc?.targetSummary || '').match(/^(양변기·세면대|양변기|세면대|샤워부스|욕조)만 교체 (\d+)개/);
     if (singleM) return `${singleM[1]}만 새것으로 교체하는 작업 (${singleM[2]}개, 타일·다른 도기는 기존 사용)`;
     if (/도기만 교체/.test(calc?.targetSummary || '')) return kans ? `욕실 ${kans}칸 도기만 새것으로 교체하는 작업 (타일은 기존 사용)` : '욕실 도기만 새것으로 교체하는 작업 (타일은 기존 사용)';
     const hasFixture = items.some((i) => i.id === 'fixture');

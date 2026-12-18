@@ -15,7 +15,7 @@ import { josa } from './josa.js';
 import { stripNegatedScope, prohibitDecisions, maskMartialHall, expandRestoreAbbrev, wholeNoSizeAdditive, maskWholeScopeOverride, normalizeNumerals } from './engine/text.js';
 import { analyzeScopeSignals, scaleSanityQuestion, scaleBoundaryWarning } from './scopeGuard.js';
 import { PARTIAL_LABEL, partialTitle, wallpaperLabel, combinedTitle, TRADE_TITLE } from './title.js';
-import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, isLadderBlockedText, singleFixtureOf } from './construction.js';
+import { isFixtureOnlyText, isTileOnlyText, isCounterOnlyText, isLadderBlockedText, singleFixtureOf, singleBathItemOf } from './construction.js';
 export { autoCaseTitle, wallpaperLabel, combinedTitle, partialTitle } from './title.js';
 
 // 미분류 후보 — 일상어 부분 문자열로 가장 가까운 공종 2~3개를 고른다.
@@ -108,7 +108,8 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 변기만·세면대만·변기+세면대만 단독 교체 (라운드37) — 부분 수선 일반
   // 모델(자재 5만)로 열리던 것을 욕실 단독 도기 모델로 올린다. 복합이면
   // 욕실 세부 범위로 남기고, 단독이면 욕실 공종으로 잡는다.
-  const singleFixture = singleFixtureOf(text) || (trade === 'combined' ? singleFixtureOf(text, { allowOtherScopes: true }) : null);
+  // 라운드314: 샤워부스·욕조 단독 설치/교체도 같은 단독 모델로 연다
+  const singleFixture = singleFixtureOf(text) || singleBathItemOf(text) || (trade === 'combined' ? singleFixtureOf(text, { allowOtherScopes: true }) : null);
   if (singleFixture && ['repair', 'plumbing', 'unclassified'].includes(trade)) trade = 'bathroom';
 
   const hints = [];
@@ -256,6 +257,57 @@ export function classifyRequest(rawText = '', opts = {}) {
       sizeValue = nF; sizeUnit = '개소'; sizeDefaulted = false;
       faucetImplied = !qtyF && !kansF;
       if (faucetImplied) hints.push('수전 1개로 잡았습니다. 2개 이상이면 개수를 적어 주세요. (예: 수전 2개만 교체)');
+    }
+  }
+  // 라운드312: '보일러 교체 24평'의 평수는 집 면적(보일러 용량 표기)이지
+  // 배관 공사 면적이 아니다 — 평수로 스케일해 486만이 나가던 과대 차단.
+  // 배관·누수 공사가 함께 말해지면 그쪽 규모 판단을 따른다.
+  if (trade === 'plumbing' && /(?:보일러|온수기)/.test(text)
+    && /교체|설치|갈아|바꾸|새로|새\s*걸로/.test(text)
+    && !/배관|누수|하수|수도\s*(?:공사|교체)|난방\s*(?:공사|배관)/.test(text)) {
+    const normB = normalizeNumerals(text);
+    const qtyB = normB.match(/(?:보일러|온수기)\s*(?:교체|설치|갈아|바꾸)?\s*(\d+)\s*(?:대|개)/);
+    const nB = qtyB ? Number(qtyB[1]) : 1;
+    if (nB >= 1 && nB <= 20) {
+      if (facts.pyung || facts.sqm) hints.push('평수는 집 면적(보일러 용량)으로 읽었습니다 — 보일러 대수로 계산합니다. 배관 공사까지면 따로 적어 주세요.');
+      sizeValue = nB; sizeUnit = '개소'; sizeDefaulted = false;
+    }
+  }
+  // 라운드317: 도배 부분 규모 — '방 1개 도배'·'거실 도배만'·'천장 도배만 24평'이
+  // 집 전체 24평 기본값(105만)으로 열리던 과대. 부분 면적으로 추정하고 알린다.
+  if (trade === 'wallpaper') {
+    const normW = normalizeNumerals(text);
+    if (/천장\s*(?:도배\s*)?만|천장만\s*도배/.test(text) && (facts.pyung || facts.sqm)) {
+      const py = facts.pyung || Math.round(facts.sqm / 3.3);
+      sizeValue = Math.max(3, Math.round(py / 3)); sizeUnit = '평'; sizeDefaulted = false;
+      hints.push(`천장만 도배로 읽어 집 전체의 약 1/3 면적(${sizeValue}평)으로 추정했습니다 — 실제 천장 면적이 다르면 평수를 고쳐 주세요.`);
+    } else if (!facts.pyung && !facts.sqm) {
+      const roomsM = normW.match(/방\s*(\d+)\s*개/) || normW.match(/(\d+)\s*개\s*방/);
+      if (roomsM && Number(roomsM[1]) >= 1 && Number(roomsM[1]) <= 6 && !/거실/.test(text)) {
+        sizeValue = Number(roomsM[1]) * 4; sizeUnit = '평'; sizeDefaulted = false;
+        hints.push(`방 ${roomsM[1]}개만으로 읽어 방당 약 4평(${sizeValue}평)으로 추정했습니다 — 거실까지면 전체 평수를 적어 주세요.`);
+      } else if (/거실\s*(?:벽\s*)?(?:도배\s*)?만|거실만\s*도배|거실\s*벽\s*도배/.test(text)) {
+        sizeValue = 8; sizeUnit = '평'; sizeDefaulted = false;
+        hints.push('거실만 도배로 읽어 약 8평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.');
+      } else if (/안방\s*(?:도배\s*)?만|안방만\s*도배/.test(text)) {
+        sizeValue = 5; sizeUnit = '평'; sizeDefaulted = false;
+        hints.push('안방만 도배로 읽어 약 5평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.');
+      } else if (/(?:작은방|아이방)\s*(?:도배\s*)?만/.test(text)) {
+        sizeValue = 4; sizeUnit = '평'; sizeDefaulted = false;
+        hints.push('작은방만 도배로 읽어 약 4평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.');
+      }
+    }
+  }
+  // 라운드318: 창호 부분 — '베란다 샷시 교체 24평'·'거실만 24평'이 집 전체
+  // 창호(821만)로 열리던 과대. 해당 공간 창 짝수로 추정하고 알린다.
+  if (trade === 'window' && (facts.pyung || facts.sqm) && !/전체|집\s*전부|모두|전부/.test(text)) {
+    const partWin = /베란다|발코니/.test(text) ? ['베란다', 3]
+      : /거실/.test(text) ? ['거실', 3]
+      : /안방/.test(text) ? ['안방', 1]
+      : /작은방|아이방/.test(text) ? ['작은방', 1] : null;
+    if (partWin) {
+      sizeValue = partWin[1]; sizeUnit = '짝'; sizeDefaulted = false;
+      hints.push(`${partWin[0]} 창만으로 읽어 ${partWin[1]}짝으로 추정했습니다 — 집 전체 창호면 '전체'라고 적거나 짝수를 고쳐 주세요.`);
     }
   }
   // 라운드303: '단열 시공 방 1개'의 1을 1m로 확정하던 오독 차단.
@@ -636,7 +688,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (partial.on) suggestTitle = partialTitle(partial.items, { region, pyung: sizeUnit === '평' ? parseFloat(sizeValue) || 0 : 0 });
   if (fixtureOnlyText) suggestTitle = sizeValue ? `${sizeValue}${sizeUnit} 집기만 철거` : '집기만 철거';
   if (singleFixture && trade === 'bathroom') {
-    const label = singleFixture.fixture === 'both' ? '양변기·세면대만' : singleFixture.fixture === 'basin' ? '세면대만' : '변기만';
+    const label = singleFixture.fixture === 'both' ? '양변기·세면대만' : singleFixture.fixture === 'basin' ? '세면대만' : singleFixture.fixture === 'showerbooth' ? '샤워부스만' : singleFixture.fixture === 'bathtub' ? '욕조만' : '변기만';
     suggestTitle = `${label} 교체 ${singleFixture.count}개`;
   }
 
@@ -745,7 +797,7 @@ export function classifyRequest(rawText = '', opts = {}) {
         bath.fixture = singleFixture.fixture;
         bath.fixtureCount = singleFixture.count;
         bath.methodAnswered = true;
-        const label = singleFixture.fixture === 'both' ? '양변기·세면대' : singleFixture.fixture === 'basin' ? '세면대' : '변기';
+        const label = singleFixture.fixture === 'both' ? '양변기·세면대' : singleFixture.fixture === 'basin' ? '세면대' : singleFixture.fixture === 'showerbooth' ? '샤워부스' : singleFixture.fixture === 'bathtub' ? '욕조' : '변기';
         hints.push(`${label}만 교체하는 현장으로 읽었습니다 — ${label} 자재(대림급 기준)+설치+기존 도기 반출로 계산합니다. 저가형이거나 자재를 직접 사 오시면 금액이 달라지니 확인해 주세요.`);
         if (singleFixture.implied) { patch.needsCheck = true; hints.push(`${label} 1개로 잡았습니다. 2개 이상이면 개수를 적어 주세요. (예: ${label} 2개만 교체)`); }
       } else if (isFixtureOnlyText(text)) {

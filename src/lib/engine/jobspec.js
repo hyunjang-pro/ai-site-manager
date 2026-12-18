@@ -59,6 +59,11 @@ function detectMode(parsed, signals, text) {
   const supplyVerb = /지원|보내|파견|구해|필요|대기|일당|사람만/.test(t);
   const dayPair = /\d+\s*명[^.\n]{0,12}\d+\s*일/.test(t) || /\d+\s*일[^.\n]{0,8}\d+\s*명/.test(t);
   if (peopleWord && crewWord && (supplyVerb || dayPair) && !areaAny) return 'labor';
+  // 라운드316: '철거 인부 3명'·'도배공 3명'·'철거공 4명'처럼 직종+인원만 말한
+  // 인력 요청이 철거/도배 현장으로 열리던 오독. 평수·톤수를 말했으면 현장 의뢰다.
+  const crewNoun = /(?:인부|일용직?|인력|철거공|도배공|타일공|목수|미장공|용접공|설비공|전기공|기공|기능공|보조)\s*(?:\d+|한|두|세|네|다섯|여섯)\s*명/.test(t)
+    || /(?:\d+|한|두|세|네|다섯|여섯)\s*명\s*(?:의\s*)?(?:인부|일용|인력|철거공|도배공|타일공|목수|설비공|전기공)/.test(t);
+  if (peopleWord && crewNoun && !areaAny && !/설치|교체|시공|리모델링|인테리어/.test(t)) return 'labor';
   // 단독 부분 교체 — "상판만", "~만 교체" 하나에만 동작이 붙었을 때
   const onlyOps = parsed.ops.filter((o) => o.action !== 'remove');
   if (onlyOps.length === 1 && onlyOps[0].only) return 'part';
@@ -549,17 +554,29 @@ export function buildJobSpec(rawText, { sheet = null, signals = null } = {}) {
   // '올수리'는 전체 인테리어다 — 단 "욕실 올수리"처럼 한 공간만 새로 하는 말이면 아니다.
   // 공간 이름이 리모델링 바로 앞에 붙으면(욕실 리모델링·주방 올수리) 그 공간
   // 공사다 — 칸수를 안 말했다고 집 전체(2,835만)로 올리지 않는다 (라운드37).
-  const spaceScopedRemodel = /(?:욕실|화장실|주방|부엌)\s*(?:전체\s*)?(?:\d+\s*칸|한\s*칸|두\s*칸|세\s*칸|\d+(?:\.\d+)?\s*(?:m|미터))?\s*(?:전체\s*)?(?:리모델링|올\s*수리|올수리)/.test(requestText)
+  const spaceScopedRemodel = (/(?:욕실|화장실|주방|부엌)\s*(?:전체\s*)?(?:\d+\s*칸|한\s*칸|두\s*칸|세\s*칸|\d+(?:\.\d+)?\s*(?:m|미터))?\s*(?:전체\s*)?(?:리모델링|올\s*수리|올수리)/.test(requestText)
+    // 라운드311: '욕실 2개 리모델링'·'화장실 2곳 올수리'도 공간 공사다 (개·곳 표기)
+    || /(?:욕실|화장실|주방|부엌)\s*\d+\s*(?:개|곳)\s*(?:전체\s*)?(?:리모델링|올\s*수리|올수리)/.test(requestText))
     && !/집\s*전체|전체\s*인테리어|전체\s*공사|풀\s*인테리어/.test(requestText);
   if (!f.fullInterior && /올\s*수리|올수리|리모델링/.test(requestText) && !spaceScopedRemodel
     && !/욕실\s*(?:1|한|두|2)|화장실\s*(?:1|한|두|2)|주방\s*만|부엌\s*만/.test(requestText)) {
     f.fullInterior = true;
     if (trade === 'unclassified') trade = 'combined';
   }
+  // 라운드311: '32평 리모델링 주방 포함'·'인테리어 24평 화장실 포함'이 주방/욕실
+  // 한 공종으로만 열려 전체 공사비가 빠지던 과소 차단. 평수를 말한 전체 선언이면
+  // 세부 공종 언급이 있어도 복합이다 (공간 한정 리모델링은 위에서 제외).
+  if ((f.fullInterior || (/인테리어/.test(requestText) && /포함|전체/.test(requestText)))
+    && f.pyung >= 6 && !spaceScopedRemodel
+    && ['bathroom', 'kitchen', 'wallpaper', 'tilewaterproof', 'unclassified'].includes(trade)) {
+    f.fullInterior = true;
+    trade = 'combined';
+  }
   // '24평 전체 리모델링하고 도배도' — 전체 선언이 있는데 도배만으로 열리던
   // 과소 경로 (라운드37). 공간 전체(욕실 전체 리모델링)는 제외한다.
   if (/전체\s*(?:리모델링|올\s*수리|올수리)/.test(requestText)
-    && !/(?:욕실|화장실|주방|부엌)\s*전체\s*(?:리모델링|올\s*수리|올수리)/.test(requestText)
+    // 라운드311: '화장실 2칸 전체 리모델링'처럼 칸수가 끼어도 공간 전체 공사다
+    && !/(?:욕실|화장실|주방|부엌)\s*(?:\d+\s*(?:칸|개|곳)\s*)?전체\s*(?:리모델링|올\s*수리|올수리)/.test(requestText)
     && ['wallpaper', 'bathroom', 'kitchen', 'tilewaterproof', 'unclassified'].includes(trade)) {
     f.fullInterior = true;
     trade = 'combined';
@@ -575,7 +592,9 @@ export function buildJobSpec(rawText, { sheet = null, signals = null } = {}) {
   // 욕실 한 칸을 올수리하며 타일·방수·도기를 말한 것은 복합이 아니라 욕실 공사다
   // 단 평수 전체 철거가 따로 선언된 현장은 욕실 공사로 내리지 않는다 (라운드34 P1-2:
   // '24평 철거하고 욕실 1칸 리모델링까지'가 욕실만으로 열려 철거비가 빠졌다)
-  if (trade === 'combined' && /욕실|화장실/.test(requestText) && !(f.pyung >= 6 && wholeScopeDeclaration(requestText) > 0)) {
+  // 라운드311: 전체 인테리어 선언(fullInterior)이 있으면 욕실 언급만으로 강등하지
+  // 않는다 — '32평 전체 리모델링 욕실 2개'가 욕실 2칸 778만으로 열리던 과소.
+  if (trade === 'combined' && !f.fullInterior && /욕실|화장실/.test(requestText) && !(f.pyung >= 6 && wholeScopeDeclaration(requestText) > 0)) {
     const scopes = unique(parsed.ops.map((o) => (o.action === 'remove' ? 'demolition' : o.scope)));
     const bathFamily = scopes.every((sc) => ['bathroom', 'tilewaterproof', 'demolition', 'plumbing', 'repair'].includes(sc));
     if (bathFamily && scopes.some((sc) => sc === 'bathroom' || sc === 'tilewaterproof')) trade = 'bathroom';
