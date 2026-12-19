@@ -159,7 +159,7 @@ const has = (gate, re) => gate.missing.some((m) => re.test(m));
 
 // ── extra3 임베딩 ──
 {
-  ok('풀 585/384 (라운드38 extra5)', POOL_META.collected === 685 && POOL_META.embedded === 482 && POOL_META.detail === 293, JSON.stringify(POOL_META));
+  ok('풀 585/384 (라운드38 extra5)', POOL_META.collected === 686 && POOL_META.embedded === 483 && POOL_META.detail === 294, JSON.stringify(POOL_META));
   const x3 = POOL_ROWS.filter((r) => r[0].startsWith('X3-'));
   ok('extra3 14건 임베딩(평수 없는 1건 제외)', x3.length === 14, `${x3.length}`);
   ok('extra3 범위확인 전건', x3.every((r) => r[11] === 1));

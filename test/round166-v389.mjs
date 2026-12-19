@@ -160,8 +160,8 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
   ok(yearlyTaxText([], '2026').includes('체크된 현장이 없습니다'), '170 발행 0건 정직 안내');
   const home = src('../src/components/HomeScreen.jsx');
   ok(/세무 자료 복사/.test(home) && /yearlyTaxText/.test(home), '170 홈 세무 자료 배선');
-  ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482,
-    '170 풀 685·범위확인 293·임베딩 482 유지 (신규 0건)');
+  ok(POOL_META.collected === 686 && POOL_META.detail === 294 && POOL_META.embedded === 483,
+    '170 풀 686·범위확인 294·임베딩 483 유지 (신규 0건)');
   const extra27 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra27.json', import.meta.url), 'utf8'));
   ok(extra27.cases.length === 0 && extra27.meta.new === 0
     && /템플릿/.test(extra27.meta.note) && /구간표/.test(extra27.meta.note),

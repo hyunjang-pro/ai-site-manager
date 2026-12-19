@@ -192,7 +192,7 @@ for (const text of ['24평 상가 집기만 빼주세요', '26평 상가 집기�
   ok('지원금 버튼 한 곳', (tab.match(/받아요 — 견적서엔 총액으로 적어요 \(지원금은 따로 받아요\)/g) || []).length === 1);
   const docs = readFileSync(new URL('../src/lib/docs.js', import.meta.url), 'utf8');
   ok('손님문서 내부축 비노출', !/subsidyBasis|restoreBaseline|disposalWonPerTon/.test(docs.split('coherenceSignature')[0]));
-  ok('풀 유지', POOL_META.collected === 685 && POOL_META.embedded === 482, JSON.stringify(POOL_META));
+  ok('풀 유지', POOL_META.collected === 686 && POOL_META.embedded === 483, JSON.stringify(POOL_META));
 }
 
 console.log(`round30: ${count} checks, ${errors.length} errors`);

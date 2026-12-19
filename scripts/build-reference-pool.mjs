@@ -203,6 +203,21 @@ for (const c of [...read('quote-cases-extra108.json').cases, ...read('quote-case
     `dm:${c.region}:`]);
 }
 
+// extra115 (전수30차 임베딩) — 서울 금천구 32평 전체 인테리어 B 1건(실공사 세부
+// 견적 공개, 항목합=총액 검증, 철거/폐기물 별도 줄·공과잡비 포함).
+// 총액은 부가세 별도 금액(공급가)이라 extra108/112와 달리 ÷1.1 환산 금지 —
+// 2,850만 그대로 넣는다. 샷시는 교체 제외·필름이라 window/door 태그를 붙이지
+// 않고 bathroom,kitchen,wallpaper,floor만 쓴다. 클러스터 없음(디자인무디 아님).
+for (const c of read('quote-cases-extra115.json').cases) {
+  collected += 1;
+  const region = c.region.split(/\s+/).slice(0, 2).join(' ');
+  rows.push([c.id, 'combined', 'full', c.pyung, c.total_man, c.total_man, c.grade,
+    region, 'r', tri(c.waste_included), -1, 1, 'bathroom,kitchen,wallpaper,floor',
+    `${region} ${c.pyung}평 전체 인테리어`,
+    '전체 인테리어(샷시 교체 제외·필름, 욕실2 덧방), 철거/폐기물 별도 줄 포함, 공과잡비 포함 총액 · 부가세 별도 금액(공급가)',
+    '']);
+}
+
 // 범위확인 행과 같은 현장인 범위미기록 행 제거 (라운드34) — extra4 청년철거
 // B사례 6건이 interior(moco100) 수집분과 같은 현장(공종·평수·금액·지역 일치)
 // 이라, 범위·폐기물이 확인된 extra4 행만 남기고 미기록 중복을 뺀다.

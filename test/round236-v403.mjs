@@ -87,7 +87,7 @@ walk(root);
   const extra = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra41.json', import.meta.url), 'utf8'));
   ok(extra.cases.length === 0 && extra.meta.new === 0 && extra.meta.round === 240,
     '240 케이스 신규 0건 정직 기록 (extra41)');
-  ok(JSON.stringify(POOL_META).includes('685'), '240 풀 685 유지');
+  ok(JSON.stringify(POOL_META).includes('686'), '240 풀 686 유지');
 }
 
 // ── 위험 패턴 0 ──

@@ -79,8 +79,8 @@ const mk = (text) => {
 
 // ── 103 케이스 0건 정직 ──
 {
-  ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482,
-    '103 풀 685·범위확인 293·임베딩 482 유지 (신규 0건)');
+  ok(POOL_META.collected === 686 && POOL_META.detail === 294 && POOL_META.embedded === 483,
+    '103 풀 686·범위확인 294·임베딩 483 유지 (신규 0건)');
   const extra14 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra14.json', import.meta.url), 'utf8'));
   ok(extra14.cases.length === 0 && extra14.meta.new === 0
     && /템플릿/.test(extra14.meta.note) && /평균·구간/.test(extra14.meta.note)

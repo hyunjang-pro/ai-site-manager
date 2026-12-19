@@ -96,6 +96,19 @@ const photoDigest = (photos) => (Array.isArray(photos) ? photos : []).map((p) =>
   return stable(rest);
 });
 
+
+// 케이스 전체 다이제스트용 사본 — 우회 자체(서명 순환)·자동 저장 시각·
+// 사진 원문만 뺀다. 열거 불가·심볼 칸도 stable이 함께 묶는다.
+const caseForDigest = (c) => {
+  if (!c || typeof c !== 'object') return c ?? null;
+  const out = {};
+  [...Object.getOwnPropertyNames(c), ...Object.getOwnPropertySymbols(c)].forEach((k) => {
+    if (['gateBypass', 'updatedAt', 'photos', 'evidencePhotos'].includes(k)) return;
+    try { out[k] = c[k]; } catch { out[k] = 'err'; }
+  });
+  return out;
+};
+
 // 라운드763: 사유·기록 시각도 서명에 묶는다 — 저장본에서 사유를 바꾸거나
 // 시각을 새로 고쳐 90일 만료를 늘리는 조작으로 옛 우회를 살릴 수 없다.
 export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
@@ -254,6 +267,11 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     // 계산 공종 뒤에 숨지 않게 원문으로 함께 묶는다.
     stable(c?.trade ?? ''),
     digestText(JSON.stringify(stable(calc ?? null))),
+    // 라운드823: 케이스도 칸 열거 방식이라 새 칸(bidBudget·tileRemain·
+    // protectSpots 등 금액·문서에 닿는 칸)이 생길 때마다 미바인딩 구멍이
+    // 됐다. 우회 자체·자동 저장 시각(updatedAt)·사진 원문(위에서 내용
+    // 다이제스트로 이미 묶음)만 빼고 케이스 전체를 다이제스트로 묶는다.
+    digestText(JSON.stringify(stable(caseForDigest(c)))),
     stable(items.map((i) => [i?.id ?? '', i?.key ?? '', i?.amount ?? null, i?.engineAmount ?? null,
       i?.excluded === true, i?.conditional === true, i?.category ?? '', i?.axis ?? '', i?.name ?? '',
       i?.detail ?? '', i?.clientName ?? '', i?.isExtraLine === true, i?.agreed === true,

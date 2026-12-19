@@ -14,7 +14,7 @@ import { hasScope, hasInteriorStyle, scopeList, workTypeLabel } from './constant
 import { getSupplier, bizNoChecksumOk } from './supplier.js';
 import { resolveSurvey } from './site.js';
 import { josa } from './josa.js';
-import { clientDocForbidden, copyGateForText, sanitizeVendorText } from './copyGuard.js';
+import { clientDocForbidden, copyGateForText, sanitizeVendorText, markLegitBoundaries } from './copyGuard.js';
 import { stripNegatedScope, wholeScopeDeclaration } from './engine/text.js';
 import { identifyGate, restoreAckSignature } from './place.js';
 import { gateBypassValid } from './gateBypass.js';
@@ -51,7 +51,10 @@ const internalNameHit = (v) => {
   // 두 검사를 합집합으로 본다 (예비·교통비 같은 docs 전용 말도 유지).
   if (clientDocForbidden(t).length) return true;
   return INTERNAL_NAME.test(
-    t.normalize('NFKC')
+    // 라운드823: '300만원 가벽'·'작업 일 당일' 같은 경계 오탐은 copyGuard와
+    // 같은 경계 표시로 걷어낸다 (안 그러면 복사 게이트는 통과하는데 문서
+    // 정화만 칸을 버리는 불일치가 남는다).
+    markLegitBoundaries(t.normalize('NFKC'))
       .replace(/[аеорсхуіјѕһмАЕОРСХУІЈЅМ]/g, (ch) => CYRILLIC_NAME[ch] || ch)
       .replace(/[\s\dㄱ-ㅎㅏ-ㅣ._\-/:]/g, '')
   );
@@ -192,6 +195,18 @@ const amountMismatch = (c, calc) => {
   }
   if (Math.abs(ratioSum - 100) > 0.1) return true;
   if (amountSum !== final) return true;
+  // 라운드823: 합의 추가 줄 금액이 음수이거나 합계(공급가)를 넘으면 내역
+  // 줄합이 합계와 어긋난 견적서·지원금 내역서가 게이트를 통과했다.
+  // pricing은 추가 줄 금액을 0 이상으로 접으므로, 어긋난 계산은 막는다.
+  const agreedExtras = (Array.isArray(calc?.items) ? calc.items : [])
+    .filter((i) => i && flagTrue(i.isExtraLine) && flagTrue(i.agreed) && !flagOn(i.excluded));
+  let extraSum = 0;
+  for (const i of agreedExtras) {
+    const d = numStrict(i.clientDelta);
+    if (d === null || d < 0) return true;
+    extraSum += d;
+  }
+  if (extraSum > price) return true;
   return false;
 };
 // 노무·폐기물 핵심 항목 제외 판정 — 인건비·인력비·운반비·처리비 동의어와
@@ -351,9 +366,26 @@ export function allocateClientLines(trade, calc, c) {
     const amount = Math.round(finiteOr0(i.clientDelta));
     return { id: i.id, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount, qty: 1, unit: '식', unitPrice: amount };
   });
+  // 라운드823: 줄합 = 손님 가격 불변식은 조기 반환(공고·나눌 줄 없음)
+  // 경로에서도 지킨다 — 합의 추가 줄 합이 공급가를 넘으면 줄합이 합계와
+  // 어긋난 견적서가 그대로 나갔다 (게이트도 같은 상태로 막는다).
+  const withLineInvariant = (allocated) => {
+    const target = Math.round(finiteOr0(calc?.clientPrice));
+    const diff = target - allocated.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    if (diff !== 0 && allocated.length) {
+      const big = allocated.reduce((a, l) => (Math.abs(l.amount) > Math.abs(a.amount) ? l : a), allocated[0]);
+      if (big.amount + diff >= 0) {
+        big.amount += diff;
+        big.unitPrice = Math.round((big.amount / (big.qty || 1)) * 10) / 10;
+      } else {
+        allocated.push({ id: 'adjust', name: '공사 일체 조정', desc: '합의 금액 기준', amount: diff, qty: 1, unit: '식', unitPrice: diff });
+      }
+    }
+    return allocated;
+  };
   if (calc?.isBid) {
     const work = workTypeLabel(c?.bid?.workTypes) || '공고 공사';
-    return [
+    return withLineInvariant([
       {
         id: 'total',
         name: `${work} 일체`,
@@ -364,7 +396,7 @@ export function allocateClientLines(trade, calc, c) {
         unitPrice: price,
       },
       ...extraClientLines,
-    ];
+    ]);
   }
 
   const sumBy = (pred) => items.filter(pred).reduce((s, i) => s + (Number(i.amount) || 0), 0);
@@ -380,7 +412,7 @@ export function allocateClientLines(trade, calc, c) {
   };
   const live = CLIENT_COST_GROUPS.filter((g) => weights[g.key] > 0);
   if (!live.length || price <= 0) {
-    return [{ id: 'total', name: '공사 일체', desc: '현장 조건에 맞춘 공사', amount: price, qty: 1, unit: '식', unitPrice: price }, ...extraClientLines];
+    return withLineInvariant([{ id: 'total', name: '공사 일체', desc: '현장 조건에 맞춘 공사', amount: price, qty: 1, unit: '식', unitPrice: price }, ...extraClientLines]);
   }
 
   const totalWeight = live.reduce((s, g) => s + weights[g.key], 0);
@@ -441,19 +473,7 @@ export function allocateClientLines(trade, calc, c) {
     allocated.splice(allocated.indexOf(tinyExtra), 1);
   }
   allocated.push(...extraClientLines);
-  // 줄합 = 손님 가격 불변식 — 어떤 경로로든 어긋나면 가장 큰 줄에서 맞춘다
-  const target = Math.round(finiteOr0(calc?.clientPrice));
-  const diff = target - allocated.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
-  if (diff !== 0 && allocated.length) {
-    const big = allocated.reduce((a, l) => (Math.abs(l.amount) > Math.abs(a.amount) ? l : a), allocated[0]);
-    if (big.amount + diff >= 0) {
-      big.amount += diff;
-      big.unitPrice = Math.round((big.amount / (big.qty || 1)) * 10) / 10;
-    } else {
-      allocated.push({ id: 'adjust', name: '공사 일체 조정', desc: '합의 금액 기준', amount: diff, qty: 1, unit: '식', unitPrice: diff });
-    }
-  }
-  return allocated;
+  return withLineInvariant(allocated);
 }
 
 // 복합 현장 견적서에 '무엇이 포함됐는지' 공정 이름으로 적는다 (금액은 위 내역표에)
@@ -978,7 +998,10 @@ export function coherenceSignature(c, calc) {
     String(c?.demolition?.mode || ''), String(calc?.demolitionKind || ''),
     String(c?.demolition?.scopeKind || ''), c?.demolition?.scopeConfirmed === true,
     c?.survey?.wasteExcluded === true, String(c?.survey?.subsidyBasis || ''),
-    [numStrict(band.min), numStrict(band.max)]]);
+    [numStrict(band.min), numStrict(band.max)],
+    // 라운드823: 공고(isBid) 상태로 남긴 확인을 일반 견적에 재사용하거나
+    // 케이스 공종만 바꾼 상태에 옛 확인이 붙지 않게 함께 묶는다.
+    flagTrue(calc?.isBid), String(c?.trade || '')]);
 }
 export function coherenceIssues(c, calc) {
   const issues = [];
@@ -1240,6 +1263,15 @@ function docGateInner(c, calc, kind, text = '') {
     }
   }
   const sup = getSupplier();
+  // 라운드823: 연락처 모양 검사는 계약서만이 아니다 — 안내문·이웃 문자·
+  // 배차·지원금 서류도 깨진 번호('abc')·내부말 번호가 그대로 실리면
+  // 받는 사람이 연락할 수 없는데 게이트만 통과했다.
+  const badPhone = (v) => {
+    const s = String(v || '').trim();
+    if (!s) return false;
+    const digits = s.replace(/\D/g, '');
+    return /[A-Za-z가-힣]/.test(s) || digits.length < 9 || digits.length > 15;
+  };
   if (kind === 'cert') {
     // 라운드813: 수신인 이름이 없는 내용증명은 누구에게 보내는 문서인지
     // 알 수 없는데 게이트를 통과했다 — 초안에도 수신인을 적는다.
@@ -1322,14 +1354,11 @@ function docGateInner(c, calc, kind, text = '') {
     // 라운드813: 전화번호 칸에 글자만 적혀 있어도('abc') 계약서에 그대로
     // 실렸다. 적어 둔 번호는 숫자 9~15자리 모양이어야 한다 (비워 두는
     // 것은 이름만으로 계약하는 경우라 막지 않는다).
-    const badPhone = (v) => {
-      const t = String(v || '').trim();
-      if (!t) return false;
-      const digits = t.replace(/\D/g, '');
-      return /[A-Za-z가-힣]/.test(t) || digits.length < 9 || digits.length > 15;
-    };
     if (badPhone(c?.clientPhone)) missing.push('손님 연락처가 전화번호 모양이 아닙니다. 1단계에서 다시 확인해 주세요.');
     if (badPhone(sup.phone)) missing.push('우리 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
+    // 라운드823: 적어 둔 사업자등록번호가 체크섬과 어긋나면 계약서 당사자
+    // 정보가 틀린 채로 서명하게 된다 (지원금 서류와 같은 검사).
+    if (String(sup.bizNo || '').trim() && !bizNoChecksumOk(sup.bizNo)) missing.push('우리 업체 사업자등록번호가 맞지 않는 것 같아요 — 설정에서 다시 확인해 주세요.');
   }
   // 라운드733: 자재 복사(등급·사양)도 규모 미정·범위 질문·공종 미정에서는
   // 발주처럼 읽히지 않게 게이트 종류를 둔다. EstimateTab 버튼 연결은 UI 축 잔여.
@@ -1357,6 +1386,10 @@ function docGateInner(c, calc, kind, text = '') {
   if (kind === 'notice') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 붙이세요.');
     if (!sup.phone) missing.push('우리 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
+    else if (badPhone(sup.phone) || internalNameHit(sup.phone)) missing.push('우리 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
+    // 라운드823: 주소 칸에 내부말만 있으면 안내문 장소가 제목으로 대체돼
+    // 이웃이 어느 현장인지 알 수 없는데 게이트만 통과했다.
+    if (String(c?.location || '').trim() && internalNameHit(c.location)) missing.push('현장 주소 칸에 내부 말이 들어 있습니다. 실제 주소로 고친 뒤 붙이세요.');
   }
   // 라운드156: 공사 기간이 이미 끝난 날짜의 이웃 인사·안내문이 그대로 나가던 것 차단
   // (공사 중 재부착은 기간 안이라 허용)
@@ -1369,14 +1402,18 @@ function docGateInner(c, calc, kind, text = '') {
   if (kind === 'neighbor') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 날짜를 정한 뒤 보내세요.');
     if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 넣어 주세요.');
+    else if (internalNameHit(c.location)) missing.push('현장 주소 칸에 내부 말이 들어 있습니다. 실제 주소로 고친 뒤 보내세요.');
     if (!sup.phone) missing.push('우리 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
+    else if (badPhone(sup.phone) || internalNameHit(sup.phone)) missing.push('우리 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
   }
   if (kind === 'dispatch') {
     if (!start) missing.push('작업 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 보내세요.');
     // 라운드743: 이미 지난 작업 날짜의 출근 안내가 그대로 복사됐다.
     if (start && isISODate(start) && start < kstToday()) missing.push('작업 날짜가 이미 지난 날짜입니다. 5단계 시공에서 날짜를 다시 확인해 주세요.');
     if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 정확한 주소를 넣어 주세요.');
+    else if (internalNameHit(c.location)) missing.push('현장 주소 칸에 내부 말이 들어 있습니다. 실제 주소로 고친 뒤 보내세요.');
     if (!String(sup.phone || '').trim()) missing.push('담당 연락처가 비어 있습니다. 설정에서 업체 연락처를 넣어 주세요.');
+    else if (badPhone(sup.phone) || internalNameHit(sup.phone)) missing.push('담당 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
     if (!(Number(c?.lifting?.floor) > 0)) missing.push('층수가 비어 있습니다. 1단계에서 층수를 확인한 뒤 보내세요.');
     // 라운드753: 999층·종료가 시작보다 이른 출근 안내가 그대로 복사됐다.
     if (Number(c?.lifting?.floor) > 100) missing.push('층수가 100층을 넘습니다. 1단계에서 층수를 다시 확인해 주세요.');
@@ -1392,6 +1429,7 @@ function docGateInner(c, calc, kind, text = '') {
   }
   if (kind === 'water') {
     if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 넣어 주세요.');
+    else if (internalNameHit(c.location)) missing.push('현장 주소 칸에 내부 말이 들어 있습니다. 실제 주소로 고친 뒤 보내세요.');
   }
   if (kind === 'subsidy') {
     // 라운드763: 도배·주거 현장처럼 점포철거비 대상이 아닌데도 제출
@@ -1439,6 +1477,7 @@ function docGateInner(c, calc, kind, text = '') {
     if (!String(ap.address || c?.location || '').trim()) missing.push('신청인 소재지가 비어 있습니다. 지원금 서류 정보에서 넣어 주세요.');
     if (!String(sup.owner || '').trim()) missing.push('우리 업체 대표자가 비어 있습니다. 설정에서 업체 정보를 넣어 주세요.');
     if (!String(sup.phone || '').trim()) missing.push('우리 업체 연락처가 비어 있습니다. 설정에서 업체 정보를 넣어 주세요.');
+    else if (badPhone(sup.phone)) missing.push('우리 업체 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
     // 라운드157: 비어 있지 않으면 통과해 사업자번호 오타·미래 폐업일이 제출 서류에 그대로 실렸다
     if (String(ap.bizNo || '').trim() && !bizNoChecksumOk(ap.bizNo)) missing.push('신청인 사업자등록번호가 맞지 않는 것 같아요 — 10자리 숫자를 다시 확인해 주세요. 틀리면 지원금 심사에서 반려됩니다.');
     if (String(sup.bizNo || '').trim() && !bizNoChecksumOk(sup.bizNo)) missing.push('우리 업체 사업자등록번호가 맞지 않는 것 같아요 — 설정에서 다시 확인해 주세요.');
@@ -1496,7 +1535,14 @@ function docGateInner(c, calc, kind, text = '') {
       // 더 내는 것으로 읽혔다.
       // 라운드813: 'Decrease'·'감소' 표기도 빼는 변동이다 (저장 정규화를
       // 거치지 않은 복원본이 추가 작업 문자로 새지 않게 한다).
-      if (['decrease', '감소'].includes(String(l.type || '').trim().toLowerCase())) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
+      // 라운드823: minus·차감·감액 같은 표기와 부호 칸(sign·delta)이
+      // 음수인 기록도 빼는 변동이다 — 저장 정규화를 거치지 않은 복원본이
+      // 추가 작업 문자로 새지 않게 한다.
+      const decreaseTypes = ['decrease', 'minus', 'deduction', 'deduct', 'remove', 'negative', 'down', '-',
+        '감소', '차감', '감액', '빼기', '줄이기', '줄어듦', '인하'];
+      const signNegative = [l.sign, l.delta, l.direction].some((v) => v !== undefined && v !== null
+        && (Number(v) < 0 || decreaseTypes.includes(String(v).trim().toLowerCase())));
+      if (decreaseTypes.includes(String(l.type || '').trim().toLowerCase()) || signNegative) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
       // 라운드763: '0x10'·[30]·true 같은 깨진 타입이 Number()로 금액·기간이 됐다.
       const amt = qtyNum(l.amount);
       const dys = qtyNum(l.days);

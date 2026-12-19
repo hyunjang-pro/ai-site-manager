@@ -19,7 +19,7 @@ import { conditionLineSpans } from './labels.js';
 const ACTION_LEXICON = [
   // 라운드801 전수28차: 벗겨/벗기기도 제거 동사다 — '장판 벗겨주세요'가
   // 장판 시공(114만), '마루 벗겨주세요'가 마루 시공(351만)으로 반전됐다.
-  { key: 'remove', scope: 'demolition', re: /철거|해체|제거|뜯|떼어|떼|까\s*내|깨|부수|부숴|분해|비우|비워|치우|치워|치울|버리|버려|빼\s*주|없애|없앨|반출|수거|걷어|뜯어|벗겨|벗기/ },
+  { key: 'remove', scope: 'demolition', re: /철거|해체|제거|뜯|떼어|떼|까\s*내|깨(?!(?:끗|졌|져|진|짐))|부수|부숴|분해|비우|비워|치우|치워|치울|버리|버려|빼\s*주|없애|없앨|반출|수거|걷어|뜯어|벗겨|벗기/ },
   { key: 'wallpaper', scope: 'wallpaper', re: /도배/ },
   { key: 'paint', scope: 'paint', re: /도장|도색|페인트|탄성\s*코트|탄성코트|코팅|발수/ },
   { key: 'film', scope: 'film', re: /필름|시트지|래핑|리폼/ },

@@ -368,8 +368,12 @@ const plainNum = (v) => {
 };
 // 라운드812: 불리언 표기 변형(yes/y/예/네/on/1·no/n/아니오/off/0)을 읽는다.
 // 합의·지급 표시가 'yes'로 저장되면 거짓으로 읽혀 합의금이 사라졌다.
-const BOOL_TRUE = new Set(['true', 'yes', 'y', '예', '네', 'on', '1']);
-const BOOL_FALSE = new Set(['false', 'no', 'n', '아니오', 'off', '0']);
+// 라운드822: 합의·완료·지급완료·받음·○·발행·포함 같은 한국어 완료 표기도
+// 참이다 — 거짓으로 읽히면 합의금·지급 기록·세금 약속이 사라졌다.
+const BOOL_TRUE = new Set(['true', 'yes', 'y', '예', '네', 'on', '1',
+  '합의', '합의함', '완료', '지급완료', '지급', '받음', '○', '✓', '✔', '발행', '포함']);
+const BOOL_FALSE = new Set(['false', 'no', 'n', '아니오', 'off', '0',
+  '미합의', '미지급', '미완료', '제외', '×', '✗', '미발행', '불포함']);
 const boolValueOf = (v) => (v === true || v === 1
   || (typeof v === 'string' && BOOL_TRUE.has(v.normalize('NFKC').trim().toLowerCase())));
 const isBoolString = (v) => typeof v === 'string'
@@ -542,8 +546,14 @@ export function sanitizeStoredCase(c, rates) {
   // 저장된 본은 미분류·가견적·계약금 대기로 떨어져 진행 상태가 사라졌다.
   const enumKey = (v) => String(v || '').normalize('NFKC').replace(/[\s·/-]/g, '').toLowerCase();
   if (!TRADES[clean.trade]) {
-    const hit = Object.values(TRADES).find((t) => [t.id, t.label, t.short].some((x) => enumKey(x) === enumKey(clean.trade)));
+    // 라운드822: 철거공사·욕실공사처럼 공사/작업이 붙은 공종명과 인테리어/
+    // 리모델링 같은 통칭도 표준 공종으로 맞춘다.
+    const tradeKey = enumKey(clean.trade).replace(/(공사|작업|공종)$/, '');
+    const tradeAliases = { 인테리어: 'combined', 리모델링: 'combined', 올수리: 'combined' };
+    const hit = Object.values(TRADES).find((t) => [t.id, t.label, t.short]
+      .some((x) => enumKey(x) === tradeKey || enumKey(x).replace(/(공사|작업|공종)$/, '') === tradeKey));
     if (hit) clean.trade = hit.id;
+    else if (tradeAliases[tradeKey]) clean.trade = tradeAliases[tradeKey];
   }
   const base = baseCase({ trade: TRADES[clean.trade] ? clean.trade : 'demolition' });
   const merged = { ...base, ...clean };
@@ -643,6 +653,8 @@ export function sanitizeStoredCase(c, rates) {
   coerceFlags(merged.kitchen, ['lengthAnswered']);
   coerceFlags(merged.wallpaper, ['baseTierAnswered', 'moldRemoval']);
   if (isObj(merged.survey)) Object.keys(merged.survey).forEach((k) => {
+    // 라운드822: 폐기물/지원금 기준 칸의 '포함'·'제외'는 불리언이 아니라 기준값이다.
+    if (k === 'wasteBasis' || k === 'subsidyBasis') return;
     if (isBoolString(merged.survey[k])) merged.survey[k] = boolValueOf(merged.survey[k]);
   });
   if (isObj(merged.evidence)) Object.keys(merged.evidence).forEach((k) => {
@@ -916,9 +928,13 @@ export function sanitizeStoredCase(c, rates) {
   merged.paidAmount = 0;
   // 단계·수금 상태가 깨진 값이면 기본값으로
   // 라운드812: 한국어 단계·수금 이름도 표준 키로 맞춘다.
-  const stageHit = STAGES.find((s) => [s.id, s.label, s.short].some((x) => enumKey(x) === enumKey(merged.stage)));
+  // 라운드822: 공사중·작업중·착공 같은 단계 통칭도 표준 단계로 맞춘다.
+  const stageAliases = { 공사중: 'working', 작업중: 'working', 착공: 'working', 마감: 'closed', 종료: 'closed' };
+  const stageHit = STAGES.find((s) => s.id === stageAliases[enumKey(merged.stage)]
+    || [s.id, s.label, s.short].some((x) => enumKey(x) === enumKey(merged.stage)));
   merged.stage = stageHit ? stageHit.id : 'prelim';
-  const collectionAliases = { 계약금받음: 'deposit_paid', 중도금받음: 'mid_paid', 잔금받음: 'settled', 완납: 'settled' };
+  const collectionAliases = { 계약금받음: 'deposit_paid', 중도금받음: 'mid_paid', 잔금받음: 'settled', 완납: 'settled',
+    계약금입금완료: 'deposit_paid', 중도금입금: 'mid_paid', 잔금입금: 'settled', 정산끝: 'settled' };
   const collectionHit = COLLECTION_STAGES.find((s) => s.id === collectionAliases[enumKey(merged.collection)]
     || [s.id, s.label].some((x) => enumKey(x) === enumKey(merged.collection)));
   merged.collection = collectionHit ? collectionHit.id : 'deposit_wait';
@@ -974,6 +990,11 @@ export function sanitizeStoredCase(c, rates) {
   if (merged.survey && !['gross', 'net', 'none', 'unknown'].includes(merged.survey.subsidyBasis)) merged.survey.subsidyBasis = '';
   // 폐기물 축 단일 값 동기화 (라운드33): wasteBasis가 정본, 불리언 쌍은 계산용 거울
   if (merged.survey) {
+    // 라운드822: 폐기물 기준이 한국어(포함/제외/별도/모름)로 저장돼도 읽는다.
+    const wasteBasisAliases = { 포함: 'included', 제외: 'excluded', 별도: 'excluded', 모름: 'unknown' };
+    if (wasteBasisAliases[merged.survey.wasteBasis]) {
+      merged.survey.wasteBasis = wasteBasisAliases[merged.survey.wasteBasis];
+    }
     if (!['included', 'excluded', 'unknown'].includes(merged.survey.wasteBasis)) {
       merged.survey.wasteBasis = merged.survey.wasteExcluded === true ? 'excluded'
         : merged.survey.wasteIncluded === true ? 'included' : '';
@@ -1281,18 +1302,20 @@ export function sanitizeStoredCase(c, rates) {
   if (rawTombs !== undefined) {
     const tombRows = Array.isArray(rawTombs) ? rawTombs
       : (isObj(rawTombs) ? Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) ? ids : [ids])
-        .map((id) => ({ list, id: isObj(id) ? id.id : id, at: isObj(id) ? (id.at || id.deletedAt) : '',
+        // 라운드822: 삭제 표시 칸 이름 변형(recordId/key/ref/removedAt)도 읽는다.
+        .map((id) => ({ list, id: isObj(id) ? (id.id ?? id.recordId ?? id.key ?? id.ref) : id,
+          at: isObj(id) ? (id.at || id.deletedAt || id.removedAt) : '',
           count: isObj(id) ? (id.count ?? id.n) : undefined, keep: isObj(id) ? id.keep : undefined }))) : []);
     const tombMap = new Map();
     for (const x of tombRows) {
-      const rawAt = isObj(x) ? (x.at ?? x.deletedAt) : '';
+      const rawAt = isObj(x) ? (x.at ?? x.deletedAt ?? x.removedAt) : '';
       const at = normTombAt(rawAt); // 라운드762 epoch·한국어 날짜 삭제 시각 보존
       // 라운드752: count(지운 복사본 수)·keep(생존 예약)을 보존하고,
       // 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
       const row = typeof x === 'string'
         ? { list: canonRecordList(x.split(':')[0]), id: canonId(x.split(':').slice(1).join(':')), at: '', count: 1, keep: 0 } // 라운드812 목록명 별칭
-        : (isObj(x) ? { list: canonRecordList(x.list || x.kind),
-          id: canonId(x.id), at,
+        : (isObj(x) ? { list: canonRecordList(x.list || x.kind || x.type),
+          id: canonId(x.id ?? x.recordId ?? x.key ?? x.ref), at,
           count: tombCountOf(x.count ?? x.n), keep: tombKeepOf(x.keep) } : null);
       if (!row || !RECORD_LISTS.includes(row.list) || !row.id || row.count <= 0) continue;
       const k = `${row.list}:${row.id}`;

@@ -143,7 +143,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 
 // ── 케이스 풀 유지 ──
 {
-  ok(POOL_META && typeof POOL_META === 'object', '340 케이스 풀 메타 존재 (신규 0건 3회, 풀 685 유지)');
+  ok(POOL_META && typeof POOL_META === 'object', '340 케이스 풀 메타 존재 (신규 0건 3회, 풀 686 유지)');
 }
 
 // ── 위험 패턴 0 ──

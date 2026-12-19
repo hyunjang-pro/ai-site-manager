@@ -102,9 +102,9 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
 
 // ── 83 케이스 extra10 + 동결 재측정 ──
 {
-  ok(POOL_META.collected === 685 && POOL_META.detail === 293
-    && POOL_META.embedded === 482 && POOL_META.nodetail === 189,
-    `83 풀 685·범위확인 293·임베딩 482 (${JSON.stringify(POOL_META)})`);
+  ok(POOL_META.collected === 686 && POOL_META.detail === 294
+    && POOL_META.embedded === 483 && POOL_META.nodetail === 189,
+    `83 풀 686·범위확인 294·임베딩 483 (${JSON.stringify(POOL_META)})`);
   ok(POOL_ROWS.some((r) => r[0] === 'X10-001') && POOL_ROWS.some((r) => r[0] === 'X10-002')
     && !POOL_ROWS.some((r) => r[0] === 'DB-1'),
     '83 신규 2건 임베딩, 서대문 강마루는 미기록 행을 범위확인으로 교체');

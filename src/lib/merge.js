@@ -16,6 +16,7 @@ import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normal
 import { normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog } from './fieldRecords.js';
 import { normalizeISODate } from './date.js';
+import { TRADES } from './constants.js';
 
 // 사진 본문(dataUrl)은 수백 KB라 지문에 그대로 넣으면 병합 비교가 무겁다.
 // 길이+전체 해시(FNV-1a)로 대신한다 — 본문이 다르면 지문도 달라진다.
@@ -263,7 +264,10 @@ const RECORD_LIST_ALIASES = (() => {
 export const canonRecordList = (list) => {
   if (typeof list !== 'string') return '';
   const key = list.normalize('NFKC').toLowerCase().replace(/[\s._-]/g, '');
-  return RECORD_LIST_ALIASES.get(key) || '';
+  // 라운드822: 입금내역·추가작업내역·사진목록처럼 내역/목록/기록이 붙은
+  // 목록명도 같은 목록이다 — 접미사를 떼고 다시 찾는다.
+  return RECORD_LIST_ALIASES.get(key)
+    || RECORD_LIST_ALIASES.get(key.replace(/(내역|목록|기록|리스트)$/, '')) || '';
 };
 // 라운드742: 삭제·수정 시각 비교를 문자열이 아니라 실제 시각으로 한다.
 // 점 표기 날짜('2026.12.19')·시간대 오프셋·깨진 시각('zzz')이 문자열 비교에서
@@ -403,11 +407,14 @@ const tombstonesOf = (c) => {
   if (Array.isArray(raw)) {
     for (const x of raw) {
       if (typeof x === 'string') { const [list, ...rest] = x.split(':'); push(list, rest.join(':'), ''); }
-      else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt, x.count ?? x.n, x.keep);
+      // 라운드822: 삭제 표시 칸 이름 변형(type/recordId/key/ref/removedAt)도 읽는다.
+      else if (x && typeof x === 'object') push(x.list || x.kind || x.type,
+        x.id ?? x.recordId ?? x.key ?? x.ref, x.at || x.deletedAt || x.removedAt, x.count ?? x.n, x.keep);
     }
   } else if (raw && typeof raw === 'object') {
     Object.entries(raw).forEach(([list, ids]) => asList(ids).forEach((id) => push(list,
-      typeof id === 'object' ? id?.id : id, id?.at || id?.deletedAt,
+      typeof id === 'object' ? (id?.id ?? id?.recordId ?? id?.key ?? id?.ref) : id,
+      id?.at || id?.deletedAt || id?.removedAt,
       typeof id === 'object' ? (id.count ?? id.n) : undefined,
       typeof id === 'object' ? id.keep : undefined)));
   }
@@ -790,6 +797,14 @@ export function caseMoneySummary(c) {
       + ((typeof c?.wasteVehicle === 'string' && c.wasteVehicle.trim() !== '') ? 1 : 0)
       + (num(c?.laborDays) > 1 ? 1 : 0)
       + ((c?.placeAnswer === 'commercial' || c?.placeAnswer === 'residential') ? 1 : 0)
+      // 라운드822: 작업일수·이동거리·자재세트·공종명만 있는 현장도
+      // 빈 껍데기가 아니다 (기본값은 빈칸이라 채워진 값만 센다).
+      + (num(c?.workDays) > 0 ? 1 : 0) + (num(c?.distanceKm) > 0 ? 1 : 0)
+      + ((typeof c?.materialSet === 'string' && c.materialSet.trim() !== '')
+        || (typeof c?.tradeName === 'string' && c.tradeName.trim() !== '') ? 1 : 0)
+      // 라운드822: 공종 기본값과 다른 마진율은 사람이 정한 값이다.
+      + (TRADES[c?.trade]?.defaultMargin !== undefined
+        && num(c?.marginRate) > 0 && num(c?.marginRate) !== TRADES[c.trade].defaultMargin ? 1 : 0)
       + (c?.fullInterior === true ? 1 : 0),
     updatedAt: c?.updatedAt || '',
   };
@@ -901,7 +916,8 @@ function conflictReasons(a, b) {
     reasons.push({ kind: 'size', label: `규모·공종이 달라요 (이 폰 ${sizeText(a)}/${a?.trade || '미입력'} · 다른 쪽 ${sizeText(b)}/${b?.trade || '미입력'}) — 고른 쪽 값이 남습니다 (비운 규모는 다른 쪽 값으로 채웁니다)` });
   }
   const scopeText = (c) => [...scopeList(c?.subScopes), ...scopeList(c?.excludedScopes).map((x) => `제외:${x}`),
-    ...scopeList(c?.excludedWorks).map((x) => `제외작업:${x}`)].sort().join(',');
+    ...scopeList(c?.excludedWorks).map((x) => `제외작업:${x}`),
+    ...scopeList(c?.excludedItems).map((x) => `제외항목:${x}`)].sort().join(',');
   if (scopeText(a) !== scopeText(b)) {
     reasons.push({ kind: 'scopes', label: '선택·제외한 작업 범위가 달라요 — 고른 쪽 범위가 남습니다' });
   }
@@ -1397,6 +1413,16 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
   const orderChecks = clearedMap('orderChecks') ? {} : unionMap(chosenOrder, otherOrder);
   const surveyAmounts = clearedMap('surveyAmounts') ? {} : unionMap(chosen.surveyAmounts, other.surveyAmounts);
   const lineEdits = clearedMap('lineEdits') ? {} : unionMap(chosen.lineEdits, other.lineEdits);
+  // 라운드822: 줄수정·답사금액 0(기본값)이 다른 폰의 금액을 덮었다.
+  if (!chosenClears) {
+    for (const [k, v] of Object.entries(mapOf(other.surveyAmounts))) {
+      if (!(num(surveyAmounts[k]) > 0) && num(v) > 0) surveyAmounts[k] = v;
+    }
+    for (const [k, v] of Object.entries(mapOf(other.lineEdits))) {
+      const amount = (x) => num(x && typeof x === 'object' ? (x.amount ?? x.clientDelta) : x);
+      if (!(amount(lineEdits[k]) > 0) && amount(v) > 0) lineEdits[k] = v;
+    }
+  }
   const chosenEvidence = mapOfEvidence(chosen.evidence);
   const otherEvidence = mapOfEvidence(other.evidence);
   const evidence = clearedMap('evidence') ? {}
@@ -1475,6 +1501,8 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
   const subScopes = fillScopeList(chosen.subScopes, other.subScopes);
   const excludedScopes = fillScopeList(chosen.excludedScopes, other.excludedScopes);
   const excludedWorks = fillScopeList(chosen.excludedWorks, other.excludedWorks);
+  // 라운드822: 제외 항목(excludedItems)만 채움에서 빠져 다른 폰의 제외가 사라졌다.
+  const excludedItems = fillScopeList(chosen.excludedItems, other.excludedItems);
   const demoItems = (c) => asList(c?.demolition?.items).map((x) => (typeof x === 'string' ? { id: x } : x));
   const demolition = (chosen.demolition || other.demolition)
     ? { ...(other.demolition || {}), ...(chosen.demolition || {}),
@@ -1527,7 +1555,9 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     const out = { ...ca };
     for (const [k, v] of Object.entries(oa)) {
       if (k === 'identify') continue;
-      if ((out[k] === undefined || out[k] === null || String(out[k]).trim() === '')
+      // 라운드822: 실측 0(정화 기본값)이 다른 폰의 계약·정산 금액을 덮었다.
+      if ((out[k] === undefined || out[k] === null || String(out[k]).trim() === ''
+        || ((out[k] === 0 || out[k] === '0') && num(v) > 0))
         && v !== undefined && v !== null && String(v).trim() !== '') out[k] = v;
     }
     out.identify = { ...(oa.identify || {}), ...(ca.identify || {}) };
@@ -1576,6 +1606,9 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     for (const [k, v] of Object.entries(oo)) {
       const chosenVal = co[k];
       const chosenEmpty = isEmptyVal(chosenVal)
+        // 라운드822: 0으로 채워진 기본값(직접계획 일당·폐기물 대수 등)이
+        // 다른 폰의 채워진 값을 덮었다 — 고른 쪽이 오래된 본일 때만 채운다.
+        || ((chosenVal === 0 || chosenVal === '0') && num(v) > 0)
         || (unknownKeys.includes(k) && chosenVal === 'unknown')
         || (chosenVal && typeof chosenVal === 'object' && !Array.isArray(chosenVal)
           && !Object.keys(chosenVal).length && v && typeof v === 'object' && Object.keys(v).length);
@@ -1595,8 +1628,28 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     for (const k of ['clientName', 'clientPhone', 'location', 'notes', 'supplement',
       'rawInput', 'ocrRaw', 'region', 'tradeName', 'materialSet', 'workDays',
       'distanceKm', 'startDate', 'contractDate', 'completedDate', 'quoteIssuedAt',
-      'placeAnswer', 'createdAt', 'wasteVehicle']) {
+      'placeAnswer', 'place', 'createdAt', 'wasteVehicle']) {
       if (isEmptyVal(chosen[k]) && !isEmptyVal(other[k])) filledScalars[k] = other[k];
+    }
+    // 라운드822: 작업일수·이동거리 0과 기본 비율(공종 기본 마진·소개비 10%·
+    // 예비비 미입력)이 다른 폰의 채워진 값을 덮어 견적이 되돌아갔다.
+    for (const k of ['workDays', 'distanceKm']) {
+      if (!(num(chosen[k]) > 0) && num(other[k]) > 0) filledScalars[k] = other[k];
+    }
+    const defaultMargin = TRADES[chosen.trade || other.trade]?.defaultMargin ?? 20;
+    if (defaultMargin !== undefined
+      && (isEmptyVal(chosen.marginRate) || num(chosen.marginRate) === defaultMargin)
+      && num(other.marginRate) > 0 && num(other.marginRate) !== defaultMargin) {
+      filledScalars.marginRate = other.marginRate;
+    }
+    if ((isEmptyVal(chosen.agencyFeeRate) || num(chosen.agencyFeeRate) === 10)
+      && num(other.agencyFeeRate) !== 10
+      && other.agencyFeeRate !== undefined && other.agencyFeeRate !== null && other.agencyFeeRate !== '') {
+      filledScalars.agencyFeeRate = other.agencyFeeRate;
+    }
+    if ((chosen.bufferRate === undefined || chosen.bufferRate === null || chosen.bufferRate === '')
+      && num(other.bufferRate) > 0) {
+      filledScalars.bufferRate = other.bufferRate;
     }
     if (['', '새 현장', '이름 없는 현장'].includes(String(chosen.title || '').trim())
       && other.title && !['새 현장', '이름 없는 현장'].includes(String(other.title).trim())) {
@@ -1710,7 +1763,7 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     ...(chosen.dispatch || other.dispatch ? { dispatch: filledDispatch } : {}),
     ...(calledPrice !== undefined && calledPrice !== '' ? { calledPrice } : {}),
     ...(customClientPrice !== undefined && customClientPrice !== '' ? { customClientPrice } : {}),
-    subScopes, excludedScopes, excludedWorks, demolition: filledDemolition,
+    subScopes, excludedScopes, excludedWorks, excludedItems, demolition: filledDemolition,
     ...(filledDesign !== undefined ? { design: filledDesign } : {}),
     ...filledScalars,
     ...(mergedSurvey !== undefined ? { survey: mergedSurvey } : {}),
