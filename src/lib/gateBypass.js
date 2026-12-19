@@ -23,6 +23,6 @@ export function makeGateBypass(c, calc, reason, at = new Date().toISOString()) {
 // 서명 없는 옛 우회는 무효다 — 다시 눌러 지금 금액 기준으로 남겨야 한다.
 export function gateBypassValid(c, calc) {
   const b = c?.gateBypass;
-  if (!b || !String(b.reason || '').trim() || !b.signature) return false;
+  if (!b || typeof b.reason !== 'string' || !b.reason.trim() || !b.signature) return false; // 라운드701 비문자열 사유 무효
   return b.signature === gateBypassSignature(c, calc);
 }

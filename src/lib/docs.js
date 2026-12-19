@@ -34,15 +34,18 @@ function shortMemo(text, max = 44) {
 }
 
 // 현장 제목에 내부 말(원가·마진 등)을 적어 둔 경우 손님 문서에 그대로 싣지 않는다.
-const INTERNAL_NAME = /원가|마진|손익|본전|마지노|바닥가|최저선|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당|양중|하한|안전선|버퍼|목표가|적자|손해|신호등|남는금액|안전빵|미분류/;
+const INTERNAL_NAME = /원가|마진|손익|본전|마지노|바닥가|최저선|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|남은돈|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당|양중|하한|안전선|버퍼|목표가|목표금액|최소금액|적자|손해|손실|신호등|남는금액|안전빵|미분류|로스|차익|뒷돈|꿀꺽|착복|도급가|매입가|매입단가|하도급가|실행가|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|margin|profit|costprice|breakeven|原價|原価|損益/i;
+// 라운드701: '원12가'·'원ㄱ가'처럼 숫자·자모·구두점을 끼운 이름도 내부말로 본다.
+const internalNameHit = (v) => INTERNAL_NAME.test(String(v || '').normalize('NFKC').replace(/[\s\dㄱ-ㅎㅏ-ㅣ._\-/]/g, ''))
+  || /\bcost\b/i.test(String(v || ''));
 export function clientSafeTitle(c) {
   let t = String(c?.title || '').trim();
-  if (!t || INTERNAL_NAME.test(t.replace(/\s+/g, ''))) return '현장';
+  if (!t || internalNameHit(t)) return '현장';
   // 가정 규모 현장의 제목에 남은 가정 규격('3.2m 주방')을 손님 글에 싣지 않는다 (라운드12)
   if (c?.sizeEstimated) t = t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡|칸|개소|톤|명|m)/g, '').replace(/\s{2,}/g, ' ').trim();
   return t || '현장';
 }
-const placeOf = (c) => c?.location || clientSafeTitle(c);
+const placeOf = (c) => (c?.location && !internalNameHit(c.location) ? c.location : clientSafeTitle(c)); // 라운드701 장소 칸 내부말 누출 방지
 
 // 규모 미정 본문에서 가정 규격을 걷어낸다 (라운드12) — '규모 미정(추정) · 13.2㎡ 타일 ·
 // 타일 7.7만/㎡'처럼 가정 면적·단가가 손님 문자에 확정처럼 남지 않게 한다.
@@ -163,7 +166,7 @@ export function allocateClientLines(trade, calc, c) {
   // 내부 말은 안전한 이름으로 바꿔 금액만 남긴다.
   const extraClientLines = agreedExtras.map((i) => {
     let name = String(i.clientName || i.name || '추가 작업');
-    if (INTERNAL_NAME.test(name.replace(/\s+/g, '')) || /석면|최소(반영|출동|공사)/.test(name.replace(/\s+/g, ''))) name = '추가 작업';
+    if (internalNameHit(name) || /석면|최소(반영|출동|공사)/.test(name.replace(/\s+/g, ''))) name = '추가 작업';
     const amount = Math.round(Number(i.clientDelta) || 0);
     return { id: i.id, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount, qty: 1, unit: '식', unitPrice: amount };
   });
@@ -363,7 +366,7 @@ export function allocateProcessLines(calc, c) {
   const out = groups.map((g, i) => ({ key: g.key, name: g.name, desc: g.desc, amount: amounts[i] }));
   agreedExtras.forEach((i) => {
     let name = String(i.clientName || i.name || '추가 작업');
-    if (INTERNAL_NAME.test(name.replace(/\s+/g, '')) || /석면|최소(반영|출동|공사)/.test(name.replace(/\s+/g, ''))) name = '추가 작업';
+    if (internalNameHit(name) || /석면|최소(반영|출동|공사)/.test(name.replace(/\s+/g, ''))) name = '추가 작업';
     out.push({ key: `extra-${i.id || name}`, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount: Math.round(Number(i.clientDelta) || 0) });
   });
   return out;
@@ -391,9 +394,11 @@ export function buildQuote(c, calc, design, waste) {
   const bundleInfo = baseIncludedFromCalc(calc, c);
   if (bundleInfo) clauses.push(`기본 포함 공정(${bundleInfo.processes.join('·')})은 한 묶음 금액입니다. 공정마다 금액을 나눠 정한 것이 아니므로, 하지 않는 공정이 있으면 그 공정만 빼는 방식이 아니라 범위를 확인해 다시 계산합니다.`);
   clauses.push(
-    c?.stage === 'prelim'
-      ? '본 금액은 가견적이며, 현장 답사 후 확정됩니다(자재 수급·현장 여건에 따라 ±5% 조정 가능).'
-      : '본 금액은 현장 본 기준 확정 견적입니다. 자재 수급 상황 변동 시 사전 협의합니다.'
+    // 라운드701: 단계만 답사·계약으로 바꿔도 식별 전이면 확정 견적 문구가
+    // 나갔다. 최종 견적 표시+식별 완료일 때만 확정으로 적는다.
+    c?.finalQuote === true && calc?.identifyComplete !== false && c?.stage !== 'prelim'
+      ? '본 금액은 현장 본 기준 확정 견적입니다. 자재 수급 상황 변동 시 사전 협의합니다.'
+      : '본 금액은 가견적이며, 현장 답사 후 확정됩니다(자재 수급·현장 여건에 따라 ±5% 조정 가능).'
   );
   clauses.push(
     '처음 견적에 없는 추가 작업은 사진·사유·금액·일정 4가지를 문자나 서면으로 합의한 뒤 진행합니다. 말로만 정하면 나중에 금액 다툼이 생길 수 있습니다.'
@@ -432,7 +437,7 @@ export function buildQuote(c, calc, design, waste) {
   rawChangeLogs.forEach((l) => {
     if (l.agreed) {
       let item = clientSafeText(String(l.item || '추가 작업'));
-      if (!item || INTERNAL_NAME.test(item.replace(/\s+/g, '')) || /석면|최소/.test(item)) item = '합의한 현장 변동';
+      if (!item || internalNameHit(item) || /석면|최소/.test(item)) item = '합의한 현장 변동';
       changeLines.push({ item, agreed: true });
     }
   });
@@ -892,6 +897,8 @@ export function docGate(c, calc, kind, text = '') {
     if (!String(c?.location || '').trim()) missing.push('현장 주소(동·호수)가 비어 있습니다. 1단계에서 넣어 주세요.');
   }
   if (kind === 'subsidy') {
+    // 라운드701: 하한 아래·식별 미완 금액이 지원금 제출 서류로 그대로 나갔다.
+    if (calc?.belowFloor === true && !gateBypassValid(c, calc)) missing.push('지금 금액이 하한 아래예요. 지원금 서류로 내기 전에 금액을 확인하거나 우회 사유를 남겨 주세요.');
     const ap = c?.subsidyApplicant || {};
     if (!String(ap.shopName || c?.clientName || '').trim()) missing.push('신청인 상호(점포명)가 비어 있습니다.');
     if (!String(ap.bizNo || '').trim()) missing.push('신청인 사업자등록번호가 비어 있습니다.');
@@ -1586,7 +1593,7 @@ export function changeMessage(c, log) {
   return [
     `${who}, 안녕하세요. ${biz ? `${biz}입니다. ` : ''}${placeOf(c)} 작업하다가 미리 말씀드릴 게 있어 연락드립니다.`,
     '',
-    `${INTERNAL_NAME.test(String(log?.item || '').replace(/\s+/g, '')) ? '추가 작업' : log?.item || '추가 작업'} 건입니다. ${josa(INTERNAL_NAME.test(String(log?.reason || '').replace(/\s+/g, '')) ? '현장 상태 때문' : log?.reason || '현장 상태 때문', '이라/라')} 같이 해야 하는 상황입니다.`,
+    `${internalNameHit(log?.item) ? '추가 작업' : log?.item || '추가 작업'} 건입니다. ${josa(internalNameHit(log?.reason) ? '현장 상태 때문' : log?.reason || '현장 상태 때문', '이라/라')} 같이 해야 하는 상황입니다.`,
     `금액은 ${amount.toLocaleString('ko-KR')}만원이고${days ? `, 기간은 ${days}일 더 걸립니다` : ''}. 처음 견적에 없던 부분이라 먼저 여쭤봅니다.`,
     '',
     '해도 괜찮으시면 바로 진행하고, 사진과 함께 정리해 보내드리겠습니다.',
