@@ -42,7 +42,9 @@ export function siteContext(c) {
   const partial = !!(c?.demolition?.mode === 'partial');
   const floor = parseInt(c?.lifting?.floor, 10) || 0;
   const elevator = c?.lifting?.elevator || 'unknown';
-  const smallOrWaste = trade === 'waste' || trade === 'labor' || trade === 'groundwork' || partial;
+  // 라운드681: 단독 도기·부분 수선은 보양·관리사무소 신고 자동 포함 대상이
+  // 아니다 ('24평 아파트인데 변기만' 71→95만 과대).
+  const smallOrWaste = trade === 'waste' || trade === 'labor' || trade === 'groundwork' || c?.bathroom?.mode === 'singleFixture' || partial;
   const outdoor = partial
     ? !!c?.demolition?.exterior
     : OUTDOOR.test(text) && !/실내|내부|아파트\s*내/.test(text);

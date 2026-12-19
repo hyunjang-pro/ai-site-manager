@@ -39,8 +39,9 @@ export function singleFixtureOf(text = '', opts = {}) {
   // 라운드504: 동사 없는 bare 품목("욕실 변기"·"세면대")이 욕실 전체
   // 389만·부분수선으로 열렸다. 욕조 bare(475)와 같은 단독 교체로 읽는다.
   const bareFixture = /^\s*(?:[가-힣]{2,6}\s+)?(?:양변기|변기|세면대|세면기)\s*(?:\d+\s*개)?\s*$/.test(t); // 라운드526: 드레스룸 변기 등 공간 접두 허용
-  if (!bareFixture && !/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
+  if (!bareFixture && !/교체|설치|갈아|바꾸|바꿔|바꿀|새로|새\s*걸로|새것/.test(t)) return null;
   if (/리모델링|올\s*수리|올수리|덧방|도기\s*만/.test(t)) return null;
+  if (/철거하고[^,.]{0,24}새로|철거\s*후[^,.]{0,16}(?:새로|시공)/.test(t)) return null; // 라운드681 욕실 철거+새로=리모델링
   // 타일·방수 공사를 긍정으로 말하면 단독이 아니다 ("타일은 그대로"는 통과)
   if (/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|해체|새로|붙이|갈아|바꾸)|방수\s*(?:공사|시공|해\s*주세요|해주세요|까지)/.test(t)) return null;
   if (/거울장|거울\s*수납장|돔천장|천장\s*교체|욕조|샤워부스|젠다이|파티션/.test(t)) return null;
@@ -91,7 +92,7 @@ export function singleBathItemOf(text = '') {
   // 라운드475: 동사 없는 bare 품목("욕실 욕조"·"욕조")도 단독 교체로 읽는다.
   // 공간명+품목만 말했는데 욕실 전체 389만으로 열리던 과대였다.
   const bareItem = /^\s*(?:욕실|화장실)?\s*(?:욕조|샤워\s*부스|샤워부스)\s*(?:\d+\s*개)?\s*$/.test(t);
-  if (!bareItem && !/교체|설치|갈아|바꾸|새로|새\s*걸로|새것/.test(t)) return null;
+  if (!bareItem && !/교체|설치|갈아|바꾸|바꿔|바꿀|새로|새\s*걸로|새것/.test(t)) return null;
   if (/철거|해체|리모델링|올\s*수리|올수리|덧방|도기\s*만/.test(t)) return null;
   if (/타일(?:은|는|을|를|도)?\s*(?:교체|시공|덧방|철거|해체|새로|붙이|갈아|바꾸)|방수\s*(?:공사|시공|해\s*주세요|해주세요|까지)/.test(t)) return null;
   if (/변기|세면대|세면기|수전|거울장|돔천장|젠다이|도배|장판|싱크대|창호|샷시/.test(t)) return null;
@@ -122,7 +123,7 @@ export function isCounterOnlyText(text = '') {
   const t = clean(text);
   const sinkAndCounter = /(?:싱크대|씽크대)\s*(?:\+|랑|와|과|및|,|·)\s*(?:인조대리석\s*)?상판|상판\s*(?:\+|랑|와|과|및|,|·)\s*(?:싱크대|씽크대)/.test(t);
   return /상판/.test(t)
-    && /교체|갈아|바꾸|새/.test(t)
+    && /교체|갈아|바꾸|바꿔|새/.test(t)
     && !sinkAndCounter
     && !/상판까지|상판도|상판\s*포함|상부장|하부장|싱크대\s*(전체|통째)|싱크대.{0,6}전부/.test(t)
     && (/상판\s*만/.test(t) || !/싱크대|씽크대/.test(t)

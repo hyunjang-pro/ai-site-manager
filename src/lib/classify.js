@@ -58,15 +58,82 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 전체 선언이 부분·한정 부정을 뒤집는 구절("싱크대만 철거하면 안 돼요 24평
   // 전체 다"·"부분 철거 아니고 전체 철거예요")은 해석에서 걷어낸다 (라운드35).
   const maskedText = maskWholeScopeOverride(text);
-  const neg = stripNegatedScope(maskedText);
-  let workText = neg.text;
+  // 라운드681: 일상어 정규화(아래)는 부정 절단보다 먼저 한다 — 절단이 먼저면
+  // '싱크대만 남기고 철거'가 '싱크대만 철거'로 잘려 반전을 못 되돌린다.
+  let workText = maskedText;
   const KOR_NUM = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6 };
-  // 분류 가드 (라운드33): 무도장 업종의 '도장'을 페인트 품목으로 읽지 않고,
-  // '원복' 약어를 원상복구로 읽는다. 부정 절단 뒤라 '원복은 안 해요'는 되살아나지 않는다.
-  workText = expandRestoreAbbrev(maskMartialHall(workText));
   // 라운드331: '새시'는 샷시의 흔한 표기 변형인데 사전에 없어 '새시 교체 24평'이
   // 미분류 기본값(355만)으로 열렸다. 해석 글에서만 샷시로 맞춰 읽는다.
   workText = workText.replace(/새시/g, '샷시');
+  // 라운드681 전수16차: 손님 일상 동사 정규화 — '후드 바꿔주세요'가 주방 전체
+  // 358만, '변기 바꿔주세요'가 부분수선 42만으로 갈리던 동사 어휘 구멍.
+  workText = workText
+    .replace(/바꿀래요|바꿀래/g, '교체할래요')
+    .replace(/바꿀게요/g, '교체할게요')
+    .replace(/바꿔야/g, '교체해야')
+    .replace(/바꾸고/g, '교체하고')
+    .replace(/바꿔/g, '교체해')
+    .replace(/갈아주세요|갈아줘/g, '교체해주세요')
+    .replace(/달아주세요|달아줘/g, '설치해주세요');
+  // '~만 남기고 철거' 반전 — 남길 품목만 철거하는 것으로 읽어 243만→20~25만.
+  if (/철거|인테리어|원상복구/.test(workText)) {
+    workText = workText.replace(/(싱크대|샷시|욕실|화장실|주방|도배|장판|마루|타일|가구|집기|에어컨|보일러|창호|천장|바닥)\s*만\s*(?:남기고|남겨\s*주세요|남겨주세요|두고)/g, '$1 제외하고')
+      .replace(/(싱크대|샷시|욕실|화장실|주방|가구|집기)(?:은|는)\s*남겨\s*주세요/g, '$1 제외하고');
+  }
+  // 층수가 수량으로 읽히던 오독 — '2층 변기 교체' 109만(기대 71). 층 표기는
+  // 문장 끝으로 옮겨 운반 조건으로만 읽히게 한다 ('2층 엘리베이터 없고'는 유지).
+  workText = workText.replace(/(\d+)\s*층\s+(?=(?:변기|세면대|도배|장판|욕실|화장실|철거|주방|싱크대|타일|마루|인테리어))/g, '')
+    .replace(/(변기|세면대)\s*교체\s*(\d+)\s*층\s*(?:화장실|욕실)?/g, '$1 교체');
+  // '전체' 없는 평수 인테리어 붕괴 — '32평 인테리어' 841만 vs 전체 3,805만.
+  // 세부 공종을 말하지 않았으면 전체 인테리어로 읽는다 (제외 선언은 유지).
+  if (/\d+\s*평\s*인테리어/.test(workText) && !/도배|장판|욕실|화장실|타일|마루|필름|페인트|창호|싱크대|철거/.test(workText)) {
+    workText = workText.replace(/(\d+\s*평)\s*인테리어/, '$1 전체 인테리어');
+  }
+  // 화장실 개수 선언을 공사 범위로 오독 — '도배 장판 화장실은 2개예요'에
+  // 욕실공사가 얹혀 684만. 욕실 공사를 말하지 않았으면 개수 선언을 걷어낸다.
+  if (/도배|장판/.test(workText) && !/철거|해체/.test(workText) && !/(?:욕실|화장실)[^,.]{0,10}(?:리모델링|교체|공사|철거|새로)/.test(workText)) {
+    workText = workText.replace(/(?:화장실|욕실)(?:은|는)?\s*\d+\s*개(?:예요|입니다|에요)?/g, ' ');
+  }
+  // 단독 품목+평수 과대 — '수전만 교체 24평' 486만(기대 51). 단독 한정
+  // 품목이면 평수 선언을 걷어낸다.
+  if (/(?:수전|후드|변기|세면대|가스레인지)만/.test(workText) && !/도배|장판|욕실\s*리모델링|전체|철거|인테리어/.test(workText)) {
+    workText = workText.replace(/\d+\s*평\s*(?:아파트|상가|주택)?(?:인데|예요|입니다)?/g, ' ');
+  }
+  workText = workText
+    // '변기 교체 말고 세면대만' — 부정된 변기가 살아남던 것
+    .replace(/(변기|세면대|후드|싱크대|도배|장판|타일|욕실|주방)(?:\s*교체)?\s*말고/g, '$1 제외하고')
+    // '욕실 리모델링 견적인데 변기만요' — 한정 품목이 전체를 이긴다
+    .replace(/욕실\s*리모델링[^,.]{0,12}?(변기|세면대)만(?:요|해\s*주세요)?/g, '$1만 교체')
+    // 타일 몇 장만 — 부분 타일 수선
+    .replace(/타일[^,.]{0,14}?몇\s*장만/g, '타일 몇 개만')
+    // 욕실 철거만 (시공은 다른 업체) / 욕실 1칸만 철거 어순
+    .replace(/욕실\s*철거만\s*해\s*주세요[^,.]*/g, '욕실 철거만 1칸')
+    .replace(/욕실\s*(\d+)\s*칸만\s*철거/g, '욕실 철거만 $1칸')
+    // 도배 뜯고 새로 = 도배 새로 (철거 복합 아님)
+    .replace(/도배\s*뜯고\s*새로/g, '도배 새로')
+    // '주방이랑 욕실은 빼고요' 제외 어순
+    .replace(/(?:주방|욕실|화장실)이랑\s*(주방|욕실|화장실)(?:은|는)\s*빼고(?:요)?/g, '$1은 빼고')
+    // 싱크대 뜯고 새걸로 설치 = 싱크대 교체
+    .replace(/싱크대\s*뜯고\s*새걸로/g, '싱크대 교체')
+    // 욕실 철거하고 타일·도기 새로 = 욕실 리모델링
+    .replace(/욕실\s*철거하고[^,.]{0,24}?새로[^,.]*/g, '욕실 리모델링')
+    // 상판만 교체 + 싱크대 어순
+    .replace(/상판만\s*교체(?:해\s*주세요)?\s*싱크대/g, '싱크대 상판만 교체')
+    // 변기·세면대 개수 명시 한정 — 한 품목 누락 방지
+    .replace(/변기\s*\d+\s*개\s*세면대\s*\d+\s*개만\s*교체/g, '변기랑 세면대 교체')
+    // 타일 몇 장만 붙이기 = 타일 부분 보수
+    .replace(/(?:욕실\s*)?타일[^,.]{0,14}?몇\s*개만[^,.]*/g, '타일 깨진 거 몇 개만 교체')
+    // 싱크대 서랍만·상부장만 = 부분 수선 (주방 전체 아님)
+    .replace(/싱크대\s*서랍만\s*교체/g, '싱크대 서랍 수선')
+    .replace(/상부장만\s*(?:새로\s*)?설치/g, '상부장 수선')
+    // 제외 어미 정규화 — '빼고요'·'평인데'가 제외 절단을 막았다
+    .replace(/빼고요/g, '빼고')
+    .replace(/(\d+\s*평)인데/g, '$1');
+  const neg = stripNegatedScope(workText);
+  workText = neg.text;
+  // 분류 가드 (라운드33): 무도장 업종의 '도장'을 페인트 품목으로 읽지 않고,
+  // '원복' 약어를 원상복구로 읽는다. 부정 절단 뒤라 '원복은 안 해요'는 되살아나지 않는다.
+  workText = expandRestoreAbbrev(maskMartialHall(workText));
   workText = workText
     .replace(/(\d+)\s*(칸|개|평|짝)\s*중\s*(?:에\s*)?(\d+)\s*\2\s*만/g, '$3$2만')
     .replace(/(한|두|세|네|다섯|여섯)\s*(칸|개)\s*중\s*(?:에\s*)?(한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b]}${u}만`)
@@ -114,7 +181,11 @@ export function classifyRequest(rawText = '', opts = {}) {
   // 모델(자재 5만)로 열리던 것을 욕실 단독 도기 모델로 올린다. 복합이면
   // 욕실 세부 범위로 남기고, 단독이면 욕실 공종으로 잡는다.
   // 라운드314: 샤워부스·욕조 단독 설치/교체도 같은 단독 모델로 연다
-  const singleFixture = singleFixtureOf(text) || singleBathItemOf(text) || (trade === 'combined' ? singleFixtureOf(text, { allowOtherScopes: true }) : null);
+  // 라운드681: 일상 동사 정규화·부정 절단이 반영된 workText를 먼저 본다
+  // ('변기 바꿔주세요'·'욕실 철거하고 새로'가 원문 도기 한정으로 떨어지던 것).
+  const singleFixture = singleFixtureOf(workText) || singleBathItemOf(workText)
+    || (!/리모델링/.test(workText) ? singleFixtureOf(text) || singleBathItemOf(text) : null)
+    || (trade === 'combined' ? singleFixtureOf(workText, { allowOtherScopes: true }) : null);
   // 라운드526: '드레스룸 변기'처럼 공간 접두 bare 도기는 복합으로 열려
   // 359만이 됐다 — 품목만 말한 문장은 단독 도기다.
   const bareFixtureText = /^\s*(?:[가-힣]{2,6}\s+)?(?:양변기|변기|세면대|세면기)\s*(?:\d+\s*개)?\s*$/.test(text);
@@ -519,7 +590,7 @@ export function classifyRequest(rawText = '', opts = {}) {
     else hints.push('주말 작업 가능 여부를 묻는 문의로 읽어 주말 할증은 넣지 않았습니다. 주말로 확정되면 1단계에서 주말 작업을 켜 주세요.');
   }
   if (facts.night) survey.workTimeLimit = true;
-  const noSiteCare = partial.on || ['waste', 'labor', 'groundwork'].includes(trade);
+  const noSiteCare = partial.on || !!singleFixture || ['waste', 'labor', 'groundwork'].includes(trade);
   if (!noSiteCare && /아파트|오피스텔|상가|사무실/.test(contentT)) {
     survey.protectLevel = true;
   }
