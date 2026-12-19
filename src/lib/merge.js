@@ -264,7 +264,8 @@ const RECORD_LIST_ALIASES = (() => {
     추가금: 'extraLines', 추가공사: 'extraLines', 노임: 'crewLog', 일당: 'crewLog',
     출역부: 'crewLog', 반출: 'wasteLog', 폐기물반출: 'wasteLog', 하자보수: 'defectLog',
     장비대여: 'equipmentLog', 자재반품: 'materialReturns', worker: 'crewLog',
-    labor: 'crewLog', deposit: 'paymentsLog', extrawork: 'extraLines', change: 'changeLogs' };
+    labor: 'crewLog', deposit: 'paymentsLog', extrawork: 'extraLines', change: 'changeLogs',
+    extra: 'extraLines' }; // 라운드852 extraRecords
   for (const [k, v] of Object.entries(korean)) map.set(norm(k), v);
   map.set('payment', 'paymentsLog'); map.set('payments', 'paymentsLog');
   map.set('paymentlog', 'paymentsLog');
@@ -277,13 +278,31 @@ export const canonRecordList = (list) => {
   // 목록명도 같은 목록이다 — 접미사를 떼고 다시 찾는다.
   // 라운드832: 입금내역서·입금기록부·추가작업줄·paymentRecords처럼 접미사가
   // 겹쳐 붙은 목록명도 같은 목록이다 — 접미사를 반복해 떼고 찾는다.
+  // 라운드852: crewRecords·wasteRecords처럼 접미사를 떼면 crew/waste가 돼
+  // 표준 목록(crewLog/wasteLog)에 닿지 못했다 — 접미사를 뗀 경우에만
+  // base+log·s·lines 후보도 본다 (정확한 crew는 인원계획 그대로).
+  // 추가작업비처럼 비/금이 붙은 현장말도 같은 기록이다.
   let k = key;
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     const hit = RECORD_LIST_ALIASES.get(k);
     if (hit) return hit;
     const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|records|record|logs|log|list|history|lines|entries)$/, '');
-    if (stripped === k || !stripped) break;
-    k = stripped;
+    if (stripped !== k && stripped) {
+      for (const cand of [`${stripped}log`, stripped, `${stripped}s`, `${stripped}lines`]) {
+        const candHit = RECORD_LIST_ALIASES.get(cand);
+        if (candHit) return candHit;
+      }
+      k = stripped;
+      continue;
+    }
+    const moneyStripped = k.replace(/(비|금)$/, '');
+    if (moneyStripped !== k && moneyStripped) {
+      const candHit = RECORD_LIST_ALIASES.get(moneyStripped);
+      if (candHit) return candHit;
+      k = moneyStripped;
+      continue;
+    }
+    break;
   }
   return RECORD_LIST_ALIASES.get(k) || '';
 };
@@ -850,6 +869,14 @@ export function caseMoneySummary(c) {
       + ((typeof c?.satisfaction?.memo === 'string' && c.satisfaction.memo.trim() !== '') ? 1 : 0)
       + ((c?.place === 'commercial' || c?.place === 'residential'
         || c?.placeAnswer === 'commercial' || c?.placeAnswer === 'residential') ? 1 : 0)
+      // 라운드852: 기본값과 다른 배차 시각·차량·안전교육 해제, 계약/정산
+      // 실측, 부른 금액만 있는 현장도 빈 껍데기가 아니다.
+      + ((c?.dispatch && typeof c.dispatch === 'object'
+        && ((c.dispatch.time && c.dispatch.time !== '08:00')
+          || (c.dispatch.vehicle && c.dispatch.vehicle !== '1톤 포터')
+          || c.dispatch.safetyEdu === false)) ? 1 : 0)
+      + (actualsMan > 0 ? 1 : 0)
+      + (num(c?.calledPrice) > 0 || num(c?.customClientPrice) > 0 ? 1 : 0)
 ,
     updatedAt: c?.updatedAt || '',
   };
@@ -1334,8 +1361,12 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     if (clearedMap('finishChecks')) return {};
     const mergedChecks = mergeFinishChecks(checksToMap(chosen.finishChecks), checksToMap(other.finishChecks));
     // 라운드772: 고른 쪽 명시 해제({done:false})는 되살리지 않는다.
-    for (const [k, v] of Object.entries(checksToMap(chosen.finishChecks))) {
-      if (v === false || (v && typeof v === 'object' && v.done === false)) delete mergedChecks[k];
+    // 라운드852: 단 고른 쪽이 더 오래된 본이면 false는 기본값일 수 있어
+    // 다른 폰의 체크를 지우지 않는다 (증거·발주 체크와 같은 규칙).
+    if (chosenClears) {
+      for (const [k, v] of Object.entries(checksToMap(chosen.finishChecks))) {
+        if (v === false || (v && typeof v === 'object' && v.done === false)) delete mergedChecks[k];
+      }
     }
     return mergedChecks;
   })();
@@ -1461,16 +1492,27 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
   // 라운드822: 줄수정·답사금액 0(기본값)이 다른 폰의 금액을 덮었다.
   if (!chosenClears) {
     for (const [k, v] of Object.entries(mapOf(other.surveyAmounts))) {
-      if (!(num(surveyAmounts[k]) > 0) && num(v) > 0) surveyAmounts[k] = v;
+      // 라운드852: 답사금액도 감액(음수)은 기본값이 아니고, 0 기본값은
+      // 다른 폰 감액으로도 채운다 (줄수정과 같은 규칙).
+      if (num(surveyAmounts[k]) === 0 && num(v) !== 0) surveyAmounts[k] = v;
     }
     for (const [k, v] of Object.entries(mapOf(other.lineEdits))) {
-      const amount = (x) => num(x && typeof x === 'object' ? (x.amount ?? x.clientDelta) : x);
+      const amount = (x) => {
+        if (!x || typeof x !== 'object') return num(x);
+        const a = num(x.amount); const d = num(x.clientDelta);
+        return a !== 0 ? a : d;
+      };
       // 라운드842: 음수 줄수정(감액)과 종류가 감소인 0원 수정은 기본값이
       // 아니다 — 다른 폰 양수값으로 덮으면 감액이 사라져 견적이 올랐다.
       // 반대로 고른 쪽 0 기본값은 다른 폰 감액 수정으로도 채운다.
+      // 라운드852: minus/discount/감액/할인/차감 종류와 clientDelta에만
+      // 적힌 감액도 같은 감액이다.
       const chosenEdit = lineEdits[k];
+      const DECREASE_KINDS = ['decrease', 'minus', 'discount', 'deduct', 'subtraction', 'down', '감액', '할인', '차감', '마이너스'];
       const chosenIsDecrease = amount(chosenEdit) < 0
-        || (chosenEdit && typeof chosenEdit === 'object' && chosenEdit.kind === 'decrease');
+        || (chosenEdit && typeof chosenEdit === 'object'
+          && (num(chosenEdit.amount) < 0 || num(chosenEdit.clientDelta) < 0
+            || DECREASE_KINDS.includes(String(chosenEdit.kind || chosenEdit.type || '').trim().toLowerCase())));
       if (!chosenIsDecrease && amount(chosenEdit) === 0 && amount(v) !== 0) lineEdits[k] = v;
     }
   }
@@ -1535,10 +1577,14 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
   // 되살리지 않는다 — 거짓 안전 기록이 체크 소실보다 위험하다.
   const safetyChecks = (() => {
     const rawChosen = chosen.safetyChecks;
-    if (rawChosen && typeof rawChosen === 'object' && !Object.keys(rawChosen).length) return {};
+    // 라운드852: 빈 맵·명시 false도 고른 쪽이 비움을 명시한 경우에만
+    // 해제로 본다 — 오래된 본의 기본값이 다른 폰 안전 체크를 지웠다.
+    if (chosenClears && rawChosen && typeof rawChosen === 'object' && !Object.keys(rawChosen).length) return {};
     const mergedChecks = mergeSafetyChecks(checksToMap(chosen.safetyChecks), checksToMap(other.safetyChecks));
-    for (const [k, v] of Object.entries(checksToMap(chosen.safetyChecks))) {
-      if (v === false || (v && typeof v === 'object' && v.done === false)) delete mergedChecks[k];
+    if (chosenClears) {
+      for (const [k, v] of Object.entries(checksToMap(chosen.safetyChecks))) {
+        if (v === false || (v && typeof v === 'object' && v.done === false)) delete mergedChecks[k];
+      }
     }
     return mergedChecks;
   })();
@@ -1757,6 +1803,20 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       && other.wallpaper?.baseTierAnswered) {
       mergedWallpaper = { ...mergedWallpaper, baseTierAnswered: true };
     }
+    // 라운드852: 제외 답(include*=false)은 포함 기본값을 이기는 답이고,
+    // 답함 표시(*Answered=true)도 오래된 본의 false 기본값에 지워지면 안 된다.
+    if (mergedBathroom) {
+      for (const k of ['includeDemolition', 'includeWaterproof', 'includeWaste']) {
+        if (other.bathroom?.[k] === false && mergedBathroom[k] !== false) mergedBathroom[k] = false;
+      }
+      for (const k of ['methodAnswered', 'includeAnswered', 'lengthAnswered']) {
+        if (other.bathroom?.[k] === true) mergedBathroom[k] = true;
+      }
+    }
+    if (mergedKitchen && other.kitchen?.includeDemolition === false
+      && mergedKitchen.includeDemolition !== false) mergedKitchen.includeDemolition = false;
+    if (mergedKitchen && other.kitchen?.lengthAnswered === true) mergedKitchen.lengthAnswered = true;
+    if (mergedWallpaper && other.wallpaper?.baseTierAnswered === true) mergedWallpaper.baseTierAnswered = true;
     mergedAsbestos = fillEmptyObj(chosen.asbestos, other.asbestos, ['usage', 'ceiling', 'roof']);
     mergedLifting = fillEmptyObj(chosen.lifting, other.lifting, ['elevator', 'ladderAllowed']);
     mergedSubsidyApplicant = fillEmptyObj(chosen.subsidyApplicant, other.subsidyApplicant);

@@ -385,11 +385,22 @@ const BOOL_FALSE = new Set(['false', 'no', 'n', '아니오', 'off', '0',
   '미승인', '미동의', '미확인', '입금전', '발행전', '부가세별도', '미납',
   '미수령', '미입금', '미송금', '미정산', '미체결', '미서명', '미반납',
   '반납전', '수령전', '정산전', '계약전']);
-const boolValueOf = (v) => (v === true || v === 1
-  || (typeof v === 'string' && BOOL_TRUE.has(v.normalize('NFKC').trim().toLowerCase())));
-const isBoolString = (v) => typeof v === 'string'
-  && (BOOL_TRUE.has(v.normalize('NFKC').trim().toLowerCase())
-    || BOOL_FALSE.has(v.normalize('NFKC').trim().toLowerCase()));
+// 라운드852: 완료 표기를 일일이 나열하면 합의완료·입금확인·이체함 같은
+// 새 표기가 거짓으로 읽혔다 — 접미사 패턴으로 일반화한다. 미/불 접두와
+// 전/중/예정/안함 같은 미완료 표지가 먼저 이긴다.
+const boolStringValue = (v) => {
+  if (typeof v !== 'string') return null;
+  const t = v.normalize('NFKC').replace(/[\s·]/g, '').trim().toLowerCase();
+  if (!t) return null;
+  if (BOOL_TRUE.has(t)) return true;
+  if (BOOL_FALSE.has(t)) return false;
+  if (/^(미|불|비)/.test(t) || /(안함|못함|않음|아님|없음|전|중|예정|대기|보류|검토|미정)$/.test(t)) return false;
+  if (/(완료|완납|확인|체결|끝남|종결|받음|함|됨)$/.test(t)) return true;
+  if (['확정', '날인', '수취', '영수', '납부', '납입', '이체', '반환'].includes(t)) return true;
+  return null;
+};
+const boolValueOf = (v) => (v === true || v === 1 || boolStringValue(v) === true);
+const isBoolString = (v) => boolStringValue(v) !== null;
 const finiteOr = (v, fallback) => {
   const n = plainNum(v);
   return Number.isFinite(n) ? n : fallback;
@@ -572,6 +583,10 @@ export function sanitizeStoredCase(c, rates) {
     if (tradeAliases[enumKey(clean.trade)]) clean.trade = tradeAliases[enumKey(clean.trade)];
     else if (hit) clean.trade = hit.id;
     else if (tradeAliases[tradeKey]) clean.trade = tradeAliases[tradeKey];
+    // 라운드852: 카페철거·사무실철거처럼 장소+철거는 철거, 상가인테리어처럼
+    // 장소+인테리어는 통합이다 — 접미사로 일반화한다.
+    else if (/철거$/.test(enumKey(clean.trade))) clean.trade = 'demolition';
+    else if (/(인테리어|리모델링)$/.test(enumKey(clean.trade))) clean.trade = 'combined';
   }
   const base = baseCase({ trade: TRADES[clean.trade] ? clean.trade : 'demolition' });
   const merged = { ...base, ...clean };
@@ -953,16 +968,34 @@ export function sanitizeStoredCase(c, rates) {
     진행중: 'working', 시공: 'working', 공사: 'working', 마무리: 'working',
     정산중: 'balance', 잔금대기중: 'balance', 종료됨: 'closed', 완료됨: 'closed',
     마감됨: 'closed', 답사완료: 'survey', 답사중: 'survey', 견적중: 'prelim', 상담중: 'prelim' };
-  const stageHit = STAGES.find((s) => s.id === stageAliases[enumKey(merged.stage)]
-    || [s.id, s.label, s.short].some((x) => enumKey(x) === enumKey(merged.stage)));
+  // 라운드852: 공사시작·철거중·마감완료·정산대기 같은 단계 표기도
+  // 키워드 패턴으로 읽는다 (견적/상담/답사 완료는 앞 단계로 먼저 본다).
+  const stageKey = enumKey(merged.stage);
+  const stagePattern = /^(견적|상담|답사)/.test(stageKey) && /(완료|중|끝)$/.test(stageKey)
+    ? (stageKey.startsWith('답사') || stageKey.startsWith('견적') ? 'survey' : 'prelim')
+    : /(정산|잔금|수금)(중|대기|대기중)$/.test(stageKey) ? 'balance'
+      : /(마감완료|준공완료|입주완료|공사완료|작업완료|시공완료|종결|완료|끝)$/.test(stageKey) ? 'closed'
+        : /(공사|작업|시공|철거|인테리어|마감)(시작|중)$/.test(stageKey) ? 'working'
+          : stageKey === '문의' || stageKey === '접수' ? 'prelim' : '';
+  const stageHit = STAGES.find((s) => s.id === (stageAliases[stageKey] || stagePattern)
+    || [s.id, s.label, s.short].some((x) => enumKey(x) === stageKey));
   merged.stage = stageHit ? stageHit.id : 'prelim';
   const collectionAliases = { 계약금받음: 'deposit_paid', 중도금받음: 'mid_paid', 잔금받음: 'settled', 완납: 'settled',
     계약금입금완료: 'deposit_paid', 중도금입금: 'mid_paid', 잔금입금: 'settled', 정산끝: 'settled',
     // 라운드842: 수령·완납·수금완료 표기도 같은 수금 상태다.
     계약금수령: 'deposit_paid', 중도금수령: 'mid_paid', 잔금수령: 'settled',
     잔금완납: 'settled', 수금완료: 'settled', 정산완료: 'settled', 미수금: 'balance_wait' };
-  const collectionHit = COLLECTION_STAGES.find((s) => s.id === collectionAliases[enumKey(merged.collection)]
-    || [s.id, s.label].some((x) => enumKey(x) === enumKey(merged.collection)));
+  // 라운드852: 계약금완납·중도금입금완료·전액수령·잔금미수 같은 수금
+  // 표기도 앞머리(계약금/중도금/잔금/전액) 패턴으로 읽는다.
+  const collectionKey = enumKey(merged.collection);
+  const collectionPattern = /^전액(수령|입금|완납|받음)$/.test(collectionKey) ? 'settled'
+    : /^잔금(미수|미납|대기|대기중)$/.test(collectionKey) ? 'balance_wait'
+      : /^잔금(입금|입금완료|완납|수령|받음)$/.test(collectionKey) ? 'settled'
+        : /^중도금(입금|입금완료|완납|수령|받음)$/.test(collectionKey) ? 'mid_paid'
+          : /^계약금(입금|입금완료|완납|수령|받음)$/.test(collectionKey) ? 'deposit_paid'
+            : /^계약금(대기|대기중|미수|미납)$/.test(collectionKey) ? 'deposit_wait' : '';
+  const collectionHit = COLLECTION_STAGES.find((s) => s.id === (collectionAliases[collectionKey] || collectionPattern)
+    || [s.id, s.label].some((x) => enumKey(x) === collectionKey));
   merged.collection = collectionHit ? collectionHit.id : 'deposit_wait';
   // 보정 버전: 저장된 적 없는 현장은 옛 계산(v1) 고정 — 금액이 몰래 바뀌지 않는다
   merged.calibrationVersion = plainNum(clean.calibrationVersion) >= 3 ? 3 : plainNum(clean.calibrationVersion) >= 2 ? 2 : 1;
@@ -1023,8 +1056,16 @@ export function sanitizeStoredCase(c, rates) {
       포함됨: 'included', 포함임: 'included', 미포함: 'excluded', 포함안됨: 'excluded',
       별도임: 'excluded', 따로: 'excluded', 따로임: 'excluded', 해당없음: 'excluded',
       모르겠음: 'unknown', 확인필요: 'unknown', 미확인: 'unknown' };
+    // 라운드852: 포함입니다·제외돼요 같은 존댓말 어미와 아직모름·미정도
+    // 같은 답이다 — 어미를 떼고 다시 본다.
+    const wasteBasisKey = String(merged.survey.wasteBasis || '').normalize('NFKC')
+      .replace(/[\s·]/g, '').replace(/(입니다|이에요|예요|돼요|됩니다|되어있음|되어있어요|임|요)$/, '');
     if (wasteBasisAliases[merged.survey.wasteBasis]) {
       merged.survey.wasteBasis = wasteBasisAliases[merged.survey.wasteBasis];
+    } else if (wasteBasisAliases[wasteBasisKey]) {
+      merged.survey.wasteBasis = wasteBasisAliases[wasteBasisKey];
+    } else if (/(모름|모르|확인|미정)/.test(wasteBasisKey)) {
+      merged.survey.wasteBasis = 'unknown';
     }
     if (!['included', 'excluded', 'unknown'].includes(merged.survey.wasteBasis)) {
       merged.survey.wasteBasis = merged.survey.wasteExcluded === true ? 'excluded'

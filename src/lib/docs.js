@@ -1289,7 +1289,9 @@ function docGateInner(c, calc, kind, text = '') {
     // 라운드843: '계좌 없음'·'현금만 받습니다'는 깨진 계좌가 아니라
     // 일부러 적은 안내라 막지 않는다. 반대로 17자리 넘는 숫자는
     // 국내 계좌번호가 아니라 오타로 본다.
-    if (!/\d/.test(s) && /(계좌\s*)?없(음|습니다|어요)|현금만|카드만/.test(s)) return false;
+    // 라운드853: '상담 후 안내'·'계약 시 안내'·'계약서에 적어드립니다'도
+    // 일부러 적은 안내 메모다 — 숫자 없는 안내 문구는 깨진 계좌가 아니다.
+    if (!/\d/.test(s) && /(계좌\s*)?없(음|습니다|어요)|현금만|카드만|안내|상담|확인|적어|기재|계약서|추후|별도/.test(s)) return false;
     const digits = s.replace(/\D/g, '').length;
     return digits < 8 || digits > 16;
   };
@@ -1571,12 +1573,17 @@ function docGateInner(c, calc, kind, text = '') {
       // 라운드833: 표기 목록만으로는 subtraction·refund·감액됨·마이너스·
       // 공제 같은 동의어가 빠져나갔다 — 어간으로 본다 ('추가'·'증가'·
       // increase·additional은 어간에 걸리지 않는다).
-      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|downward|감소|차감|감액|인하|삭감|공제|환불|취소|마이너스|빼기|빼는|뺀|줄이기|줄임|줄어|줄인|깎은|내린|할인|감면|면제|제외|아래로/;
+      // 라운드853: 양보·절감·경감·반환·상계·내려준/깎아준/줄여준/빼준·
+      // 덜받는, rebate·concession·down-adjustment 같은 표기도 빼는 변동이다.
+      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|downward|rebate|concession|감소|차감|감액|인하|삭감|공제|환불|취소|마이너스|빼기|빼는|뺀|줄이기|줄임|줄어|줄인|깎은|내린|할인|감면|면제|제외|아래로|양보|절감|경감|반환|상계|내려준|깎아준|줄여준|빼준|덜받는|적게받는/;
       const isDecreaseType = (v) => {
         const t = String(v ?? '').trim().toLowerCase();
-        return t === '-' || t === 'down' || t === '아래' || decreaseStem.test(t);
+        return t === '-' || t === 'down' || t === '아래' || /(^|[-_\s])down($|[-_\s])/.test(t) || decreaseStem.test(t);
       };
-      const signNegative = [l.sign, l.delta, l.direction].some((v) => v !== undefined && v !== null
+      // 라운드853: adjustment·diff·changeAmount·variance·amountDelta·
+      // deltaAmount 칸 음수도 빼는 변동이다 (sign·delta만 보던 구멍).
+      const signNegative = [l.sign, l.delta, l.direction, l.adjustment, l.diff,
+        l.changeAmount, l.variance, l.amountDelta, l.deltaAmount].some((v) => v !== undefined && v !== null
         && (Number(v) < 0 || isDecreaseType(v)));
       if (isDecreaseType(l.type) || signNegative) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
       // 라운드763: '0x10'·[30]·true 같은 깨진 타입이 Number()로 금액·기간이 됐다.
