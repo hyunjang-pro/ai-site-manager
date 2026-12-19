@@ -90,7 +90,13 @@ export function normalizePaymentLog(log) {
     // 복사본이라 한 번만 센다 (다른 내용이면 이름만 바꿔 둘 다 남긴다).
     if (seenIds.has(id) && out.some((x) => x.id === id && x.amount === Math.round(Math.min(amount, 1e7) * 10) / 10
       && x.date === normalizeISODate(p.date) && x.memo === (typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금'))) return;
-    if (seenIds.has(id)) id = `${id}-${i}`;
+    // 라운드752: 접미사를 다른 기록 모듈과 같은 발생 순서(-2,-3)로 맞춘다.
+    // 옛 순번 접미사(p1-1) 삭제 표시는 아래에서 별칭으로 읽는다.
+    if (seenIds.has(id)) {
+      let suffix = 2;
+      while (seenIds.has(`${id}-${suffix}`)) suffix += 1;
+      id = `${id}-${suffix}`;
+    }
     seenIds.add(id);
     const memo = typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금';
     const kind = ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(p.kind) ? p.kind : kindOfMemo(memo);
@@ -124,32 +130,85 @@ const tombTs = (v) => {
 export function paymentTombstones(c) {
   const raw = c?.deletedRecords ?? c?.recordTombstones;
   const out = new Map();
-  const push = (list, id, at) => {
+  const numOf = (v, fallback) => {
+    const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
+    return Number.isFinite(n) ? Math.min(100000, Math.floor(n)) : fallback;
+  };
+  const push = (list, id, at, count, keep) => {
     const cleanId = typeof id === 'string' ? id.trim()
       : (typeof id === 'number' && Number.isFinite(id) ? String(id) : '');
-    if (String(list || '').trim() !== 'paymentsLog' || !cleanId) return;
+    const n = numOf(count, 1);
+    if (String(list || '').trim() !== 'paymentsLog' || !cleanId || n <= 0) return;
     const prev = out.get(cleanId);
     const ts = tombTs(at);
-    // 날짜 있는 표시가 날짜 없는 표시보다 우선, 둘 다 있으면 늦은 삭제가 우선
-    if (!prev || (ts !== null && (prev.ts === null || ts > prev.ts))) {
-      out.set(cleanId, { id: cleanId, at: typeof at === 'string' ? at : '', ts });
-    }
+    const row = { id: cleanId, at: typeof at === 'string' ? at : '', ts, count: n, keep: Math.max(0, numOf(keep, 0)) };
+    if (!prev) { out.set(cleanId, row); return; }
+    // 라운드752: 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
+    const later = ts !== null && (prev.ts === null || ts > prev.ts) ? row : prev;
+    out.set(cleanId, { ...later, count: Math.min(100000, prev.count + n), keep: Math.max(prev.keep, row.keep) });
   };
   if (Array.isArray(raw)) {
     for (const x of raw) {
       if (typeof x === 'string') { const [list, ...rest] = x.split(':'); push(list, rest.join(':'), ''); }
-      else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt);
+      else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt, x.count ?? x.n, x.keep);
     }
   } else if (raw && typeof raw === 'object' && Array.isArray(raw.paymentsLog)) {
-    raw.paymentsLog.forEach((id) => push('paymentsLog', typeof id === 'object' ? id?.id : id, id?.at || id?.deletedAt));
+    raw.paymentsLog.forEach((id) => push('paymentsLog', typeof id === 'object' ? id?.id : id,
+      id?.at || id?.deletedAt, typeof id === 'object' ? (id.count ?? id.n) : undefined,
+      typeof id === 'object' ? id.keep : undefined));
   }
   return out;
 }
 export function isPaymentTombstoned(c, p) {
   const t = paymentTombstones(c).get(typeof p?.id === 'string' ? p.id.trim() : String(p?.id ?? ''));
-  if (!t) return false;
+  if (!t || t.keep >= t.count) return false;
   const recTs = tombTs(p?.updatedAt);
   return !(t.ts !== null && recTs !== null && recTs > t.ts);
+}
+// 라운드752: 정규화된 원장에 삭제 표시를 다중집합으로 적용한다.
+// 표시 count만큼만 지우고 keep만큼은 생존 예약으로 남기며,
+// base 표시 count가 넘치면 접미사 복사본(base-2…)까지 지운다.
+// 삭제 뒤 재기록(updatedAt가 더 늦음)은 지우지 않는다.
+export function livePayments(c, log = normalizePaymentLog(c?.paymentsLog)) {
+  const tombs = paymentTombstones(c);
+  if (!tombs.size) return log;
+  const dead = new Set();
+  for (const t of tombs.values()) {
+    // 접미사 복사본은 지운 복사본 범위 안의 것만 후보 — 생존본(base-3)을
+    // base 표시 count 2가 죽이면 안 된다. 옛 순번 접미사(p1-1)는
+    // 확정 키 p1-2를 가리키는 별칭으로 이 범위에 들어온다.
+    const m = t.id.match(/^(.*)-(\d+)$/);
+    const isPayIndex = /^pay-\d+$/.test(t.id);
+    const prefix = isPayIndex ? 'pay' : (m ? m[1] : t.id);
+    const firstOcc = isPayIndex ? Number(t.id.slice(4)) + 1 : (m ? Number(m[2]) : 1);
+    const occOf = (id) => {
+      if (id === prefix) return 1;
+      const mm = id.match(/^(.*)-(\d+)$/);
+      if (!mm || mm[1] !== prefix) return null;
+      return isPayIndex ? Number(mm[2]) + 1 : Number(mm[2]);
+    };
+    const hasExact = log.some((p) => !dead.has(p) && p.id === t.id);
+    const candidates = log.filter((p) => {
+      if (dead.has(p)) return false;
+      if (p.id === t.id) return true;
+      const occ = occOf(p.id);
+      if (occ === null || occ <= firstOcc) return false;
+      // 지운 복사본 범위 안, 생존 예약(keep) 계산용, 또는 옛 접미사
+      // 별칭(정확 일치 없음)만 — 생존 접미사 복사본을 죽이지 않는다.
+      return occ < firstOcc + t.count || t.keep > 0
+        || (!hasExact && m && !isPayIndex && occ === firstOcc + t.count);
+    });
+    if (!candidates.length) continue;
+    candidates.sort((a, b) => (a.id === t.id ? 0 : 1) - (b.id === t.id ? 0 : 1)
+      || (occOf(a.id) || 0) - (occOf(b.id) || 0));
+    const eligible = candidates.filter((p) => {
+      const recTs = tombTs(p.updatedAt);
+      return !(t.ts !== null && recTs !== null && recTs > t.ts);
+    });
+    const budget = Math.max(0, Math.min(t.count, eligible.length, candidates.length - t.keep));
+    eligible.slice(0, budget).forEach((p) => dead.add(p));
+  }
+  return log.filter((p) => !dead.has(p));
 }
 
 // 옛 paidAmount를 원장 항목으로 옮긴다. 이미 옮긴 항목(legacy)이 있으면 다시 넣지 않는다.
@@ -157,7 +216,8 @@ export function isPaymentTombstoned(c, p) {
 // 이중 기록이었다면 4단계 입금 기록에서 눈으로 보고 지울 수 있다.
 export function migratePayments(c) {
   // 라운드742: 삭제 표시된 입금은 옮기지 않고, legacy 누적값도 되살리지 않는다.
-  const log = normalizePaymentLog(c?.paymentsLog).filter((p) => !isPaymentTombstoned(c, p));
+  // 라운드752: 동일 복사본 중 지운 수(count)만 빼고 생존본은 옮긴다.
+  const log = livePayments(c);
   const legacyPaid = finiteAmount(c?.paidAmount);
   if (Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')
     && !isPaymentTombstoned(c, { id: 'legacy-paid' })) {
@@ -179,7 +239,7 @@ export function paymentTotal(log) {
 // 현장의 받은 돈 — 원장 합계가 유일한 값이다.
 // 단, sanitize를 거치지 않은 옛 모양(paidAmount만 있음)도 잃지 않게 읽는다.
 export function paidOf(c) {
-  const log = normalizePaymentLog(c?.paymentsLog).filter((p) => !isPaymentTombstoned(c, p));
+  const log = livePayments(c);
   const legacyPaid = finiteAmount(c?.paidAmount);
   const legacy = Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')
     && !isPaymentTombstoned(c, { id: 'legacy-paid' }) ? Math.min(legacyPaid, 1e7) : 0;

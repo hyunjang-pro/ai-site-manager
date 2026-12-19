@@ -29,6 +29,12 @@ export const SHOW_MODE_FORBIDDEN = [
   '안전가격', '최소한도', '양보선', '협상선', '남을금액', '챙길금액', '사장몫', '회사몫',
   '순수입', '흑자', '판관비', '제경비', '직접노무비', '간접재료비',
   'floorprice', 'ebitda', 'cogs', 'buffer', '成本', '利润', '底价', '毛利',
+  // 라운드753: copyGuard·docs와 동기화
+  '도매가', '납품가', '공급단가', '출고가', '공장도가', '대리점가', '외주가격',
+  '업체금액', '업체가격', '협력사금액', '거래처금액', '구매비용', '투입단가',
+  '내부기준', '내부가격', '네고선', '할인한도', '양보금액', '타협선', '사수금액',
+  '한계선', '레드라인', 'redline', '이득금', '잉여금', '뒷장부', '다운계약',
+  '현금가', 'costbasis', 'pnl', '原价', '批发价', '仕入',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -43,7 +49,7 @@ export function buildShowModel(c, calc, design, waste) {
     title: safeField(doc.title, '현장 견적'),
     client: safeField(doc.client, ''),
     site: safeField(doc.site, ''),
-    size: doc.size,
+    size: safeField(doc.size, '규모 미정'),
     summary: safeField(doc.summary || '', ''),
     lines,
     excluded: Array.isArray(doc.excluded) ? doc.excluded.map((x) => safeField(x, '별도 협의')).filter(Boolean) : [],
@@ -51,11 +57,11 @@ export function buildShowModel(c, calc, design, waste) {
     // 보여주기 화면에만 빠져 손님이 다른 조건으로 읽던 것을 맞춘다.
     subsidyLines: Array.isArray(doc.subsidyLines) ? doc.subsidyLines.map((x) => safeField(String(x), '')).filter(Boolean) : [],
     clauses: Array.isArray(doc.clauses) ? doc.clauses.map((x) => safeField(String(x), '')).filter(Boolean) : [],
-    periodText: doc.periodText,
-    paymentText: doc.paymentText,
+    periodText: safeField(doc.periodText, ''),
+    paymentText: safeField(doc.paymentText, ''),
     validUntil: doc.validUntil || '',
     vatIncluded: !!doc.vatIncluded,
-    vatNote: doc.vatNote,
+    vatNote: safeField(doc.vatNote, ''),
     total: Number(doc.total) || 0,
     subtotal: Number(doc.subtotal) || 0,
     vat: Number(doc.vat) || 0,

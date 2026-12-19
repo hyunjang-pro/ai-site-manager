@@ -54,6 +54,8 @@ function laborChargeOf(rates, notes) {
 // 조용히 앱 계산가로 되돌아갔다 — 손님께 부른 500만이 311만으로 나가는 과소 발송.
 // 0·음수도 '안 부른 것'으로 본다(0원 견적 차단, 저장 정화와 같은 규칙).
 function manwonAmountOf(raw) {
+  // 라운드753: [300]·true 같은 깨진 타입이 Number()로 금액이 되지 않게 한다.
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
   if (raw === null || raw === undefined || String(raw).trim() === '') return null;
   // 라운드743: '0x10'·'1e2' 같은 진법·지수 표기가 16만·100만으로 읽혀
   // 부른 금액이 조용히 바뀌던 경로를 막는다 — 만원 금액은 십진 표기만 받는다.
@@ -82,6 +84,10 @@ export function finiteMan(v, fallback = 0) {
 // 라운드621~623: 저장 정화를 거치지 않은 경로(병합·백업 불러오기)로 온
 // 수량·인원·일수·단가 문자열('2개·2명·3일·10만원')을 0으로 읽지 않는다.
 export function qtyNum(v) {
+  // 라운드753: 줄 편집·추가 작업 수량의 진법·지수 표기('0x10'·'1e2')와
+  // 깨진 타입([30]·true)이 금액으로 읽히지 않게 한다.
+  if (typeof v !== 'number' && typeof v !== 'string') return 0;
+  if (typeof v === 'string' && /^[+-]?(?:0[xXbBoO][0-9a-fA-F]+|\d+(?:\.\d+)?[eE][+-]?\d+)$/.test(v.trim())) return 0;
   if (typeof v === 'string') {
     const t = v.trim();
     const m = t.match(/^(\d+(?:\.\d+)?)\s*(?:개|명|일|대|칸|㎡|m2|평|m|회|박스)?$/i);
@@ -228,7 +234,10 @@ export function sizeText(c) {
   if (!c) return '규모 미정';
   // 가정 규모(sizeEstimated)는 숫자가 남아 있어도 확정 규격처럼 표시하지 않는다 (라운드12).
   // 라운드12 전에 만든 현장은 sizeValue에 가정값(3.2m·1칸)이 그대로 저장돼 있다.
-  if (c.sizeEstimated === true || c.sizeUnit === '모름' || !toNum(c.sizeValue)) return '규모 미정(현장 확인 필요)';
+  // 라운드753: 단위 칸에 내부말·깨진 값이 들어가면 손님 문서 규모 줄에
+  // 그대로 실렸다 — 아는 단위만 표시하고 음수 규모도 미정으로 본다.
+  const UNITS = ['평', '㎡', 'm', '개소', '개', '톤', '칸', '명', '짝'];
+  if (c.sizeEstimated === true || c.sizeUnit === '모름' || !(toNum(c.sizeValue) > 0) || !UNITS.includes(c.sizeUnit)) return '규모 미정(현장 확인 필요)';
   return `${toNum(c.sizeValue)}${c.sizeUnit}`;
 }
 
@@ -1694,8 +1703,17 @@ export function computeEstimate(c, opts = {}) {
       const priceOnly = /협상|깎|할인|네고|감액|싸게|저렴하게|서비스\s*(로|차원)|무료로|공짜로|덤으로|예산에\s*맞|예산\s*맞춤/.test(txt)
         || /(단가|총액|견적|합계|금액|가격|값|비용)\s*(조정|인하|감액|할인)/.test(txt)
         || /(만원|금액|가격|값|비용|부담)[^\n]{0,12}(빼|줄여|낮춰|내려|덜어)/.test(txt)
-        || /(빼|줄여|낮춰|내려|덜어)\s*주/.test(txt) && /(만원|금액|가격|값|비용|손님|서비스|부담)/.test(txt)
-        || /\d[\d,]*\s*만원에\s*(해|받|맞춰)/.test(txt);
+        || /(빼|줄여|낮춰|내려|덜어)\s*주/.test(txt) && /(만원|금액|가격|값|비용|손님|서비스|부담|부가세|세금)/.test(txt)
+        || /\d[\d,]*\s*만원에\s*(해|받|맞춰)/.test(txt)
+        // 라운드753: 봐주세요·조정/맞춰 주세요·금액 제시(300으로/삼백만원에/
+        // 300만 원에/300만원으로·까지)·예산 상한·현금·계산서 없이 같은
+        // 흥정 동의어로 바꿔도 원가·하한을 내리지 않는다. 일정·기간 조정은
+        // 범위 변동일 수 있어 제외한다.
+        || /봐\s*주|봐주실/.test(txt)
+        || (/조정\s*(해|부탁)|맞춰\s*주/.test(txt) && !/일정|기간|날짜|시간/.test(txt))
+        || /(?:\d[\d,]*|백|이백|삼백|사백|오백|육백|칠백|팔백|구백|천)\s*만?\s*원?\s*(?:으로|에|까지|이면)\s*(?:해|받|맞춰|하겠|진행)/.test(txt)
+        || /예산이?\s*\d|예산\s*(?:최대|상한)|최대\s*\d[\d,]*\s*만|상한\s*\d[\d,]*\s*만|이\s*이상은\s*어렵|더\s*이상은\s*어렵/.test(txt)
+        || /현금으로|현금\s*결제|(?:세금)?계산서\s*없이|영수증\s*없이/.test(txt);
       if (priceOnly) return 0;
     }
     const raw = log?.costAmount;

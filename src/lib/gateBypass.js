@@ -19,14 +19,22 @@ const normalizeKind = (kind) => {
 };
 
 // 타입까지 구분하는 안정 직렬화 — '30'과 30, ['a+b']와 ['a','b']가 다르다.
-const stable = (v) => {
+// 라운드753: 순환 참조·깊은 중첩(백업 오염)이 서명 계산을 죽여 게이트가
+// 통째로 무너지지 않게 순환·깊이를 표시값으로 접는다.
+const stable = (v, seen = new Set(), depth = 0) => {
   if (v === null || v === undefined) return null;
   if (typeof v === 'number') return ['n', Number.isFinite(v) ? v : String(v)];
   if (typeof v === 'string') return ['s', v];
   if (typeof v === 'boolean') return ['b', v];
-  if (Array.isArray(v)) return ['a', v.map(stable)];
   if (typeof v === 'object') {
-    return ['o', Object.keys(v).sort().map((k) => [k, stable(v[k])])];
+    if (seen.has(v)) return ['cycle'];
+    if (depth > 12) return ['deep'];
+    seen.add(v);
+    const out = Array.isArray(v)
+      ? ['a', v.map((x) => stable(x, seen, depth + 1))]
+      : ['o', Object.keys(v).sort().map((k) => [k, stable(v[k], seen, depth + 1)])];
+    seen.delete(v);
+    return out;
   }
   return ['s', String(v)];
 };
@@ -35,7 +43,7 @@ export function gateBypassSignature(c, calc, kind = 'quote') {
   const sup = getSupplier();
   const items = Array.isArray(calc?.items) ? calc.items : [];
   return JSON.stringify([
-    'bypass-v2',
+    'bypass-v3',
     normalizeKind(kind),
     c?.finalQuote === true ? 'final' : 'prelim',
     Number(calc?.clientPrice) || 0,
@@ -91,9 +99,34 @@ export function gateBypassSignature(c, calc, kind = 'quote') {
     stable(c?.subsidyCheck || {}),
     stable(c?.subsidyApplicant || {}),
     stable(c?.bid || null),
-    stable({ name: sup.name, owner: sup.owner, bizNo: sup.bizNo, phone: sup.phone, account: sup.account }),
+    // 라운드753: 지역·장소 답·보충·자재등급·층수·올수리·직접계획·인력일수·
+    // 공종별 식별 답·추가/제외 공사·거리·인원·수수료율·협상·정합확인·사진
+    // 유무·칸막이 등 금액이 같아도 문서 내용이 바뀌는 칸을 마저 묶는다.
+    stable(c?.id ?? ''), stable(c?.region ?? ''), stable(c?.place ?? ''),
+    stable(c?.placeAnswer ?? ''), stable(c?.placeInferred ?? ''),
+    stable(c?.supplement ?? ''), stable(c?.materialSet ?? ''),
+    stable(c?.lifting || {}), c?.fullInterior === true ? 'full' : 'part',
+    stable(c?.customPlan || {}), stable(c?.laborDays ?? null),
+    stable(c?.tileWork || {}), stable(c?.bathroom || {}),
+    stable(c?.kitchen || {}), stable(c?.wallpaper || {}),
+    stable(c?.plaster || {}), stable(c?.extraWorks || []),
+    stable(c?.excludedWorks || []), stable(c?.customChecklist || []),
+    stable(c?.distanceKm ?? null), stable(c?.crew || []),
+    stable(c?.agencyFeeRate ?? null), stable(c?.negotiation || {}),
+    stable(c?.coherenceAck ?? ''), stable(Array.isArray(c?.photos) ? c.photos.length : 0),
+    stable(c?.partition || {}), stable(c?.orderChecks || {}),
+    stable(c?.collection ?? ''), stable(c?.completedDate ?? ''),
+    stable(c?.createdAt ?? ''), stable(c?.calibrationVersion ?? null),
+    stable(c?.scaleHint ?? ''), stable(c?.spaceType ?? ''),
+    stable(c?.placeText ?? ''), stable(c?.source ?? ''),
+    c?.smsStrength === false ? 'no-strength' : 'strength',
+    stable(Number(calc?.finalPrice) || 0), stable(Number(calc?.vatAmount) || 0),
+    stable(calc?.payments || {}), stable(calc?.plan || {}),
+    stable({ name: sup.name, owner: sup.owner, bizNo: sup.bizNo, phone: sup.phone, account: sup.account, address: sup.address }),
     stable(items.map((i) => [i?.id ?? '', i?.key ?? '', i?.amount ?? null, i?.engineAmount ?? null,
-      i?.excluded === true, i?.conditional === true, i?.category ?? '', i?.axis ?? '', i?.name ?? ''])),
+      i?.excluded === true, i?.conditional === true, i?.category ?? '', i?.axis ?? '', i?.name ?? '',
+      i?.detail ?? '', i?.clientName ?? '', i?.isExtraLine === true, i?.agreed === true,
+      i?.clientDelta ?? null])),
   ]);
 }
 
@@ -107,6 +140,8 @@ export function gateBypassValid(c, calc, kind = 'quote') {
   const b = c?.gateBypass;
   if (!b || typeof b.reason !== 'string' || !b.reason.trim() || typeof b.signature !== 'string' || !b.signature) return false;
   const at = Date.parse(b.at || '');
-  if (!Number.isFinite(at) || at > Date.now() + 24 * 3600e3) return false;
+  // 라운드753: 90일 넘은 우회는 그때 상태에 대한 기록이라 다시 남겨야 한다
+  // (견적 유효기간 14일보다 넉넉히 잡는다).
+  if (!Number.isFinite(at) || at > Date.now() + 24 * 3600e3 || at < Date.now() - 90 * 24 * 3600e3) return false;
   return b.signature === gateBypassSignature(c, calc, kind);
 }

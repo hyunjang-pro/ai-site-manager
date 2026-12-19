@@ -37,7 +37,7 @@ globalThis.localStorage = {
   getItem: (k) => store[k] ?? null,
   setItem: (k, v) => { store[k] = String(v); },
 };
-store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: '', bizNo: GOOD_BIZ, phone: '010-0000-0000', address: '', account: '' });
+store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: '홍길동', bizNo: GOOD_BIZ, phone: '010-0000-0000', address: '구미시 테스트로 1', account: '' });
 
 // ── 156 이웃 안내·관리사무소 서류 ──
 {
@@ -66,12 +66,12 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
 {
   const base = {
     trade: 'demolition', sizeValue: '20', sizeUnit: '평', location: '구미 상가',
-    survey: { place: 'store' }, startDate: '2026-12-20',
-    subsidyApplicant: { shopName: '○○카페', owner: '', bizNo: GOOD_BIZ, closeDate: '2026-12-01', address: '', areaSqm: '66' },
+    survey: { place: 'store', wasteIncluded: true, scopeConfirmed: true, subsidyBasis: 'gross' }, lifting: { floor: 1, elevator: 'yes' }, demolition: { scopeKind: 'full', scopeConfirmed: true }, subsidyCheck: { days: true, rent: true, usage: true, company: true, closed: true, once: true }, startDate: '2027-12-20',
+    subsidyApplicant: { shopName: '○○카페', owner: '홍길동', bizNo: GOOD_BIZ, closeDate: '2026-12-01', address: '구미시 테스트로 1', areaSqm: '66' },
   };
   const calc = computeEstimate(base);
   ok(bizNoChecksumOk(GOOD_BIZ), '157 체크섬 맞는 사업자번호 판정');
-  ok(docGate(base, calc, 'subsidy').ok, '157 정상 지원금 내역서 통과');
+  ok(docGate(base, calc, 'subsidy').ok, '157 정상 지원금 내역서 통과', docGate(base, calc, 'subsidy').missing.join(' / '));
   const typo = { ...base, subsidyApplicant: { ...base.subsidyApplicant, bizNo: GOOD_BIZ.slice(0, 9) + String((Number(GOOD_BIZ[9]) + 1) % 10) } };
   ok(docGate(typo, calc, 'subsidy').missing.some((m) => /신청인 사업자등록번호가 맞지/.test(m)),
     '157 신청인 사업자번호 오타 차단 (반려 방지)');

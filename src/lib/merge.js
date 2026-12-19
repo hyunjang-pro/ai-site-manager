@@ -174,32 +174,70 @@ const normTombAt = (at) => {
   if (/^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s)) return normalizeISODate(s);
   return tombTs(s) !== null ? s : '';
 };
+// 라운드752: 삭제 표시는 다중집합이다. 같은 내용 기록이 여러 건이면
+// (id 없는 동일 인부 2건·같은 id 다른 입금) 표시 하나로 전부 죽거나
+// 접미사 id(-2) 표시가 아무것도 못 죽였다. 표시 모양:
+// {list,id,at,count?,keep?} — count=지운 복사본 수(기본 1),
+// keep=살아남은 복사본 수(기본 0, 재적용 때 생존본 보호).
+// 같은 표시가 한 본 안에 중복 실리면 삭제 건수를 더하고(복사본을
+// 하나씩 지운 기록), 양쪽 본에서 만나면 전파된 같은 삭제라 큰 쪽만
+// 남긴다(더하면 전파될 때마다 삭제 건수가 불어난다).
+export const tombCountOf = (v) => {
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(100000, Math.floor(n));
+};
+export const tombKeepOf = (v) => {
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(100000, Math.floor(n));
+};
+// 저장 모양: 기본값(count 1·keep 0)은 빼서 옛 본과 지문이 같다.
+export const tombShape = (t) => ({
+  list: t.list, id: t.id, at: t.at || '',
+  ...(t.count > 1 ? { count: t.count } : {}),
+  ...(t.keep > 0 ? { keep: t.keep } : {}),
+});
 // 같은 기록의 삭제 표시가 여럿이면 날짜 있는 것, 그중 늦은 삭제가 이긴다.
 // (라운드742: 병합 결과에서 옛 표시가 새 표시를 덮어 되살아났다.)
+// 라운드752: 양쪽 병합에서는 count·keep 큰 쪽을 남긴다.
 const mergeTomb = (map, t) => {
   const k = `${t.list}:${t.id}`;
   const prev = map.get(k);
+  if (!prev) { map.set(k, t); return; }
   const ts = tombTs(t.at);
-  const prevTs = prev ? tombTs(prev.at) : null;
-  if (!prev || (ts !== null && (prevTs === null || ts > prevTs))) map.set(k, t);
+  const prevTs = tombTs(prev.at);
+  const later = ts !== null && (prevTs === null || ts > prevTs) ? t : prev;
+  map.set(k, { ...later, count: Math.max(prev.count || 1, t.count || 1), keep: Math.max(prev.keep || 0, t.keep || 0) });
 };
 const tombstonesOf = (c) => {
   const raw = c?.deletedRecords ?? c?.recordTombstones;
   const seen = new Map();
-  const push = (list, id, at = '') => {
+  const push = (list, id, at = '', count, keep) => {
     const cleanList = typeof list === 'string' ? list.trim() : '';
     const cleanId = idOf(id);
-    if (RECORD_LISTS.includes(cleanList) && cleanId) {
-      mergeTomb(seen, { list: cleanList, id: cleanId, at: normTombAt(at) });
-    }
+    const n = tombCountOf(count);
+    if (!RECORD_LISTS.includes(cleanList) || !cleanId || n <= 0) return;
+    const k = `${cleanList}:${cleanId}`;
+    const prev = seen.get(k);
+    const row = { list: cleanList, id: cleanId, at: normTombAt(at), count: n, keep: tombKeepOf(keep) };
+    if (!prev) { seen.set(k, row); return; }
+    // 한 본 안의 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
+    const ts = tombTs(row.at);
+    const prevTs = tombTs(prev.at);
+    const later = ts !== null && (prevTs === null || ts > prevTs) ? row : prev;
+    seen.set(k, { ...later, count: Math.min(100000, (prev.count || 1) + n), keep: Math.max(prev.keep || 0, row.keep) });
   };
   if (Array.isArray(raw)) {
     for (const x of raw) {
       if (typeof x === 'string') { const [list, ...rest] = x.split(':'); push(list, rest.join(':'), ''); }
-      else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt);
+      else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt, x.count ?? x.n, x.keep);
     }
   } else if (raw && typeof raw === 'object') {
-    Object.entries(raw).forEach(([list, ids]) => asList(ids).forEach((id) => push(list, typeof id === 'object' ? id?.id : id, id?.at || id?.deletedAt)));
+    Object.entries(raw).forEach(([list, ids]) => asList(ids).forEach((id) => push(list,
+      typeof id === 'object' ? id?.id : id, id?.at || id?.deletedAt,
+      typeof id === 'object' ? (id.count ?? id.n) : undefined,
+      typeof id === 'object' ? id.keep : undefined)));
   }
   return [...seen.values()];
 };
@@ -233,7 +271,17 @@ export const recordKeyOf = (list, x) => {
   if (!x || typeof x !== 'object') return '';
   const normalize = NORMALIZER_BY_LIST[list];
   if (normalize) return normalize([x])[0]?.id || '';
+  // 라운드752: 정규화 모듈이 없는 목록도 id 없는 기록의 삭제 표시가
+  // 닿아야 한다 — 병합 합집합이 쓰는 내용 키와 같은 모양으로 맞춘다.
   if (list === 'editJournal') return `${x.at || ''}|${x.label || ''}`;
+  if (list === 'extraLines') return `${x.name || ''}|${x.amount || ''}`;
+  if (list === 'changeLogs') return `${x.date || ''}|${x.amount || ''}|${x.text || x.memo || ''}`;
+  if (list === 'quoteVersions') return `${x.sentAt || x.at || ''}|${x.label || ''}|${x.finalPrice ?? x.clientPrice ?? ''}`;
+  if (list === 'photos') return `ph-${x.name || ''}-${hashText(String(x.dataUrl || ''))}`;
+  if (list === 'crew') return `${x.role || x.name || ''}|${x.people || ''}|${x.days || ''}`;
+  if (list === 'customChecklist') return `${x.label || x.text || ''}`;
+  if (list === 'demolition.items' || list === 'design.details') return `${x.label || x.name || ''}`;
+  if (list === 'extraWorks') return `${x.label || x.name || ''}|${x.amount || ''}`;
   return '';
 };
 const tombMapOf = (tombs) => {
@@ -241,14 +289,141 @@ const tombMapOf = (tombs) => {
   tombs.forEach((t) => mergeTomb(map, t));
   return map;
 };
-const isTombstonedIn = (tombMap, list, x) => {
-  const key = recordKeyOf(list, x);
-  if (!key) return false;
-  const t = tombMap.get(`${list}:${key}`);
-  if (!t) return false;
-  const tombTime = tombTs(t.at);
-  const recTime = recordTsValue(x);
-  return !(tombTime !== null && recTime !== null && recTime > tombTime);
+// 라운드752: 기록 목록을 삭제 단위(unit)로 나눈다.
+// - 명시 id + 같은 내용 복사본은 같은 기록이라 한 단위(함께 죽는다).
+// - id 없는 동일 기록·같은 id 다른 내용은 서로 다른 기록이라
+//   발생 순서대로 base, base-2, base-3 키를 받는다(정규화와 같은 규칙).
+// - 문자열 목록(extraWorks)은 집합이라 복사본이 한 항목이다.
+// 생존 단위에는 확정 키를 id로 심어 재적용 때 생존본이 다시 죽지 않는다.
+const FLAG_KEYS = ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed',
+  'doneDate', 'paidDate', 'returnedDate', 'receivedDate', 'usedDate', 'updatedAt', 'editedAt', 'modifiedAt'];
+const unitContentKey = (list, x) => {
+  if (list === 'paymentsLog') return `${x.date || ''}|${x.amount ?? ''}|${x.memo || ''}`;
+  const rest = { ...x };
+  delete rest.id;
+  FLAG_KEYS.forEach((f) => delete rest[f]);
+  return stable(rest);
+};
+function recordUnits(list, rows) {
+  const taken = new Set();
+  const units = [];
+  const copyUnitByKey = new Map();
+  const occByBase = new Map();
+  rows.forEach((x, index) => {
+    const explicit = trimId(x);
+    // 입금 id 없는 기록은 정규화가 pay-{순번}을 준다 — 그 키로 맞춘다.
+    const base = explicit || (list === 'paymentsLog' && x && typeof x === 'object' ? `pay-${index}` : recordKeyOf(list, x));
+    if (!base || !x || (typeof x !== 'object' && typeof x !== 'string')) {
+      units.push({ rows: [index], key: '', base: '', occ: 0, explicit: false, setLike: false });
+      return;
+    }
+    if (typeof x === 'string') {
+      units.push({ rows: [index], key: base, base, occ: (occByBase.get(base) || 0) + 1, explicit: true, setLike: true });
+      occByBase.set(base, (occByBase.get(base) || 0) + 1);
+      return;
+    }
+    if (explicit) {
+      const copyKey = `${base}|${unitContentKey(list, x)}`;
+      const copyUnit = copyUnitByKey.get(copyKey);
+      if (copyUnit) { copyUnit.rows.push(index); return; }
+      const occ = (occByBase.get(base) || 0) + 1;
+      occByBase.set(base, occ);
+      let key = base;
+      if (occ > 1 || taken.has(base)) {
+        let suffix = Math.max(2, occ);
+        while (taken.has(`${base}-${suffix}`)) suffix += 1;
+        key = `${base}-${suffix}`;
+      }
+      taken.add(key);
+      const unit = { rows: [index], key, base, occ, explicit: true, setLike: false };
+      copyUnitByKey.set(copyKey, unit);
+      units.push(unit);
+      return;
+    }
+    const occ = (occByBase.get(base) || 0) + 1;
+    occByBase.set(base, occ);
+    let key = base;
+    if (occ > 1 || taken.has(base)) {
+      let suffix = Math.max(2, occ);
+      while (taken.has(`${base}-${suffix}`)) suffix += 1;
+      key = `${base}-${suffix}`;
+    }
+    taken.add(key);
+    units.push({ rows: [index], key, base, occ, explicit: false, setLike: false });
+  });
+  units.forEach((u) => {
+    u.recTime = Math.max(...u.rows.map((i) => recordTsValue(rows[i]) ?? -Infinity));
+    if (!Number.isFinite(u.recTime)) u.recTime = null;
+  });
+  return units;
+}
+// 확정 키를 id로 심은 행 목록 (병합 합집합 키 정렬용).
+export function canonicalRows(list, rows) {
+  const listRows = asList(rows);
+  const units = recordUnits(list, listRows);
+  const keyByIndex = new Map();
+  units.forEach((u) => u.rows.forEach((i) => keyByIndex.set(i, u.key)));
+  return listRows.map((x, i) => {
+    const key = keyByIndex.get(i);
+    return x && typeof x === 'object' && key && trimId(x) !== key ? { ...x, id: key } : x;
+  });
+}
+// 삭제 표시를 다중집합으로 적용한다. 반환: 생존 행(확정 id 심음)·죽은 단위 수.
+export function applyTombstones(list, rows, tombMap) {
+  const listRows = asList(rows);
+  const tombs = [...tombMap.values()].filter((t) => t.list === list);
+  if (!tombs.length) return { live: listRows, killed: 0 };
+  const units = recordUnits(list, listRows);
+  const dead = new Set();
+  let killed = 0;
+  for (const t of tombs) {
+    // 접미사 표시(base-2 count 2)는 다음 복사본(base-3)까지 지운다.
+    // 생존 접미사 복사본은 지운 범위 밖이라 후보가 아니다.
+    const suffixMatch = t.id.match(/^(.*)-(\d+)$/);
+    const prefix = suffixMatch ? suffixMatch[1] : t.id;
+    const firstOcc = suffixMatch ? Number(suffixMatch[2]) : 1;
+    let candidates = units.filter((u) => !dead.has(u) && u.key
+      && (u.key === t.id || u.base === t.id
+        || (u.base === prefix && u.occ > firstOcc
+          && (u.occ < firstOcc + (t.count || 1) || (t.keep || 0) > 0))
+        // id 없는 입금 순번 표시(pay-0 count 2)는 다음 순번까지 지운다.
+        || (list === 'paymentsLog' && /^pay-\d+$/.test(t.id) && /^pay-\d+$/.test(u.key)
+          && Number(u.key.slice(4)) > Number(t.id.slice(4))
+          && Number(u.key.slice(4)) < Number(t.id.slice(4)) + (t.count || 1))));
+    if (!candidates.length && list === 'paymentsLog') {
+      // 옛 접미사(p1-1)·순번(pay-1) 표시가 확정 키(p1-2)와 어긋난 경우.
+      const m = t.id.match(/^(.*)-(\d+)$/);
+      if (m) candidates = units.filter((u) => !dead.has(u) && u.key === `${m[1]}-${Number(m[2]) + 1}`);
+      if (!candidates.length && /^pay-\d+$/.test(t.id)) {
+        const idx = Number(t.id.slice(4));
+        candidates = units.filter((u) => !dead.has(u) && u.rows.includes(idx));
+      }
+    }
+    if (!candidates.length) continue;
+    candidates.sort((a, b) => (a.key === t.id ? 0 : 1) - (b.key === t.id ? 0 : 1) || a.occ - b.occ);
+    const tombTime = tombTs(t.at);
+    const eligible = candidates.filter((u) => !(tombTime !== null && u.recTime !== null && u.recTime > tombTime));
+    const setLike = candidates.some((u) => u.setLike);
+    const budget = Math.max(0, Math.min(
+      setLike ? candidates.length : (t.count || 1),
+      eligible.length,
+      candidates.length - (t.keep || 0),
+    ));
+    eligible.slice(0, budget).forEach((u) => { dead.add(u); killed += 1; });
+  }
+  const keyByIndex = new Map();
+  units.forEach((u) => u.rows.forEach((i) => keyByIndex.set(i, u.key)));
+  const deadRows = new Set([...dead].flatMap((u) => u.rows));
+  const live = listRows.map((x, i) => [x, i]).filter(([, i]) => !deadRows.has(i))
+    .map(([x, i]) => {
+      const key = keyByIndex.get(i);
+      return x && typeof x === 'object' && key && trimId(x) !== key ? { ...x, id: key } : x;
+    });
+  return { live, killed };
+}
+const tombKillsLegacy = (tombMap) => {
+  const t = tombMap.get('paymentsLog:legacy-paid');
+  return !!t && (t.count || 1) > (t.keep || 0);
 };
 // 한쪽에만 있는 현장·똑같은 현장도 자기 삭제 표시를 적용한다.
 // (라운드742: 표시와 기록이 함께 실린 본이 병합을 그냥 통과해 돈이 되살아났다.)
@@ -263,20 +438,21 @@ export function purgeTombstoned(c) {
     if (list === 'demolition.items' || list === 'design.details') continue;
     if (!Array.isArray(out[list]) && !(out[list] && typeof out[list] === 'object')) continue;
     const rows = asList(out[list]);
-    const liveRows = rows.filter((x) => !isTombstonedIn(tombMap, list, x));
-    if (liveRows.length !== rows.length) { out[list] = liveRows; changed = true; }
+    // 라운드752: 다중집합 적용 + 생존본 확정 id 심기(재적용 안정).
+    const { live: liveRows, killed } = applyTombstones(list, rows, tombMap);
+    if (killed || liveRows.some((x, i) => x !== rows[i])) { out[list] = liveRows; changed = true; }
   }
   if (Array.isArray(out.demolition?.items) || (out.demolition?.items && typeof out.demolition.items === 'object')) {
     const rows = asList(out.demolition.items);
-    const liveRows = rows.filter((x) => !isTombstonedIn(tombMap, 'demolition.items', x));
-    if (liveRows.length !== rows.length) { out.demolition = { ...out.demolition, items: liveRows }; changed = true; }
+    const { live: liveRows, killed } = applyTombstones('demolition.items', rows, tombMap);
+    if (killed || liveRows.some((x, i) => x !== rows[i])) { out.demolition = { ...out.demolition, items: liveRows }; changed = true; }
   }
   if (Array.isArray(out.design?.details) || (out.design?.details && typeof out.design.details === 'object')) {
     const rows = asList(out.design.details);
-    const liveRows = rows.filter((x) => !isTombstonedIn(tombMap, 'design.details', x));
-    if (liveRows.length !== rows.length) { out.design = { ...out.design, details: liveRows }; changed = true; }
+    const { live: liveRows, killed } = applyTombstones('design.details', rows, tombMap);
+    if (killed || liveRows.some((x, i) => x !== rows[i])) { out.design = { ...out.design, details: liveRows }; changed = true; }
   }
-  if (isTombstonedIn(tombMap, 'paymentsLog', { id: 'legacy-paid' }) && num(out.paidAmount) > 0) {
+  if (tombKillsLegacy(tombMap) && num(out.paidAmount) > 0) {
     out.paidAmount = 0;
     changed = true;
   }
@@ -287,10 +463,11 @@ export function caseMoneySummary(c) {
   // 라운드742: 삭제 표시된 기록은 돈·기록 건수로 세지 않는다 — 지운 기록만
   // 남은 현장이 삭제 전파를 막고 충돌로 남던 것 방지.
   const tombMap = tombMapOf(tombstonesOf(c));
-  const liveList = (list) => asList(c?.[list]).filter((x) => !isTombstonedIn(tombMap, list, x));
+  // 라운드752: 다중집합 적용 — 동일 복사본 중 지운 수만 빼고 센다.
+  const liveList = (list) => applyTombstones(list, asList(c?.[list]), tombMap).live;
   const liveCase = c && typeof c === 'object'
-    ? { ...c, paymentsLog: liveList('paymentsLog'),
-      paidAmount: isTombstonedIn(tombMap, 'paymentsLog', { id: 'legacy-paid' }) ? 0 : c.paidAmount }
+    ? { ...c, paymentsLog: liveList('paymentsLog'), deletedRecords: undefined, recordTombstones: undefined,
+      paidAmount: tombKillsLegacy(tombMap) ? 0 : c.paidAmount }
     : c;
   // 라운드84: 깨진 입금(음수·NaN)은 세지 않고, 옛 paidAmount만 있는 현장도
   // 돈 있는 현장으로 본다 — 안 그러면 삭제 전파로 입금 기록이 사라진다.
@@ -321,8 +498,8 @@ export function caseMoneySummary(c) {
       'defectLog', 'diaryLog', 'docLog', 'partnerLog', 'stockLog', 'deliveryLog', 'keyLog', 'complaintLog', 'visitLog', 'referralLog', 'materialSpecLog', 'customChecklist',
       'delayLog', 'accessLog', 'editJournal', 'crew']
       .reduce((sum, k) => sum + liveList(k).length, 0)
-      + asList(c?.demolition?.items).filter((x) => !isTombstonedIn(tombMap, 'demolition.items', x)).length
-      + asList(c?.design?.details).filter((x) => !isTombstonedIn(tombMap, 'design.details', x)).length
+      + applyTombstones('demolition.items', asList(c?.demolition?.items), tombMap).live.length
+      + applyTombstones('design.details', asList(c?.design?.details), tombMap).live.length
       + (c?.thanksSentDate ? 1 : 0)
       + ((Number(c?.satisfaction?.score) > 0 || c?.satisfaction?.reviewDone || c?.satisfaction?.reviewAskedDate) ? 1 : 0)
       + Object.keys(c?.lineEdits || {}).length + Object.keys(c?.surveyAmounts || {}).length
@@ -382,23 +559,22 @@ function conflictReasons(a, b) {
   }
   // 라운드732: 기록 건수 차이는 한쪽에서 지운 것일 수 있다. 합집합으로
   // 되살아날 수 있음을 표시한다 (삭제 표시가 있는 기록은 되살리지 않는다).
-  const tombA = new Set(tombstonesOf(a).map((x) => `${x.list}:${x.id}`));
-  const tombB = new Set(tombstonesOf(b).map((x) => `${x.list}:${x.id}`));
-  const liveCount = (c, list, tombs) => asList(c?.[list])
-    .filter((x) => !(recordKeyOf(list, x) && tombs.has(`${list}:${recordKeyOf(list, x)}`))).length;
+  const tombA = tombMapOf(tombstonesOf(a));
+  const tombB = tombMapOf(tombstonesOf(b));
+  // 라운드752: 건수 차이·삭제 건수도 다중집합으로 센다(복사본 중 지운 수만).
+  const liveCount = (c, list, tombs) => applyTombstones(list, asList(c?.[list]), tombs).live.length;
   const listLabels = { paymentsLog: '입금', extraLines: '추가작업', changeLogs: '변경', crewLog: '인부', wasteLog: '폐기물', contactLog: '연락', defectLog: '하자', diaryLog: '일지', photos: '사진', quoteVersions: '보낸 견적',
     vehicleLog: '차량', equipmentLog: '장비', materialReturns: '반품', competitorQuotes: '경쟁견적', visitLog: '방문', stockLog: '재고', optionLog: '선택', materialSpecLog: '자재사양',
     delayLog: '중단', keyLog: '열쇠', docLog: '서류', complaintLog: '민원', partnerLog: '협력업체', accessLog: '예약', deliveryLog: '납품', referralLog: '소개', customChecklist: '직접체크' };
   const diffLists = Object.keys(listLabels)
     .map((list) => [list, liveCount(a, list, tombB), liveCount(b, list, tombA)])
     .filter(([, x, y]) => x !== y);
-  const tombstonedPresent = [...tombA].filter((k) => {
-    const [list, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-    return asList(b?.[list]).some((x) => recordKeyOf(list, x) === id);
-  }).length + [...tombB].filter((k) => {
-    const [list, id] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-    return asList(a?.[list]).some((x) => recordKeyOf(list, x) === id);
-  }).length;
+  const killedIn = (c, tombs) => RECORD_LISTS.reduce((sum, list) => {
+    const rows = list === 'demolition.items' ? asList(c?.demolition?.items)
+      : list === 'design.details' ? asList(c?.design?.details) : asList(c?.[list]);
+    return sum + applyTombstones(list, rows, tombs).killed;
+  }, 0);
+  const tombstonedPresent = killedIn(b, tombA) + killedIn(a, tombB);
   if (tombstonedPresent) {
     reasons.push({ kind: 'recordDeleted', label: `지운 기록 ${tombstonedPresent}건은 합쳐도 되살리지 않습니다` });
   }
@@ -493,6 +669,10 @@ export function analyzeMerge(currentCases = [], incomingCases = [], { deletedHer
 // 입금·합의는 삭제 의도가 있을 수 있어 합치지 않고 선택을 따른다.
 function unionAppendOnly(chosen, other) {
   if (!other || chosen === other) return chosen;
+  // 라운드752: 양쪽 행에 확정 키(base/base-2…)를 심어 합집합 키를 맞춘다.
+  // 생존본 id(base-2)와 id 없는 동일 기록 2건이 서로 다른 기록으로
+  // 갈라져 건수가 불어나던 것 방지.
+  const canon = (list, c) => canonicalRows(list, c?.[list]);
   const versionKey = (v) => trimId(v) || `${v?.sentAt || v?.at || ''}|${v?.label || ''}|${v?.finalPrice ?? v?.clientPrice ?? ''}`;
   const photoKey = (ph) => trimId(ph) || `${ph?.name || ''}|${String(ph?.dataUrl || '').length}|${String(ph?.dataUrl || '').slice(-32)}`;
   // 라운드732: id 없는 동일 기록 2건이 키 하나로 붕괴했다 — 건수까지 세는
@@ -525,14 +705,14 @@ function unionAppendOnly(chosen, other) {
     return list;
   };
   // 라운드732: 보낸 판 줄(lines)이 객체맵으로 오면 줄이 사라졌다 — 배열로 펴 둔다.
-  const quoteVersions = union(chosen.quoteVersions, other.quoteVersions, versionKey)
+  const quoteVersions = union(canon('quoteVersions', chosen), canon('quoteVersions', other), versionKey)
     .map((v) => (v && typeof v === 'object' && v.lines && typeof v.lines === 'object' && !Array.isArray(v.lines)
       ? { ...v, lines: asList(v.lines) } : v));
-  const photos = union(chosen.photos, other.photos, photoKey);
+  const photos = union(canon('photos', chosen), canon('photos', other), photoKey);
   // 라운드155: 손님 연락 기록도 쌓이는 기록이라 어느 쪽을 골라도 합쳐 남긴다.
-  const contactLog = union(chosen.contactLog, other.contactLog, (x) => trimId(x) || `${x?.date || ''}|${x?.kind || ''}|${x?.memo || ''}`);
+  const contactLog = union(canon('contactLog', chosen), canon('contactLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.kind || ''}|${x?.memo || ''}`);
   // 라운드166: 폐기물 반출 기록도 쌓이는 기록이라 합집합으로 남긴다.
-  const wasteLog = union(chosen.wasteLog, other.wasteLog, (x) => trimId(x) || `${x?.date || ''}|${x?.vehicle || ''}|${x?.trips || ''}|${x?.costMan || ''}`);
+  const wasteLog = union(canon('wasteLog', chosen), canon('wasteLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.vehicle || ''}|${x?.trips || ''}|${x?.costMan || ''}`);
   // 라운드171~175: 운영 기록도 쌓이는 기록이라 합집합으로 남긴다.
   // 완료·지급·반납·계약 표시가 한쪽에만 있으면 그 표시를 살린다.
   // 라운드732: id 없는 동일 기록 건수 보존 + 같은 id 정정은 최신 시각 우선.
@@ -574,34 +754,34 @@ function unionAppendOnly(chosen, other) {
   };
   // 라운드164: 하자 기록도 쌓이는 기록 — 합집합으로 남기고, 한쪽에서 처리
   // 표시한 하자는 처리됨으로 합친다 (처리 기록이 사라지면 다시 가야 한다).
-  const defectLog = unionDone(chosen.defectLog, other.defectLog, 'done');
-  const materialReturns = unionDone(chosen.materialReturns, other.materialReturns, 'done');
-  const crewLog = unionDone(chosen.crewLog, other.crewLog, 'paid');
-  const equipmentLog = unionDone(chosen.equipmentLog, other.equipmentLog, 'returned');
-  const referralLog = unionDone(chosen.referralLog, other.referralLog, 'converted');
+  const defectLog = unionDone(canon('defectLog', chosen), canon('defectLog', other), 'done');
+  const materialReturns = unionDone(canon('materialReturns', chosen), canon('materialReturns', other), 'done');
+  const crewLog = unionDone(canon('crewLog', chosen), canon('crewLog', other), 'paid');
+  const equipmentLog = unionDone(canon('equipmentLog', chosen), canon('equipmentLog', other), 'returned');
+  const referralLog = unionDone(canon('referralLog', chosen), canon('referralLog', other), 'converted');
   // 라운드176~179: 경쟁 견적·방문 예약·재고·차량 기록도 합집합 (완료·사용 표시 보존)
-  const competitorQuotes = unionDone(chosen.competitorQuotes, other.competitorQuotes, 'done');
-  const visitLog = unionDone(chosen.visitLog, other.visitLog, 'done');
-  const stockLog = unionDone(chosen.stockLog, other.stockLog, 'used');
-  const vehicleLog = unionDone(chosen.vehicleLog, other.vehicleLog, 'done');
+  const competitorQuotes = unionDone(canon('competitorQuotes', chosen), canon('competitorQuotes', other), 'done');
+  const visitLog = unionDone(canon('visitLog', chosen), canon('visitLog', other), 'done');
+  const stockLog = unionDone(canon('stockLog', chosen), canon('stockLog', other), 'used');
+  const vehicleLog = unionDone(canon('vehicleLog', chosen), canon('vehicleLog', other), 'done');
   // 라운드181~184: 일지·선택 옵션·자재 사양·중단 기록도 합집합 (재개 표시 보존)
-  const diaryLog = unionDone(chosen.diaryLog, other.diaryLog, 'done');
-  const optionLog = unionDone(chosen.optionLog, other.optionLog, 'done');
-  const materialSpecLog = unionDone(chosen.materialSpecLog, other.materialSpecLog, 'done');
-  const delayLog = unionDone(chosen.delayLog, other.delayLog, 'resumed');
+  const diaryLog = unionDone(canon('diaryLog', chosen), canon('diaryLog', other), 'done');
+  const optionLog = unionDone(canon('optionLog', chosen), canon('optionLog', other), 'done');
+  const materialSpecLog = unionDone(canon('materialSpecLog', chosen), canon('materialSpecLog', other), 'done');
+  const delayLog = unionDone(canon('delayLog', chosen), canon('delayLog', other), 'resumed');
   // 라운드187~189: 마무리 체크·열쇠·서류 기록도 합집합 (반납 표시 보존)
   const finishChecks = mergeFinishChecks(checksToMap(chosen.finishChecks), checksToMap(other.finishChecks));
-  const keyLog = unionDone(chosen.keyLog, other.keyLog, 'returned');
-  const docLog = unionDone(chosen.docLog, other.docLog, 'done');
+  const keyLog = unionDone(canon('keyLog', chosen), canon('keyLog', other), 'returned');
+  const docLog = unionDone(canon('docLog', chosen), canon('docLog', other), 'done');
   // 라운드191~195: 민원·협력업체·예약·납품 기록도 합집합 (처리·받음 표시 보존)
-  const complaintLog = unionDone(chosen.complaintLog, other.complaintLog, 'done');
-  const partnerLog = unionDone(chosen.partnerLog, other.partnerLog, 'done');
-  const accessLog = unionDone(chosen.accessLog, other.accessLog, 'done');
-  const deliveryLog = unionDone(chosen.deliveryLog, other.deliveryLog, 'received');
+  const complaintLog = unionDone(canon('complaintLog', chosen), canon('complaintLog', other), 'done');
+  const partnerLog = unionDone(canon('partnerLog', chosen), canon('partnerLog', other), 'done');
+  const accessLog = unionDone(canon('accessLog', chosen), canon('accessLog', other), 'done');
+  const deliveryLog = unionDone(canon('deliveryLog', chosen), canon('deliveryLog', other), 'received');
   // 라운드563: 입금·합의 추가금·추가작업도 돈 기록이라 합집합으로 남긴다.
   // 예전에는 어느 쪽을 골라도 다른 폰에서 적은 입금이 사라져 잔금을 다시
   // 청구할 수 있었다. 같은 id는 고른 쪽 값이 이긴다(금액 수정 반영).
-  let paymentsLog = union(chosen.paymentsLog, other.paymentsLog, (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${x?.memo || ''}`);
+  let paymentsLog = union(canon('paymentsLog', chosen), canon('paymentsLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${x?.memo || ''}`);
   // 라운드691: 옛 paidAmount(누적값)와 원장이 합쳐지며 입금이 이중합산됐다
   // (100+150=250). 누적값은 더하지 않고, 양쪽 총액 중 큰 쪽에 맞춰 남긴다.
   // 라운드723: 한쪽이 legacy-paid 누적값만 있고 다른 쪽에 상세 원장(60+40)이
@@ -619,16 +799,24 @@ function unionAppendOnly(chosen, other) {
   if ((snapshotOnly(chosen) && hasDetailed(other)) || (snapshotOnly(other) && hasDetailed(chosen))) {
     paymentsLog = paymentsLog.filter((x) => !isLegacy(x));
   }
-  const unionPaid = normalizePaymentLog(paymentsLog).reduce((sum, x) => sum + x.amount, 0);
   // 라운드732: 삭제 표시된 입금은 잔여 paidAmount로도 되살아나면 안 된다.
   const allTombs = [...tombstonesOf(chosen), ...tombstonesOf(other)];
   const tombMap = tombMapOf(allTombs);
-  const isTombstoned = (list, x) => isTombstonedIn(tombMap, list, x);
-  const effectivePaid = (c) => paidOf({
-    ...c,
-    paymentsLog: asList(c?.paymentsLog).filter((x) => !isTombstoned('paymentsLog', x)),
-    paidAmount: isTombstoned('paymentsLog', { id: 'legacy-paid' }) ? 0 : c?.paidAmount,
-  });
+  // 라운드752: 합집합 입금도 다중집합으로 지운 뒤 합계를 낸다 —
+  // 지운 복사본이 잔여 paidAmount로 되살아나던 것 방지.
+  const paymentsLive = applyTombstones('paymentsLog', paymentsLog, tombMap).live;
+  const unionPaid = normalizePaymentLog(paymentsLive).reduce((sum, x) => sum + x.amount, 0);
+  // 라운드752: 누적값 스냅샷(paidAmount)에 지운 상세 입금이 들어 있으면
+  // 잔여로 되살아난다 — 스냅샷 초과분에서 지운 상세 금액만큼 뺀다.
+  const killedPaid = Math.max(0, normalizePaymentLog(paymentsLog).reduce((s, x) => s + x.amount, 0) - unionPaid);
+  const effectivePaid = (c) => {
+    const withTombs = { ...c, deletedRecords: [...tombMap.values()].map(tombShape) };
+    const total = paidOf(withTombs);
+    const liveLogSum = normalizePaymentLog(applyTombstones('paymentsLog', asList(c?.paymentsLog), tombMap).live)
+      .reduce((s, x) => s + x.amount, 0);
+    const snapshotExcess = Math.max(0, total - liveLogSum);
+    return total - Math.min(snapshotExcess, killedPaid);
+  };
   // 라운드732: 양쪽 다 상세 원장인데 같은 id 금액만 정정된 경우, 큰 쪽 총액에
   // 맞추는 잔여가 정정 차액을 되살렸다. 잔여는 누적값 스냅샷·옛 paidAmount가
   // 있을 때만 채운다.
@@ -638,19 +826,19 @@ function unionAppendOnly(chosen, other) {
   const paidAmount = needsResidual
     ? Math.max(0, Math.round((Math.max(effectivePaid(chosen), effectivePaid(other)) - unionPaid) * 10) / 10)
     : 0;
-  const changeLogs = union(chosen.changeLogs, other.changeLogs, (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${x?.text || x?.memo || ''}`);
+  const changeLogs = union(canon('changeLogs', chosen), canon('changeLogs', other), (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${x?.text || x?.memo || ''}`);
   // 라운드723: extraWorks는 문자열 목록이라 객체 키로 합치면 전부 같은 키가 돼
   // 첫 항목만 남았다 — 문자열 자체를 키로 쓴다.
   const worksList = (v) => (v && typeof v === 'object' && !Array.isArray(v)
     && Object.values(v).every((x) => typeof x === 'boolean' || typeof x === 'string') ? scopeList(v) : v);
-  const extraWorks = union(worksList(chosen.extraWorks), worksList(other.extraWorks), (x) => (typeof x === 'string' ? `s:${x}` : trimId(x) || `${x?.label || x?.name || ''}|${x?.amount || ''}`));
+  const extraWorks = union(canonicalRows('extraWorks', worksList(chosen.extraWorks)), canonicalRows('extraWorks', worksList(other.extraWorks)), (x) => (typeof x === 'string' ? `s:${x}` : trimId(x) || `${x?.label || x?.name || ''}|${x?.amount || ''}`));
   // 라운드571: 합의 추가작업 줄(extraLines)도 돈 기록이라 합집합. 인원 계획·
   // 직접 체크·변경 일지도 기록이라 함께 남긴다(범위 설정 subScopes·제외 목록은
   // 설정이라 고른 쪽을 따른다).
-  const extraLines = union(chosen.extraLines, other.extraLines, (x) => trimId(x) || `${x?.name || ''}|${x?.amount || ''}`);
-  const crew = union(chosen.crew, other.crew, (x) => trimId(x) || `${x?.role || x?.name || ''}|${x?.people || ''}|${x?.days || ''}`);
-  const customChecklist = union(chosen.customChecklist, other.customChecklist, (x) => trimId(x) || `${x?.label || x?.text || ''}`);
-  const editJournal = union(chosen.editJournal, other.editJournal, (x) => `${x?.at || ''}|${x?.label || ''}`);
+  const extraLines = union(canon('extraLines', chosen), canon('extraLines', other), (x) => trimId(x) || `${x?.name || ''}|${x?.amount || ''}`);
+  const crew = union(canon('crew', chosen), canon('crew', other), (x) => trimId(x) || `${x?.role || x?.name || ''}|${x?.people || ''}|${x?.days || ''}`);
+  const customChecklist = union(canon('customChecklist', chosen), canon('customChecklist', other), (x) => trimId(x) || `${x?.label || x?.text || ''}`);
+  const editJournal = union(canon('editJournal', chosen), canon('editJournal', other), (x) => `${x?.at || ''}|${x?.label || ''}`);
   // 라운드661~663: 객체맵 기록(발주 체크·답사 금액·줄수정·증거·게이트)이
   // 합집합 대상이 아니어서 다른 폰에서 체크·수정한 기록이 사라졌다.
   // 라운드732: 맵 기록이 배열형([{id,...}])으로 오면 {...배열}이 숫자 키 맵이 됐다.
@@ -705,17 +893,15 @@ function unionAppendOnly(chosen, other) {
   const demoItems = (c) => asList(c?.demolition?.items).map((x) => (typeof x === 'string' ? { id: x } : x));
   const demolition = (chosen.demolition || other.demolition)
     ? { ...(other.demolition || {}), ...(chosen.demolition || {}),
-      items: union(demoItems(chosen), demoItems(other), (x) => trimId(x) || `${x?.label || x?.name || ''}`)
-        .filter((x) => !isTombstonedIn(tombMapOf(allTombs), 'demolition.items', x)) }
+      items: applyTombstones('demolition.items', union(canonicalRows('demolition.items', demoItems(chosen)), canonicalRows('demolition.items', demoItems(other)), (x) => trimId(x) || `${x?.label || x?.name || ''}`), tombMap).live }
     : chosen.demolition;
   // 라운드742: 디자인 상세 기록도 합집합 + 삭제 표시 적용
   const design = (chosen.design || other.design)
     ? { ...(other.design || {}), ...(chosen.design || {}),
-      details: union(chosen.design?.details, other.design?.details, (x) => trimId(x) || `${x?.label || x?.name || ''}`)
-        .filter((x) => !isTombstonedIn(tombMapOf(allTombs), 'design.details', x)) }
+      details: applyTombstones('design.details', union(canonicalRows('design.details', chosen.design?.details), canonicalRows('design.details', other.design?.details), (x) => trimId(x) || `${x?.label || x?.name || ''}`), tombMap).live }
     : chosen.design;
-  const deletedRecords = [...tombMap.values()]; // 라운드742 늦은 삭제 표시가 이긴다
-  const live = (list, rows) => rows.filter((x) => !isTombstoned(list, x));
+  const deletedRecords = [...tombMap.values()].map(tombShape); // 라운드742 늦은 삭제 표시가 이긴다
+  const live = (list, rows) => (list === 'paymentsLog' ? paymentsLive : applyTombstones(list, rows, tombMap).live);
   const result = { ...chosen,
     quoteVersions: live('quoteVersions', quoteVersions), photos: live('photos', photos),
     contactLog: live('contactLog', contactLog), defectLog: live('defectLog', defectLog),

@@ -15,7 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
-import { RECORD_LISTS, purgeTombstoned, tombTs } from './merge.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -451,6 +451,7 @@ const stableKey = (v, depth = 0, path = new Set()) => {
 const dedupeIdenticalById = (rows) => {
   const seen = new Set();
   const idCount = new Map();
+  const takenIds = new Set();
   const out = [];
   for (const x of rows) {
     const id = typeof x?.id === 'string' ? x.id.trim()
@@ -461,7 +462,16 @@ const dedupeIdenticalById = (rows) => {
     seen.add(key);
     const count = (idCount.get(id) || 0) + 1;
     idCount.set(id, count);
-    out.push(count > 1 ? { ...x, id: `${id}-${count}` } : (x.id === id ? x : { ...x, id }));
+    // 라운드752: 접미사가 이미 있는 id(e1-2)와 겹치면 다음 번호로 —
+    // 겹친 id는 삭제 표시가 엉뚱한 줄을 죽인다.
+    let nextId = id;
+    if (count > 1 || takenIds.has(id)) {
+      let suffix = Math.max(2, count);
+      while (takenIds.has(`${id}-${suffix}`)) suffix += 1;
+      nextId = `${id}-${suffix}`;
+    }
+    takenIds.add(nextId);
+    out.push(nextId !== x.id ? { ...x, id: nextId } : x);
   }
   return out;
 };
@@ -1024,23 +1034,29 @@ export function sanitizeStoredCase(c, rates) {
   if (rawTombs !== undefined) {
     const tombRows = Array.isArray(rawTombs) ? rawTombs
       : (isObj(rawTombs) ? Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) ? ids : [ids])
-        .map((id) => ({ list, id: isObj(id) ? id.id : id, at: isObj(id) ? (id.at || id.deletedAt) : '' }))) : []);
+        .map((id) => ({ list, id: isObj(id) ? id.id : id, at: isObj(id) ? (id.at || id.deletedAt) : '',
+          count: isObj(id) ? (id.count ?? id.n) : undefined, keep: isObj(id) ? id.keep : undefined }))) : []);
     const tombMap = new Map();
     for (const x of tombRows) {
       const rawAt = isObj(x) ? (x.at || x.deletedAt) : '';
       const atText = typeof rawAt === 'string' ? rawAt.trim() : '';
       const at = /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(atText) ? normalizeISODate(atText)
         : (tombTs(atText) !== null ? atText : '');
+      // 라운드752: count(지운 복사본 수)·keep(생존 예약)을 보존하고,
+      // 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
       const row = typeof x === 'string'
-        ? { list: x.split(':')[0]?.trim(), id: x.split(':').slice(1).join(':').trim(), at: '' }
+        ? { list: x.split(':')[0]?.trim(), id: x.split(':').slice(1).join(':').trim(), at: '', count: 1, keep: 0 }
         : (isObj(x) ? { list: typeof (x.list || x.kind) === 'string' ? (x.list || x.kind).trim() : '',
-          id: typeof x.id === 'string' ? x.id.trim() : (typeof x.id === 'number' && Number.isFinite(x.id) ? String(x.id) : ''), at } : null);
-      if (!row || !RECORD_LISTS.includes(row.list) || !row.id) continue;
+          id: typeof x.id === 'string' ? x.id.trim() : (typeof x.id === 'number' && Number.isFinite(x.id) ? String(x.id) : ''), at,
+          count: tombCountOf(x.count ?? x.n), keep: tombKeepOf(x.keep) } : null);
+      if (!row || !RECORD_LISTS.includes(row.list) || !row.id || row.count <= 0) continue;
       const k = `${row.list}:${row.id}`;
       const prev = tombMap.get(k);
+      if (!prev) { tombMap.set(k, row); continue; }
       const ts = tombTs(row.at);
-      const prevTs = prev ? tombTs(prev.at) : null;
-      if (!prev || (ts !== null && (prevTs === null || ts > prevTs))) tombMap.set(k, row);
+      const prevTs = tombTs(prev.at);
+      const later = ts !== null && (prevTs === null || ts > prevTs) ? row : prev;
+      tombMap.set(k, { ...later, count: Math.min(100000, prev.count + row.count), keep: Math.max(prev.keep, row.keep) });
     }
     let tombs = [...tombMap.values()];
     if (tombs.length > 2000) {
@@ -1051,7 +1067,7 @@ export function sanitizeStoredCase(c, rates) {
         .slice(-2000));
       tombs = tombs.filter((x) => keep.has(x));
     }
-    if (tombs.length) merged.deletedRecords = tombs;
+    if (tombs.length) merged.deletedRecords = tombs.map(tombShape);
     else delete merged.deletedRecords;
     delete merged.recordTombstones;
     const purged = purgeTombstoned(merged);

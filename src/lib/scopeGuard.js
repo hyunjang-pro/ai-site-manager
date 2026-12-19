@@ -195,18 +195,18 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
 
 // 'X만'으로 좁혀도 가격이 그 범위대로 나오는 조합 (모델링된 제한)
 const MODELED_ONLY = {
-  wallpaper: ['wallpaper', 'floor', 'wood'],
+  wallpaper: ['wallpaper', 'floor', 'wood', 'living', 'master'], // 거실만·안방만 도배는 방 규모로 모델링된다 (라운드751 과차단)
   demolition: ['demolition', 'waste', 'furniture', 'fixtureonly', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
   bathroom: ['tile', 'overlay', 'bathroom', 'fixtures', 'toilet', 'basin'], // 변기만·세면대만 단독 모델 (라운드37)
   kitchen: ['sink', 'counter', 'kitchen'],
   window: ['window'],
-  carpentry: ['door', 'partition'],
+  carpentry: ['door', 'partition', 'shoecabinet', 'builtin', 'molding', 'shelf', 'doorlock'], // 신발장만·붙박이장만·몰딩만은 개소·평수 모델 (라운드751)
   electric: ['electric'],
   plumbing: ['plumbing', 'faucet', 'toilet', 'basin', 'boiler'], // 샤워기·수전만 = 개소 부분품목 가격 (라운드15 과차단 완화)
   tilewaterproof: ['tile', 'waterproof'],
   film: ['film'],
   waste: ['waste'],
-  repair: ['silicone', 'mosquito', 'door', 'paint', 'film', 'toilet', 'basin', 'faucet'],
+  repair: ['silicone', 'mosquito', 'door', 'paint', 'film', 'toilet', 'basin', 'faucet', 'mirror', 'doorlock', 'grout', 'shoecabinet', 'builtin', 'shelf', 'bathtub', 'showerbooth', 'ventilator', 'hood'], // 거울만·도어락만 등 개소 모델 (라운드751)
 };
 
 // 복합은 포함 공종에 따라 모델링된 'X만'이 달라진다 — 주방이 있으면 상판만,
@@ -383,6 +383,15 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const exclusionModeled = (id) => (EXCLUSION_MODELED[trade] || []).includes(id)
     || (id === 'waste' && wasteExcluded)
     || (['silk', 'hapji'].includes(id) && trade === 'wallpaper');
+  // 라운드751 잔여 과차단: 문 개념이 현관문·중문·방문을 한 덩어리로 봐서
+  // '현관문 놔두고 중문만 설치'(85만 정확)가 keep:door 게이트로 막혔다.
+  // 유지·제외 대상 하위품목이 작업 글에 없고 다른 하위품목만 있으면 반영된 것이다.
+  const doorSubtypeSettled = (clause) => {
+    const target = (String(clause || '').match(/현관문|중문|방문/) || [])[0];
+    if (!target) return false;
+    const workDoors = [...new Set(workText.match(/현관문|중문|방문/g) || [])];
+    return workDoors.length > 0 && !workDoors.includes(target);
+  };
   const universeQuestion = (kind, id) =>
     `'${label(id)}'${jp(label(id), '은/는')} ${MARKER_LABEL[kind] || '범위'}로 말씀하셨는데, 지금 금액·문자는 전체 범위 기준이라 '${label(id)}'${jp(label(id), '을/를')} 남기는 내용이 반영되지 않았습니다. 어디까지 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.`;
 
@@ -400,6 +409,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     const id = ids[0] || '';
     if (id && negatedConcepts.has(id) && !mentionedWork.has(id) && exclusionModeled(id)) continue;
     if (id && modeledConsistent(id)) continue;
+    if (id === 'door' && doorSubtypeSettled(d.subject)) continue;
     if (id && (conceptOf(id)[2] === 'accessory' || ACCESSORY_IDS.includes(id))
       && !['demolition', 'combined'].includes(trade)) continue;
     handledDecisionSubjects.add(d.subject);
@@ -419,6 +429,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
     const ids = conceptsIn(subject);
     const id = ids[0] || '';
     if (id && modeledConsistent(id)) continue;
+    if (id === 'door' && doorSubtypeSettled(subject)) continue;
     if (id && negatedConcepts.has(id) && !mentionedWork.has(id) && exclusionModeled(id)) continue;
     const installedFixture = /에어컨|에어콘|식기세척기|비데/.test(subject);
     // 무거운 이동 가구 (라운드31 P2 → 라운드32 확장): 피아노·김치냉장고·안마의자·장롱에
@@ -499,6 +510,11 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       // 확장(범위 밖 공사) 부정, 가구·에어컨·후드·커튼 유지는 전체 가격과 충돌하지 않는다
       if (conceptKind === 'nonscope' || conceptKind === 'accessory' || ACCESSORY_IDS.includes(id)) continue;
       const stripped = negatedConcepts.has(id) && !mentionedWork.has(id);
+      if (id === 'door' && doorSubtypeSettled(clause)) continue;
+      // 베란다·현관은 도배·장판 평수에 안 들어가는 공간이라 빼도 가격이 같다 (라운드751)
+      if (['balcony', 'entrance'].includes(id) && trade === 'wallpaper' && negatedConcepts.has(id) && !mentionedWork.has(id)) continue;
+      // 안방 빼고 거실·작은방만 말하면 방 규모로 이미 좁혀졌다 (라운드751)
+      if (id === 'master' && trade === 'wallpaper' && negatedConcepts.has(id) && !mentionedWork.has(id) && /거실|작은방|큰방/.test(workText)) continue;
       if (id === 'material') { push(kind, id, conflictQuestion(kind, id)); continue; }
       if (included.has(id) && !modeledConsistent(id)) { push(kind, id, conflictQuestion(kind, id)); continue; }
       if (stripped && exclusionModeled(id)) continue;
@@ -573,7 +589,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   // ── 4) 부분품목만 언급됐는데 전체 방 가격인 경우 (줄눈 시공 욕실 1칸 등) ──
   const SUB_ONLY = ['grout', 'silicone', 'faucet', 'toilet', 'basin', 'mosquito', 'glass', 'doorframe', 'mirror', 'showerbooth', 'bathtub', 'hood', 'upper', 'lower', 'shelf', 'island'];
   if (['bathroom', 'kitchen', 'combined', 'window'].includes(trade)) {
-    const workIds = conceptsIn(t).filter((id) => !['bathroom', 'kitchen', 'material'].includes(id));
+    const workIds = conceptsIn(workText).filter((id) => !['bathroom', 'kitchen', 'material'].includes(id)); // 라운드751: 과거 배경 품목 제외
     const subMentioned = workIds.filter((id) => SUB_ONLY.includes(id) && !allowedOnly.includes(id)
       && !(fixtureOnlyPhrase && ['fixtures', 'toilet', 'basin'].includes(id)));
     const wholeMentioned = workIds.filter((id) => !SUB_ONLY.includes(id) && ['scope', 'method'].includes(conceptOf(id)[2]));
@@ -692,6 +708,7 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
         continue;
       }
       // 7-3) 부분품목 유지: 품목 주어 + 이동·제외·존치·남겨야 동사
+      if (id === 'door' && doorSubtypeSettled(t)) continue;
       if (!settled && (included.has(id) || universe.has(id))
         && new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|${PROHIBIT_SRC}|제외|존치|남겨야|유지해\s*주세요|유지해주세요|보존해\s*주세요`).test(clause)
         && !/(?:철거하고|해체하고|제거하고)/.test(clause)) {
@@ -738,8 +755,8 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   // 도기값이 빠져 과소로 열린다("수전만 바꾸고 변기도 바꿔주세요" 51만).
   // 단독 도기 모델로 잡힌 경우(trade bathroom)는 여기서 막지 않는다.
   if (trade === 'plumbing'
-    && /(?:수전|수도꼭지|샤워기)/.test(t)
-    && /(?:양변기|변기|세면대|세면기)(?!\s*수전)(?:도|만|랑|와|과)?[^,.]{0,12}(?:교체|설치|갈아|바꾸|바꿔|새로)/.test(t) // 라운드348: '세면대 수전 교체'는 도기 교체가 아니다
+    && /(?:수전|수도꼭지|샤워기)/.test(workText)
+    && /(?:양변기|변기|세면대|세면기)(?!\s*수전)(?:도|만|랑|와|과)?[^,.]{0,12}(?:교체|설치|갈아|바꾸|바꿔|새로)/.test(workText) // 라운드348: '세면대 수전 교체'는 도기 교체가 아니다 · 라운드751: 과거 배경 도기는 제외
     && !/(?:양변기|변기|세면대|세면기)(?:은|는|을|를)?\s*(?:그대로|유지|남겨|안\s*건드|기존)/.test(t)) {
     signals.push({ kind: 'subonly', concept: 'faucet', clause: t });
     push('subonly', 'faucet', '수전과 함께 변기·세면대 교체까지 말씀하셨는데 지금 금액은 수전만 기준입니다. 도기까지 함께 하는지 확인해 주세요. 확인 전에는 견적을 보낼 수 없습니다.');
@@ -752,13 +769,16 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   // 들어간 경우는 통과한다.
   const bathWorkVerb = /리모델링|올\s*수리|올수리|덧방|타일|도기|변기|세면대|수전|욕조|샤워|방수/.test(t)
     || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t)
+    // 라운드751: '주방 그대로 욕실만 해주세요'는 욕실 공사 요청이지 공간 설명이 아니다
+    || /(?:욕실|화장실)\s*(?:만\s*(?:새로\s*)?|둘\s*다\s*|다\s*)?(?:해\s*주세요|해주세요|만요)/.test(t)
     // 욕실+주방 복합에서 교체 동사가 주방 쪽에 붙은 경우("욕실 1칸이랑 주방
     // 싱크대 교체" 라운드35)는 욕실 공사도 함께 말한 것으로 본다.
     || (trade === 'combined' && (subScopes || []).includes('bathroom')
       && (subScopes || []).includes('kitchen') && /교체|시공|새로/.test(t));
   const bathSpaceOnly = /(?:욕실|화장실)\s*(?:\d+|한|두|세|네)?\s*칸?\s*(?:이|가)?\s*(?:있어요|있습니다|있는|있고|있음)/.test(t);
   const explicitBathWork = /리모델링|올\s*수리|올수리|덧방|타일|도기|변기|세면대|수전|욕조|샤워|방수/.test(t)
-    || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t);
+    || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t)
+    || /(?:욕실|화장실)\s*(?:만\s*(?:새로\s*)?|둘\s*다\s*|다\s*)?(?:해\s*주세요|해주세요|만요)/.test(t);
   if (/욕실|화장실/.test(t) && (!bathWorkVerb || (bathSpaceOnly && !explicitBathWork))
     && !/(?:욕실|화장실)(?:은|는|을|를)?\s*(?:그대로|유지|남겨|안\s*건드|기존)/.test(t)) {
     const bathInPrice = trade === 'bathroom' || (subScopes || []).includes('bathroom');
