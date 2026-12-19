@@ -1680,6 +1680,16 @@ export function computeEstimate(c, opts = {}) {
   // costFree(값만 깎기·협상)면 원가는 그대로 — 순수한 가격 흥정은 남는 돈이 줄어드는 게 맞다.
   const costDeltaOf = (log) => {
     if (log?.costFree) return 0;
+    // 라운드722: 가격만 내리는 변동(빼주세요·줄여주세요·낮춰주세요·협상 조정·깎아주세요)은
+    // 일이 빠진 게 아니므로 원가·하한을 같이 내리지 않는다. 범위 자체가 빠지는
+    // 변동('가벽 철거 빼기로 함')은 금액·가격 말이 없으면 기존대로 원가도 준다.
+    if (log?.type === 'decrease' && (log?.costAmount === null || log?.costAmount === undefined || String(log.costAmount).trim() === '')) {
+      const txt = `${log?.item || ''} ${log?.reason || ''}`;
+      const priceOnly = /협상|깎|할인|네고|가격\s*조정|금액\s*조정/.test(txt)
+        || /(만원|금액|가격|값|비용)[^\n]{0,12}(빼|줄여|낮춰|내려)/.test(txt)
+        || /(빼|줄여|낮춰|내려)\s*주/.test(txt) && /(만원|금액|가격|값|비용|손님\s*요청)/.test(txt);
+      if (priceOnly) return 0;
+    }
     const raw = log?.costAmount;
     const explicit = raw !== null && raw !== undefined && String(raw).trim() !== '' ? Number(raw) : null;
     return signOf(log) * Math.max(0, finiteMan(Number.isFinite(explicit) ? explicit : log?.amount));
@@ -2296,7 +2306,6 @@ export function computeEstimate(c, opts = {}) {
   // 얹은 안전선을 따로 두고, 식별 질문이 끝나야만 초록으로 보여준다.
   const SAFE_BUFFER = { wallpaper: 0.17, kitchen: 0.24, tilewaterproof: 0.42, bathroom: 0.6, demolition: 0.35, combined: 0.45, plaster: 0.4, film: 0.3, window: 0.3, repair: 0.3, carpentry: 0.3, electric: 0.25, plumbing: 0.25, groundwork: 0.35, waste: 0.1, labor: 0.1 };
   const safeBuffer = SAFE_BUFFER[trade] ?? 0.35;
-  const safeFloor = Math.ceil((totalDirectCost * (1 + safeBuffer)) / 0.92);
   const floorPrice51 = Math.ceil(costWithBuffer / 0.92);
   // 식별 완료 판정 — 단일 표(identifyAxes)를 본다 (라운드66 P0-1·P0-2).
   // 복합·부분 철거 답도 c에서 직접 읽고, 전용 축 없는 공종은 현장 조건 확인이 필요하다.
@@ -2307,21 +2316,31 @@ export function computeEstimate(c, opts = {}) {
     sizeUnit,
     partialDemolition: demolitionKind === 'partial',
   });
-  // 줄 편집 자기참조 하한 방지 (라운드66 P1-1): 편집으로 원가를 크게 깎으면
-  // 하한도 같이 내려가 경고가 사라졌다. 편집 전 엔진 원가 기준 하한을 따로
-  // 두고, 원가가 30% 이상 줄었으면 그 하한 아래를 적자 위험으로 본다.
+  // 줄 편집 자기참조 하한 방지 (라운드66 P1-1 → 라운드722 강화): 편집·항목 제외로
+  // 원가를 깎으면 하한도 같이 내려가 경고가 사라졌다. 하한은 항상 편집·제외 전
+  // 엔진 원가 기준 아래로 내려가지 않는다(25% 인하+원래 하한-10도 하한 아래다).
+  // 제외한 줄은 문서 제외사항에 명시되고, 노무·폐기물 제외는 게이트가 따로 막는다.
+  // 예비비를 직접 낮춘 경우에도 엔진 하한은 기본 예비비 기준으로 지킨다.
   const engineDirectCost = Math.round(items
-    .filter((i) => !i.conditional && !(Array.isArray(c?.excludedItems) && (c.excludedItems.includes(i.id) || c.excludedItems.includes(i.key))))
+    .filter((i) => !i.conditional && i.id !== 'cost_floor' && i.id !== 'cost_floor_adjust')
     .reduce((sum, i) => sum + (Number(i.engineAmount ?? i.amount) || 0), 0));
-  const engineFloorPrice = engineDirectCost > 0 ? Math.ceil((engineDirectCost * (1 + (bufferRate || 0) / 100)) / 0.92) : floorPrice51;
+  const engineBufferRate = wasteOnly ? (bufferRate || 0)
+    : Math.max(bufferRate || 0, typeof c?.bufferRate === 'number' && Number.isFinite(c.bufferRate) ? bufferDefault : 0);
+  const engineFloorPrice = engineDirectCost > 0 ? Math.ceil((engineDirectCost * (1 + engineBufferRate / 100)) / 0.92) : floorPrice51;
   const lineEditShrinkPct = engineDirectCost > 0
     ? Math.max(0, Math.round(((engineDirectCost - totalDirectCost) / engineDirectCost) * 1000) / 10) : 0;
-  const effectiveFloorPrice = lineEditShrinkPct >= 30 ? Math.max(floorPrice51, engineFloorPrice) : floorPrice51;
+  const effectiveFloorPrice = Math.max(floorPrice51, engineFloorPrice);
+  // 안전선도 엔진 원가 기준 아래로 표시하지 않는다 (줄 편집으로 안전선이 같이 내려가던 구멍).
+  const safeFloor = Math.max(
+    Math.ceil((totalDirectCost * (1 + safeBuffer)) / 0.92),
+    engineDirectCost > 0 ? Math.ceil((engineDirectCost * (1 + safeBuffer)) / 0.92) : 0,
+    effectiveFloorPrice
+  );
   const identifyComplete = identifyMissing.length === 0;
   const safetyLevel = clientPrice > 0 && clientPrice < effectiveFloorPrice ? 'danger'
     : !identifyComplete ? 'unknown'
     : clientPrice >= safeFloor ? 'safe' : 'caution';
-  const safetyMessage = safetyLevel === 'danger' ? `이 아래로 받으면 적자 위험이에요 (하한 ${effectiveFloorPrice.toLocaleString('ko-KR')}만원${lineEditShrinkPct >= 30 ? ` · 줄 편집으로 원가가 ${lineEditShrinkPct}% 줄었어요` : ''})`
+  const safetyMessage = safetyLevel === 'danger' ? `이 아래로 받으면 적자 위험이에요 (하한 ${effectiveFloorPrice.toLocaleString('ko-KR')}만원${lineEditShrinkPct >= 10 ? ` · 줄 편집·제외로 원가가 ${lineEditShrinkPct}% 줄었어요` : ''})`
     : safetyLevel === 'unknown' ? '범위를 확인해야 안전선을 정할 수 있어요 — 확인 질문에 먼저 답해 주세요'
     : safetyLevel === 'safe' ? `이 정도 받으면 적자는 아니에요 (안전선 ${safeFloor.toLocaleString('ko-KR')}만원)`
     : `남을 수도, 모자랄 수도 있어요 — 안전선 ${safeFloor.toLocaleString('ko-KR')}만원 쪽이 안전해요`;
@@ -2345,11 +2364,11 @@ export function computeEstimate(c, opts = {}) {
     bufferRate: Math.round(safeBuffer * 100),
     bufferAmount,
     risks: riskRows,
-    floorPrice: floorPrice51,
+    floorPrice: effectiveFloorPrice,
     safeFloor,
     targetMarginAmount: Math.max(0, Math.round(clientPrice - costWithBuffer)),
     marginTargetRate: safeMargin,
-    overBufferNote: `일이 버퍼 ${bufferAmount.toLocaleString('ko-KR')}만원보다 더 늘어나면, 안전선으로 받아도 남는 돈이 줄기 시작해요. 하한 ${floorPrice51.toLocaleString('ko-KR')}만원 아래로 받으면 원가만으로도 적자예요.`,
+    overBufferNote: `일이 버퍼 ${bufferAmount.toLocaleString('ko-KR')}만원보다 더 늘어나면, 안전선으로 받아도 남는 돈이 줄기 시작해요. 하한 ${effectiveFloorPrice.toLocaleString('ko-KR')}만원 아래로 받으면 원가만으로도 적자예요.`,
   };
   const procPlan = processPlan(c, { trade, workDays });
   const cureDays = procPlan.cureDays;
@@ -2437,9 +2456,9 @@ export function computeEstimate(c, opts = {}) {
     rangeMin: interval.typicalLow,
     rangeMax: interval.typicalHigh,
     rangeBase: clientPrice,
-    minimumDefense: Math.ceil(costWithBuffer / 0.92),
+    minimumDefense: effectiveFloorPrice,
     // 하한(원가+최소마진 8%) — 이 아래로 부르면 적자 위험. 가격 인하와 분리해 고정한다(라운드46).
-    floorPrice: floorPrice51,
+    floorPrice: effectiveFloorPrice,
     belowFloor: clientPrice > 0 && clientPrice < effectiveFloorPrice,
     engineDirectCost,
     engineFloorPrice,

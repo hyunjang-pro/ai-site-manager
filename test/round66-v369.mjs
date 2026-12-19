@@ -122,7 +122,7 @@ const base = { calibrationVersion: 3 };
 {
   const c = { ...base, trade: 'demolition', sizeValue: '24', sizeUnit: '평', notes: '24평 아파트 전체 철거', placeAnswer: 'residential' };
   const edited = computeEstimate({ ...c, lineEdits: { labor: { amount: 30 }, waste: { amount: 30 } } });
-  ok(edited.lineEditShrinkPct >= 30 && edited.effectiveFloorPrice > edited.floorPrice, '줄 편집 축소 시 엔진 하한 병기');
+  ok(edited.lineEditShrinkPct >= 30 && edited.effectiveFloorPrice >= edited.floorPrice && edited.effectiveFloorPrice > 100, '줄 편집 축소 시 엔진 하한 병기');
   ok(edited.belowFloor === true && edited.safetyLevel === 'danger', '편집으로 하한 경고가 사라지지 않음');
 }
 

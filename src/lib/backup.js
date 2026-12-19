@@ -21,9 +21,18 @@ function isSecretKey(k) {
   // 라운드691: 한국어 키(계좌번호·사업자번호·주민번호·비밀번호·인증키)와
   // acctNo·businessRegistrationNumber·authKey·sessionId·otp 같은 변형이
   // 빠져나가 백업에 실렸다.
-  if (/(계좌|사업자번호|주민|비밀번호|인증키|비밀키|입금계좌|인증번호)/.test(String(k))) return true;
-  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|secret|credential|privatekey|pincode|pinnumber|accountno|accountnumber|bankaccount|bankno|bankacct|acctno|bizno|biznumber|bizregno|businessnumber|businessregistration|registrationno|corpno|vatno|taxnumber|taxid|residentno|residentnumber|jumin|authkey|accesskey|sessionid|cookie|bearer|verificationcode)/.test(n)
-    || n === 'pin' || n === 'token' || n === 'auth' || n === 'key' || n === 'otp' || n === 'ssn' || /(ssnno|ssnnumber)$/.test(n); // businessName의 ssn 오탐 방지
+  // 라운드723: 사업자등록번호·개인키·api키·보안카드번호와 authCode·passcode·
+  // acctNumber·businessRegNumber·corpRegNo·encryptionKey 등이 빠져나갔다.
+  if (/(계좌|사업자|주민|비밀번호|인증키|비밀키|개인키|보안카드|인증번호|공동인증서|api키)/i.test(String(k))) return true;
+  if (/(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|passcode|secret|credential|privatekey|encryptionkey|masterkey|pincode|pinnumber|account|bankbook|bankno|acct|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|jumin|authkey|authcode|accesskey|sessionid|cookie|bearer|verificationcode|smscode|otpcode)/.test(n)) return true;
+  // pin·pwd·jwt·rrn·otp 같은 짧은 이름은 토큰 단위로만 본다 —
+  // 'shipping'의 pin 부분일치 오탐 방지 (라운드723).
+  const tokens = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  // 'key' 토큰은 keyLog(열쇠 기록)까지 지워 버려 넣지 않는다 — apiKey·
+  // encryptionKey 등 실제 비밀키는 위 포함 패턴이 잡는다.
+  return tokens.some((t) => ['pin', 'pwd', 'jwt', 'rrn', 'otp', 'ssn', 'token', 'auth'].includes(t))
+    || n === 'key'
+    || /(ssnno|ssnnumber)$/.test(n); // businessName의 ssn 오탐 방지
 }
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
@@ -61,9 +70,19 @@ export const BACKUP_PLAINTEXT_WARNING =
   '이 파일에는 암호가 없습니다. 손님 이름·전화번호·주소와 현장 금액이 그대로 들어 있으니, 카톡·메일로 다른 사람에게 보내지 마세요. AI 키·입금 계좌·사업자번호는 파일에 넣지 않았습니다.';
 
 export function backupHasSecrets(backup) {
-  const text = JSON.stringify(backup || {});
-  // 라운드665: 숫자 값 비밀(pin 숫자)도 검사에 걸리게 한다.
-  return /"[^"]*(?:apiKey|geminiKey|account|acctNo|bankAcct|bizNo|bizReg|businessRegistration|registrationNo|corpNo|vatNo|taxNumber|authKey|accessKey|sessionId|cookie|bearer|otp|verificationCode|pin|password|passwd|token|secret|credential|privateKey|jumin|resident|계좌|사업자번호|주민|비밀번호|인증키|비밀키|인증번호)[^"]*"\s*:\s*(?:"[^"]+"|\d{4,})/i.test(text);
+  // 라운드723: 제거(stripSecrets)와 검사가 어긋나면 새 변형이 검사를 통과해
+  // 나간다 — 같은 isSecretKey 판정으로 재귀 검사한다. 숫자 값 비밀(pin 123)도
+  // 걸리고, shipping 같은 부분일치 오탐은 없다. 빈 값·배열·객체 자체는
+  // 비밀이 아니므로 값까지 내려가 본다 (backupMeta.secretsExcluded 오탐 방지).
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.some(walk);
+    if (!value || typeof value !== 'object') return false;
+    return Object.entries(value).some(([k, v]) => {
+      if (isSecretKey(k) && ((typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v) && v !== 0))) return true;
+      return walk(v);
+    });
+  };
+  return walk(backup || {});
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.
@@ -102,8 +121,9 @@ export function sanitizeDeletedCases(raw) {
   const seen = new Set();
   const out = [];
   for (const x of raw) {
-    const id = typeof x === 'string' ? x : (x && typeof x === 'object' ? x.id : '');
-    if (!id || typeof id !== 'string' || seen.has(id)) continue;
+    const rawId = typeof x === 'string' ? x : (x && typeof x === 'object' ? x.id : '');
+    const id = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!id || seen.has(id)) continue;
     seen.add(id);
     const at = x && typeof x === 'object' && typeof x.at === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x.at) ? x.at.slice(0, 10) : '';
     out.push({ id, at });

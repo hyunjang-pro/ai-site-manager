@@ -4,7 +4,7 @@ import { classifyChange } from '../../lib/parse.js';
 import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast, appendPhotos } from '../../lib/image.js';
 import { copyGuardedText } from '../../lib/clipboard.js';
-import { changeMessage } from '../../lib/docs.js';
+import { changeMessage, docGate } from '../../lib/docs.js';
 import { parseManwonInput } from '../../lib/payments.js';
 import { BigButton, Details, Field, Pill, SectionCard, SmallButton, TextArea, TextInput } from '../ui.jsx';
 import { kstToday } from '../../lib/date.js';
@@ -218,7 +218,7 @@ export function ChangeBlock({ c, update, showToast, num = '4' }) {
                   </div>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <SmallButton onClick={() => copyGuardedText(changeMessage(c, l), showToast, '손님에게 보낼 문자를 복사했습니다')}>
+                  <SmallButton onClick={() => { const msg = changeMessage(c, l); const gate = docGate(c, null, 'change', msg); if (!gate.ok) { showToast(gate.missing[0] || '문자를 보낼 수 없습니다'); return; } copyGuardedText(msg, showToast, '손님에게 보낼 문자를 복사했습니다'); }}>
                     <Copy className="h-4 w-4" /> 손님 문자
                   </SmallButton>
                   <SmallButton

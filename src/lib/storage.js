@@ -3,7 +3,7 @@ import { STORAGE_KEY, TRADES, STAGE_KEYS, COLLECTION_STAGES } from './constants.
 import { autoCaseTitle } from './title.js';
 import { emptyWasteScopes } from './waste.js';
 import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
-import { migratePayments, parseManwonInput } from './payments.js';
+import { migratePayments, storedManwonOf } from './payments.js';
 import { kstToday, normalizeISODate } from './date.js';
 import { inferPlace } from './place.js';
 import { normalizeContactLog } from './contactLog.js';
@@ -343,12 +343,23 @@ const clampNum = (v, min, max, fallback) => {
 };
 // 라운드542: 백업·병합으로 온 금액이 '17만원·삼십만원' 문자열이면 0으로
 // 지워져 합의금이 사라졌다. 금액 칸은 공용 파서로 읽는다.
-const manwonOf = (v) => {
-  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')) || /^\d{6,}$/.test(v.trim()))) { // 라운드691 원 단위 숫자 문자열
-    const parsed = parseManwonInput(v);
-    return parsed.ok ? parsed.amount : NaN;
-  }
-  return Number(v);
+// 라운드723: 저장본 금액 문자열은 5자리 이상 원 단위·₩·전각까지 읽는다.
+const manwonOf = (v) => storedManwonOf(v);
+// 같은 id·같은 내용의 돈줄 복사본은 한 번만 남긴다 (라운드723).
+const dedupeIdenticalById = (rows) => {
+  const seen = new Set();
+  return rows.filter((x) => {
+    const id = typeof x?.id === 'string' ? x.id.trim() : '';
+    if (!id) return true;
+    const stable = (v) => (Array.isArray(v) ? `[${v.map(stable).join(',')}]`
+      : (v && typeof v === 'object'
+        ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`
+        : JSON.stringify(v ?? null)));
+    const key = `${id}|${stable({ ...x, id })}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 };
 const clampMan = (v, min, max, fallback) => {
   const n = manwonOf(v);
@@ -369,10 +380,17 @@ export function sanitizeStoredCase(c, rates) {
   // 객체 배열 — null·문자열·숫자 원소는 버린다
   ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog', 'referralLog', 'competitorQuotes', 'visitLog', 'stockLog', 'vehicleLog', 'diaryLog', 'optionLog', 'materialSpecLog', 'delayLog', 'keyLog', 'docLog', 'complaintLog', 'partnerLog', 'accessLog', 'deliveryLog'].forEach((k) => {
     // 라운드711: 객체맵 형태로 저장된 기록이 전량 소실됐다 — 값 배열로 복구한다.
-    const raw = Array.isArray(merged[k]) ? merged[k] : (isObj(merged[k]) ? Object.values(merged[k]) : []);
+    // 라운드723: 객체맵 키가 id다. 승계하지 않으면 다른 폰의 [{id:'p1'}]와
+    // 병합 때 같은 기록이 둘로 갈라져 돈이 이중합산된다.
+    const raw = Array.isArray(merged[k]) ? merged[k]
+      : (isObj(merged[k]) ? Object.entries(merged[k]).map(([key, v]) => (isObj(v)
+        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : key.trim() } : v)) : []);
     merged[k] = raw.filter(isObj);
   });
-  if (isObj(merged.paymentsLog)) merged.paymentsLog = Object.values(merged.paymentsLog);
+  if (isObj(merged.paymentsLog)) {
+    merged.paymentsLog = Object.entries(merged.paymentsLog).map(([key, v]) => (isObj(v)
+      ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : key.trim() } : v));
+  }
   // 문자열 배열
   ['subScopes', 'excludedScopes', 'extraWorks', 'excludedWorks', 'excludedItems'].forEach((k) => {
     // 라운드691: 같은 범위가 중복 누적되면 그 공종이 여러 번 계산됐다.
@@ -483,9 +501,7 @@ export function sanitizeStoredCase(c, rates) {
     if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
       // 라운드527: '삼백만원'·'1억2천'으로 저장된 부른 금액이 복구 때
       // 지워져 앱 계산가로 되돌아갔다. 금액 표기는 파서로 읽는다.
-      const parsed = typeof merged[k] === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(merged[k]) || (/^[\d,\s]+$/.test(merged[k]) && merged[k].includes(',')) || /^\d{6,}$/.test(merged[k].trim()))
-        ? parseManwonInput(merged[k]) : null;
-      const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(merged[k]);
+      const n = manwonOf(merged[k]); // 라운드723 '50000'·'₩500000'·전각 숫자도 원 단위로
       // 0·음수·비유한 호출가는 '안 부른 것'으로 되돌린다 — 0원 견적서가 나가는 경로 차단
       merged[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }
@@ -516,9 +532,7 @@ export function sanitizeStoredCase(c, rates) {
   // surveyAmounts·paymentPlan 안의 비유한 숫자도 걷어낸다
   Object.keys(merged.surveyAmounts).forEach((k) => {
     // 라운드116: 답사 금액 "2천만원" 표기도 만원으로 읽는다
-    const rawAmt = merged.surveyAmounts[k];
-    const parsedAmt = typeof rawAmt === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(rawAmt) || (/^[\d,\s]+$/.test(rawAmt) && rawAmt.includes(',')) || /^\d{6,}$/.test(rawAmt.trim())) ? parseManwonInput(rawAmt) : null; // 라운드601·691
-    const n = parsedAmt ? (parsedAmt.ok ? parsedAmt.amount : NaN) : Number(rawAmt);
+    const n = manwonOf(merged.surveyAmounts[k]);
     if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
     else merged.surveyAmounts[k] = Math.min(n, 10000);
   });
@@ -539,6 +553,7 @@ export function sanitizeStoredCase(c, rates) {
   });
   merged.extraLines = merged.extraLines.slice(0, 50).map((x) => ({
     ...x,
+    ...(typeof x.id === 'string' ? { id: x.id.trim() } : {}),
     // 라운드621·622: 추가작업 수량형·노무형 칸이 '2개·10만원·2명·3일·22만원'
     // 문자열이면 pricing이 NaN으로 읽어 합의 추가금이 0원이 됐다.
     ...(x.qty !== undefined ? { qty: clampNum(unitNum(x.qty, '개|대|칸|㎡|m2|평|m|회|박스'), 0, 10000, 0) } : {}),
@@ -549,6 +564,7 @@ export function sanitizeStoredCase(c, rates) {
     amount: clampMan(x.amount, -10000, 10000, 0),
     ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampMan(x.clientDelta, -10000, 10000, 0) } : {}),
   }));
+  merged.extraLines = dedupeIdenticalById(merged.extraLines); // 라운드723 중복 id 동일 내용 1건
   // 합산 상한 (라운드14) — 항목당 클램프만으로는 50줄 합산이 억 단위가 된다.
   // 추가 작업 합계(원가·손님 몫 각각)와 답사 조정 합계에 천장을 둔다.
   const capSum = (rows, key, cap) => {
@@ -570,6 +586,7 @@ export function sanitizeStoredCase(c, rates) {
   }
   merged.changeLogs = merged.changeLogs.map((l) => ({
     ...l,
+    ...(typeof l.id === 'string' ? { id: l.id.trim() } : {}),
     // 부호는 type이 정한다 — amount에 음수가 들어오면 절댓값으로 읽고, 크기는 10억(10만만원)까지만
     type: l.type === 'decrease' ? 'decrease' : 'increase',
     amount: clampMan(Math.abs(manwonOf(l.amount) || 0), 0, 100000, 0),
@@ -578,6 +595,7 @@ export function sanitizeStoredCase(c, rates) {
       : {}),
     days: clampNum(unitNum(l.days, '일'), -365, 365, 0), // 라운드624 '2일' 일정 변동 소실 방지
   }));
+  merged.changeLogs = dedupeIdenticalById(merged.changeLogs); // 라운드723 중복 id 동일 내용 1건
   // 라운드319: 보낸 견적 판 스냅샷 금액 — 음수·거대값이 이력·비교 표시에 남지 않게
   // 라운드668: 같은 id 보낸 견적판이 두 번 실리면 같은 판의 복사본이라 한 번만 남긴다.
   merged.quoteVersions = merged.quoteVersions.filter((v, i, arr) => !v.id || arr.findIndex((x) => x.id === v.id) === i);
@@ -611,8 +629,7 @@ export function sanitizeStoredCase(c, rates) {
     if (v !== '' && v !== null && v !== undefined) {
       // 라운드111: "1억2천"처럼 적은 실측 금액도 만원으로 읽는다.
       // 예전엔 숫자 아닌 글자를 지워 "12"만 남아 12만원으로 오염될 수 있었다.
-      const parsed = typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(','))) ? parseManwonInput(v) : null; // 라운드592 원·한글수사 포함
-      const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(v);
+      const n = manwonOf(v); // 라운드723 '5000000'→500
       merged.actuals[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }
   });
@@ -660,10 +677,14 @@ export function sanitizeStoredCase(c, rates) {
   if (typeof merged.demolition.expectedDays === 'string' && /^\s*\d+(?:\.\d+)?\s*일\s*$/.test(merged.demolition.expectedDays)) merged.demolition.expectedDays = parseFloat(merged.demolition.expectedDays);
   merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
     ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
-  if (!c.id || typeof c.id !== 'string') { // base 기본 id(랜덤)를 쓰면 매번 달라진다
+  if (typeof merged.id === 'string') merged.id = merged.id.trim(); // 라운드723 ' c1 '→'c1'
+  if (typeof c.id !== 'string' || !c.id.trim()) { // base 기본 id(랜덤)를 쓰면 매번 달라진다
     // 라운드691: id 없는·숫자 id 현장은 정화할 때마다 새 id가 생겨 병합 시
     // 같은 현장이 둘로 갈라지고 입금이 이중합산됐다. 내용 해시로 고정한다.
-    const seed = `${merged.title || ''}|${merged.createdAt || ''}|${merged.trade || ''}|${merged.sizeValue || ''}|${merged.location || ''}`;
+    // 라운드723: 제목·위치가 같은 다른 손님 현장이 한 id로 뭉개져 입금이
+    // 사라졌다 — 손님 전화(숫자만)를 해시 씨앗에 넣는다.
+    const phoneDigits = String(merged.clientPhone || '').replace(/\D/g, '');
+    const seed = `${merged.title || ''}|${merged.createdAt || ''}|${merged.trade || ''}|${merged.sizeValue || ''}|${merged.location || ''}|${phoneDigits}`;
     let h = 0x811c9dc5;
     for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     merged.id = `case-h${(h >>> 0).toString(36)}`;
@@ -702,6 +723,22 @@ export function sanitizeStoredCase(c, rates) {
     const m = String(merged.dispatch?.[k] || '').match(/^(\d{1,2}):(\d{2})$/);
     if (merged.dispatch?.[k] && !(m && Number(m[1]) <= 23 && Number(m[2]) <= 59)) merged.dispatch[k] = k === 'time' ? '08:00' : '';
   });
+  // 라운드723: 기록 금액이 원 단위 문자열('220000' 일당·'1000000' 반품액)이면
+  // 기록 정규화의 상한(200·10000)에 걸려 오염된다 — 만원으로 먼저 읽는다.
+  [['crewLog', 'wageMan'], ['materialReturns', 'amountMan'], ['equipmentLog', 'costMan'],
+    ['wasteLog', 'costMan'], ['competitorQuotes', 'amountMan'], ['vehicleLog', 'amountMan'],
+    ['optionLog', 'amountMan']].forEach(([listKey, field]) => {
+    merged[listKey] = (merged[listKey] || []).map((x) => (typeof x?.[field] === 'string'
+      ? { ...x, [field]: manwonOf(x[field]) } : x));
+  });
+  // 라운드723: 일지가 text/label 칸으로, 마무리 체크가 clean 별칭으로 온
+  // 저장본은 정규화에서 사라져 삭제 전파 판정까지 비었다 — 표준 칸으로 옮긴다.
+  merged.diaryLog = (merged.diaryLog || []).map((x) => (x && !x.work && (x.text || x.label)
+    ? { ...x, work: x.text || x.label } : x));
+  if (isObj(merged.finishChecks) && merged.finishChecks.clean && !merged.finishChecks.cleaning) {
+    merged.finishChecks = { ...merged.finishChecks, cleaning: merged.finishChecks.clean };
+    delete merged.finishChecks.clean;
+  }
   merged.contactLog = normalizeContactLog(merged.contactLog);
   merged.defectLog = normalizeDefectLog(merged.defectLog);
   merged.wasteLog = normalizeWasteLog(merged.wasteLog);
@@ -734,10 +771,10 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드595: 층수가 '3층' 문자열이면 Number가 NaN이라 양중·게이트 판단이 어긋났다.
   if (typeof merged.lifting.floor === 'string' && /^\s*\d+\s*층\s*$/.test(merged.lifting.floor)) merged.lifting.floor = parseInt(merged.lifting.floor, 10);
   // 라운드596: 인부 일당이 '22만원' 문자열이면 인부 문자에서 일당이 빠졌다.
-  if (typeof merged.dispatch.dayPay === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged.dispatch.dayPay)) { const p = parseManwonInput(merged.dispatch.dayPay); merged.dispatch.dayPay = p.ok ? String(p.amount) : ''; }
+  if (typeof merged.dispatch.dayPay === 'string' && merged.dispatch.dayPay.trim() !== '') { const n = manwonOf(merged.dispatch.dayPay); merged.dispatch.dayPay = Number.isFinite(n) && n >= 0 ? String(n) : ''; } // 라운드723 '220000'→'22'
   // 라운드591: 협상 제안가 문자열 정규화
   merged.negotiation = { ...base.negotiation, ...merged.negotiation };
-  if (typeof merged.negotiation.proposal === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged.negotiation.proposal)) { const p = parseManwonInput(merged.negotiation.proposal); merged.negotiation.proposal = p.ok ? String(p.amount) : ''; }
+  if (typeof merged.negotiation.proposal === 'string' && merged.negotiation.proposal.trim() !== '') { const n = manwonOf(merged.negotiation.proposal); merged.negotiation.proposal = Number.isFinite(n) && n >= 0 ? String(n) : ''; } // 라운드723 '5000000'→'500'
   // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
   // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
   merged.scheduleEdit = { ...base.scheduleEdit, ...merged.scheduleEdit };
@@ -749,7 +786,7 @@ export function sanitizeStoredCase(c, rates) {
   }
   // 라운드615: 폐기물 실비가 '삼백만원' 문자열이면 0으로 읽혀 실비 반영가가 과소해졌다.
   merged.waste = { ...base.waste, ...merged.waste };
-  if (typeof merged.waste.actualCost === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged.waste.actualCost)) { const p = parseManwonInput(merged.waste.actualCost); merged.waste.actualCost = p.ok ? p.amount : 0; }
+  if (typeof merged.waste.actualCost === 'string' && merged.waste.actualCost.trim() !== '') { const n = manwonOf(merged.waste.actualCost); merged.waste.actualCost = Number.isFinite(n) && n >= 0 ? n : 0; } // 라운드723 '3000000'→300
   merged.customPlan = { ...base.customPlan, ...merged.customPlan };
   [['people', 50], ['days', 90], ['wage', 200], ['material', 10000], ['equip', 10000], ['waste', 10000]].forEach(([k, cap]) => {
     const v = merged.customPlan[k];
@@ -795,7 +832,8 @@ export function sanitizeStoredCase(c, rates) {
 // 중복 id 정리 — 같은 id가 둘 있으면 수정·삭제가 둘 다 건드린다. 뒤쪽에 새 id를 준다.
 export function dedupeCaseIds(cases) {
   const seen = new Set();
-  return (Array.isArray(cases) ? cases : []).map((c) => {
+  return (Array.isArray(cases) ? cases : []).map((raw) => {
+    const c = raw && typeof raw.id === 'string' && raw.id.trim() !== raw.id ? { ...raw, id: raw.id.trim() } : raw;
     if (!c || !seen.has(c.id)) {
       if (c) seen.add(c.id);
       return c;

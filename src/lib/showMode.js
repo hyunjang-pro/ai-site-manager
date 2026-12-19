@@ -16,6 +16,10 @@ export const SHOW_MODE_FORBIDDEN = [
   '원가', '하한', '안전선', '목표가', '남는 돈', '순익', '마진', '버퍼',
   '적자', '신호등', '내부', '예비비', 'floorPrice', 'safeFloor', 'netProfit',
   '손실', '남은돈', '실행가', '매입단가', '로스', '차익', '도급가', 'margin', 'profit',
+  // 라운드722: copyGuard·docs와 동기화
+  '최소선', '최저금액', '안전금액', '바닥금액', '방어'+'선', '남길 금액', '챙길 돈',
+  '떼는 금액', '도급단가', '하도급', '구매단가', '실행예산', '직접비', '변동비',
+  '투입비', '내부금액', 'BEP', 'kickback', 'cost',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -36,8 +40,8 @@ export function buildShowModel(c, calc, design, waste) {
     excluded: Array.isArray(doc.excluded) ? doc.excluded.map((x) => safeField(x, '별도 협의')).filter(Boolean) : [],
     // 라운드137 문서 일관성: 견적서·복사 글에 있는 지원금 분리 표시와 특약이
     // 보여주기 화면에만 빠져 손님이 다른 조건으로 읽던 것을 맞춘다.
-    subsidyLines: Array.isArray(doc.subsidyLines) ? doc.subsidyLines.map(String) : [],
-    clauses: Array.isArray(doc.clauses) ? doc.clauses.map(String) : [],
+    subsidyLines: Array.isArray(doc.subsidyLines) ? doc.subsidyLines.map((x) => safeField(String(x), '')).filter(Boolean) : [],
+    clauses: Array.isArray(doc.clauses) ? doc.clauses.map((x) => safeField(String(x), '')).filter(Boolean) : [],
     periodText: doc.periodText,
     paymentText: doc.paymentText,
     validUntil: doc.validUntil || '',

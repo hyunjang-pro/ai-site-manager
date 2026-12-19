@@ -114,7 +114,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
             <p className="mb-1.5 text-sm font-semibold text-ink">급해서 그대로 보내야 하면 사유를 골라 주세요 (지금 금액·범위에만 적용되고, 금액을 더 깎으면 다시 골라야 해요)</p>
             <div className="flex flex-wrap gap-2">
               {['손님이 급하다고 함', '현장에서 눈으로 확인함', '금액을 다시 확인함', '기타 사유'].map((r) => (
-                <button key={r} type="button" aria-pressed={c.gateBypass?.reason === r && gateBypassValid(c, calc)} onClick={() => update({ gateBypass: (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? null : makeGateBypass(c, calc, r) })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', (c.gateBypass?.reason === r && gateBypassValid(c, calc)) ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
+                <button key={r} type="button" aria-pressed={c.gateBypass?.reason === r && gateBypassValid(c, calc, activeView === 'subsidy' ? 'subsidy' : 'quote')} onClick={() => update({ gateBypass: (c.gateBypass?.reason === r && gateBypassValid(c, calc, activeView === 'subsidy' ? 'subsidy' : 'quote')) ? null : makeGateBypass(c, calc, r, undefined, activeView === 'subsidy' ? 'subsidy' : 'quote') })} className={cx('min-h-12 rounded-xl border px-3 text-sm font-bold', (c.gateBypass?.reason === r && gateBypassValid(c, calc, activeView === 'subsidy' ? 'subsidy' : 'quote')) ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-slate-200 bg-white text-slate-700')}>{r}</button>
               ))}
             </div>
           </div>

@@ -24,15 +24,45 @@ export function kindOfMemo(memo) {
   return 'etc';
 }
 
+// 저장본·백업·병합으로 온 금액 문자열을 만원으로 읽는다 (라운드723).
+// 입력 칸 파서(parseManwonInput)는 '99999'에 확인을 요구하지만, 이미 저장된
+// 5자리 이상 순수 숫자는 원 단위로 적힌 것으로 본다 — '50000'이 5만만원으로
+// 오염되던 경로 차단. ₩·전각 숫자·쉼표·KRW 표기도 함께 읽는다.
+export function storedManwonOf(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  const s = v.normalize('NFKC').trim();
+  if (!s) return NaN;
+  if (/[억천만백십일이삼사오육칠팔구]/.test(s)) {
+    const parsed = parseManwonInput(s);
+    return parsed.ok ? parsed.amount : NaN;
+  }
+  // ₩·원·KRW가 붙으면 자리수와 무관하게 원 단위다 ('₩500000'→50, '5000원'→0.5).
+  const wonUnit = /^[₩￦]/.test(s) || (/(?:원|KRW)$/i.test(s) && !/만원$/.test(s));
+  const cleaned = s.replace(/^[₩￦]\s*/, '').replace(/\s*(?:원|KRW)$/i, '').replace(/[,\s_]/g, '');
+  const m = cleaned.match(/^([+-]?)(\d+)(?:\.(\d+))?$/);
+  if (m) {
+    const n = Number(cleaned);
+    if (!Number.isFinite(n)) return NaN;
+    // 5자리 이상 정수부는 원 단위다 ('50000'→5, '220000'→22, '5000000'→500).
+    return wonUnit || m[2].replace(/^0+(?=\d)/, '').length >= 5 ? Math.round((n / 10000) * 100) / 100 : n;
+  }
+  if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(cleaned)) {
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? (Math.abs(n) >= 10000 ? n / 10000 : n) : NaN;
+  }
+  // '100만원'처럼 단위가 붙은 표기는 입력 파서로 읽는다.
+  if (/원|만/.test(s)) {
+    const parsed = parseManwonInput(s);
+    return parsed.ok ? parsed.amount : NaN;
+  }
+  return NaN;
+}
+
 const finiteAmount = (v) => {
   // 라운드527: 백업·병합으로 온 입금 금액이 '100만원'·'삼백만원' 문자열이면
   // NaN으로 버려져 받은 돈이 사라졌다. 금액 표기는 파서로 읽는다.
-  // 라운드691: 쉼표 없는 원 단위 숫자 문자열('1000000')이 100만 만원으로
-  // 오염됐다. 6자리 이상 순수 숫자는 원 단위로 읽는다.
-  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')) || /^\d{6,}$/.test(v.trim()))) {
-    const parsed = parseManwonInput(v);
-    return parsed.ok ? parsed.amount : NaN;
-  }
+  if (typeof v === 'string') return storedManwonOf(v);
   const n = Number(v);
   return Number.isFinite(n) ? n : NaN;
 };
@@ -40,14 +70,20 @@ const finiteAmount = (v) => {
 // 깨진 백업·저장본의 원장 항목 정규화 — null·문자열·NaN·음수 금액은 버린다.
 // (음수 입금이 남은 돈을 부풀리던 경로 차단. 환불은 기록 삭제로 처리한다)
 export function normalizePaymentLog(log) {
-  if (!Array.isArray(log)) return [];
+  // 라운드723: 객체맵({p1:{amount:100}})으로 저장된 원장은 키가 id다 —
+  // 버리거나 새 id를 주면 다른 폰의 [{id:'p1'}]와 병합 때 이중합산된다.
+  const rows = Array.isArray(log) ? log
+    : (log && typeof log === 'object'
+      ? Object.entries(log).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : k.trim() } : v))
+      : []);
   const out = [];
   const seenIds = new Set();
-  log.forEach((p, i) => {
+  rows.forEach((p, i) => {
     if (!p || typeof p !== 'object' || Array.isArray(p)) return;
     const amount = finiteAmount(p.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
-    let id = typeof p.id === 'string' && p.id ? p.id : `pay-${i}`;
+    let id = typeof p.id === 'string' && p.id.trim() ? p.id.trim() : `pay-${i}`;
     // 라운드667: 같은 id·금액·날짜·메모가 두 번 실린 백업은 같은 입금의
     // 복사본이라 한 번만 센다 (다른 내용이면 이름만 바꿔 둘 다 남긴다).
     if (seenIds.has(id) && out.some((x) => x.id === id && x.amount === Math.round(Math.min(amount, 1e7) * 10) / 10

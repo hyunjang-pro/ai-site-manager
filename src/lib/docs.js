@@ -34,10 +34,18 @@ function shortMemo(text, max = 44) {
 }
 
 // 현장 제목에 내부 말(원가·마진 등)을 적어 둔 경우 손님 문서에 그대로 싣지 않는다.
-const INTERNAL_NAME = /원가|마진|손익|본전|마지노|바닥가|최저선|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|남은돈|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당|양중|하한|안전선|버퍼|목표가|목표금액|최소금액|적자|손해|손실|신호등|남는금액|안전빵|미분류|로스|차익|뒷돈|꿀꺽|착복|도급가|매입가|매입단가|하도급가|실행가|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|margin|profit|costprice|breakeven|原價|原価|損益/i;
+// 라운드722: copyGuard 금지어와 동기화 — 최소선·최저금액·안전금액·바닥금액·방어(?:선)·
+// 남길금액·챙길돈·떼는금액·도급단가·하도급·구매단가·실행예산·직접비·변동비·투입비·
+// 내부금액·BEP·kickback·原가·원價 포함. '바닥 공사'·'최저가'는 막지 않는다.
+const INTERNAL_NAME = /원가|마진|손익|본전|마지노|바닥가|바닥금액|최저선|최저금액|최소선|안전금액|방어(?:선)|위험선|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|남은돈|남길금액|챙길돈|떼는금액|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당|양중|하한|안전선|버퍼|목표가|목표금액|최소금액|적자|손해|손실|신호등|남는금액|안전빵|미분류|로스|차익|뒷돈|꿀꺽|착복|도급가|도급단가|매입가|매입단가|하도급|구매단가|실행가|실행예산|직접비|변동비|투입비|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|킥백|margin|profit|cost|bep|kickback|breakeven|原價|原価|原가|원價|損益/i;
 // 라운드701: '원12가'·'원ㄱ가'처럼 숫자·자모·구두점을 끼운 이름도 내부말로 본다.
-const internalNameHit = (v) => INTERNAL_NAME.test(String(v || '').normalize('NFKC').replace(/[\s\dㄱ-ㅎㅏ-ㅣ._\-/]/g, ''))
-  || /\bcost\b/i.test(String(v || ''));
+// 라운드722: 'mar1gin' 숫자 끼우기(숫자 제거로 margin)·키릴 동형문자(mаrgin)도 본다.
+const CYRILLIC_NAME = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'м': 'm', 'А': 'A', 'Е': 'E', 'О': 'O', 'Р': 'P', 'С': 'C', 'Х': 'X', 'У': 'Y', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S', 'М': 'M' };
+const internalNameHit = (v) => INTERNAL_NAME.test(
+  String(v || '').normalize('NFKC')
+    .replace(/[аеорсхуіјѕһмАЕОРСХУІЈЅМ]/g, (ch) => CYRILLIC_NAME[ch] || ch)
+    .replace(/[\s\dㄱ-ㅎㅏ-ㅣ._\-/:]/g, '')
+);
 export function clientSafeTitle(c) {
   let t = String(c?.title || '').trim();
   if (!t || internalNameHit(t)) return '현장';
@@ -63,7 +71,8 @@ export function stripAssumedSpec(text) {
 export function tradeLabelOf(c, calcOrTrade) {
   const trade = typeof calcOrTrade === 'string' ? calcOrTrade : calcOrTrade?.trade || c?.trade;
   const custom = String(c?.tradeName || '').trim();
-  if (custom && (trade === 'custom' || trade === 'unclassified')) return custom;
+  // 라운드722: 직접 입력 공종명에 내부말(최소선 300 공사)이 있으면 제목에 싣지 않는다.
+  if (custom && (trade === 'custom' || trade === 'unclassified')) return internalNameHit(custom) ? '공사' : custom;
   // 복합은 실제 켜 둔 공종으로 부른다 — 철거+정지 견적서가 '복합 인테리어'가 되면 안 된다
   if (trade === 'combined') return combinedTitle(scopeList(c));
   if (trade === 'unclassified') return '공사';
@@ -73,7 +82,8 @@ export function tradeLabelOf(c, calcOrTrade) {
 export function tradeShortOf(c, calcOrTrade) {
   const trade = typeof calcOrTrade === 'string' ? calcOrTrade : calcOrTrade?.trade || c?.trade;
   const custom = String(c?.tradeName || '').trim();
-  if (custom && (trade === 'custom' || trade === 'unclassified')) return custom;
+  // 라운드722: 직접 입력 공종명에 내부말(최소선 300 공사)이 있으면 제목에 싣지 않는다.
+  if (custom && (trade === 'custom' || trade === 'unclassified')) return internalNameHit(custom) ? '공사' : custom;
   if (trade === 'combined') return combinedTitle(scopeList(c));
   if (trade === 'unclassified') return '공사';
   return (TRADES[trade] || TRADES.unclassified).short;
@@ -138,7 +148,15 @@ export function excludedFor(c, calc, trade) {
   const scopeNames = { window: '창호', bathroom: '욕실', kitchen: '주방', wallpaper: '도배', demolition: '철거', carpentry: '목공', electric: '전기', plumbing: '설비', film: '필름', entrance: '현관' };
   (Array.isArray(c?.excludedScopes) ? c.excludedScopes : []).forEach((scope) => {
     const label = scopeNames[scope] || String(scope || '').replace(/^x:/, '');
-    if (label && !out.some((line) => line.includes(label))) out.push(`${label} 공사`);
+    // 라운드722: 제외 범위 이름에 내부말이 있으면 문서에 싣지 않는다.
+    if (label && !internalNameHit(label) && !out.some((line) => line.includes(label))) out.push(`${label} 공사`);
+  });
+  // 라운드722: 항목 제외로 뺀 줄은 문서 제외사항에 명시한다 — 손님이 포함된 줄로
+  // 읽지 않게. 내부말이 섞인 이름은 일반 문구로 바꾼다.
+  (calc?.items || []).filter((i) => i && i.excluded && !i.conditional).forEach((i) => {
+    const name = internalNameHit(i.name) ? '일부 항목' : clientSafeText(String(i.name || '일부 항목')).trim();
+    const line = `${name} (합계 제외)`;
+    if (name && !out.includes(line)) out.push(line);
   });
   return [...new Set(out)];
 }
@@ -396,7 +414,8 @@ export function buildQuote(c, calc, design, waste) {
   clauses.push(
     // 라운드701: 단계만 답사·계약으로 바꿔도 식별 전이면 확정 견적 문구가
     // 나갔다. 최종 견적 표시+식별 완료일 때만 확정으로 적는다.
-    c?.finalQuote === true && calc?.identifyComplete !== false && c?.stage !== 'prelim'
+    // 라운드722: 하한 아래 금액에 확정 특약을 붙이지 않는다.
+    c?.finalQuote === true && calc?.identifyComplete !== false && c?.stage !== 'prelim' && calc?.belowFloor !== true && calc?.sizeUnknown !== true
       ? '본 금액은 현장 본 기준 확정 견적입니다. 자재 수급 상황 변동 시 사전 협의합니다.'
       : '본 금액은 가견적이며, 현장 답사 후 확정됩니다(자재 수급·현장 여건에 따라 ±5% 조정 가능).'
   );
@@ -451,14 +470,18 @@ export function buildQuote(c, calc, design, waste) {
   // 공사 범위 줄에도 내부 요약 원문을 그대로 싣지 않는다 — 손님용으로 걸러낸 문장만
   const safeSummary = (() => {
     let t = clientSafeText(calc?.clientSummary || calc?.targetSummary || '');
-    if (/\d단계에서|포함 공종을|켜면 정확해집니다|넣으면 정확해집니다|가산출/.test(t)) {
+    if (/\d단계에서|포함 공종을|켜면 정확해집니다|넣으면 정확해집니다|가산출/.test(t) || internalNameHit(t)) {
       t = '포함 범위를 확인한 뒤 확정합니다.';
     }
     if (calc?.sizeUnknown) t = stripAssumedSpec(t);
     return t;
   })();
   const baseLines = safeSummary ? [{ name: '공사 범위', detail: safeSummary, amount: null }] : [];
-  const scopeLines = allocateProcessLines(calc, c);
+  const scopeLines = allocateProcessLines(calc, c).map((sl) => ({
+    ...sl,
+    name: internalNameHit(sl.name) ? '공사' : sl.name,
+    desc: internalNameHit(sl.desc) ? '' : sl.desc,
+  }));
 
   const pay = calc?.payments || { deposit: { ratio: 30, amount: 0 }, mid: { ratio: 40, amount: 0 }, balance: { ratio: 30, amount: 0 } };
   const depositRatio = pay.deposit.ratio;
@@ -479,10 +502,13 @@ export function buildQuote(c, calc, design, waste) {
   const quoteNo = `Q-${String(issueDate).replace(/-/g, '').slice(2, 8)}-${String(idHash).padStart(3, '0')}`;
 
   return {
-    title: c?.bid?.title
-      ? `${String(c.bid.title).slice(0, 40)} ${rawChangeLogs.length ? '최종 견적서' : '견적서'}`
-      : `${label} ${rawChangeLogs.length ? '최종 견적서' : '견적서'}`,
-    client: c?.bid?.org || c?.clientName || '고객',
+    // 라운드722: 변동 기록만으로 '최종 견적서'가 되지 않는다 — 최종 표시+식별 완료일 때만.
+    title: (() => {
+      const isFinal = c?.finalQuote === true && calc?.identifyComplete === true && calc?.sizeUnknown !== true && c?.stage !== 'prelim';
+      const base = c?.bid?.title && !internalNameHit(c.bid.title) ? String(c.bid.title).slice(0, 40) : label;
+      return `${base} ${isFinal ? '최종 견적서' : '견적서'}`;
+    })(),
+    client: (c?.bid?.org && !internalNameHit(c.bid.org) ? c.bid.org : '') || (c?.clientName && !internalNameHit(c.clientName) ? c.clientName : '고객'),
     site: c?.bid
       ? c.bid.site && c.bid.site !== c.bid.org
         ? c.bid.site
@@ -814,12 +840,12 @@ export function docGate(c, calc, kind, text = '') {
   // 소프트 게이트 (라운드51): 가견적은 구간 표시로 허용, 최종 견적 단계에서만
   // 식별 미완을 막는다. 사유를 남긴 우회(gateBypass.reason)는 기록으로 허용한다.
   if (['quote', 'estimate'].includes(kind) && c?.finalQuote === true && calc?.identifyComplete === false
-    && !gateBypassValid(c, calc)) {
+    && !gateBypassValid(c, calc, kind)) {
     missing.push('아직 현장 식별이 끝나지 않아 최종 견적으로 보낼 수 없습니다. 답사에서 바탕·범위·폐기물을 확인하거나, 확인 전 가견적으로 보내세요. 급하면 우회 사유를 남겨 주세요.');
   }
   // 하한 아래 발송 (시뮬레이션 2축 확정): 명시 확인(우회 사유 기록) 없이는 막는다.
   if (['quote', 'estimate'].includes(kind) && calc?.belowFloor === true
-    && !gateBypassValid(c, calc)) {
+    && !gateBypassValid(c, calc, kind)) {
     missing.push(`지금 금액이 하한 ${Math.round(calc.effectiveFloorPrice || calc.floorPrice).toLocaleString('ko-KR')}만원 아래예요. 이대로 보내면 적자 위험이 있습니다. 금액을 올리거나, 우회 사유를 남긴 뒤 보내세요.`);
   }
   // 석면 기관조사 대상 (라운드66 P0-5): 조사 완료 확인 전 최종 확정 발송 금지.
@@ -843,6 +869,15 @@ export function docGate(c, calc, kind, text = '') {
   }
   if (['quote', 'estimate'].includes(kind) && Number(c?.workDays) > 365) {
     missing.push('공사기간이 365일을 넘습니다. 기간을 다시 확인해 주세요.');
+  }
+  // 라운드722: 노무·폐기물 항목 제외는 문서 제외사항 명시만으로 열지 않는다 —
+  // 핵심 항목을 빼고 싼 금액으로 보내는 경로라 우회 사유를 따로 남겨야 한다.
+  if (['quote', 'estimate', 'contract'].includes(kind)) {
+    const criticalExcluded = (calc?.items || []).filter((i) => i && i.excluded && !i.conditional
+      && (/노무|폐기물/.test(i.category || '') || i.axis === 'labor' || i.axis === 'waste'));
+    if (criticalExcluded.length && !gateBypassValid(c, calc, kind)) {
+      missing.push(`노무·폐기물 항목(${criticalExcluded.map((i) => i.name).join(', ')})을 합계에서 제외했습니다. 제외 사항에 명시했지만, 손님이 포함된 줄로 읽을 수 있어 우회 사유를 남긴 뒤 보내세요.`);
+    }
   }
   const sup = getSupplier();
   if (kind === 'cert') {
@@ -870,9 +905,31 @@ export function docGate(c, calc, kind, text = '') {
     if (calc?.belowFloor) missing.push('하한 아래 금액이라 계약서를 만들 수 없습니다. 금액을 먼저 확인해 주세요.');
     // 라운드711: 계약서는 최종 견적보다 강한 문서인데 식별 미완·규모 미정·
     // 석면 조사 전에도 열렸다.
-    if (calc?.identifyComplete === false && !gateBypassValid(c, calc)) missing.push('현장 식별이 끝나지 않아 계약서를 만들 수 없습니다. 답사에서 범위·폐기물을 확인하거나 우회 사유를 남겨 주세요.');
+    if (calc?.identifyComplete === false && !gateBypassValid(c, calc, 'contract')) missing.push('현장 식별이 끝나지 않아 계약서를 만들 수 없습니다. 답사에서 범위·폐기물을 확인하거나 우회 사유를 남겨 주세요.');
     if (calc?.sizeUnknown || c?.sizeEstimated) missing.push('공사 규모가 정해지지 않아 계약서를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
     if (asbestosGateBlocked(c, calc?.trade || c?.trade)) missing.push('석면 기관조사 대상 현장입니다. 조사 완료를 표시하기 전에는 계약서를 만들 수 없습니다.');
+    // 라운드722: 식별 미완을 우회해도 아래 검사는 우회로 열리지 않는다 —
+    // 줄 0원 severe·범위 확인 질문·시세 상한·계약일 유효성.
+    const severeContract = calc?.lineEditSevereWarnings?.length
+      ? calc.lineEditSevereWarnings
+      : (calc?.lineEditWarnings || []).filter((w) => /0원으로|음수|극단적으로/.test(w));
+    if (severeContract.length) {
+      missing.push(`금액 줄을 0원·음수·극단적인 금액으로 고친 상태라 계약서를 만들 수 없습니다: ${severeContract.join(' ')} 2단계에서 금액을 되돌리거나 맞는 금액을 넣어 주세요.`);
+    }
+    if (c?.scopeCheck?.question) missing.push(c.scopeCheck.question);
+    if (!calc?.isBid) {
+      const bandMaxC = Number(calc?.marketBand?.max) || Number(calc?.sanity?.band?.max) || 0;
+      const priceC = Number(calc?.clientPrice) || 0;
+      if (bandMaxC > 0 && priceC > Math.max(bandMaxC * 4, bandMaxC + 5000)) {
+        missing.push(`금액이 ${Math.round(priceC).toLocaleString('ko-KR')}만원으로, 이 공종·규모 시세 상한(${Math.round(bandMaxC).toLocaleString('ko-KR')}만원)을 한참 넘습니다. 추가 작업·줄 편집 금액에 오타가 없는지 확인해 주세요. 확인 전에는 계약서를 만들 수 없습니다.`);
+      }
+    }
+    const cdContract = String(c?.contractDate || '').trim();
+    if (cdContract && !isISODate(cdContract)) {
+      missing.push('계약한 날짜가 올바른 날짜가 아닙니다. 다시 넣어 주세요.');
+    } else if (cdContract && cdContract > kstToday()) {
+      missing.push('계약한 날짜가 미래입니다. 계약서를 만드는 날짜로 다시 확인해 주세요.');
+    }
   }
   if (kind === 'notice') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 붙이세요.');
@@ -903,7 +960,7 @@ export function docGate(c, calc, kind, text = '') {
   }
   if (kind === 'subsidy') {
     // 라운드701: 하한 아래·식별 미완 금액이 지원금 제출 서류로 그대로 나갔다.
-    if (calc?.belowFloor === true && !gateBypassValid(c, calc)) missing.push('지금 금액이 하한 아래예요. 지원금 서류로 내기 전에 금액을 확인하거나 우회 사유를 남겨 주세요.');
+    if (calc?.belowFloor === true && !gateBypassValid(c, calc, 'subsidy')) missing.push('지금 금액이 하한 아래예요. 지원금 서류로 내기 전에 금액을 확인하거나 우회 사유를 남겨 주세요.');
     const ap = c?.subsidyApplicant || {};
     if (!String(ap.shopName || c?.clientName || '').trim()) missing.push('신청인 상호(점포명)가 비어 있습니다.');
     if (!String(ap.bizNo || '').trim()) missing.push('신청인 사업자등록번호가 비어 있습니다.');
@@ -920,6 +977,39 @@ export function docGate(c, calc, kind, text = '') {
       missing.push('폐업일이 미래 날짜입니다. 폐업한 뒤 날짜로 넣어 주세요 — 제출 서류에 미래 날짜가 실리면 반려됩니다.');
     }
     if (String(ap.areaSqm || '').trim() && !(Number(ap.areaSqm) > 0)) missing.push('전용면적(㎡)이 0이거나 숫자가 아닙니다. 지원 한도 계산 기준이라 다시 넣어 주세요.');
+    // 라운드722: 규모 미정·범위 확인 질문·전용면적 불일치·공사기간 미정은
+    // 우회 사유로도 열리지 않는다 — 제출 서류 숫자가 현장과 어긋나면 반려된다.
+    if (calc?.sizeUnknown || c?.sizeEstimated) missing.push('공사 규모가 정해지지 않아 지원금 서류를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
+    if (c?.scopeCheck?.question) missing.push(c.scopeCheck.question);
+    const sizeValS = parseFloat(c?.sizeValue) || 0;
+    const caseSqm = sizeValS > 0 ? (c?.sizeUnit === '평' ? sizeValS * 3.3 : c?.sizeUnit === '㎡' ? sizeValS : 0) : 0;
+    const apSqm = Number(ap.areaSqm) || 0;
+    if (caseSqm > 0 && apSqm > 0 && Math.abs(apSqm - caseSqm) > Math.max(10, caseSqm * 0.2)) {
+      missing.push(`전용면적(${apSqm}㎡)이 현장 규모(약 ${Math.round(caseSqm)}㎡)와 크게 다릅니다. 건축물대장 전용면적으로 다시 확인해 주세요.`);
+    }
+    const startS = c?.startDate || c?.dispatch?.date || '';
+    if (!startS) missing.push('공사기간이 정해지지 않았습니다. 착공 날짜를 정한 뒤 지원금 서류를 만들어 주세요.');
+    else if (!isISODate(startS)) missing.push('착공 날짜가 올바른 날짜가 아닙니다. 다시 넣어 주세요.');
+  }
+  // 라운드722: 추가 작업 문자 — 금액 0·기간 음수·미합의·내부말은 보내지 않는다.
+  if (kind === 'change') {
+    const logs = Array.isArray(c?.changeLogs) ? c.changeLogs.filter((x) => x && typeof x === 'object') : [];
+    let targets = logs;
+    if (text && logs.length) {
+      const matched = logs.filter((l) => { try { return changeMessage(c, l) === text; } catch (e) { return false; } });
+      if (matched.length) targets = matched;
+    }
+    targets.forEach((l) => {
+      if (!(Number(l.amount) > 0)) missing.push('추가 작업 금액이 0원이거나 비어 있어 문자를 보낼 수 없습니다. 금액을 먼저 넣어 주세요.');
+      if (Number(l.days) < 0) missing.push('추가 작업 기간이 음수입니다. 기간을 다시 확인해 주세요.');
+      if (l.agreed !== true) missing.push('손님과 아직 합의되지 않은 추가 작업입니다. 합의한 뒤 문자를 보내세요.');
+      if (internalNameHit(l.item) || internalNameHit(l.reason)) missing.push('추가 작업 이름·사유에 내부 말이 들어 있습니다. 손님에게 보낼 말로 고친 뒤 보내세요.');
+    });
+    // 기록이 없어도 문자 본문의 0원·음수 기간은 막는다.
+    if (!targets.length && text) {
+      if (/금액은\s*0만원/.test(text)) missing.push('추가 작업 금액이 0원이거나 비어 있어 문자를 보낼 수 없습니다. 금액을 먼저 넣어 주세요.');
+      if (/기간은\s*-\d/.test(text)) missing.push('추가 작업 기간이 음수입니다. 기간을 다시 확인해 주세요.');
+    }
   }
   // 출력 직전 금지어 검사 — 호출부가 실제 복사할 글을 넘기면 그 글을 검사한다.
   // 글을 안 넘긴 내부 호출(보낸 견적 기록 등)은 종류별 대표 문서를 만들어 검사한다.
@@ -936,6 +1026,10 @@ export function docGate(c, calc, kind, text = '') {
       else if (kind === 'walk') checkText = tileWalkNotice();
       else if (kind === 'subsidyNotice') checkText = subsidyNotice(c);
       else if (kind === 'subsidyAgency') checkText = subsidyAgencyNotice(c);
+      // 라운드722: 계약서·지원금·발주도 글을 안 넘기면 대표 문서를 만들어 내부말을 검사한다.
+      else if (kind === 'contract') checkText = contractText(c, calc);
+      else if (kind === 'subsidy') checkText = subsidySheetText(buildSubsidySheet(c, calc));
+      else if (kind === 'order') checkText = orderMessage(c, calc);
     } catch (e) {
       checkText = '';
     }
@@ -1569,15 +1663,17 @@ export function orderMessage(c, calc, design) {
   const sizeUnknown = !!calc?.sizeUnknown;
   const lines = [`[자재 발주] ${placeOf(c)} / ${sizeText(c)}`];
   if (sizeUnknown) lines.push('규모 확인 전이라 수량은 아직 정하지 않았습니다. 품목만 먼저 확인해 주세요.');
-  const materialItems = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.category === '자재' && Number(i.amount) > 0);
+  // 라운드722: 제외한 자재·합의 전(conditional) 추가 자재는 발주 문자에 넣지 않는다.
+  const materialItems = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.category === '자재' && Number(i.amount) > 0 && !i.excluded && !i.conditional);
   materialItems.forEach((it) => {
     if (sizeUnknown) {
       // 가정 규모로 계산한 수량(롤·평수)이 발주 문자로 나가지 않게 품명만 남긴다
-      lines.push(`· ${String(it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m)/g, '').trim()}`);
+      lines.push(`· ${String(internalNameHit(it.name) ? '자재 항목' : it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m)/g, '').trim()}`);
       return;
     }
     const detail = orderSafeDetail(it.detail);
-    lines.push(detail ? `· ${it.name} — ${detail}` : `· ${it.name}`);
+    const safeName = internalNameHit(it.name) ? '자재 항목' : it.name;
+    lines.push(detail ? `· ${safeName} — ${detail}` : `· ${safeName}`);
   });
   // 선택 사양은 인테리어·마감 현장만 — 철거·정지에 '합지·타일'이 붙으면 안 된다
   if (combo.length && hasInteriorStyle(c)) {
