@@ -467,7 +467,7 @@ export function sanitizeStoredCase(c, rates) {
   merged.bufferRate = merged.bufferRate !== undefined ? unitNum(merged.bufferRate, '%') : merged.bufferRate;
   merged.agencyFeeRate = unitNum(merged.agencyFeeRate, '%');
   merged.laborDays = unitNum(merged.laborDays, '일');
-  merged.distanceKm = unitNum(merged.distanceKm, 'km|킬로미터');
+  merged.distanceKm = unitNum(merged.distanceKm, 'km|킬로미터|킬로'); // 라운드673 '30킬로' 소실 방지
   if (merged.kitchen) merged.kitchen.lengthM = unitNum(merged.kitchen.lengthM, 'm|미터');
   if (merged.asbestos) { merged.asbestos.areaSqm = unitNum(merged.asbestos.areaSqm, '㎡|m2|제곱미터'); merged.asbestos.builtYear = unitNum(merged.asbestos.builtYear, '년'); }
   merged.subsidyApplicant = { ...base.subsidyApplicant, ...merged.subsidyApplicant };
@@ -752,6 +752,17 @@ export function sanitizeStoredCase(c, rates) {
   merged.sizeUnknown = boolOf(merged.sizeUnknown) || !merged.sizeValue;
   // 라운드644: 보낸 견적판 발행일·발주 체크일 점 표기 정규화
   merged.quoteVersions = merged.quoteVersions.map((v) => ({ ...v, ...(v.at ? { at: normalizeISODate(v.at) || v.at } : {}) }));
+  // 라운드672: 변경 일지·변경로그·추가작업·견적판 보낸 날 점·슬래시 표기 정규화
+  merged.editJournal = merged.editJournal.map((x) => ({ ...x, ...(x.at ? { at: normalizeISODate(x.at) || x.at } : {}) }));
+  merged.changeLogs = merged.changeLogs.map((x) => ({ ...x,
+    ...(x.date ? { date: normalizeISODate(x.date) || x.date } : {}),
+    ...(x.at ? { at: normalizeISODate(x.at) || x.at } : {}) }));
+  merged.extraLines = merged.extraLines.map((x) => ({ ...x, ...(x.at ? { at: normalizeISODate(x.at) || x.at } : {}) }));
+  merged.quoteVersions = merged.quoteVersions.map((v) => ({ ...v, ...(v.sentAt ? { sentAt: normalizeISODate(v.sentAt) || v.sentAt } : {}) }));
+  // 라운드673: 보양 곳수·반출 거리·폐기물 대수 단위 문자열 정규화
+  if (typeof merged.protectSpots === 'string') { const m = merged.protectSpots.trim().match(/^(\d+)\s*(?:곳|개소)?$/); if (m) merged.protectSpots = Number(m[1]); }
+  if (typeof merged.lifting.carryDistance === 'string') { const m = merged.lifting.carryDistance.trim().match(/^(\d+(?:\.\d+)?)\s*(?:m|미터)?$/i); if (m) merged.lifting.carryDistance = Number(m[1]); }
+  if (typeof merged.waste.trucks === 'string') { const m = merged.waste.trucks.trim().match(/^(\d+(?:\.\d+)?)\s*(?:대|회|차)?$/); if (m) merged.waste.trucks = Number(m[1]); }
   Object.values(merged.orderChecks || {}).forEach((v) => { if (isObj(v) && v.date) v.date = normalizeISODate(v.date) || v.date; });
   merged.unitPriceSnapshot = isObj(merged.unitPriceSnapshot)
     ? mergeRates(DEFAULT_RATES, merged.unitPriceSnapshot)
