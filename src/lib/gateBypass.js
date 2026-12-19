@@ -197,6 +197,14 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(c?.customClauses ?? null), stable(c?.quoteVersions ?? null),
     stable(c?.docNote ?? ''),
     stable(c?.preview ?? null), stable(c?.titleAuto ?? null),
+    // 라운드793: boolean으로만 묶인 칸은 타입 변형('true' 문자열)이
+    // 옛 우회와 같은 서명이면서 문서만 바꿨다 (세금계산서 문구·공고
+    // 모드·올수리·보관·강점 줄·규모 추정). 원문 그대로 묶는다.
+    stable(c?.taxInvoice ?? null), stable(c?.fullInterior ?? null),
+    stable(c?.archived ?? null), stable(c?.smsStrength ?? null),
+    stable(c?.sizeEstimated ?? null),
+    stable(calc?.isBid ?? null), stable(calc?.calledPrice ?? null),
+    stable(calc?.identifyComplete ?? null),
     // 라운드763: 계산 요약문·자재 사양·차량 대수·공고 여부·줄 경고·시세
     // 밴드·입금/잔금·공사일수·양중·인원 계획·원가 합계가 바뀌면 문서
     // 내용이 달라지는데 서명은 그대로였다.
@@ -244,7 +252,9 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
       stable(i?.clientDesc ?? null), stable(i?.process ?? null),
       stable(i?.desc ?? null), stable(i?.excluded ?? null),
       stable(i?.conditional ?? null), stable(i?.agreed ?? null),
-      stable(i?.isExtraLine ?? null)])),
+      stable(i?.isExtraLine ?? null),
+      // 라운드793: 줄 편집·조정 표시도 타입 변형까지 원문으로 묶는다.
+      stable(i?.edited ?? null), stable(i?.isAdjust ?? null)])),
   ]);
 }
 

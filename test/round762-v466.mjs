@@ -243,7 +243,8 @@ const many = (count, fn) => Array.from({ length: count }, (_, i) => fn(i));
     { id: 'c1', photos: [{ dataUrl: 'y'.repeat(100) }] }] };
   const pruned = prunePhotosForStorage(st, 150).state.cases.map((c) => c.photos[0].dataUrl.length);
   ok(pruned.filter((len) => len === 0).length === 1, '같은 id 현장 사진 과잉 비움 금지');
-  ok(photoChars({ cases: [{ photos: { a: { dataUrl: 'xx' } } }] }) === 0, '객체맵 사진 용량 계산 throw 금지');
+  // 라운드792: 객체맵 사진 본문도 용량에 센다 (무시하면 절단이 안 걸린다).
+  ok(photoChars({ cases: [{ photos: { a: { dataUrl: 'xx' } } }] }) === 2, '객체맵 사진 용량 계산');
 }
 
 console.log(`round762-v466 ${n} checks ok`);

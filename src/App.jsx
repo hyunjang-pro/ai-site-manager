@@ -13,7 +13,7 @@ const BidsScreen = lazy(() => import('./components/BidsScreen.jsx'));
 import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
-import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch, duplicateCase } from './lib/storage.js';
+import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch, duplicateCase, sanitizeStoredCase, dedupeCaseIds } from './lib/storage.js';
 import { detectExternalChange, storageUsage } from './lib/storageSync.js';
 import { mergeDeletedCases } from './lib/backup.js';
 import { STORAGE_KEY } from './lib/constants.js';
@@ -145,7 +145,15 @@ export default function App() {
     const onStorage = (e) => {
       if (e.key !== STORAGE_KEY || !e.newValue) return;
       const external = detectExternalChange(e.newValue, stateRef.current);
-      if (external) setExternalState(external);
+      // 라운드792: 다른 화면 본도 불러오기 파일처럼 정화해서 합친다 —
+      // 옛 버전·깨진 모양의 기록이 정화 없이 병합에 들어가던 경로 차단.
+      if (external) {
+        setExternalState({
+          ...external,
+          cases: dedupeCaseIds((external.cases || [])
+            .map((c) => sanitizeStoredCase(c, stateRef.current.settings?.rates)).filter(Boolean)),
+        });
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -165,6 +173,9 @@ export default function App() {
         (result.strippedKeys || []).forEach((k) => strippedKeysRef.current.add(k));
         if (freshStripped.length) {
           showToast('저장 공간이 부족해 오래된 현장 사진 본문을 비우고 저장했습니다 — 장부 숫자는 그대로입니다');
+        }
+        if (result.truncatedText) {
+          showToast('저장 공간이 부족해 긴 메모 일부를 줄이고 저장했습니다 — 장부 숫자는 그대로입니다');
         }
       } else {
         // 저장이 막히면(iOS 사파리 사생활 보호·용량 초과) 조용히 넘기지 않고 알려 준다

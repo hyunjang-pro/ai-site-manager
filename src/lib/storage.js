@@ -15,7 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
-import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt } from './merge.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt, isSingleRecord } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -555,30 +555,37 @@ export function sanitizeStoredCase(c, rates) {
   ['survey', 'surveyAmounts', 'orderChecks', 'subsidyCheck', 'evidence', 'preview', 'bathroom', 'kitchen', 'wallpaper'].forEach((k) => {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
+  // 라운드792: 기록 한 건이 객체 하나로 오면 객체맵으로 펴져 사라졌다.
+  const recordRowsOf = (v) => (Array.isArray(v) ? v
+    : isSingleRecord(v) ? [v]
+      : (isObj(v) ? Object.entries(v).map(([key, x]) => (isObj(x)
+        ? { ...x, id: canonId(x.id) || canonId(key) } : x)) : []));
   // 객체 배열 — null·문자열·숫자 원소는 버린다
   ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog', 'referralLog', 'competitorQuotes', 'visitLog', 'stockLog', 'vehicleLog', 'diaryLog', 'optionLog', 'materialSpecLog', 'delayLog', 'keyLog', 'docLog', 'complaintLog', 'partnerLog', 'accessLog', 'deliveryLog'].forEach((k) => {
     // 라운드711: 객체맵 형태로 저장된 기록이 전량 소실됐다 — 값 배열로 복구한다.
     // 라운드723: 객체맵 키가 id다. 승계하지 않으면 다른 폰의 [{id:'p1'}]와
     // 병합 때 같은 기록이 둘로 갈라져 돈이 이중합산된다.
-    const raw = Array.isArray(merged[k]) ? merged[k]
-      : (isObj(merged[k]) ? Object.entries(merged[k]).map(([key, v]) => (isObj(v)
-        ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : []);
-    merged[k] = raw.filter(isObj);
+    merged[k] = recordRowsOf(merged[k]).filter(isObj);
   });
-  if (isObj(merged.paymentsLog)) {
-    merged.paymentsLog = Object.entries(merged.paymentsLog).map(([key, v]) => (isObj(v)
-      ? { ...v, id: canonId(v.id) || canonId(key) } : v));
+  if (isObj(merged.paymentsLog)) merged.paymentsLog = recordRowsOf(merged.paymentsLog);
+  if (typeof merged.paymentsLog === 'number'
+    || (typeof merged.paymentsLog === 'string' && Number.isFinite(manwonOf(merged.paymentsLog)))) {
+    merged.paymentsLog = [{ amount: merged.paymentsLog }];
+  }
+  // 라운드792: 입금이 금액 스칼라 목록([100,'50만원'])으로 오면 전부 버려졌다.
+  if (Array.isArray(merged.paymentsLog)) {
+    merged.paymentsLog = merged.paymentsLog.map((x) => (typeof x === 'number'
+      || (typeof x === 'string' && Number.isFinite(manwonOf(x))) ? { amount: x } : x));
   }
   // 문자열 배열 — 라운드732: 객체맵({wallpaper:true})으로 오면 통째로 사라졌다.
   ['subScopes', 'excludedScopes', 'excludedWorks', 'excludedItems'].forEach((k) => {
     // 라운드691: 같은 범위가 중복 누적되면 그 공종이 여러 번 계산됐다.
     merged[k] = scopeListOf(merged[k]);
   });
-  merged.extraWorks = isObj(merged.extraWorks)
+  merged.extraWorks = isObj(merged.extraWorks) && !isSingleRecord(merged.extraWorks)
     && Object.values(merged.extraWorks).every((x) => typeof x === 'boolean' || typeof x === 'string')
     ? scopeListOf(merged.extraWorks)
-    : [...new Map((Array.isArray(merged.extraWorks) ? merged.extraWorks
-      : (isObj(merged.extraWorks) ? Object.entries(merged.extraWorks).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : []))
+    : [...new Map(recordRowsOf(merged.extraWorks)
       .filter((x) => typeof x === 'string' || isObj(x))
       .map((x) => [typeof x === 'string' ? `s:${canonText(x)}` : `o:${canonId(x.id) || canonText(x.label || x.name)}|${x.amount || ''}`,
         typeof x === 'string' ? canonText(x) : x])).values()];
@@ -588,10 +595,10 @@ export function sanitizeStoredCase(c, rates) {
       checks: { ...base.gates.waterproof.checks, ...(isObj(merged.gates.waterproof?.checks) ? merged.gates.waterproof.checks : {}) } } };
   merged.dispatch = { ...base.dispatch, ...merged.dispatch };
   merged.design = { ...base.design, ...merged.design,
-    details: (Array.isArray(merged.design.details) ? merged.design.details
-      : (isObj(merged.design.details) ? Object.entries(merged.design.details).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : [])).filter(isObj) };
+    details: recordRowsOf(merged.design.details).filter(isObj) };
   // 라운드732: 철거 항목이 객체맵({tile:{qty:5}})·문자열 목록으로 오면 사라졌다.
   const demoItemsRaw = Array.isArray(merged.demolition.items) ? merged.demolition.items
+    : isSingleRecord(merged.demolition.items) ? [merged.demolition.items]
     : (isObj(merged.demolition.items)
       ? Object.entries(merged.demolition.items).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) }
         : (typeof v === 'number' ? { id: canonId(key), qty: v } : (v === true ? { id: canonId(key) } : v))))
@@ -1289,7 +1296,16 @@ export function dedupeCaseIds(cases) {
   const out = [];
   for (const raw of Array.isArray(cases) ? cases : []) {
     if (!raw || typeof raw !== 'object') { out.push(raw); continue; }
-    const id = canonId(raw.id) || raw.id;
+    // 라운드792: id 없는 현장이 null/undefined id로 남아 병합에서 사라지고
+    // 두 번째부터 'undefined-dup-…'가 됐다 — 내용 해시로 결정적 id를 준다.
+    let id = canonId(raw.id);
+    if (!id) {
+      const { updatedAt: _u, id: _i, ...seedRest } = raw;
+      let h = 0x811c9dc5;
+      const seed = stableKey(seedRest);
+      for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+      id = `case-h${(h >>> 0).toString(36)}`;
+    }
     const c = raw.id === id ? raw : { ...raw, id };
     const { updatedAt, ...rest } = c;
     const meaningful = Object.keys(rest).some((k) => k !== 'id'
@@ -1316,7 +1332,11 @@ const BACKUP_STORAGE_KEY = `${STORAGE_KEY}.backup`;
 function parseStoredState(raw) {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw);
+    // 라운드792: BOM·이중 인코딩·현장 배열만 있는 저장본이 깨진 것으로
+    // 떨어져 예시 장부가 되살아났다.
+    let parsed = JSON.parse(String(raw).replace(/^\uFEFF/, '').trim());
+    if (typeof parsed === 'string') parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    if (Array.isArray(parsed)) parsed = { cases: parsed };
     // 라운드732: 현장이 객체맵({c1:{...}})으로 저장된 본도 읽는다.
     const rawCases = Array.isArray(parsed?.cases) ? parsed.cases
       : (isObj(parsed?.cases)
@@ -1416,7 +1436,11 @@ export function photoChars(state) {
   let total = 0;
   (Array.isArray(state?.cases) ? state.cases : []).forEach((c) => {
     // 라운드762: photos가 객체맵이면 forEach가 throw해 저장이 막혔다.
-    (Array.isArray(c?.photos) ? c.photos : []).forEach((p) => { total += String(p?.dataUrl || '').length; });
+    // 라운드792: 객체맵·단일 객체 사진 본문도 용량에 센다.
+    const rows = Array.isArray(c?.photos) ? c.photos
+      : isSingleRecord(c?.photos) ? [c.photos]
+        : (c?.photos && typeof c.photos === 'object' ? Object.values(c.photos) : []);
+    rows.forEach((p) => { total += typeof p?.dataUrl === 'string' ? p.dataUrl.length : 0; });
     // 시공 후 미리보기 사진도 같은 저장 공간을 쓴다 (라운드66 P1-4)
     total += String(c?.preview?.before || '').length;
     total += String(c?.preview?.after || '').length;
@@ -1427,6 +1451,18 @@ export function photoChars(state) {
 export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
   const total = photoChars(state);
   if (total <= budget) return { state, stripped: 0, strippedKeys: [], total };
+  // 라운드792: 객체맵·단일 객체 사진은 배열로 펴서 절단 대상에 넣는다.
+  if (Array.isArray(state?.cases) && state.cases.some((c) => c?.photos && !Array.isArray(c.photos))) {
+    const normalized = { ...state, cases: state.cases.map((c) => ({
+      ...c,
+      photos: Array.isArray(c?.photos) ? c.photos
+        : isSingleRecord(c?.photos) ? [c.photos]
+          : (c?.photos && typeof c.photos === 'object'
+            ? Object.entries(c.photos).map(([key, v]) => (v && typeof v === 'object'
+              ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : []),
+    })) };
+    return prunePhotosForStorage(normalized, budget);
+  }
   let over = total - budget;
   let stripped = 0;
   // 정산 끝난 현장 먼저, 그다음 오래된 순
@@ -1472,6 +1508,42 @@ export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
   return { state: { ...state, cases }, stripped, strippedKeys: [...stripIds, ...stripPreview], total };
 }
 
+// 라운드792: 순환 참조·BigInt 값이 하나 섞이면 JSON.stringify가 throw해
+// 장부 전체 저장이 막혔다. 그 칸만 접어 나머지를 저장한다.
+const safeStringifyState = (state) => {
+  const seen = new WeakSet();
+  return JSON.stringify(state, (k, v) => {
+    if (typeof v === 'bigint') return String(v);
+    if (v && typeof v === 'object') {
+      if (seen.has(v)) return null;
+      seen.add(v);
+    }
+    return v;
+  });
+};
+// 라운드792: 사진이 아닌 거대 텍스트(메모·OCR·AI 분석)가 용량을 먹으면
+// 사진 절단만으로는 저장이 안 됐다. 마지막 수단으로 긴 문자열만 줄여
+// 장부 숫자를 저장하고, 줄인 건수를 결과로 알려 화면이 안내하게 한다.
+const truncateHugeText = (value, cap, depth = 0, path = new Set()) => {
+  if (typeof value === 'string') {
+    return value.length > cap
+      ? { value: `${value.slice(0, cap)}…[저장 공간 부족으로 줄임]`, truncated: 1 }
+      : { value, truncated: 0 };
+  }
+  if (!value || typeof value !== 'object' || depth > 60 || path.has(value)) {
+    return { value, truncated: 0 };
+  }
+  path.add(value);
+  let truncated = 0;
+  const out = Array.isArray(value)
+    ? value.map((v) => { const r = truncateHugeText(v, cap, depth + 1, path); truncated += r.truncated; return r.value; })
+    : Object.fromEntries(Object.entries(value).map(([k, v]) => {
+      const r = truncateHugeText(v, cap, depth + 1, path); truncated += r.truncated; return [k, r.value];
+    }));
+  path.delete(value);
+  return { value: out, truncated };
+};
+
 // 저장 결과 상세 (라운드68) — 사진이 비워졌는지, 왜 실패했는지 화면이 안내할 수 있게.
 export function saveStateDetailed(state) {
   const attempts = [PHOTO_BUDGET_CHARS, 1_600_000, 0];
@@ -1494,13 +1566,23 @@ export function saveStateDetailed(state) {
           try { localStorage.setItem(BACKUP_STORAGE_KEY, previous); } catch (e) { /* 백업 실패는 본저장을 막지 않는다 */ }
         }
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
+      localStorage.setItem(STORAGE_KEY, safeStringifyState({ ...pruned, lastSaved: new Date().toISOString() }));
       return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: budget };
     } catch (e) {
       lastError = e;
       // 용량 초과면 사진 예산을 줄여 다시 시도한다
       if (budget === 0) console.warn('저장 실패', e);
     }
+  }
+  // 라운드792: 사진 절단으로도 안 되면 긴 텍스트를 단계적으로 줄여 저장한다.
+  for (const cap of [20000, 2000, 200]) {
+    try {
+      const { state: pruned, stripped, strippedKeys } = prunePhotosForStorage(state, 0);
+      const { value: shrunk, truncated } = truncateHugeText(pruned, cap);
+      if (!truncated) break;
+      localStorage.setItem(STORAGE_KEY, safeStringifyState({ ...shrunk, lastSaved: new Date().toISOString() }));
+      return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: 0, truncatedText: truncated };
+    } catch (e) { lastError = e; }
   }
   // 라운드123: 백업 사본이 공간을 차지해 본저장까지 막는 경우, 백업을 비우고
   // 사진 없는 본문만이라도 저장한다 (장부 숫자가 사진·백업보다 먼저다).
@@ -1509,10 +1591,11 @@ export function saveStateDetailed(state) {
   let droppedBackup = null;
   try {
     const { state: pruned, stripped, strippedKeys } = prunePhotosForStorage(state, 0);
+    const { value: shrunk, truncated } = truncateHugeText(pruned, 200);
     droppedBackup = localStorage.getItem(BACKUP_STORAGE_KEY);
     localStorage.removeItem(BACKUP_STORAGE_KEY);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
-    return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: 0, backupDropped: true };
+    localStorage.setItem(STORAGE_KEY, safeStringifyState({ ...shrunk, lastSaved: new Date().toISOString() }));
+    return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: 0, backupDropped: true, truncatedText: truncated };
   } catch (e) {
     lastError = e;
     const restore = originalBackup ?? droppedBackup;

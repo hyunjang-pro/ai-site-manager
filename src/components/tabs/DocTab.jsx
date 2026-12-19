@@ -180,7 +180,7 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
               variant="amber"
               className="mb-3 w-full"
               disabled={!letterGate.ok}
-              onClick={() => copyGuardedText(letterText, showToast, `${josa(activeLetter.label.replace(/\s*\(.*\)$/, ''), '을/를')} 복사했습니다`, { client: !['dispatch', 'water', 'walk'].includes(activeLetter.id) })}
+              onClick={() => copyGuardedText(letterText, showToast, `${josa(activeLetter.label.replace(/\s*\(.*\)$/, ''), '을/를')} 복사했습니다`, { client: activeLetter.id !== 'dispatch' })}
             >
               <Copy className="h-5 w-5" /> 복사하기
             </BigButton>

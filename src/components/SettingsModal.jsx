@@ -8,7 +8,7 @@ import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../li
 import { getSupplier, saveSupplier, validateSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare, normalizeAgencyFeeRate } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
-import { buildBackup, supplierFromBackup, sanitizeImportedSettings, sanitizeDeletedCases, mergeDeletedCases, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
+import { buildBackup, supplierFromBackup, sanitizeImportedSettings, sanitizeDeletedCases, mergeDeletedCases, parseBackupText, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, splitRateGuidePending, RATE_SAMPLE_CASES, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
@@ -579,12 +579,20 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
+                // 라운드792: 지나치게 큰 파일은 읽기 전에 거른다 (메모리 보호).
+                if (file.size > 64 * 1024 * 1024) { showToast?.('파일이 너무 큽니다 — 장부 백업 파일이 맞는지 확인하세요'); return; }
                 file.text().then((txt) => {
                   try {
-                    const parsed = JSON.parse(txt);
-                    if (!parsed || !Array.isArray(parsed.cases)) throw new Error('형식 오류');
-                    const cleanCases = dedupeCaseIds(parsed.cases.map((x) => sanitizeStoredCase(x, state.settings.rates)).filter(Boolean));
-                    if (!cleanCases.length) throw new Error('현장 없음');
+                    const imported = parseBackupText(txt);
+                    if (!imported) throw new Error('형식 오류');
+                    const { parsed, rawCases } = imported;
+                    const cleanCases = dedupeCaseIds(rawCases.map((x) => sanitizeStoredCase(x, state.settings.rates)).filter(Boolean));
+                    // 라운드792: 현장 0건이어도 삭제 기록이 있으면 합칠 것이 있다.
+                    const hasDeleted = Array.isArray(parsed.deletedCases)
+                      ? parsed.deletedCases.length > 0
+                      : !!(parsed.deletedCases && typeof parsed.deletedCases === 'object'
+                        && Object.keys(parsed.deletedCases).length > 0);
+                    if (!cleanCases.length && !hasDeleted) throw new Error('현장 없음');
                     setPendingImport({ cleanCases, parsed, fileName: file.name });
                   } catch { showToast?.('파일을 읽지 못했습니다 — 파일이 맞는지 확인하세요'); }
                 }).catch(() => showToast?.('파일을 읽지 못했습니다 — 파일이 맞는지 확인하세요'));

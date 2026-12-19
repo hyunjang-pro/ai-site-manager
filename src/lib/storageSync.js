@@ -68,7 +68,12 @@ export function stateFingerprint(state) {
 export function detectExternalChange(rawValue, currentState) {
   if (!rawValue) return null;
   let parsed;
-  try { parsed = JSON.parse(rawValue); } catch (e) { return null; }
+  try {
+    // 라운드792: BOM·이중 인코딩·현장 배열만 있는 다른 화면 본도 읽는다.
+    parsed = JSON.parse(String(rawValue).replace(/^\uFEFF/, '').trim());
+    if (typeof parsed === 'string') parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    if (Array.isArray(parsed)) parsed = { cases: parsed };
+  } catch (e) { return null; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
   const normalized = normalizeStateShape(parsed);
   if (!Array.isArray(normalized.cases)) return null;
@@ -77,7 +82,19 @@ export function detectExternalChange(rawValue, currentState) {
 }
 
 export function storageUsage(state, limitChars = 5_000_000) {
-  const chars = JSON.stringify(state || {}).length;
+  // 라운드792: 순환 참조·BigInt에서 용량 계산이 throw해 화면이 죽었다.
+  let chars;
+  try {
+    const seen = new WeakSet();
+    chars = JSON.stringify(state || {}, (k, v) => {
+      if (typeof v === 'bigint') return String(v);
+      if (v && typeof v === 'object') {
+        if (seen.has(v)) return null;
+        seen.add(v);
+      }
+      return v;
+    }).length;
+  } catch { chars = limitChars; }
   return {
     chars,
     limitChars,

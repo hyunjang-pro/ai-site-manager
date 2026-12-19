@@ -87,8 +87,17 @@ const canonText = (v) => (typeof v === 'string'
   ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : '');
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const idOf = (v) => canonId(v);
+// 라운드792: 기록 한 건이 객체 하나로 온 모양({id:'p1',amount:100})을
+// 객체맵으로 펴면 값('p1'·100)만 남아 돈 기록이 사라졌다. 기록 칸을
+// 가진 객체는 한 건으로 본다.
+const RECORD_FIELDS = ['amount', 'clientDelta', 'finalPrice', 'clientPrice', 'date',
+  'memo', 'name', 'label', 'text', 'work', 'role', 'item', 'vehicle', 'dataUrl',
+  'wageMan', 'amountMan', 'costMan', 'kind', 'agreed', 'done', 'paid'];
+export const isSingleRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+  && RECORD_FIELDS.some((f) => f in v && (typeof v[f] !== 'object' || v[f] === null));
 const asList = (v) => {
   if (Array.isArray(v)) return v;
+  if (isSingleRecord(v)) return [v];
   if (v && typeof v === 'object') {
     return Object.entries(v).map(([k, x]) => (x && typeof x === 'object' && !Array.isArray(x)
       ? { ...x, id: idOf(x.id) || canonId(k) } : x));
@@ -687,7 +696,22 @@ export function caseMoneySummary(c) {
       + ((c?.subsidyApplicant && typeof c.subsidyApplicant === 'object' && (c.subsidyApplicant.shopName
         || c.subsidyApplicant.owner || c.subsidyApplicant.address || c.subsidyApplicant.closeDate)) ? 1 : 0)
       + ((c?.actuals?.identify && typeof c.actuals.identify === 'object'
-        && Object.values(c.actuals.identify).some((v) => v === 'yes' || v === 'no')) ? 1 : 0),
+        && Object.values(c.actuals.identify).some((v) => v === 'yes' || v === 'no')) ? 1 : 0)
+      // 라운드792: 단계 진행·보관·손님/주소/메모·실측 일수·세금 약속·게이트
+      // 우회·AI 분석만 있는 현장도 빈 껍데기가 아니다 — 삭제 전파로 지우지 않는다.
+      + ((c?.stage && c.stage !== 'prelim') || (c?.collection && c.collection !== 'deposit_wait') ? 1 : 0)
+      + (c?.archived === true || c?.archived === 'true' ? 1 : 0)
+      + (['clientName', 'location', 'notes', 'supplement', 'rawInput', 'ocrRaw']
+        .some((k) => typeof c?.[k] === 'string' && c[k].trim() !== '') ? 1 : 0)
+      + ((c?.actuals && typeof c.actuals === 'object'
+        && ['days', 'waitDays', 'crewDays', 'note'].some((k) => c.actuals[k] !== undefined
+          && c.actuals[k] !== null && String(c.actuals[k]).trim() !== '')) ? 1 : 0)
+      + (c?.taxInvoice === true || c?.includeVat === true ? 1 : 0)
+      + ((c?.gateBypass && typeof c.gateBypass === 'object'
+        && Object.keys(c.gateBypass).length > 0) ? 1 : 0)
+      + ((c?.aiAnalysis && typeof c.aiAnalysis === 'object'
+        && Object.keys(c.aiAnalysis).length > 0) ? 1 : 0)
+      + (Array.isArray(c?.undoStack) && c.undoStack.length > 0 ? 1 : 0),
     updatedAt: c?.updatedAt || '',
   };
 }
@@ -757,23 +781,50 @@ function conflictReasons(a, b) {
     ['협상 확정가', num(a?.negotiation?.finalMan), num(b?.negotiation?.finalMan)],
     ['폐기물 실비', num(a?.waste?.actualCost), num(b?.waste?.actualCost)],
     ['인부 일당', num(a?.dispatch?.dayPay), num(b?.dispatch?.dayPay)],
+    // 라운드792: 실측 원가·발송가 차이도 사유 없이 사라졌다.
+    ['실측 원가', num(a?.actuals?.costMan), num(b?.actuals?.costMan)],
+    ['실측 발송가', num(a?.actuals?.sentMan), num(b?.actuals?.sentMan)],
   ].filter(([, x, y]) => x !== y);
   if (scalarMoney.length) {
     reasons.push({ kind: 'scalarMoney', label: `금액 설정이 달라요 (${scalarMoney.map(([label, x, y]) => `${label} 이 폰 ${x || '미입력'}만·다른 쪽 ${y || '미입력'}만`).join(', ')}) — 고른 쪽 값이 남습니다 (비운 값은 비운 대로 두고, 칸이 없는 쪽만 채웁니다)` });
   }
+  // 라운드792: 마진·소개비·예비비·입금 비율·단계 차이는 견적·수금을 바꾸는데
+  // 사유에도 없이 고른 쪽으로 조용히 확정됐다.
+  const rateDiff = [
+    ['마진율', a?.marginRate, b?.marginRate],
+    ['소개비율', a?.agencyFeeRate, b?.agencyFeeRate],
+    ['예비비율', a?.bufferRate, b?.bufferRate],
+    ['계약금 비율', a?.paymentPlan?.deposit, b?.paymentPlan?.deposit],
+    ['중도금 비율', a?.paymentPlan?.mid, b?.paymentPlan?.mid],
+    ['잔금 비율', a?.paymentPlan?.balance, b?.paymentPlan?.balance],
+  ].filter(([, x, y]) => x !== undefined && y !== undefined && num(x) !== num(y));
+  if (rateDiff.length) {
+    reasons.push({ kind: 'rates', label: `비율 설정이 달라요 (${rateDiff.map(([label, x, y]) => `${label} 이 폰 ${x}%·다른 쪽 ${y}%`).join(', ')}) — 고른 쪽 값이 남습니다` });
+  }
+  if ((a?.stage || '') !== (b?.stage || '') || (a?.collection || '') !== (b?.collection || '')) {
+    reasons.push({ kind: 'stage', label: `진행 단계가 달라요 (이 폰 ${a?.stage || '미입력'}/${a?.collection || '미입력'} · 다른 쪽 ${b?.stage || '미입력'}/${b?.collection || '미입력'}) — 고른 쪽 단계가 남습니다` });
+  }
   const mapMoney = [];
-  for (const [list, label] of [['lineEdits', '줄수정'], ['surveyAmounts', '답사금액']]) {
-    const ma = a?.[list] && typeof a[list] === 'object' ? a[list] : {};
-    const mb = b?.[list] && typeof b[list] === 'object' ? b[list] : {};
+  const mapOnly = [];
+  for (const [list, label] of [['lineEdits', '줄수정'], ['surveyAmounts', '답사금액'], ['orderChecks', '발주체크']]) {
+    const ma = a?.[list] && typeof a[list] === 'object' && !Array.isArray(a[list]) ? a[list] : {};
+    const mb = b?.[list] && typeof b[list] === 'object' && !Array.isArray(b[list]) ? b[list] : {};
     for (const k of new Set([...Object.keys(ma), ...Object.keys(mb)])) {
       const amount = (v) => num(v && typeof v === 'object' ? (v.amount ?? v.clientDelta) : v);
       if (k in ma && k in mb && amount(ma[k]) !== amount(mb[k])) {
         mapMoney.push(`${label} ${k} 이 폰 ${amount(ma[k])}만·다른 쪽 ${amount(mb[k])}만`);
+      } else if (!(k in ma) || !(k in mb)) {
+        // 라운드792: 한쪽에만 있는 항목은 지운 것일 수 있다 — 합집합으로
+        // 남는다는 사실을 보여 준다 (명시 선택 시에는 고른 쪽만 남는다).
+        mapOnly.push(`${label} ${k} ${k in ma ? '이 폰에만' : '다른 쪽에만'}`);
       }
     }
   }
   if (mapMoney.length) {
     reasons.push({ kind: 'mapMoney', label: `같은 항목 금액이 달라요 (${mapMoney.slice(0, 3).join(', ')}) — 고른 쪽 금액이 남습니다` });
+  }
+  if (mapOnly.length) {
+    reasons.push({ kind: 'mapOnly', label: `한쪽에만 있는 항목이 있어요 (${mapOnly.slice(0, 3).join(', ')}) — 합치면 양쪽 항목이 모두 남습니다 — 한쪽에서 지운 항목이면 합친 뒤 다시 지워 주세요` });
   }
   // 라운드772: 지급·게이트·안전 체크 해제가 OR 병합으로 되살아났다.
   // 체크 상태 차이를 사유로 보여 주고 고른 쪽(명시 해제 포함)을 존중한다.
@@ -952,6 +1003,30 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       if (!chosenIdxByKey.has(k)) chosenIdxByKey.set(k, []);
       chosenIdxByKey.get(k).push(i);
     });
+    // 라운드792: 같은 id 기록의 합의 표시·종류·메모·날짜 정정이 고른 쪽
+    // 행째로 사라졌다. 명시 선택이 아니면 최신 행을 바탕으로 하되 돈 칸
+    // (금액·수량·줄)은 고른 쪽을 유지한다. 사진 본문은 비워진 쪽
+    // (저장 공간 절단)이 본문 있는 쪽을 이기지 않는다.
+    const MONEY_ROW_FIELDS = ['amount', 'clientDelta', 'finalPrice', 'clientPrice',
+      'wageMan', 'amountMan', 'costMan', 'wage', 'unit', 'qty', 'people', 'days', 'lines'];
+    const mergeMatched = (x, y) => {
+      if (!x || !y || typeof x !== 'object' || typeof y !== 'object') return x;
+      if ('dataUrl' in x || 'dataUrl' in y) {
+        const xBody = typeof x.dataUrl === 'string' && x.dataUrl !== '';
+        const yBody = typeof y.dataUrl === 'string' && y.dataUrl !== '';
+        if (xBody !== yBody) {
+          const full = xBody ? x : y;
+          const out = { ...(recordTs(y) > recordTs(x) ? y : x), dataUrl: full.dataUrl };
+          delete out.strippedForStorage;
+          return out;
+        }
+      }
+      if (explicitChoice || !(recordTs(y) > recordTs(x)) || stable(x) === stable(y)) return x;
+      const out = { ...y };
+      MONEY_ROW_FIELDS.forEach((f) => { if (f in x) out[f] = x[f]; });
+      if ('id' in x) out.id = x.id;
+      return out;
+    };
     const seenOther = new Map();
     for (const item of asList(b)) {
       const k = key(item);
@@ -960,7 +1035,9 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       const idxs = chosenIdxByKey.get(k) || [];
       if (occurrence < idxs.length) {
         const idx = idxs[occurrence];
-        if (!chosenWins && item && typeof item === 'object' && list[idx] && typeof list[idx] === 'object'
+        if (chosenWins) {
+          list[idx] = mergeMatched(list[idx], item);
+        } else if (item && typeof item === 'object' && list[idx] && typeof list[idx] === 'object'
           && recordTs(item) > recordTs(list[idx]) && stable(item) !== stable(list[idx])) {
           list[idx] = item;
         }
@@ -1298,6 +1375,54 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
   const calledPrice = fillScalar('calledPrice' in chosen, chosen.calledPrice, other.calledPrice);
   const customClientPrice = fillScalar('customClientPrice' in chosen,
     chosen.customClientPrice, other.customClientPrice);
+  // 라운드792: 정화 기본값(빈 실측·가견적 단계·기본 입금비율)이 다른 폰의
+  // 채워진 값을 덮었다. 고른 쪽이 비움을 명시한 경우(chosenClears)가
+  // 아니면 빈 칸만 다른 쪽 값으로 채운다.
+  const actuals = (() => {
+    const ca = chosen.actuals && typeof chosen.actuals === 'object' ? chosen.actuals : null;
+    const oa = other.actuals && typeof other.actuals === 'object' ? other.actuals : null;
+    if (!ca && !oa) return undefined;
+    if (!ca) return chosenClears ? ca : oa;
+    if (!oa || chosenClears) return ca;
+    const out = { ...ca };
+    for (const [k, v] of Object.entries(oa)) {
+      if (k === 'identify') continue;
+      if ((out[k] === undefined || out[k] === null || String(out[k]).trim() === '')
+        && v !== undefined && v !== null && String(v).trim() !== '') out[k] = v;
+    }
+    out.identify = { ...(oa.identify || {}), ...(ca.identify || {}) };
+    return out;
+  })();
+  const STAGE_RANK = { prelim: 0, survey: 1, working: 2, balance: 3, closed: 4 };
+  const COLLECTION_RANK = { deposit_wait: 0, deposit_paid: 1, mid_paid: 2, balance_wait: 3, settled: 4 };
+  const stage = !chosenClears && (STAGE_RANK[other.stage] ?? -1) > (STAGE_RANK[chosen.stage] ?? -1)
+    && (chosen.stage === undefined || chosen.stage === 'prelim') ? other.stage : chosen.stage;
+  const collection = !chosenClears
+    && (COLLECTION_RANK[other.collection] ?? -1) > (COLLECTION_RANK[chosen.collection] ?? -1)
+    && (chosen.collection === undefined || chosen.collection === 'deposit_wait')
+    ? other.collection : chosen.collection;
+  const archived = !chosenClears && !chosen.archived && other.archived ? other.archived : chosen.archived;
+  const paymentPlan = (() => {
+    const cp = chosen.paymentPlan && typeof chosen.paymentPlan === 'object' ? chosen.paymentPlan : null;
+    const op = other.paymentPlan && typeof other.paymentPlan === 'object' ? other.paymentPlan : null;
+    if (!cp && !op) return undefined;
+    const isDefault = cp && num(cp.deposit) === 30 && num(cp.mid) === 40 && num(cp.balance) === 30;
+    return !chosenClears && op && (!cp || isDefault) ? op : cp;
+  })();
+  // 미리보기 사진 본문도 절단된 쪽이 본문 있는 쪽을 이기지 않는다.
+  const preview = (() => {
+    const cp = chosen.preview && typeof chosen.preview === 'object' ? chosen.preview : null;
+    const op = other.preview && typeof other.preview === 'object' ? other.preview : null;
+    if (!cp && !op) return undefined;
+    const out = { ...(op || {}), ...(cp || {}) };
+    for (const k of ['before', 'after']) {
+      if (!(typeof out[k] === 'string' && out[k] !== '') && typeof op?.[k] === 'string' && op[k] !== '') {
+        out[k] = op[k];
+        delete out[`${k}StrippedForStorage`];
+      }
+    }
+    return out;
+  })();
   const deletedRecords = [...tombMap.values()].map(tombShape); // 라운드742 늦은 삭제 표시가 이긴다
   const live = (list, rows) => (list === 'paymentsLog' ? paymentsLive : applyTombstones(list, rows, tombMap).live);
   const result = { ...chosen,
@@ -1325,6 +1450,12 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     ...(calledPrice !== undefined && calledPrice !== '' ? { calledPrice } : {}),
     ...(customClientPrice !== undefined && customClientPrice !== '' ? { customClientPrice } : {}),
     subScopes, excludedScopes, excludedWorks, demolition, ...(design !== undefined ? { design } : {}),
+    ...(actuals !== undefined ? { actuals } : {}),
+    ...(stage !== undefined ? { stage } : {}),
+    ...(collection !== undefined ? { collection } : {}),
+    ...(archived !== undefined ? { archived } : {}),
+    ...(paymentPlan !== undefined ? { paymentPlan } : {}),
+    ...(preview !== undefined ? { preview } : {}),
     ...(deletedRecords.length ? { deletedRecords } : {}),
   };
   // 합쳐도 고른 쪽과 똑같으면 원본을 그대로 돌려준다 (불필요한 변경 표시 방지).
