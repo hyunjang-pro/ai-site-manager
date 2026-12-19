@@ -72,6 +72,10 @@ export function caseFingerprint(c) {
   if (rest.design && typeof rest.design === 'object' && Array.isArray(rest.design.details)) {
     rest.design = { ...rest.design, details: sortRows(rest.design.details) };
   }
+  // 라운드812: 선택·제외 범위 순서만 다른 같은 장부가 충돌로 떴다.
+  for (const k of ['subScopes', 'excludedScopes', 'excludedWorks', 'excludedItems']) {
+    if (Array.isArray(rest[k])) rest[k] = sortRows(rest[k]);
+  }
   return stable(rest);
 }
 
@@ -232,6 +236,35 @@ export const RECORD_LISTS = ['paymentsLog', 'extraLines', 'changeLogs', 'extraWo
   'deliveryLog', 'keyLog', 'complaintLog', 'visitLog', 'referralLog', 'materialSpecLog',
   'customChecklist', 'crew', 'editJournal', 'delayLog', 'accessLog',
   'demolition.items', 'design.details'];
+// 라운드812: 삭제 표시 목록명 변형(paymentLog 단수형·입금 같은 한국어 표지)이
+// 정확 일치에서 버려져 지운 입금이 되살아났다 — 별칭을 표준 목록명으로 맞춘다.
+const RECORD_LIST_ALIASES = (() => {
+  const map = new Map();
+  const norm = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[\s._-]/g, '');
+  for (const list of RECORD_LISTS) {
+    map.set(norm(list), list);
+    if (list.endsWith('s')) map.set(norm(list.slice(0, -1)), list);
+  }
+  const korean = { 입금: 'paymentsLog', 입금기록: 'paymentsLog', 추가작업: 'extraLines',
+    추가줄: 'extraLines', 추가작업목록: 'extraWorks', 변경: 'changeLogs', 변경기록: 'changeLogs',
+    사진: 'photos', 보낸견적: 'quoteVersions', 견적판: 'quoteVersions', 연락: 'contactLog',
+    하자: 'defectLog', 폐기물: 'wasteLog', 인부기록: 'crewLog', 인원계획: 'crew',
+    장비: 'equipmentLog', 반품: 'materialReturns', 차량: 'vehicleLog', 선택: 'optionLog',
+    경쟁견적: 'competitorQuotes', 방문: 'visitLog', 재고: 'stockLog', 일지: 'diaryLog',
+    서류: 'docLog', 열쇠: 'keyLog', 민원: 'complaintLog', 협력업체: 'partnerLog',
+    예약: 'accessLog', 납품: 'deliveryLog', 소개: 'referralLog', 자재사양: 'materialSpecLog',
+    직접체크: 'customChecklist', 변경일지: 'editJournal', 중단: 'delayLog',
+    철거항목: 'demolition.items', 디자인상세: 'design.details' };
+  for (const [k, v] of Object.entries(korean)) map.set(norm(k), v);
+  map.set('payment', 'paymentsLog'); map.set('payments', 'paymentsLog');
+  map.set('paymentlog', 'paymentsLog');
+  return map;
+})();
+export const canonRecordList = (list) => {
+  if (typeof list !== 'string') return '';
+  const key = list.normalize('NFKC').toLowerCase().replace(/[\s._-]/g, '');
+  return RECORD_LIST_ALIASES.get(key) || '';
+};
 // 라운드742: 삭제·수정 시각 비교를 문자열이 아니라 실제 시각으로 한다.
 // 점 표기 날짜('2026.12.19')·시간대 오프셋·깨진 시각('zzz')이 문자열 비교에서
 // 재기록을 죽이거나 지운 기록을 되살렸다. 날짜만 있으면 그날 시작(KST)으로 본다.
@@ -338,7 +371,7 @@ const tombstonesOf = (c) => {
   const raw = c?.deletedRecords ?? c?.recordTombstones;
   const seen = new Map();
   const push = (list, id, at = '', count, keep) => {
-    const cleanList = typeof list === 'string' ? canonId(list) : '';
+    const cleanList = canonRecordList(list); // 라운드812 목록명 별칭 정규화
     let cleanId = idOf(id);
     // 라운드802: 옛 삭제 표시의 금액 표기(추가작업|10만원)도 새 키(추가작업|10)에 닿게 맞춘다.
     const amountLike = (v) => /^[\d,.\s₩원만원억천백십]+$/.test(String(v || '').trim());
@@ -742,7 +775,22 @@ export function caseMoneySummary(c) {
         && Object.keys(c.gateBypass).length > 0) ? 1 : 0)
       + ((c?.aiAnalysis && typeof c.aiAnalysis === 'object'
         && Object.keys(c.aiAnalysis).length > 0) ? 1 : 0)
-      + (Array.isArray(c?.undoStack) && c.undoStack.length > 0 ? 1 : 0),
+      + (Array.isArray(c?.undoStack) && c.undoStack.length > 0 ? 1 : 0)
+      // 라운드812: 선택·제외 범위·미장/타일 답·일정 조정·지원금 체크·보양
+      // 곳수·폐기물 차량·인력 일수·장소 답만 있는 현장이 빈 껍데기로 판정돼
+      // 삭제 전파로 사라지고 id 없는 현장은 병합에서 버려졌다.
+      + scopeList(c?.subScopes).length + scopeList(c?.excludedScopes).length
+      + scopeList(c?.excludedWorks).length + scopeList(c?.excludedItems).length
+      + ((c?.plaster?.heating === true || c?.plaster?.tile === true) ? 1 : 0)
+      + ((c?.tileWork?.mode && c.tileWork.mode !== 'both') ? 1 : 0)
+      + ((c?.scheduleEdit && (Number(c.scheduleEdit.days) > 0 || c.scheduleEdit.mode)) ? 1 : 0)
+      + (c?.subsidyCheck && typeof c.subsidyCheck === 'object'
+        ? Object.values(c.subsidyCheck).filter((v) => v === true || v?.done === true).length : 0)
+      + (num(c?.protectSpots) > 0 ? 1 : 0)
+      + ((typeof c?.wasteVehicle === 'string' && c.wasteVehicle.trim() !== '') ? 1 : 0)
+      + (num(c?.laborDays) > 1 ? 1 : 0)
+      + ((c?.placeAnswer === 'commercial' || c?.placeAnswer === 'residential') ? 1 : 0)
+      + (c?.fullInterior === true ? 1 : 0),
     updatedAt: c?.updatedAt || '',
   };
 }
@@ -782,7 +830,18 @@ function conflictReasons(a, b) {
       // 라운드772: 순번 id(pay-0)는 같은 기록이라는 뜻이 아니다 — 내용키로 합친다.
       if (list === 'paymentsLog' && /^pay-\d+$/.test(trimId(x))) continue;
       const y = trimId(x) ? otherById.get(trimId(x)) : null;
-      if (y && amountOf(x) !== amountOf(y)) corrections.push(`${correctionLabels[list]} 이 폰 ${amountOf(x)}만·다른 쪽 ${amountOf(y)}만`);
+      if (!y) continue;
+      if (amountOf(x) !== amountOf(y)) corrections.push(`${correctionLabels[list]} 이 폰 ${amountOf(x)}만·다른 쪽 ${amountOf(y)}만`);
+      // 라운드812: 원가는 같은데 손님 몫(clientDelta)·증감 종류·합의 표시만
+      // 정정된 기록은 사유 없이 고른 쪽으로 확정돼 손님 금액이 뒤집혔다.
+      else if (x?.clientDelta !== undefined && y?.clientDelta !== undefined
+        && num(x.clientDelta) !== num(y.clientDelta)) {
+        corrections.push(`${correctionLabels[list]} 손님 몫 이 폰 ${num(x.clientDelta)}만·다른 쪽 ${num(y.clientDelta)}만`);
+      } else if ((x?.type || '') !== (y?.type || '') && (x?.type || y?.type)) {
+        corrections.push(`${correctionLabels[list]} 종류 이 폰 ${x.type || '증가'}·다른 쪽 ${y.type || '증가'}`);
+      } else if (!!x?.agreed !== !!y?.agreed && ('agreed' in x || 'agreed' in y)) {
+        corrections.push(`${correctionLabels[list]} 합의 표시 이 폰 ${x.agreed ? '합의' : '미합의'}·다른 쪽 ${y.agreed ? '합의' : '미합의'}`);
+      }
     }
   }
   if (corrections.length) {
@@ -1407,9 +1466,15 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     return mergedChecks;
   })();
   // 라운드732: 범위 목록 객체맵 변환 + 철거 항목 합집합 + 삭제 표시 전파.
-  const subScopes = scopeList(chosen.subScopes);
-  const excludedScopes = scopeList(chosen.excludedScopes);
-  const excludedWorks = scopeList(chosen.excludedWorks);
+  // 라운드812: 고른 쪽이 더 오래된 본의 빈 범위 목록이 다른 폰의 선택·제외
+  // 범위를 덮어 견적 범위가 사라졌다 — 비움을 명시한 경우가 아니면 채운다.
+  const fillScopeList = (chosenList, otherList) => {
+    const chosenScopes = scopeList(chosenList);
+    return !chosenClears && !chosenScopes.length ? scopeList(otherList) : chosenScopes;
+  };
+  const subScopes = fillScopeList(chosen.subScopes, other.subScopes);
+  const excludedScopes = fillScopeList(chosen.excludedScopes, other.excludedScopes);
+  const excludedWorks = fillScopeList(chosen.excludedWorks, other.excludedWorks);
   const demoItems = (c) => asList(c?.demolition?.items).map((x) => (typeof x === 'string' ? { id: x } : x));
   const demolition = (chosen.demolition || other.demolition)
     ? { ...(other.demolition || {}), ...(chosen.demolition || {}),
@@ -1530,7 +1595,7 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     for (const k of ['clientName', 'clientPhone', 'location', 'notes', 'supplement',
       'rawInput', 'ocrRaw', 'region', 'tradeName', 'materialSet', 'workDays',
       'distanceKm', 'startDate', 'contractDate', 'completedDate', 'quoteIssuedAt',
-      'placeAnswer', 'createdAt']) {
+      'placeAnswer', 'createdAt', 'wasteVehicle']) {
       if (isEmptyVal(chosen[k]) && !isEmptyVal(other[k])) filledScalars[k] = other[k];
     }
     if (['', '새 현장', '이름 없는 현장'].includes(String(chosen.title || '').trim())
@@ -1577,6 +1642,47 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     filledWaste = { ...fillEmptyObj(chosen.waste, other.waste), actualCost: waste.actualCost,
       ...(waste.applyActual !== undefined ? { applyActual: waste.applyActual } : {}) };
     filledDispatch = { ...fillEmptyObj(chosen.dispatch, other.dispatch), dayPay: dispatch.dayPay };
+    // 라운드812: 정화 기본값(false·0·1·빈 객체)이 다른 폰의 세금 약속·부가세·
+    // 올수리·최종 표시·보양 곳수·인력 일수·미장/타일 답·일정 조정·입찰·
+    // 게이트 우회·분석 기록을 덮었다. 고른 쪽이 비움을 명시한 경우가 아니면
+    // 기본값 칸만 다른 쪽 값으로 채운다.
+    for (const k of ['taxInvoice', 'includeVat', 'fullInterior', 'finalQuote',
+      'coherenceAck', 'needsCheck']) {
+      if (!chosen[k] && other[k] === true) filledScalars[k] = true;
+    }
+    if (chosen.smsStrength !== false && other.smsStrength === false) filledScalars.smsStrength = false;
+    if (!(num(chosen.protectSpots) > 0) && num(other.protectSpots) > 0) {
+      filledScalars.protectSpots = other.protectSpots;
+    }
+    if (!(num(chosen.laborDays) > 1) && num(other.laborDays) > 1) {
+      filledScalars.laborDays = other.laborDays;
+    }
+    if (chosen.plaster || other.plaster) {
+      filledScalars.plaster = { ...(other.plaster || {}), ...(chosen.plaster || {}),
+        heating: !!(chosen.plaster?.heating || other.plaster?.heating),
+        tile: !!(chosen.plaster?.tile || other.plaster?.tile) };
+    }
+    if ((!chosen.tileWork?.mode || chosen.tileWork.mode === 'both')
+      && other.tileWork?.mode && other.tileWork.mode !== 'both') {
+      filledScalars.tileWork = { ...(chosen.tileWork || {}), ...other.tileWork };
+    }
+    const schedule = fillEmptyObj(chosen.scheduleEdit, other.scheduleEdit);
+    if (schedule && stable(schedule) !== stable(chosen.scheduleEdit ?? null)) {
+      filledScalars.scheduleEdit = schedule;
+    }
+    if (other.subsidyCheck && typeof other.subsidyCheck === 'object') {
+      filledScalars.subsidyCheck = { ...other.subsidyCheck,
+        ...(chosen.subsidyCheck && typeof chosen.subsidyCheck === 'object' ? chosen.subsidyCheck : {}) };
+    }
+    const isEmptyObj = (v) => !v || (typeof v === 'object' && !Array.isArray(v)
+      && !Object.keys(v).length);
+    for (const k of ['bid', 'gateBypass', 'aiAnalysis', 'expertAudit', 'surveyPlan', 'classifyUndo']) {
+      if (isEmptyObj(chosen[k]) && !isEmptyObj(other[k])) filledScalars[k] = other[k];
+    }
+    if ((!Array.isArray(chosen.undoStack) || !chosen.undoStack.length)
+      && Array.isArray(other.undoStack) && other.undoStack.length) {
+      filledScalars.undoStack = other.undoStack;
+    }
   }
   const deletedRecords = [...tombMap.values()].map(tombShape); // 라운드742 늦은 삭제 표시가 이긴다
   const live = (list, rows) => (list === 'paymentsLog' ? paymentsLive : applyTombstones(list, rows, tombMap).live);

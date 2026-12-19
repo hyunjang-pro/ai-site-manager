@@ -147,6 +147,18 @@ export function classifyRequest(rawText = '', opts = {}) {
   workText = workText.replace(/([가-힣]{2,})도\s+([가-힣]{2,})도\s*(해\s*주세요|해주세요)/g, '$1이랑 $2 $3')
     // 'X만 말고 Y도'도 같은 둘 다다 — 부정 절단 전에 맞춰야 교체 동사가 붙는다.
     .replace(/([가-힣]{2,})만\s*말고\s*([가-힣]{2,})도(?=\s|$|해|교체|설치|시공)/g, '$1이랑 $2 ');
+  // 라운드811 전수29차: 합산 어순 — '신발장에 도어락까지'·'신발장이랑
+  // 도어락이랑 해주세요'·'신발장 도어락 거울까지'가 마지막 품목만 42만으로
+  // 열렸다(84·126만). 품목 나열의 에/까지/종결 이랑을 이랑 나열로 맞춘다.
+  // 공간명(주방에 싱크대까지)은 품목 목록 밖이라 건드리지 않는다.
+  // '24평 철거 붙박이장까지'는 설치 합산이 아니라 철거 포함 범위다 (243만).
+  if (!/철거|해체|뜯어|떼어/.test(workText)) {
+    const ITEM811 = '신발장|도어락|거울|중문|현관문|방문|붙박이장|변기|세면대|후드|수전|샤워기|비데|환풍기|조명|전등|콘센트|스위치|방충망|수건걸이|휴지걸이|도배|장판|몰딩|걸레받이';
+    workText = workText
+      .replace(new RegExp(`(${ITEM811})에\\s+(${ITEM811})까지`, 'g'), '$1이랑 $2')
+      .replace(new RegExp(`(${ITEM811})까지(?=\\s*(?:해\\s*주세요|해주세요|교체|설치|시공|\\d+\\s*평))`, 'g'), '$1')
+      .replace(new RegExp(`(${ITEM811})이랑(?=\\s*(?:해\\s*주세요|해주세요|교체해주세요|교체해\\s*주세요|설치해주세요|다\\s*해))`, 'g'), '$1');
+  }
   {
     const ITEM751 = '현관문|욕실문|화장실문|중문|신발장|방문|붙박이장|변기|세면대|후드|가스레인지|인덕션|쿡탑|식기세척기|보일러|온수기|수전|샤워기|거울|도어락|방충망|수건걸이|휴지걸이|비데|환풍기|조명|전등|콘센트|스위치|욕조|샤워부스|선반|몰딩|걸레받이|싱크대|상판';
     workText = workText
@@ -471,6 +483,7 @@ export function classifyRequest(rawText = '', opts = {}) {
   }
   // 라운드317: 도배 부분 규모 — '방 1개 도배'·'거실 도배만'·'천장 도배만 24평'이
   // 집 전체 24평 기본값(105만)으로 열리던 과대. 부분 면적으로 추정하고 알린다.
+  let roomScopeResolved = false;
   if (trade === 'wallpaper') {
     const normW = normalizeNumerals(text);
     if (/천장\s*(?:도배\s*)?만|천장만\s*도배/.test(text) && (facts.pyung || facts.sqm)) {
@@ -478,21 +491,36 @@ export function classifyRequest(rawText = '', opts = {}) {
       sizeValue = Math.max(3, Math.round(py / 3)); sizeUnit = '평'; sizeDefaulted = false;
       hints.push(`천장만 도배로 읽어 집 전체의 약 1/3 면적(${sizeValue}평)으로 추정했습니다 — 실제 천장 면적이 다르면 평수를 고쳐 주세요.`);
     } else if (!facts.pyung && !facts.sqm) {
+      // 라운드811 전수29차: 방 이름+수량 — '작은방 두 개만 도배'가 1개
+      // 가격(77만), '침실 두 개만 도배'가 집 전체(105만)로 열렸다.
+      const namedRoomsM = normW.match(/(작은방|아이방|안방|큰방|침실)\s*(\d+)\s*개/);
       const roomsM = normW.match(/방\s*(\d+)\s*개/) || normW.match(/(\d+)\s*개\s*방/);
-      if (roomsM && Number(roomsM[1]) >= 1 && Number(roomsM[1]) <= 6 && !/거실/.test(text)) {
-        sizeValue = Number(roomsM[1]) * 4; sizeUnit = '평'; sizeDefaulted = false;
+      if (namedRoomsM && Number(namedRoomsM[2]) >= 2 && Number(namedRoomsM[2]) <= 6 && !/거실/.test(text)) {
+        const per = /안방|큰방|침실/.test(namedRoomsM[1]) ? 5 : 4;
+        sizeValue = Number(namedRoomsM[2]) * per; sizeUnit = '평'; sizeDefaulted = false; roomScopeResolved = true;
+        hints.push(`${namedRoomsM[1]} ${namedRoomsM[2]}개만으로 읽어 방당 약 ${per}평(${sizeValue}평)으로 추정했습니다 — 거실까지면 전체 평수를 적어 주세요.`);
+      } else if (roomsM && Number(roomsM[1]) >= 1 && Number(roomsM[1]) <= 6 && !/거실/.test(text)) {
+        sizeValue = Number(roomsM[1]) * 4; sizeUnit = '평'; sizeDefaulted = false; roomScopeResolved = true;
         hints.push(`방 ${roomsM[1]}개만으로 읽어 방당 약 4평(${sizeValue}평)으로 추정했습니다 — 거실까지면 전체 평수를 적어 주세요.`);
       } else if (/거실\s*(?:벽\s*)?(?:도배\s*)?만|거실만\s*도배|거실\s*벽\s*도배/.test(text)) {
-        sizeValue = 8; sizeUnit = '평'; sizeDefaulted = false;
+        sizeValue = 8; sizeUnit = '평'; sizeDefaulted = false; roomScopeResolved = true;
         hints.push('거실만 도배로 읽어 약 8평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.');
       } else if (/(?:안방|큰방|침실)\s*(?:도배\s*)?만|(?:안방|큰방|침실)만\s*도배/.test(text)) {
         // 라운드801 전수28차: 큰방·침실은 안방 동의어인데 집 전체(105만)
         // 게이트로 열렸다 — 같은 방 규모로 모델링한다.
-        sizeValue = 5; sizeUnit = '평'; sizeDefaulted = false;
+        sizeValue = 5; sizeUnit = '평'; sizeDefaulted = false; roomScopeResolved = true;
         hints.push('안방만 도배로 읽어 약 5평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.');
       } else if (/(?:작은방|아이방|드레스룸|팬트리|다용도실|세탁실)\s*(?:도배\s*)?만/.test(text)) {
-        sizeValue = 4; sizeUnit = '평'; sizeDefaulted = false;
+        sizeValue = 4; sizeUnit = '평'; sizeDefaulted = false; roomScopeResolved = true;
         hints.push('작은방만 도배로 읽어 약 4평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.');
+      } else if (/(주방|부엌|현관|베란다|발코니)\s*(?:도배|장판)?\s*만|(주방|부엌|현관|베란다|발코니)만\s*(?:도배|장판)/.test(text)) {
+        // 라운드811 전수29차: '주방만 도배'(105만 게이트)·'현관만 장판'
+        // (114만 게이트)은 평수 없는 공간 한정인데 집 전체 규모로 열렸다.
+        // '주방 도배'(약 4평 77만)와 같은 공간 규모로 읽는다. 평수가
+        // 적힌 '주방만 도배 24평'은 이 블록 밖이라 게이트를 유지한다.
+        const place = (text.match(/주방|부엌|현관|베란다|발코니/) || ['주방'])[0];
+        sizeValue = place === '현관' ? 3 : 4; sizeUnit = '평'; sizeDefaulted = false; roomScopeResolved = true;
+        hints.push(`${place}만으로 읽어 약 ${sizeValue}평으로 추정했습니다 — 실제 면적이 다르면 평수를 고쳐 주세요.`);
       }
     }
   }
@@ -939,21 +967,25 @@ export function classifyRequest(rawText = '', opts = {}) {
       // 라운드791 전수27차: 배수 느림·막힘·물방울도 물 증상 부류다 —
       // '싱크대 배수가 느려요·변기가 막혔어요·욕실 천장 물방울'이 무게이트나
       // 욕실 전체(389만)로 열렸다.
-      const water = wt.match(/(변기|세면대|수전|샤워기|싱크대|욕실\s*바닥|욕실\s*천장|천장|하수구|배수구|욕실)(?:에서|에|아래|밑|쪽)?[^,.]{0,10}?(?:물이\s*(?:똑똑\s*)?(?:새|고여|떨어|안\s*(?:빠져|내려))|물방울이?\s*떨어|물\s*(?:이|가)?\s*(?:새요|샙니다|고여요)|안\s*(?:빠져요|내려가요)|배수가?\s*(?:느려|안\s*돼|막혔)|막혔어요|막혔습니다|수압이?\s*(?:약|낮)|냄새|악취)/);
+      // 라운드811 전수29차: 온수·냉수 증상 — '온수가 안 나와요·차갑게
+      // 나와요'가 미분류 기본값 264만 게이트로 열렸다. 급수 증상 부류다.
+      const water = wt.match(/(온수|냉수|변기|세면대|수전|샤워기|싱크대|욕실\s*바닥|욕실\s*천장|천장|하수구|배수구|욕실)(?:에서|에|아래|밑|쪽|이|가|은|는)?[^,.]{0,10}?(?:물이\s*(?:똑똑\s*)?(?:새|고여|떨어|안\s*(?:빠져|내려))|물방울이?\s*떨어|물\s*(?:이|가)?\s*(?:새요|샙니다|고여요)|안\s*(?:빠져요|내려가요|나와요|나옵니다)|차갑게(?:만)?\s*나|미지근(?:하게|해요)|배수가?\s*(?:느려|안\s*돼|막혔)|막혔어요|막혔습니다|수압이?\s*(?:약|낮)|냄새|악취)/);
       if (water) {
         const subject = water[1].replace(/\s+/g, ' ');
         return ['plumbing', `${subject} 점검`, `${subject} 물 증상`, qtyOf(subject.replace(' ', '\\s*'))];
       }
       // 라운드801 전수28차: 주어 없는 물 증상 — '수압이 약해요·물이 졸졸
       // 나와요·물이 안 나와요'가 미분류 기본값(264만) 게이트로 열렸다.
-      if (/수압이?\s*(?:약|낮)|물이?\s*(?:졸졸|약하게|조금씩)\s*나|물이?\s*안\s*나(?:와요|옵니다|와)/.test(wt)
+      if (/수압이?\s*(?:약|낮)|물이?\s*(?:졸졸|약하게|조금씩)\s*나|물이?\s*안\s*나(?:와요|옵니다|와)|물이?\s*차갑게(?:만)?\s*나/.test(wt)
         && !/도배|장판|타일|리모델링|인테리어|철거|교체|설치/.test(wt)) {
         return ['plumbing', '수압 점검', '수압·급수 증상', 1];
       }
       // 기기 작동 증상
       // 라운드791: 헐거움·불꽃·안 돼요·흔들림도 기기 증상이다 (콘센트 헐거움·
       // 스위치 불꽃·인터폰 안 돼요·후드 흔들림 358만 무게이트/과대).
-      const device = wt.match(/(후드|환풍기|보일러|조명|전등|스위치|콘센트|도어락|인터폰|변기|세면대)(?:에서|에|이|가|은|는)?\s*(?:안\s*(?:켜져|돌아가|눌려|열려|잠겨|작동|돼요|됩니다|나와요)|작동이\s*안|화면이\s*안\s*나와|소리가?\s*(?:나|커|심|크)|소음이?\s*(?:나|심|커)|깜빡|고장|냄새가\s*나|헐거워|헐겁|불꽃|흔들려|흔들립니다|기름이\s*떨어)/); // 라운드801: 환풍기 소음 미분류 264만
+      // 라운드811 전수29차: 가구 흔들림 — '싱크대가 흔들려요'가 주방 전체
+      // 358만 무게이트, '신발장이 흔들려요' 무게이트 교체로 열렸다.
+      const device = wt.match(/(싱크대|신발장|붙박이장|수납장|후드|환풍기|보일러|조명|전등|스위치|콘센트|도어락|인터폰|변기|세면대)(?:에서|에|이|가|은|는)?\s*(?:안\s*(?:켜져|돌아가|눌려|열려|잠겨|작동|돼요|됩니다|나와요)|작동이\s*안|화면이\s*안\s*나와|소리가?\s*(?:나|커|심|크)|소음이?\s*(?:나|심|커)|깜빡|고장|냄새가\s*나|헐거워|헐겁|불꽃|흔들려|흔들립니다|기름이\s*떨어)/); // 라운드801: 환풍기 소음 미분류 264만
       if (device) {
         const subject = device[1];
         const tradeOf = subject === '보일러' ? 'plumbing'
@@ -976,7 +1008,9 @@ export function classifyRequest(rawText = '', opts = {}) {
       // 표면 증상
       // 라운드791: 도배지(도배 전체 105만)·거울/유리 깨짐(철거 111·178만)·
       // 결로도 표면 증상이다.
-      const surface = wt.match(/(마루|바닥|도배지|벽지|도배|장판|타일|천장|거울|유리|창문|베란다|벽)(?:이|가|은|는|에)?\s*(?:한쪽(?:만)?(?:이|가)?\s*)?(?:울렁|들떴|들뜨|들떠|갈라졌|갈라져|금이|금\s*갔|크랙|누렇게|누런|얼룩|물자국|곰팡이|삐걱|꺼져|깨졌|찢어졌|젖었|벗겨졌|결로가?\s*(?:심해|생겼|심합니다))/);
+      // 라운드811 전수29차: 마감재 울음 — '도배가 울었어요' 105만·'장판이
+      // 울었어요' 114만 전체 시공 무게이트였다. 울렁과 같은 표면 증상이다.
+      const surface = wt.match(/(마루|바닥|도배지|벽지|도배|장판|타일|천장|거울|유리|창문|베란다|벽)(?:이|가|은|는|에)?\s*(?:한쪽(?:만)?(?:이|가)?\s*)?(?:울었|울어요|울고|울렁|들떴|들뜨|들떠|갈라졌|갈라져|금이|금\s*갔|크랙|누렇게|누런|얼룩|물자국|곰팡이|삐걱|꺼져|깨졌|찢어졌|젖었|벗겨졌|결로가?\s*(?:심해|생겼|심합니다))/);
       if (surface) {
         const subject = surface[1];
         return ['repair', `${subject} 부분 수선`, `${subject} 증상`, qtyOf(subject)];
@@ -2935,15 +2969,22 @@ export function classifyRequest(rawText = '', opts = {}) {
         forcedKnown = true;
         hints.push(`벽만 도배로 읽어 집 전체의 약 2/3 면적(${sizeValue}평)으로 추정했습니다 — 실제 벽 면적이 다르면 평수를 고쳐 주세요.`);
       } else if (!py) {
+        // 라운드811 전수29차: 방 이름 뒤 수량 — '작은방 두 개만 도배'가
+        // 1개 규모(4평 77만)로 덮였다. 수량만큼 곱한다.
         const roomPy = [['안방', 5], ['거실', 8], ['작은방', 4], ['아이방', 4]]
-          .filter(([name]) => wt.includes(name));
+          .filter(([name]) => wt.includes(name))
+          .map(([name, v]) => {
+            const m = normalizeNumerals(wt).match(new RegExp(`${name}\\s*(\\d+)\\s*개`));
+            const n = m ? Math.min(6, Math.max(1, Number(m[1]))) : 1;
+            return [name, v * n, n];
+          });
         const kinds = /도배|벽지/.test(wt) ? '도배' : /장판/.test(wt) ? '장판' : /마루/.test(wt) ? '마루' : '';
         if (roomPy.length && kinds && !/욕실|주방|싱크대|창호|샷시/.test(wt)) {
           // 라운드741: '거실이랑 방 2개 도배'에서 방 2개가 빠졌다 (8평 82만)
           const roomsM = normalizeNumerals(wt).match(/방\s*(\d+)\s*개/); // 라운드771: '방 세 개 거실' 방 개수 소실
           const roomN = roomsM && roomPy.some(([name]) => name === '거실') ? Math.min(6, Number(roomsM[1])) : 0;
           const est = roomPy.reduce((s, [, v]) => s + v, 0) + roomN * 4;
-          const label = [...roomPy.map(([name]) => name), ...(roomN ? [`방 ${roomN}개`] : [])].join('·');
+          const label = [...roomPy.map(([name, , n]) => (n > 1 ? `${name} ${n}개` : name)), ...(roomN ? [`방 ${roomN}개`] : [])].join('·');
           sizeValue = est;
           sizeUnit = '평';
           forcedKnown = true;
@@ -3815,6 +3856,11 @@ export function classifyRequest(rawText = '', opts = {}) {
     // 닫지 않는다 — 다른 미해결 신호(부정·유지 등)는 그대로 막는다.
     if (comboResolved) {
       unresolved = unresolved.filter((u) => !/수전|샤워기|변기|세면대|후드|가스레인지|인덕션|쿡탑|식기세척기|중문|방문|현관문|욕실문|비데|보일러|온수기|거울|수건걸이|휴지걸이|도어락|방충망|환풍기|조명|전등|콘센트|스위치|신발장|방 일부만/.test(u.question)); // 라운드791: 도기+거울 합산 게이트 과차단
+    }
+    // 라운드811 전수29차: 방·공간 한정 규모를 모델링했으면 '방 일부만·
+    // 주방만' 게이트를 다시 닫지 않는다 — 가격은 이미 공간 규모다.
+    if (roomScopeResolved) {
+      unresolved = unresolved.filter((u) => !/방 일부만|주방만|부엌만|현관만|베란다만|발코니만|거실만|안방만|작은방만/.test(u.question));
     }
     if (unresolved.length) {
       patch.scopeCheck = { question: unresolved[0].question, signals: unresolved.map((u) => `${u.kind}:${u.concept}`) };

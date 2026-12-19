@@ -228,7 +228,7 @@ ok(copyGateForText('한 명당 25만원', { client: false }).ok === true, '인�
 
 // J. 내용증명 — 음수·깨진 입금액이 받을 돈을 부풀리지 않는다
 {
-  const c = { ...mk(), stage: 'balance', contractDate: '2026-11-01', completedDate: '2026-11-20' };
+  const c = { ...mk(), stage: 'balance', contractDate: '2026-11-01', completedDate: '2026-11-20', clientName: '김철수' }; // 라운드813: 내용증명 수신인 필수
   const k = fullCalc(c);
   const kNeg = { ...k, finalPrice: 300, paid: -500 };
   ok(docGate(c, kNeg, 'cert').ok === false, '내용증명 음수 입금액 차단');

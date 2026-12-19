@@ -121,7 +121,8 @@ for (const w of ['이윤아 고객님', '손실장님 현장', '이익훈 고객
   const c = subsidyCase();
   const k = fullCalc(c);
   ok(docGate(c, k, 'subsidy', subsidySheetText(buildSubsidySheet(c, k)))
-    .missing.every((m) => m.includes('사업자등록번호가 비어')), '정상 지원금 서류 유지(업체번호 제외)');
+    // 라운드813: 공급자 대표자·연락처도 필수 칸이라 함께 비어 있다.
+    .missing.every((m) => /사업자등록번호가 비어|대표자가 비어|연락처가 비어/.test(m)), '정상 지원금 서류 유지(업체번호 제외)');
   const cAsb = subsidyCase();
   cAsb.asbestos = { surveyDone: false, builtYear: '1990', usage: 'nonhouse', ceiling: 'tex', areaSqm: '80' };
   const kAsb = fullCalc(cAsb);

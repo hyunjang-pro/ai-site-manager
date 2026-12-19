@@ -247,6 +247,13 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(c?.bundleProcesses ?? null), stable(photoDigest(c?.photos)),
     stable(photoDigest(c?.evidencePhotos)),
     stable({ name: sup.name, owner: sup.owner, bizNo: sup.bizNo, phone: sup.phone, account: sup.account, address: sup.address }),
+    // 라운드813: 칸을 하나씩 묶는 방식은 새 계산 칸(rangeMin·displayClientPrice·
+    // netProfit·demolitionScopeKind 등)이 생길 때마다 미바인딩 구멍이 됐다.
+    // 계산 전체를 다이제스트로 묶는다 — 계산은 같은 입력이면 같은 값이라
+    // (시각·난수 없음) 자동 저장만으로 우회가 죽지 않는다. 케이스 공종도
+    // 계산 공종 뒤에 숨지 않게 원문으로 함께 묶는다.
+    stable(c?.trade ?? ''),
+    digestText(JSON.stringify(stable(calc ?? null))),
     stable(items.map((i) => [i?.id ?? '', i?.key ?? '', i?.amount ?? null, i?.engineAmount ?? null,
       i?.excluded === true, i?.conditional === true, i?.category ?? '', i?.axis ?? '', i?.name ?? '',
       i?.detail ?? '', i?.clientName ?? '', i?.isExtraLine === true, i?.agreed === true,

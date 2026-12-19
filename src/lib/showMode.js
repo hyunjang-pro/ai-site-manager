@@ -70,6 +70,12 @@ export const SHOW_MODE_FORBIDDEN = [
   'cushion', 'padding', 'referralcut', 'agencyfee', 'netpay',
   'leftover', 'wekeep', '最低报价', '保本价', '介绍费', '中介费',
   '日当', 'dailywage', 'dayrate', 'perperson', 'silsuryeong',
+  // 라운드813: copyGuard·docs와 동기화
+  '손에들어오는돈', '원금회수', '투자비회수', '지출액', '나간돈',
+  '실행총액', '업체지급액', '외주지급액', '더이상은못깎', '최종선',
+  '비상용으로잡은', '여분을둔', '리스크대비금액', '위험대비금액', '소개해준분께드리는',
+  'hiddenfee', 'secretprice', 'internalrate', 'payout', 'expense',
+  '净赚', 'namneundon', 'dailyrate', 'laborrate', 'manday', '日工资',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -186,6 +192,12 @@ const LEAK_EXCEPTIONS = {
   'perperson': /perperson(?=\s*\d)/i,
   'margin': /(?<![a-z])margins?(?![a-z])/i,
   'profit': /(?<![a-z])profits?(?![a-z])/i,
+  // 라운드813: 버퍼링·인센티브 안내·캐시백 안내·예비비 통장은 누출이 아니다.
+  '버퍼': /버퍼(?!링)/,
+  '인센티브': /(?<!정부|지자체)인센티브(?!\s*안내(?!\d))/,
+  '캐시백': /(?<!카드)캐시백(?!\s*안내(?!\d))/,
+  '예비비': /예비비(?!\s*(?:통장|적립))/,
+  'expense': /expenses?/i,
 };
 export function showModelLeaks(model) {
   // 라운드783: 칸 쪼개기(상호 원+제목 가)도 실제 렌더 순서로 이어 붙여

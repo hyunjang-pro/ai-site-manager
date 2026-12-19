@@ -62,7 +62,9 @@ export function stateFingerprint(state) {
     'contactLog', 'photos', 'quoteVersions', 'defectLog', 'diaryLog', 'docLog', 'partnerLog',
     'stockLog', 'deliveryLog', 'keyLog', 'complaintLog', 'visitLog', 'referralLog',
     'materialSpecLog', 'customChecklist', 'crew', 'editJournal', 'delayLog', 'accessLog',
-    'deletedRecords', 'recordTombstones', 'truncatedRecords'];
+    'deletedRecords', 'recordTombstones', 'truncatedRecords',
+    // 라운드812: 선택·제외 범위 순서만 다른 본도 충돌이 아니다.
+    'subScopes', 'excludedScopes', 'excludedWorks', 'excludedItems'];
   if (Array.isArray(rest.cases)) {
     rest.cases = rest.cases.map((c) => {
       if (!c || typeof c !== 'object') return c;
@@ -71,6 +73,15 @@ export function stateFingerprint(state) {
         if (Array.isArray(out[k]) && out[k].length > 1) {
           out[k] = [...out[k]].sort((a, b) => stableText(a).localeCompare(stableText(b)));
         }
+      }
+      // 라운드812: 철거 항목·디자인 상세 순서만 다른 본도 충돌이 아니다.
+      const sortRows = (rows) => (Array.isArray(rows) && rows.length > 1
+        ? [...rows].sort((a, b) => stableText(a).localeCompare(stableText(b))) : rows);
+      if (out.demolition && typeof out.demolition === 'object') {
+        out.demolition = { ...out.demolition, items: sortRows(out.demolition.items) };
+      }
+      if (out.design && typeof out.design === 'object') {
+        out.design = { ...out.design, details: sortRows(out.design.details) };
       }
       return out;
     });
@@ -105,14 +116,18 @@ export function detectExternalChange(rawValue, currentState) {
 
 export function storageUsage(state, limitChars = 5_000_000) {
   // 라운드792: 순환 참조·BigInt에서 용량 계산이 throw해 화면이 죽었다.
+  // 라운드812: 공유 참조(같은 객체를 두 현장이 참조)를 순환으로 오인해
+  // 용량을 적게 셌다 — 조상 경로에 있는 객체만 순환으로 접는다.
+  if (!Number.isFinite(limitChars) || limitChars <= 0) limitChars = 5_000_000;
   let chars;
   try {
-    const seen = new WeakSet();
-    chars = JSON.stringify(state || {}, (k, v) => {
+    const stack = [];
+    chars = JSON.stringify(state || {}, function replacer(k, v) {
       if (typeof v === 'bigint') return String(v);
       if (v && typeof v === 'object') {
-        if (seen.has(v)) return null;
-        seen.add(v);
+        while (stack.length && stack[stack.length - 1] !== this) stack.pop();
+        if (stack.includes(v)) return null;
+        stack.push(v);
       }
       return v;
     }).length;
