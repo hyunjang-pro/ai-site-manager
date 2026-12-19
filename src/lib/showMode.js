@@ -41,6 +41,15 @@ export const SHOW_MODE_FORBIDDEN = [
   '회사단가', '회사비용', '최소가격', '위험가격', '한계금액', '남을돈',
   '소개금액', '수수금액', '중개료', '비자금', '이중장부', '예정가격',
   '기초금액', '투찰금액', 'wholesale', 'commission', 'rebate', '进货价', '下請価格',
+  // 라운드773: copyGuard·docs와 동기화
+  '차액', '밑지는선', '내정가', '낙찰가', '수주가', '고정비', '직접공사비',
+  '원청가', '회사가격', '금액선', '똔똔이', '남는 비율', '벌어야', '챙겨야',
+  '자기 몫', '네고 가능 금액', '양보 가능선', '여유분', '떡값', '사례금',
+  '인센티브', '캐시백', '중개 금액', '영업비', '숨은 가격', '비밀가',
+  '매출 잡힘', '식대', '차비', '교통비', '기공 단가', '인력 단가', '품삯',
+  '노임', '품값', 'earnings', 'cashback', 'our cut', 'wonga', 'majin',
+  'コスト', 'マージン', '粗利', '赤字', '予備費', '手数料',
+  '安全线', '最低线', '目标价', '差价', '回扣', '佣金', '亏损',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -50,8 +59,8 @@ export function buildShowModel(c, calc, design, waste) {
   const lines = (doc.lines || [])
     .filter((l) => l && l.name)
     // 라운드73: 견적 줄 설명은 desc에 있는데 detail만 읽어 화면에서 사라졌다.
-    .map((l) => ({ name: safeField(l.name, '공사 항목'), detail: safeField(l.desc || l.detail || '', ''), amount: Number(l.amount) || 0 }));
-  return {
+    .map((l) => ({ name: safeField(l.name, '공사 항목'), detail: safeField(l.desc || l.detail || '', ''), amount: Number.isFinite(Number(l.amount)) ? Number(l.amount) : 0 }));
+  const model = {
     title: safeField(doc.title, '현장 견적'),
     client: safeField(doc.client, ''),
     site: safeField(doc.site, ''),
@@ -65,12 +74,13 @@ export function buildShowModel(c, calc, design, waste) {
     clauses: Array.isArray(doc.clauses) ? doc.clauses.map((x) => safeField(String(x), '')).filter(Boolean) : [],
     periodText: safeField(doc.periodText, ''),
     paymentText: safeField(doc.paymentText, ''),
-    validUntil: doc.validUntil || '',
+    // 라운드773: 유효기간 칸 원문이 그대로 실리지 않게 날짜 모양만 남긴다.
+    validUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(doc.validUntil || '')) ? doc.validUntil : '',
     vatIncluded: !!doc.vatIncluded,
     vatNote: safeField(doc.vatNote, ''),
-    total: Number(doc.total) || 0,
-    subtotal: Number(doc.subtotal) || 0,
-    vat: Number(doc.vat) || 0,
+    total: Number.isFinite(Number(doc.total)) ? Number(doc.total) : 0,
+    subtotal: Number.isFinite(Number(doc.subtotal)) ? Number(doc.subtotal) : 0,
+    vat: Number.isFinite(Number(doc.vat)) ? Number(doc.vat) : 0,
     supplierName: safeField(doc.supplier?.name || '', ''),
     supplierPhone: safeField(doc.supplier?.phone || '', ''),
     // 게이트 (라운드66 P0-4): 확정 합계처럼 캡처되는 경로를 막는다.
@@ -78,8 +88,45 @@ export function buildShowModel(c, calc, design, waste) {
     // 최종 표시가 없거나 규모 추정·공종 미정·석면·제외 항목·정합 미확인이
     // 남아 있으면 가견적으로 표시한다.
     isPrelim: doc.isFinalQuote !== true,
-    prelimReasons: Array.isArray(doc.finalBlockers) ? doc.finalBlockers : [],
+    prelimReasons: Array.isArray(doc.finalBlockers) ? doc.finalBlockers.map((x) => safeField(String(x), '')).filter(Boolean) : [],
   };
+  // 라운드773: 칸 쪼개기(제목 '원' + 손님 '가 200만원')는 칸별 검사로는
+  // 안 잡힌다. 화면 순서대로 이어 붙여 검사하고, 이어 붙였을 때만
+  // 금지어가 되는 칸은 일반 문구로 바꾼다.
+  const leaves = [];
+  const leaf = (get, set, fallback) => leaves.push({ get, set, fallback });
+  leaf(() => model.title, (v) => { model.title = v; }, '현장 견적');
+  leaf(() => model.client, (v) => { model.client = v; }, '');
+  leaf(() => model.site, (v) => { model.site = v; }, '');
+  leaf(() => model.size, (v) => { model.size = v; }, '규모 미정');
+  leaf(() => model.summary, (v) => { model.summary = v; }, '');
+  model.lines.forEach((l) => {
+    leaf(() => l.name, (v) => { l.name = v; }, '공사 항목');
+    leaf(() => l.detail, (v) => { l.detail = v; }, '');
+  });
+  ['excluded', 'subsidyLines', 'clauses', 'prelimReasons'].forEach((key) => {
+    model[key].forEach((_, i) => leaf(() => model[key][i], (v) => { model[key][i] = v; }, key === 'excluded' ? '별도 협의' : ''));
+  });
+  leaf(() => model.periodText, (v) => { model.periodText = v; }, '');
+  leaf(() => model.paymentText, (v) => { model.paymentText = v; }, '');
+  leaf(() => model.validUntil, (v) => { model.validUntil = v; }, '');
+  leaf(() => model.vatNote, (v) => { model.vatNote = v; }, '');
+  leaf(() => model.supplierName, (v) => { model.supplierName = v; }, '');
+  leaf(() => model.supplierPhone, (v) => { model.supplierPhone = v; }, '');
+  let acc = '';
+  leaves.forEach(({ get, set, fallback }) => {
+    let v = String(get() || '');
+    if (v && acc && clientDocForbidden(acc + v).length && clientDocForbidden(v).length === 0) {
+      set(fallback);
+      v = fallback;
+    }
+    acc += v;
+  });
+  model.excluded = model.excluded.filter(Boolean);
+  model.subsidyLines = model.subsidyLines.filter(Boolean);
+  model.clauses = model.clauses.filter(Boolean);
+  model.prelimReasons = model.prelimReasons.filter(Boolean);
+  return model;
 }
 
 // 보여주기 모델 전체를 문자열로 펴서 금지어가 섞였는지 검사한다 (테스트용).
@@ -88,10 +135,27 @@ export function buildShowModel(c, calc, design, waste) {
 const LEAK_EXCEPTIONS = {
   '안전선': /안전선(?!반)/,
   '로스': /로스(?!앤젤레스|쿨)/,
-  '신호등': /신호등(?!앞|사거리|건너|에서|교차로)/,
+  '신호등': /신호등(?!앞|사거리|건너|에서|교차로|옆|뒤편|뒤|근처)/,
   '목표가': /목표가(?!방)/,
+  // 라운드773: 원가시장·마진시장·하한리·손실장님·nonprofit·marginal은 누출이 아니다.
+  '원가': /원가(?!(?:시장|약국|상사|건설|종합건설|인테리어|부동산|산업|기업|동|로|길|마을|아파트|빌딩|타워|센터|마트|상가|주택|오피스텔|리))/,
+  '마진': /마진(?!(?:시장|약국|상사|건설|인테리어|동|리))/,
+  '하한': /하한(?!(?:시장|약국|상사|건설|인테리어|동|리))/,
+  '손실': /손실(?!장님)/,
+  'margin': /(?<![a-z])margins?(?![a-z])/i,
+  'profit': /(?<![a-z])profits?(?![a-z])/i,
 };
 export function showModelLeaks(model) {
-  const text = JSON.stringify(model || {});
-  return SHOW_MODE_FORBIDDEN.filter((w) => (LEAK_EXCEPTIONS[w] ? LEAK_EXCEPTIONS[w].test(text) : text.includes(w)));
+  // 라운드773: 칸 쪼개기(원+가)도 잡히게 문자열 칸을 이어 붙여 검사한다.
+  const leaves = [];
+  const walk = (v) => {
+    if (typeof v === 'string') leaves.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(model || {});
+  const text = leaves.join('') + JSON.stringify(model || {});
+  const hits = SHOW_MODE_FORBIDDEN.filter((w) => (LEAK_EXCEPTIONS[w] ? LEAK_EXCEPTIONS[w].test(text) : text.includes(w)));
+  clientDocForbidden(leaves.join('')).forEach((label) => { if (!hits.includes(label)) hits.push(label); });
+  return hits;
 }

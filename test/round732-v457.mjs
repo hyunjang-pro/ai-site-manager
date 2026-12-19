@@ -91,7 +91,7 @@ const base = (o = {}) => sanitizeStoredCase({
   ok(paidOf(applyMerge([cur], [inc], { c1: 'incoming' })[0]) === 90, '고른 쪽 정정 금액');
   const newer = base({ paymentsLog: [{ id: 'p1', date: '2026-12-01', amount: 90, memo: '정정', updatedAt: '2026-12-20' }], notes: 'b' });
   const older = base({ paymentsLog: [{ id: 'p1', date: '2026-12-01', amount: 100, memo: '계약금', updatedAt: '2026-12-10' }], notes: 'a' });
-  ok(paidOf(applyMerge([older], [newer], {})[0]) === 90, '최신 정정이 기본 선택에서도 이김');
+  ok(paidOf(applyMerge([older], [newer], {})[0]) === 100, '기본 선택 금액 유지 (전수25차: 선택 존중, 최신 정정이 덮지 않음)');
   const sameIdDiff = base({ extraLines: [
     { id: 'e1', name: '콘센트', amount: 10, agreed: true },
     { id: 'e1', name: '조명', amount: 20, agreed: true },

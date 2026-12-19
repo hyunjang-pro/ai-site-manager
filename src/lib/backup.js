@@ -27,7 +27,9 @@ const SECRET_KEYS = new Set(['apiKey', 'geminiKey', 'account', 'bizNo', 'pin', '
 // pinCode)이 정확 일치 검사를 빠져나가 백업에 실렸다. 정규화한 이름으로 패턴 판정한다.
 function isSecretKey(k) {
   if (SECRET_KEYS.has(k)) return true;
-  const n = String(k).toLowerCase().replace(/[_-]/g, '');
+  // 라운드772: api.key·pass word·인증 키·비밀 번호처럼 구분자·공백이 낀
+  // 키 이름이 정규화를 빠져나갔다 — 영숫자·한글만 남기고 본다.
+  const n = String(k).toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
   // 라운드664: apiKeyValue·credential·privateKey·accountNumber·juminNo 같은
   // 변형이 접미사 검사를 빠져나가 백업에 실렸다 — 포함 기준으로 넓힌다.
   // 라운드691: 한국어 키(계좌번호·사업자번호·주민번호·비밀번호·인증키)와
@@ -35,8 +37,9 @@ function isSecretKey(k) {
   // 빠져나가 백업에 실렸다.
   // 라운드723: 사업자등록번호·개인키·api키·보안카드번호와 authCode·passcode·
   // acctNumber·businessRegNumber·corpRegNo·encryptionKey 등이 빠져나갔다.
-  if (/(계좌|사업자|주민|비밀번호|인증키|비밀키|개인키|보안카드|인증번호|공동인증서|api키)/i.test(String(k))) return true;
-  if (/(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|passcode|secret|credential|privatekey|encryptionkey|masterkey|pincode|pinnumber|account|bankbook|bankno|acct|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|jumin|authkey|authcode|accesskey|sessionid|cookie|bearer|verificationcode|smscode|otpcode)/.test(n)) return true;
+  if (/(계좌|사업자|주민|비밀번호|인증키|비밀키|개인키|보안카드|인증번호|공동인증서|api키|여권)/i.test(n)) return true;
+  // 라운드772: cardNumber·creditCard·cvv·iban·passportNo가 빠져나갔다.
+  if (/(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|passcode|secret|credential|privatekey|encryptionkey|masterkey|pincode|pinnumber|account|bankbook|bankno|acct|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|jumin|authkey|authcode|accesskey|sessionid|cookie|bearer|verificationcode|smscode|otpcode|cardnumber|cardno|creditcard|cvv|cvc|iban|passport)/.test(n)) return true;
   // pin·pwd·jwt·rrn·otp 같은 짧은 이름은 토큰 단위로만 본다 —
   // 'shipping'의 pin 부분일치 오탐 방지 (라운드723).
   const tokens = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -54,8 +57,13 @@ function isSecretKey(k) {
 const REDACTED = '[백업에서 지움]';
 export function redactSecretsInText(text) {
   if (typeof text !== 'string' || !text) return text;
-  if (text.startsWith('data:')) return text; // 사진 본문 — 패턴 오탐 방지
-  let s = text;
+  // 라운드772: 'data:text/plain,계좌번호 …'처럼 data: 접두만 붙이면 가림을
+  // 통째로 우회했다 — 실제 사진 등 base64 본문만 면제한다.
+  if (/^data:[^,]*;base64,/i.test(text)) return text; // 사진 본문 — 패턴 오탐 방지
+  // 라운드772: 제로폭 문자를 키 중간에 끼우면(AIza\u200bSy…) 패턴이 안 맞았다.
+  // 지운 사본으로 판정하고, 비밀값이 없을 때만 원문을 그대로 돌려준다.
+  const original = text;
+  let s = text.replace(/[\u200B-\u200D\uFEFF]/g, '');
   // 알려진 키 형태
   s = s.replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, REDACTED)
     .replace(/\bsk-(?:proj-)?[0-9A-Za-z_-]{16,}\b/g, REDACTED)
@@ -63,26 +71,35 @@ export function redactSecretsInText(text) {
     .replace(/\bgithub_pat_[0-9A-Za-z_]{20,}\b/g, REDACTED)
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, REDACTED)
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, REDACTED)
-    .replace(/\bBearer\s+[0-9A-Za-z._-]{10,}/gi, `Bearer ${REDACTED}`);
+    .replace(/\bBearer\s+[0-9A-Za-z._-]{10,}/gi, `Bearer ${REDACTED}`)
+    // 라운드772: URL 쿼리(?api_key=…)에 실린 키가 그대로 나갔다.
+    .replace(/([?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|auth|key)=)[^\s&#]+/gi,
+      `$1${REDACTED}`);
   // 번호 형태 자체가 비밀인 것
   // 라운드762: 공백으로 띄어 쓴 카드·사업자 번호와 전각 숫자가 그대로 나갔다.
-  s = s.replace(/\b\d{6}-[1-4]\d{6}\b/g, REDACTED) // 주민등록번호 형태
-    .replace(/\b\d{3}[- ]\d{2}[- ]\d{5}\b/g, REDACTED) // 사업자등록번호 형태
-    .replace(/\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b/g, REDACTED) // 카드번호 형태
-    .replace(/[０-９]{4}[- ][０-９]{4}[- ][０-９]{4}[- ][０-９]{4}/g, REDACTED);
+  // 라운드772: 점으로 구분한 카드(1234.5678.…)·사업자(123.45.67890) 번호도 나갔다.
+  s = s.replace(/\b\d{6}[-.][1-4]\d{6}\b/g, REDACTED) // 주민등록번호 형태
+    .replace(/\b\d{3}[-. ]\d{2}[-. ]\d{5}\b/g, REDACTED) // 사업자등록번호 형태
+    .replace(/\b\d{4}[-. ]\d{4}[-. ]\d{4}[-. ]\d{4}\b/g, REDACTED) // 카드번호 형태
+    .replace(/[０-９]{4}[-. ][０-９]{4}[-. ][０-９]{4}[-. ][０-９]{4}/g, REDACTED);
   // 표지 + 숫자값 (계좌·사업자·주민·카드·보안카드·인증번호) — 공백 그룹 포함
-  s = s.replace(/(계좌(?:번호)?|입금\s*계좌|통장(?:번호)?|사업자(?:등록)?번호|주민(?:등록)?번호|카드(?:번호)?|보안카드(?:번호)?|인증번호|공동인증서)\s*(?:은|는|이|가|:|：|=)?\s*(?:[\d０-９]{2,6}[- ][\d０-９]{2,6}(?:[- ][\d０-９]{2,6}){0,3}|[\d０-９][\d０-９-]{3,}[\d０-９])/g,
-    (m, label) => `${label} ${REDACTED}`);
+  // 라운드772: 표지와 번호 사이에 은행명(국민은행·국민)이 끼거나 표지 자체를
+  // 띄어 쓰면(계 좌 번 호) 빠져나갔다. 표지는 글자 사이 공백을 허용하고,
+  // 은행명 한 토막은 건너뛴 뒤 번호를 가린다.
+  const labelRe = /(계\s*좌\s*(?:번\s*호)?|입\s*금\s*계\s*좌|통\s*장\s*(?:번\s*호)?|사\s*업\s*자\s*(?:등\s*록)?\s*번\s*호|주\s*민\s*(?:등\s*록)?\s*번\s*호|카\s*드\s*(?:번\s*호)?|보\s*안\s*카\s*드\s*(?:번\s*호)?|인\s*증\s*번\s*호|공\s*동\s*인\s*증\s*서|여\s*권\s*(?:번\s*호)?)/;
+  s = s.replace(new RegExp(`${labelRe.source}\\s*(?:은|는|이|가|:|：|=)?\\s*(?:[가-힣]{2,10}(?:은행|뱅크)?\\s+)?(?:[\\d０-９]{2,6}[-. ][\\d０-９]{2,6}(?:[-. ][\\d０-９]{2,6}){0,3}|[\\d０-９][\\d０-９-.]{3,}[\\d０-９])`, 'g'),
+    (m, label) => `${label.replace(/\s+/g, '')} ${REDACTED}`);
   // 표지 + 토큰값 (비밀번호·키·토큰) — '비밀번호는 안 적음' 같은 한국어
   // 서술은 값이 아니므로 가리지 않는다.
-  s = s.replace(/(비밀번호|비번|패스워드|password|passwd|passcode|api\s*key|api키|인증키|개인키|비밀키|토큰|token|secret|otp)\s*(?:은|는|이|가|:|：|=)?\s*([^\s,;)\]]+)/gi,
+  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|pass\s*word|passwd|passcode|api[\s._-]*key|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|토큰|token|secret|otp)\s*(?:은|는|이|가|:|：|=)?\s*([^\s,;)\]]+)/gi,
     (m, label, value) => {
       const v = String(value).replace(/[.!?]+$/, '');
       if (!v || v === REDACTED || /^[가-힣]+$/.test(v)) return m;
       if (!/\d/.test(v) && v.length < 6) return m;
-      return `${label} ${REDACTED}`;
+      return `${label.replace(/\s+/g, '')} ${REDACTED}`;
     });
-  return s;
+  // 제로폭만 있고 비밀값이 없으면 원문 그대로 (검사 오탐 방지)
+  return s === original.replace(/[\u200B-\u200D\uFEFF]/g, '') ? original : s;
 }
 const hasSecretText = (text) => typeof text === 'string' && redactSecretsInText(text) !== text;
 
@@ -105,7 +122,8 @@ function stripSecrets(value, depth = 0, path = new Set()) {
   } else {
     out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (isSecretKey(k) || DANGEROUS_KEYS.has(k)) continue;
+      // 라운드772: 키 이름 자체가 비밀값(AIza…를 키로 쓴 경우)이면 항목째 뺀다.
+      if (isSecretKey(k) || DANGEROUS_KEYS.has(k) || hasSecretText(k)) continue;
       out[k.normalize('NFC')] = stripSecrets(v, depth + 1, path);
     }
   }
@@ -136,6 +154,17 @@ export function buildBackup(state, supplier = {}) {
 export const BACKUP_PLAINTEXT_WARNING =
   '이 파일에는 암호가 없습니다. 손님 이름·전화번호·주소와 현장 금액이 그대로 들어 있으니, 카톡·메일로 다른 사람에게 보내지 마세요. AI 키·입금 계좌·사업자번호는 파일에 넣지 않았습니다.';
 
+const hasSecretValue = (v, depth = 0, path = new Set()) => {
+  if (typeof v === 'string') return v.trim() !== '';
+  if (typeof v === 'number') return Number.isFinite(v) && v !== 0;
+  if (typeof v === 'bigint') return v !== 0n;
+  if (!v || typeof v !== 'object' || depth > MAX_DEPTH || path.has(v)) return false;
+  path.add(v);
+  const found = (Array.isArray(v) ? v : Object.values(v)).some((x) => hasSecretValue(x, depth + 1, path));
+  path.delete(v);
+  return found;
+};
+
 export function backupHasSecrets(backup) {
   // 라운드723: 제거(stripSecrets)와 검사가 어긋나면 새 변형이 검사를 통과해
   // 나간다 — 같은 isSecretKey 판정으로 재귀 검사한다. 숫자 값 비밀(pin 123)도
@@ -155,7 +184,10 @@ export function backupHasSecrets(backup) {
     seen.add(value);
     if (Array.isArray(value)) { stack.push(...value); continue; }
     for (const [k, v] of Object.entries(value)) {
-      if (isSecretKey(k) && ((typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v) && v !== 0) || (typeof v === 'bigint' && v !== 0n))) return true;
+      if (!isSecretKey(k) && hasSecretText(k)) return true; // 라운드772 키 이름 자체가 비밀값 (secretsExcluded 같은 이름 오탐 제외)
+      // 라운드772: pin:[1234]처럼 배열·객체에 감싼 비밀값이 검사를 빠져나갔다.
+      // 단 backupMeta.secretsExcluded(뺀 항목 이름 목록)는 값이 아니다.
+      if (isSecretKey(k) && k !== 'secretsExcluded' && hasSecretValue(v)) return true;
       stack.push(v);
     }
   }
@@ -257,4 +289,15 @@ export function sanitizeDeletedCases(raw) {
     .sort((a, b) => (deletedTsOf(a.at) ?? Infinity) - (deletedTsOf(b.at) ?? Infinity))
     .slice(-DELETED_CASES_CAP));
   return out.filter((x) => keep.has(x));
+}
+
+// 라운드772: 병합 핸들러가 [...이전, ...새것]에서 첫 등장만 남기고 뒤에서
+// 자르면, 다시 지운 현장(cX)과 새 삭제가 상한 절단으로 함께 잊혀 지운
+// 현장이 되살아났다. 병합은 이 함수로 한다 — 재삭제는 최신 날짜로 갱신돼
+// 뒤로 가고, 살아 있는 현장은 삭제 기록에서 빠진다.
+// (App.jsx·SettingsModal의 인라인 식을 이걸로 바꿔야 실제 화면에 닿는다.)
+export function mergeDeletedCases(previous, incoming, aliveIds) {
+  const alive = new Set([...(aliveIds || [])].map((id) => canonId(id)).filter(Boolean));
+  const rows = [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(incoming) ? incoming : [])];
+  return sanitizeDeletedCases(rows).filter((x) => !alive.has(x.id));
 }

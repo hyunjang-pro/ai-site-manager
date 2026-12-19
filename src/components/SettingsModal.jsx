@@ -8,7 +8,7 @@ import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../li
 import { getSupplier, saveSupplier, validateSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare, normalizeAgencyFeeRate } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
-import { buildBackup, supplierFromBackup, sanitizeImportedSettings, sanitizeDeletedCases, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
+import { buildBackup, supplierFromBackup, sanitizeImportedSettings, sanitizeDeletedCases, mergeDeletedCases, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, splitRateGuidePending, RATE_SAMPLE_CASES, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
@@ -696,9 +696,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
               setState((prev) => ({
                 ...prev,
                 cases: mergedCases,
-                deletedCases: [...(prev.deletedCases || []), ...(parsed.deletedCases || [])]
-                  .filter((x, i, arr) => x?.id && !alive.has(x.id) && arr.findIndex((y) => y.id === x.id) === i)
-                  .slice(-2000),
+                deletedCases: mergeDeletedCases(prev.deletedCases, parsed.deletedCases, alive),
               }));
               setPendingImport(null);
               showToast?.('두 폰 장부를 합쳤습니다');

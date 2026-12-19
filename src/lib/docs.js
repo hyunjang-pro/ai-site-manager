@@ -39,7 +39,7 @@ function shortMemo(text, max = 44) {
 // 내부금액·BEP·kickback·原가·원價 포함. '바닥 공사'·'최저가'는 막지 않는다.
 // 라운드763: copyGuard 새 내부말(납품금액·사내단가·예정가격 등) 동기화 +
 // 안전선반·손해보험·로스앤젤레스·신호등 앞·양중기·본전시장·Costco 오탐 예외.
-const INTERNAL_NAME = /원가|마진|손익|본전(?!시장)|마지노|바닥가|바닥금액|최저선|최저금액|최소선|안전금액|방어(?:선)|위험선|순익|순이익|이익|수익|업체몫|우리몫|내몫|남는돈|남은돈|남길금액|챙길돈|떼는금액|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당(?!백)|양중(?!기|장비)|하한|안전선(?!반)|버퍼|목표가(?!방)|목표금액|최소금액|적자|손해(?!보험)|손실|신호등(?!앞|사거리|건너|에서|교차로)|남는금액|안전빵|미분류|로스(?!앤젤레스|쿨)|차익|뒷돈|꿀꺽|착복|도급가|도급단가|매입가|매입단가|하도급|구매단가|실행가|실행예산|직접비|변동비|투입비|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|킥백|margin|profit|costprice|cost(?![a-z])|bep|kickback|breakeven|原價|原価|原가|원價|損益|투입금액|실행금액|실행비|외주비|외주금액|업체단가|협력사단가|거래처단가|납품단가|매입금액|매입비|구매금액|최저단가|최소단가|바닥단가|방어단가|안전가격|위험금액|최소한도|양보선|협상선|절대선|남을금액|챙길금액|사장몫|회사몫|순수입|순소득|흑자|결손|채산|판관비|제경비|직접노무비|직접재료비|간접노무비|간접재료비|순공사비|floorprice|targetprice|minimumprice|ebitda|cogs|costing|buffer|成本|利润|收益|底价|毛利|도매가|납품가|공급단가|출고가|공장도가|대리점가|외주가격|하청가격|도급가격|업체금액|업체가격|업체비용|협력사금액|협력업체금액|거래처금액|구매비용|구매가격|매입가격|투입단가|투입가격|내부기준|내부가격|내부비용|네고선|네고한도|할인선|할인한도|양보금액|양보한도|타협선|타협금액|사수선|사수금액|한계선|한계가격|레드라인|redline|이득금|잉여금|잉여금액|뒷장부|이중계약|다운계약|업계약|현금가|현금가격|costbasis|costbreakdown|unitcost|totalcost|pnl|原价|批发价|进价|仕入|卸値|납품금액|도매금액|도매단가|출고금액|출고단가|공장도금액|대리점금액|대리점단가|수입가(?!전)|수입금액|수입단가|구매액|출하가|출하금액|본사가격|본사금액|본사단가|총판가|총판금액|총판단가|내부할인|사내단가|사내가격|사내금액|사내비용|사내기준|사내할인|회사단가|회사비용|최소가격|위험가격|한계금액|남을돈|떨어지는돈|소개금액|수수금액|중개료|중개비|비자금|이중장부|예정가격|기초금액|투찰가|투찰금액|투찰가격|wholesale|bottomline|commission|rebate|referralfee|purchaseprice|supplierprice|vendorprice|subcontractprice|subcontractorprice|internalprice|minprice|safefloor|safetyfloor|defenseprice|costofgoods|进货价|采购价|供货价|出厂价|内部价|納入価格|下請価格|元請価格/i;
+const INTERNAL_NAME = /원가|마진|손익|본전(?!시장)|마지노|바닥가|바닥금액|최저선|최저금액|최소선|안전금액|방어(?:선)|위험선|순익|순이익|이익(?!훈(?:님|씨|고객|가|는|도|와|의|$))|수익(?!재(?:님|씨|고객|가|는|도|와|의|$))|이윤(?!아(?:님|씨|고객|가|는|도|와|의|$))|업체몫|우리몫|내몫|남는돈|남은돈|남길금액|챙길돈|떼는금액|예비비|예비|식비|연인원|내부|교통비|수수료|소개료|소개비|알선|리베이트|커미션|일당(?!백)|양중(?!기|장비)|하한|안전선(?!반)|버퍼|목표가(?!방)|목표금액|최소금액|적자|손해(?!보험)|손실(?!장님)|신호등(?!앞|사거리|건너|에서|교차로|옆|뒤편|뒤|근처)|남는금액|안전빵|미분류|로스(?!앤젤레스|쿨)|차익|뒷돈|꿀꺽|착복|도급가|도급단가|매입가|매입단가|하도급|구매단가|실행가|실행예산|직접비|변동비|투입비|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|킥백|(?<![a-z])margins?(?![a-z])|(?<![a-z])profits?(?![a-z])|costprice|cost(?![a-z])|bep|kickback|breakeven|原價|原価|原가|원價|損益|투입금액|실행금액|실행비|외주비|외주금액|업체단가|협력사단가|거래처단가|납품단가|매입금액|매입비|구매금액|최저단가|최소단가|바닥단가|방어단가|안전가격|위험금액|최소한도|양보선|협상선|절대선|남을금액|챙길금액|사장몫|회사몫|순수입|순소득|흑자|결손|채산|판관비|제경비|직접노무비|직접재료비|간접노무비|간접재료비|순공사비|floorprice|targetprice|minimumprice|ebitda|cogs|costing|buffer|成本|利润|收益|底价|毛利|도매가|납품가|공급단가|출고가|공장도가|대리점가|외주가격|하청가격|도급가격|업체금액|업체가격|업체비용|협력사금액|협력업체금액|거래처금액|구매비용|구매가격|매입가격|투입단가|투입가격|내부기준|내부가격|내부비용|네고선|네고한도|할인선|할인한도|양보금액|양보한도|타협선|타협금액|사수선|사수금액|한계선|한계가격|레드라인|redline|이득금|잉여금|잉여금액|뒷장부|이중계약|다운계약|업계약|현금가|현금가격|costbasis|costbreakdown|unitcost|totalcost|pnl|原价|批发价|进价|仕入|卸値|납품금액|도매금액|도매단가|출고금액|출고단가|공장도금액|대리점금액|대리점단가|수입가(?!전)|수입금액|수입단가|구매액|출하가|출하금액|본사가격|본사금액|본사단가|총판가|총판금액|총판단가|내부할인|사내단가|사내가격|사내금액|사내비용|사내기준|사내할인|회사단가|회사비용|최소가격|위험가격|한계금액|남을돈|떨어지는돈|소개금액|수수금액|중개료|중개비|비자금|이중장부|예정가격|기초금액|투찰가|투찰금액|투찰가격|wholesale|bottomline|commission|rebate|referralfee|purchaseprice|supplierprice|vendorprice|subcontractprice|subcontractorprice|internalprice|minprice|safefloor|safetyfloor|defenseprice|costofgoods|进货价|采购价|供货价|出厂价|内部价|納入価格|下請価格|元請価格|차액|밑지는선|내정가|낙찰가|수주가|고정비|직접공사비|원청가|회사가격|회사금액|금액선|똔똔|남는비율|벌어야|챙겨야|자기몫|네고가능금액|양보가능선|여유분|쿠션금액|잡비넣|현장관리비|떡값|사례금|인센티브|캐시백|중개금액|영업비|숨은가격|비밀가|매출잡|식대|차비|기공단가|인력단가|품삯|노임|품값|earnings|cashback|ourcut|wonga|majin|コスト|マージン|粗利|赤字|予備費|手数料|安全线|最低线|目标价|差价|回扣|佣金|亏损/i;
 // 라운드701: '원12가'·'원ㄱ가'처럼 숫자·자모·구두점을 끼운 이름도 내부말로 본다.
 // 라운드722: 'mar1gin' 숫자 끼우기(숫자 제거로 margin)·키릴 동형문자(mаrgin)도 본다.
 const CYRILLIC_NAME = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'м': 'm', 'А': 'A', 'Е': 'E', 'О': 'O', 'Р': 'P', 'С': 'C', 'Х': 'X', 'У': 'Y', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S', 'М': 'M' };
@@ -65,6 +65,68 @@ const bizNameOf = (c, fallback = '') => {
   const sup = getSupplier();
   return safeText(sup.name, '') || safeText(c?.businessName, '') || fallback;
 };
+
+// 라운드773: 규모·식별·하한·금액 판정은 플래그 하나만 믿지 않는다.
+// 케이스(c)와 계산(calc) 어느 쪽에 미정 표시가 있어도, 서로 어긋나도
+// 확정·발송을 막는 fail-closed 판정을 한곳에 둔다.
+const flagOn = (v) => v !== undefined && v !== null && v !== false && v !== 0 && v !== '';
+const sizeBlocked = (c, calc) => flagOn(calc?.sizeUnknown) || flagOn(calc?.sizeUnconfirmed)
+  || flagOn(calc?.sizeEstimated) || flagOn(c?.sizeUnknown) || flagOn(c?.sizeUnconfirmed)
+  || flagOn(c?.sizeEstimated);
+const sizeEmpty = (c) => {
+  const v = c?.sizeValue;
+  const num = typeof v === 'number' ? v : parseFloat(String(v ?? '').trim());
+  const unit = String(c?.sizeUnit || '').trim();
+  return !(Number.isFinite(num) && num > 0) || !unit || unit === '모름' || unit === '미정';
+};
+const identifyMissingOf = (calc) => {
+  const m = calc?.identifyMissing;
+  if (Array.isArray(m)) return m.filter((x) => x !== undefined && x !== null && String(x).trim() !== '');
+  if (typeof m === 'string') return m.trim() ? [m] : [];
+  if (m && typeof m === 'object') return Object.keys(m).filter((k) => m[k]);
+  return m ? [m] : [];
+};
+const identifyInconsistent = (calc) => calc?.identifyComplete === true && identifyMissingOf(calc).length > 0;
+const floorInconsistent = (calc) => {
+  const price = Number(calc?.clientPrice);
+  if (!(price > 0) || !Number.isFinite(price)) return false;
+  const floor = Number(calc?.effectiveFloorPrice ?? calc?.floorPrice);
+  if (!Number.isFinite(floor) || floor <= 0) return true;
+  return calc?.belowFloor !== (price < floor);
+};
+const amountMismatch = (c, calc) => {
+  const price = Number(calc?.clientPrice);
+  const final = Number(calc?.finalPrice);
+  if (!Number.isFinite(price) || !Number.isFinite(final)) return true;
+  if (calc?.vatAmount !== undefined && calc?.vatAmount !== null) {
+    const vat = Number(calc.vatAmount);
+    if (!Number.isFinite(vat)) return true;
+    const expectedVat = c?.includeVat === true ? Math.round(price * 0.1) : 0;
+    if (Math.abs(vat - expectedVat) > 1) return true;
+    if (Math.abs(final - (price + vat)) > 1) return true;
+  } else if (c?.includeVat === true && Math.abs(final - Math.round(price * 1.1)) > 1) {
+    return true;
+  }
+  const pay = calc?.payments;
+  if (pay && typeof pay === 'object') {
+    const amounts = ['deposit', 'mid', 'balance'].map((k) => pay[k]?.amount);
+    if (amounts.every((a) => a !== undefined && a !== null)) {
+      const nums = amounts.map(Number);
+      if (!nums.every(Number.isFinite)) return true;
+      const sum = nums.reduce((a, b) => a + b, 0);
+      if (sum > 0 && Math.abs(sum - final) > 1) return true;
+    }
+  }
+  return false;
+};
+const workDaysInvalid = (c) => {
+  const v = c?.workDays;
+  if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return false;
+  if (typeof v !== 'number' && !(typeof v === 'string' && /^\d+(?:\.\d+)?$/.test(v.trim()))) return true;
+  const n = Number(v);
+  return !(Number.isFinite(n) && n > 0 && n <= 365);
+};
+const finiteOr0 = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 export function clientSafeTitle(c) {
   let t = String(c?.title || '').trim();
   if (!t || internalNameHit(t)) return '현장';
@@ -195,8 +257,9 @@ const CLIENT_COST_GROUPS = [
 
 export function allocateClientLines(trade, calc, c) {
   const agreedExtras = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.isExtraLine && i.agreed && !i.excluded);
-  const extraDelta = agreedExtras.reduce((sum, i) => sum + (Number(i.clientDelta) || 0), 0);
-  const price = Math.max(0, Math.round(calc?.clientPrice || 0) - extraDelta);
+  const extraDelta = agreedExtras.reduce((sum, i) => sum + finiteOr0(i.clientDelta), 0);
+  // 라운드773: Infinity 금액이 줄 금액으로 그대로 나가지 않게 한다.
+  const price = Math.max(0, Math.round(finiteOr0(calc?.clientPrice)) - extraDelta);
   const items = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && !i.excluded && !i.conditional && !i.isExtraLine && Number.isFinite(Number(i.amount)) && Number(i.amount) !== 0);
   // 공고는 설계내역서 확인 전 — 항목을 나눠 쓰면 엉뚱한 비중이 생긴다
   // 합의한 추가 작업 줄 — 이름에 내부 말이 있어도 줄을 버리지 않는다(버리면 줄합이 손님 가격와 어긋난다).
@@ -204,7 +267,7 @@ export function allocateClientLines(trade, calc, c) {
   const extraClientLines = agreedExtras.map((i) => {
     let name = String(i.clientName || i.name || '추가 작업');
     if (internalNameHit(name) || /석면|최소(반영|출동|공사)/.test(name.replace(/\s+/g, ''))) name = '추가 작업';
-    const amount = Math.round(Number(i.clientDelta) || 0);
+    const amount = Math.round(finiteOr0(i.clientDelta));
     return { id: i.id, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount, qty: 1, unit: '식', unitPrice: amount };
   });
   if (calc?.isBid) {
@@ -296,7 +359,7 @@ export function allocateClientLines(trade, calc, c) {
   }
   allocated.push(...extraClientLines);
   // 줄합 = 손님 가격 불변식 — 어떤 경로로든 어긋나면 가장 큰 줄에서 맞춘다
-  const target = Math.round(Number(calc?.clientPrice) || 0);
+  const target = Math.round(finiteOr0(calc?.clientPrice));
   const diff = target - allocated.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
   if (diff !== 0 && allocated.length) {
     const big = allocated.reduce((a, l) => (Math.abs(l.amount) > Math.abs(a.amount) ? l : a), allocated[0]);
@@ -345,14 +408,14 @@ const PROCESS_PATTERNS = [
 ];
 
 export function allocateProcessLines(calc, c) {
-  const price = Math.round(Number(calc?.clientPrice) || 0);
+  const price = Math.round(finiteOr0(calc?.clientPrice));
   if (!(price > 0)) return [];
   const trade = calc?.trade || c?.trade || 'unclassified';
   if (calc?.isBid) {
     return [{ key: 'bid', name: workTypeLabel(c?.bid?.workTypes) || '공고 공사', desc: '설계내역서·물량 확정 후 세부 내역 제시', amount: price }];
   }
   const agreedExtras = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.isExtraLine && i.agreed && !i.excluded);
-  const extraTotal = agreedExtras.reduce((s, i) => s + Math.round(Number(i.clientDelta) || 0), 0);
+  const extraTotal = agreedExtras.reduce((s, i) => s + Math.round(finiteOr0(i.clientDelta)), 0);
   const basePrice = price - extraTotal;
   const selected = trade === 'combined' && Array.isArray(c?.subScopes)
     ? c.subScopes.filter((sc) => SCOPE_TITLES[sc])
@@ -404,7 +467,7 @@ export function allocateProcessLines(calc, c) {
   agreedExtras.forEach((i) => {
     let name = String(i.clientName || i.name || '추가 작업');
     if (internalNameHit(name) || /석면|최소(반영|출동|공사)/.test(name.replace(/\s+/g, ''))) name = '추가 작업';
-    out.push({ key: `extra-${i.id || name}`, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount: Math.round(Number(i.clientDelta) || 0) });
+    out.push({ key: `extra-${i.id || name}`, name: name === '추가 작업' ? '추가 작업' : `추가 작업 · ${name}`, desc: '손님과 합의한 추가 작업', amount: Math.round(finiteOr0(i.clientDelta)) });
   });
   return out;
 }
@@ -420,9 +483,16 @@ export function finalQuoteReady(c, calc) {
   const blockers = [];
   if (c?.finalQuote !== true) blockers.push('아직 최종 견적으로 확정하지 않았어요');
   if (calc?.identifyComplete !== true) blockers.push('현장 확인이 아직 끝나지 않았어요');
+  // 라운드773: 식별 완료라면서 남은 확인 목록이 있으면 확정하지 않는다.
+  if (identifyInconsistent(calc)) blockers.push('현장 확인이 아직 끝나지 않았어요');
   if (c?.stage === 'prelim') blockers.push('아직 가견적 단계예요');
   if (calc?.belowFloor === true) blockers.push('금액 확인이 아직 끝나지 않았어요');
-  if (calc?.sizeUnknown === true || c?.sizeEstimated === true) blockers.push('공사 규모가 아직 정해지지 않았어요');
+  // 라운드773: belowFloor가 비었거나 금액·하한과 어긋나면 확정하지 않는다.
+  if (floorInconsistent(calc)) blockers.push('금액 확인이 아직 끝나지 않았어요');
+  if (amountMismatch(c, calc)) blockers.push('금액 확인이 아직 끝나지 않았어요');
+  // 라운드773: 규모 플래그는 케이스·계산 어느 쪽에 있어도, 규모 칸이
+  // 비어 있어도 최종 확정하지 않는다.
+  if (sizeBlocked(c, calc) || sizeEmpty(c)) blockers.push('공사 규모가 아직 정해지지 않았어요');
   if (c?.scopeCheck?.question) blockers.push('공사 범위 확인이 아직 끝나지 않았어요');
   // 라운드753: 범위 미확인(needsCheck)인데 최종 제목·확정 특약이 나가고
   // 안내 문자에만 '범위 확인 후 다시 말씀'이 붙던 모순을 막는다.
@@ -461,8 +531,7 @@ export function finalQuoteReady(c, calc) {
     blockers.push('금액이 규모와 맞는지 확인이 필요해요');
   }
   // 라운드763: 음수·0 공사기간이 적혀 있어도 확정 판정을 통과했다.
-  const workDaysSet = c?.workDays !== null && c?.workDays !== undefined && String(c.workDays).trim() !== '';
-  if (workDaysSet && !(Number(c.workDays) > 0 && Number(c.workDays) <= 365)) blockers.push('공사기간 확인이 필요해요');
+  if (workDaysInvalid(c)) blockers.push('공사기간 확인이 필요해요');
   const start = c?.startDate || c?.dispatch?.date || '';
   if (start && !isISODate(start)) blockers.push('착공 날짜 확인이 필요해요');
   // 라운드753: 이미 지난 착공일의 기간이 최종 견적서에 확정처럼 실렸다.
@@ -488,7 +557,7 @@ export function buildQuote(c, calc, design, waste) {
   const hasMaterials = (Array.isArray(calc?.items) ? calc.items : []).some((i) => i && i.category === '자재' && Number(i.amount) > 0);
   // 라운드753: 자재 사양·선택 마감 원문에 내부말이 섞이거나 규모 미정인데
   // 수량(20롤)이 확정처럼 견적서에 실리던 경로를 자재 복사와 같은 규칙으로 막는다.
-  const stripSpecQty = (t) => ((calc?.sizeUnknown || c?.sizeEstimated)
+  const stripSpecQty = (t) => (sizeBlocked(c, calc)
     ? t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m|박스|병|줄)/g, '').replace(/\s{2,}/g, ' ').trim()
     : t);
   const materialSpecs = hasMaterials
@@ -503,7 +572,7 @@ export function buildQuote(c, calc, design, waste) {
   const isFinalQuote = finalReady.ready;
 
   const clauses = [];
-  if (calc?.sizeUnknown) clauses.push('현장 규모가 아직 정해지지 않아, 본 금액은 규모를 가정한 추정입니다. 규모 확인 후 확정 금액을 다시 말씀드립니다.');
+  if (sizeBlocked(c, calc)) clauses.push('현장 규모가 아직 정해지지 않아, 본 금액은 규모를 가정한 추정입니다. 규모 확인 후 확정 금액을 다시 말씀드립니다.');
   const bundleInfo = baseIncludedFromCalc(calc, c);
   if (bundleInfo) clauses.push(`기본 포함 공정(${bundleInfo.processes.join('·')})은 한 묶음 금액입니다. 공정마다 금액을 나눠 정한 것이 아니므로, 하지 않는 공정이 있으면 그 공정만 빼는 방식이 아니라 범위를 확인해 다시 계산합니다.`);
   clauses.push(
@@ -572,7 +641,7 @@ export function buildQuote(c, calc, design, waste) {
     if (/\d단계에서|포함 공종을|켜면 정확해집니다|넣으면 정확해집니다|가산출/.test(t) || internalNameHit(t)) {
       t = '포함 범위를 확인한 뒤 확정합니다.';
     }
-    if (calc?.sizeUnknown) t = stripAssumedSpec(t);
+    if (sizeBlocked(c, calc)) t = stripAssumedSpec(t);
     return t;
   })();
   const baseLines = safeSummary ? [{ name: '공사 범위', detail: safeSummary, amount: null }] : [];
@@ -595,9 +664,12 @@ export function buildQuote(c, calc, design, waste) {
   const issueDate = isISODate(rawIssue) && String(rawIssue) <= kstToday() ? rawIssue : kstToday();
   const sched = calendarSchedule(c, calc, design?.days || 0);
   const startISO = c?.startDate || c?.dispatch?.date || '';
-  const periodText = startISO
+  // 라운드773: 착공일 칸 원문(내부말 등)이 기간 문구에 그대로 실리지 않게 한다.
+  const periodText = startISO && isISODate(startISO)
     ? `${korDateLabel(startISO)} ~ ${korDateLabel(addDaysISO(startISO, sched.calendarDays - 1))} (${periodDaysLabel(sched)})`
-    : `${periodDaysLabel(sched)} (일정 협의)`;
+    : startISO
+      ? `착공일 확인 필요 (${periodDaysLabel(sched)})`
+      : `${periodDaysLabel(sched)} (일정 협의)`;
   const idHash = Array.from(String(c?.id || c?.title || 'ASM')).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1000, 7);
   const quoteNo = `Q-${String(issueDate).replace(/-/g, '').slice(2, 8)}-${String(idHash).padStart(3, '0')}`;
 
@@ -622,19 +694,19 @@ export function buildQuote(c, calc, design, waste) {
     scopeLines,
     lines,
     materialSpecs,
-    summary: calc?.sizeUnknown && safeSummary ? `규모 미정 — 아래 금액은 규모를 가정한 추정입니다. ${safeSummary}` : safeSummary,
+    summary: sizeBlocked(c, calc) && safeSummary ? `규모 미정 — 아래 금액은 규모를 가정한 추정입니다. ${safeSummary}` : safeSummary,
     changeLines,
     quoteNo,
     issueDate,
     validUntil: addDaysISO(issueDate, 14),
     periodText,
-    basePrice: calc?.baseClientPrice || 0,
-    appPrice: calc?.appClientPrice ?? calc?.clientPrice ?? 0,
+    basePrice: finiteOr0(calc?.baseClientPrice),
+    appPrice: finiteOr0(calc?.appClientPrice ?? calc?.clientPrice),
     calledPrice: calc?.calledPrice ?? null,
-    adjustmentTotal: calc?.adjustmentTotal || 0,
-    subtotal: calc?.clientPrice || 0,
-    vat: calc?.vatAmount || 0,
-    total: calc?.finalPrice || 0,
+    adjustmentTotal: finiteOr0(calc?.adjustmentTotal),
+    subtotal: finiteOr0(calc?.clientPrice),
+    vat: finiteOr0(calc?.vatAmount),
+    total: finiteOr0(calc?.finalPrice),
     // 부가세 토글과 문서 표기를 일치시킨다 — 별도면 '포함 시 총액'까지 적어 모호함을 없앤다
     vatIncluded: !!c?.includeVat,
     // 라운드158: '세금계산서 발행' 체크가 어디에도 안 나타나 손님과 약속이 문서에 없었다
@@ -680,7 +752,7 @@ export function buildQuote(c, calc, design, waste) {
 const TINY_PRICE_TEXT = '[금액 확인 필요]\n금액이 비어 있거나 1만원보다 작아 견적서를 만들 수 없습니다. 내가 부를 금액을 만원 단위로 먼저 넣어 주세요.';
 
 export function quoteText(doc, calc) {
-  if (!(Number(doc?.total) >= 1)) return TINY_PRICE_TEXT;
+  if (!Number.isFinite(Number(doc?.total)) || !(Number(doc?.total) >= 1)) return TINY_PRICE_TEXT;
   const lines = [];
   lines.push(`[${doc.title}]`);
   lines.push(`${doc.client} / ${doc.site} / ${doc.size}`);
@@ -880,7 +952,8 @@ export function docGate(c, calc, kind, text = '') {
   // 라운드9 복합·기타 → 라운드10 도배·철거 → 라운드11 전 공종(타일·주방·욕실·목공 등 포함)
   // → 라운드12 실접수 경로 연결(분류가 채운 가정 규모도 sizeUnknown/sizeEstimated로 막는다).
   // 추정 안내는 문자·견적서 본문에 그대로 남지만, 복사·발송은 규모 확인 뒤에만 열린다.
-  const sizeGateBlocked = !!(calc?.sizeUnknown || c?.sizeEstimated);
+  // 라운드773: 규모 플래그는 케이스·계산 어느 쪽에 있어도 막는다.
+  const sizeGateBlocked = sizeBlocked(c, calc);
   if (['quote', 'estimate'].includes(kind) && sizeGateBlocked) {
     missing.push('규모가 아직 정해지지 않았습니다. 몇 평·몇 칸·길이가 얼마인지 확인한 뒤 보내세요. 지금 금액은 규모를 가정한 추정입니다.');
   }
@@ -953,6 +1026,18 @@ export function docGate(c, calc, kind, text = '') {
   if (['quote', 'estimate', 'order'].includes(kind) && idGate.baselineGate) {
     missing.push('원래대로 돌려놓을 기준이 아직 정해지지 않았습니다. 배관·전기 자리까지인지, 벽·천장·바닥 마감까지인지 2단계 확인할 것에서 답해 주세요. 답하기 전에는 이 금액으로 보낼 수 없습니다.');
   }
+  // 라운드773: 식별 완료 표시와 남은 확인 목록이 어긋나거나, belowFloor가
+  // 비었거나 금액·하한과 어긋나거나, 합계·부가세·지급 금액이 서로 다르면
+  // 우회 사유로도 열지 않는다 (계산 자체가 어긋난 상태다).
+  if (['quote', 'estimate', 'contract', 'subsidy'].includes(kind) && identifyInconsistent(calc)) {
+    missing.push('현장 식별이 끝나지 않았습니다. 남은 확인 항목을 먼저 확인해 주세요. 확인 전에는 보낼 수 없습니다.');
+  }
+  if (['quote', 'estimate', 'contract', 'subsidy'].includes(kind) && floorInconsistent(calc)) {
+    missing.push('금액이 하한과 맞는지 확인되지 않았습니다. 금액을 다시 계산한 뒤 보내세요. 확인 전에는 보낼 수 없습니다.');
+  }
+  if (['quote', 'estimate', 'contract', 'subsidy'].includes(kind) && amountMismatch(c, calc)) {
+    missing.push('합계·부가세·지급 금액이 서로 다릅니다. 금액을 다시 확인한 뒤 보내세요. 확인 전에는 보낼 수 없습니다.');
+  }
   // 소프트 게이트 (라운드51): 가견적은 구간 표시로 허용, 최종 견적 단계에서만
   // 식별 미완을 막는다. 사유를 남긴 우회(gateBypass.reason)는 기록으로 허용한다.
   if (['quote', 'estimate'].includes(kind) && c?.finalQuote === true && calc?.identifyComplete !== true
@@ -983,8 +1068,12 @@ export function docGate(c, calc, kind, text = '') {
     const okDate = /^\d{4}-\d{2}-\d{2}$/.test(start) && !Number.isNaN(Date.parse(`${start}T00:00:00Z`)) && new Date(`${start}T00:00:00Z`).toISOString().slice(0, 10) === start;
     if (!okDate) missing.push('착공 날짜가 올바른 날짜가 아닙니다. 5단계 시공에서 날짜를 다시 넣어 주세요.');
   }
-  if (['quote', 'estimate'].includes(kind) && Number(c?.workDays) > 365) {
-    missing.push('공사기간이 365일을 넘습니다. 기간을 다시 확인해 주세요.');
+  // 라운드773: 이미 지난 착공일·음수/문자 공사기간이 견적서·문자로 나가지 않게 한다.
+  if (['quote', 'estimate'].includes(kind) && start && isISODate(start) && start < kstToday()) {
+    missing.push('착공 날짜가 이미 지났습니다. 5단계 시공에서 날짜를 다시 확인해 주세요.');
+  }
+  if (['quote', 'estimate', 'contract', 'notice', 'neighbor', 'subsidy', 'order'].includes(kind) && workDaysInvalid(c)) {
+    missing.push('공사기간이 올바른 일수(1~365일)가 아닙니다. 기간을 다시 확인해 주세요.');
   }
   // 라운드722: 노무·폐기물 항목 제외는 문서 제외사항 명시만으로 열지 않는다 —
   // 핵심 항목을 빼고 싼 금액으로 보내는 경로라 우회 사유를 따로 남겨야 한다.
@@ -1002,8 +1091,8 @@ export function docGate(c, calc, kind, text = '') {
     }
     if (!c?.contractDate) missing.push('계약한 날짜가 비어 있습니다. 아래에서 계약일을 넣어 주세요.');
     if (!c?.completedDate) missing.push('공사 끝난 날짜가 비어 있습니다. 아래에서 완료일을 넣어 주세요.');
-    const remain = Math.max(0, (calc?.finalPrice || 0) - (calc?.paid || 0));
-    if (!(remain > 0)) missing.push('받을 돈이 0원이라 내용증명을 만들 수 없습니다. 입금 기록을 확인하세요.');
+    const remain = Math.max(0, finiteOr0(calc?.finalPrice) - finiteOr0(calc?.paid));
+    if (!Number.isFinite(Number(calc?.finalPrice)) || !Number.isFinite(Number(calc?.paid ?? 0)) || !(remain > 0)) missing.push('받을 돈이 0원이라 내용증명을 만들 수 없습니다. 입금 기록을 확인하세요.');
     const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
     if (c?.contractDate && !validDate(c.contractDate)) missing.push('계약한 날짜가 올바른 날짜가 아닙니다. 다시 넣어 주세요.');
     if (c?.completedDate && !validDate(c.completedDate)) missing.push('공사 끝난 날짜가 올바른 날짜가 아닙니다. 다시 넣어 주세요.');
@@ -1022,7 +1111,7 @@ export function docGate(c, calc, kind, text = '') {
     // 라운드711: 계약서는 최종 견적보다 강한 문서인데 식별 미완·규모 미정·
     // 석면 조사 전에도 열렸다.
     if (calc?.identifyComplete !== true && !gateBypassValid(c, calc, 'contract')) missing.push('현장 식별이 끝나지 않아 계약서를 만들 수 없습니다. 답사에서 범위·폐기물을 확인하거나 우회 사유를 남겨 주세요.');
-    if (calc?.sizeUnknown || c?.sizeEstimated) missing.push('공사 규모가 정해지지 않아 계약서를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
+    if (sizeGateBlocked) missing.push('공사 규모가 정해지지 않아 계약서를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
     if (asbestosGateBlocked(c, calc?.trade || c?.trade)) missing.push('석면 기관조사 대상 현장입니다. 조사 완료를 표시하기 전에는 계약서를 만들 수 없습니다.');
     // 라운드722: 식별 미완을 우회해도 아래 검사는 우회로 열리지 않는다 —
     // 줄 0원 severe·범위 확인 질문·시세 상한·계약일 유효성.
@@ -1055,9 +1144,9 @@ export function docGate(c, calc, kind, text = '') {
     const startContract = String(c?.startDate || c?.dispatch?.date || '').trim();
     if (startContract && !isISODate(startContract)) {
       missing.push('착공 날짜가 올바른 날짜가 아닙니다. 5단계 시공에서 날짜를 다시 넣어 주세요.');
-    }
-    if (Number(c?.workDays) > 365) {
-      missing.push('공사기간이 365일을 넘습니다. 기간을 다시 확인해 주세요.');
+    } else if (startContract && startContract < kstToday()) {
+      // 라운드773: 이미 지난 착공일의 계약 기간이 계약서에 확정처럼 실렸다.
+      missing.push('착공 날짜가 이미 지났습니다. 5단계 시공에서 날짜를 다시 확인해 주세요.');
     }
     // 라운드733: 본문 정화로 내부말이 지워져도 당사자 칸이 빈 계약서가
     // 통과하면 안 된다 — 칸 자체를 고치게 막는다.
@@ -1081,7 +1170,7 @@ export function docGate(c, calc, kind, text = '') {
     const checksN = c?.subsidyCheck && typeof c.subsidyCheck === 'object' ? c.subsidyCheck : {};
     const doneN = SUBSIDY_CHECKS.filter((x) => checksN[x.id] === true).length;
     if (doneN < SUBSIDY_CHECKS.length) missing.push(`지원금 대상 확인이 ${doneN}/${SUBSIDY_CHECKS.length}개만 끝났습니다. 대상 체크를 모두 확인한 뒤 안내 문자를 보내세요.`);
-    if (c?.sizeEstimated || calc?.sizeUnknown) missing.push('공사 규모가 아직 정해지지 않아 지원금 예상 금액을 확정해 안내할 수 없습니다. 전용면적을 확인한 뒤 보내세요.');
+    if (sizeGateBlocked) missing.push('공사 규모가 아직 정해지지 않아 지원금 예상 금액을 확정해 안내할 수 없습니다. 전용면적을 확인한 뒤 보내세요.');
     if (c?.scopeCheck?.question) missing.push(c.scopeCheck.question);
   }
   // 라운드743: 발주 납기 날짜 무효·과거가 발주 문자로 그대로 나갔다.
@@ -1100,10 +1189,6 @@ export function docGate(c, calc, kind, text = '') {
       const endISO = addDaysISO(start, Math.max(1, calendarSchedule(c, calc).calendarDays) - 1);
       if (endISO < kstToday()) missing.push('공사 기간이 이미 끝난 날짜입니다. 5단계 시공에서 착공 날짜를 다시 확인해 주세요.');
     } catch (e) { /* 게이트 자체가 죽으면 안 된다 */ }
-  }
-  // 라운드753: 공사기간 999일 안내문·이웃 인사가 그대로 나갔다.
-  if (['neighbor', 'notice'].includes(kind) && Number(c?.workDays) > 365) {
-    missing.push('공사기간이 365일을 넘습니다. 기간을 다시 확인해 주세요.');
   }
   if (kind === 'neighbor') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 날짜를 정한 뒤 보내세요.');
@@ -1134,6 +1219,22 @@ export function docGate(c, calc, kind, text = '') {
     // 라운드763: 도배·주거 현장처럼 점포철거비 대상이 아닌데도 제출
     // 내역서가 '철거·원상복구 공사'로 만들어졌다 — 안내 문자와 같은 판정.
     if (!subsidyInfo(c).applicable) missing.push('점포철거비 지원금 대상 현장인지 확인되지 않았습니다. 상가 철거인지 먼저 확인한 뒤 지원금 서류를 만들어 주세요.');
+    // 라운드773: 석면 기관조사 전에는 우회 사유로도 지원금 서류를 열지 않는다.
+    if (asbestosGateBlocked(c, calc?.trade || c?.trade)) missing.push('석면 기관조사 대상 현장입니다. 조사 완료를 표시하기 전에는 지원금 서류를 만들 수 없습니다.');
+    // 라운드773: 규모·시세와 한참 어긋난 과대금액이 제출 서류로 나가지 않게 한다.
+    {
+      const bandMaxS = Number(calc?.marketBand?.max) || Number(calc?.sanity?.band?.max) || 0;
+      const priceS = Number(calc?.clientPrice) || 0;
+      const areaPyungS = (() => {
+        const v = parseFloat(c?.sizeValue) || 0;
+        if (!(v > 0)) return 0;
+        return c?.sizeUnit === '평' ? v : c?.sizeUnit === '㎡' ? v / 3.3 : 0;
+      })();
+      if ((bandMaxS > 0 && priceS > Math.max(bandMaxS * 4, bandMaxS + 5000))
+        || (areaPyungS > 0 && priceS > Math.max(areaPyungS * 200, 5000))) {
+        missing.push(`금액이 ${Math.round(priceS).toLocaleString('ko-KR')}만원으로 규모와 한참 다릅니다. 금액 오타가 아닌지 확인한 뒤 지원금 서류를 만들어 주세요.`);
+      }
+    }
     // 라운드701: 하한 아래·식별 미완 금액이 지원금 제출 서류로 그대로 나갔다.
     if (calc?.belowFloor === true && !gateBypassValid(c, calc, 'subsidy')) missing.push('지금 금액이 하한 아래예요. 지원금 서류로 내기 전에 금액을 확인하거나 우회 사유를 남겨 주세요.');
     // 라운드743: 줄 0원·음수 severe가 제출 내역서 행으로 그대로 나갔다.
@@ -1166,7 +1267,7 @@ export function docGate(c, calc, kind, text = '') {
     else if (!(Number(ap.areaSqm) > 0)) missing.push('전용면적(㎡)이 0이거나 숫자가 아닙니다. 지원 한도 계산 기준이라 다시 넣어 주세요.');
     // 라운드722: 규모 미정·범위 확인 질문·전용면적 불일치·공사기간 미정은
     // 우회 사유로도 열리지 않는다 — 제출 서류 숫자가 현장과 어긋나면 반려된다.
-    if (calc?.sizeUnknown || c?.sizeEstimated) missing.push('공사 규모가 정해지지 않아 지원금 서류를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
+    if (sizeGateBlocked) missing.push('공사 규모가 정해지지 않아 지원금 서류를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
     if (c?.scopeCheck?.question) missing.push(c.scopeCheck.question);
     const sizeValS = parseFloat(c?.sizeValue) || 0;
     const caseSqm = sizeValS > 0 ? (c?.sizeUnit === '평' ? sizeValS * 3.3 : c?.sizeUnit === '㎡' ? sizeValS : 0) : 0;
@@ -1190,7 +1291,13 @@ export function docGate(c, calc, kind, text = '') {
     let targets = logs;
     if (text && logs.length) {
       const matched = logs.filter((l) => { try { return changeMessage(c, l) === text; } catch (e) { return false; } });
+      // 라운드773: 문자 본문 금액·이름이 기록과 다르면 기록만 검사하고
+      // 통과시키지 않는다 — 보낼 글 자체가 기록과 같아야 한다.
       if (matched.length) targets = matched;
+      else missing.push('추가 작업 문자 내용이 기록(금액·기간·이름)과 다릅니다. 기록을 고친 뒤 문자를 다시 만들어 주세요.');
+    }
+    if (!logs.length) {
+      missing.push('추가 작업 기록이 없어 문자 금액을 확인할 수 없습니다. 먼저 추가 작업을 기록한 뒤 문자를 만들어 주세요.');
     }
     targets.forEach((l) => {
       // 라운드753: 감소(빼는) 변동이 '추가 작업 금액' 문자로 나가 손님이
@@ -1263,7 +1370,7 @@ export function dispatchMessage(c, calc) {
   const label = tradeShortOf(c, calc);
   const lift = c?.lifting || {};
   const start = c?.startDate || c?.dispatch?.date || '';
-  const dateText = start ? korDateLabel(start) : '날짜 미정';
+  const dateText = start && isISODate(start) ? korDateLabel(start) : start ? '날짜 확인 필요' : '날짜 미정';
   // 라운드287: 깨진 저장값 25:70·99:99가 인부 문자에 그대로 나갔다
   const okTime = (v) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})$/); return m && Number(m[1]) <= 23 && Number(m[2]) <= 59 ? `${String(Number(m[1])).padStart(2, '0')}:${m[2]}` : ''; };
   const time = okTime(c?.dispatch?.time) || '08:00';
@@ -1408,8 +1515,8 @@ export function constructionNotice(c, calc) {
   const indoor = trade !== 'groundwork' && (trade !== 'combined' || hasInteriorStyle(c));
   // 공사 내용은 공종·세부 공종에서만 만든다 (견적 요약에는 공고 원가 메모가 섞여 있다)
   const scope = noticeScope(c, calc).replace(/\d[\d,.]*\s*만\s*원?/g, '').trim();
-  const startLabel = start ? korDateLabel(start) : '착공일 미정';
-  const endLabel = end ? korDateLabel(end) : '';
+  const startLabel = start && isISODate(start) ? korDateLabel(start) : start ? '착공일 확인 필요' : '착공일 미정';
+  const endLabel = end && isISODate(end) ? korDateLabel(end) : '';
   const loud = trade === 'demolition' || trade === 'waste';
   const noisyDay = !indoor
     ? `${startLabel} 오전은 장비 소음·먼지가 가장 큰 날입니다. 작업은 ${time}부터 시작합니다.`
@@ -1420,7 +1527,7 @@ export function constructionNotice(c, calc) {
   return {
     title: '공 사 안 내',
     site: place,
-    period: !start ? `착공일 미정 (${periodDaysLabel(sched)} 예정)` : days > 1 ? `${startLabel} ~ ${endLabel} (${periodDaysLabel(sched)})` : `${startLabel} (${periodDaysLabel(sched)})`,
+    period: !start || !isISODate(start) ? `${startLabel} (${periodDaysLabel(sched)} 예정)` : days > 1 ? `${startLabel} ~ ${endLabel} (${periodDaysLabel(sched)})` : `${startLabel} (${periodDaysLabel(sched)})`,
     hours: `${time} ~ ${endTime}`,
     scope,
     company: (() => {
@@ -1536,7 +1643,7 @@ export function clientScopeText(c, calc) {
   if (trade === 'bathroom') {
     const demo = /시공 없음/.test(calc?.targetSummary || '');
     // 규모 미정이면 가정 칸수(1칸)를 확정처럼 적지 않는다 (라운드11)
-    const kans = calc?.sizeUnknown ? null : (c?.sizeUnit === '칸' ? c.sizeValue : '1');
+    const kans = sizeBlocked(c, calc) ? null : (c?.sizeUnit === '칸' ? c.sizeValue : '1');
     if (demo) return kans ? `욕실 ${kans}칸 타일·도기·천장을 뜯어내는 작업` : '욕실 타일·도기·천장을 뜯어내는 작업';
     if (/덧방/.test(calc?.targetSummary || '')) return kans ? `욕실 ${kans}칸 기존 타일 위에 덧방으로 새 타일을 붙이는 작업 (도기·수전은 기존 사용)` : '욕실 기존 타일 위에 덧방으로 새 타일을 붙이는 작업 (도기·수전은 기존 사용)';
     // 타일만 교체 — 방수·도기까지 새로 한다고 말하지 않는다 (라운드15: 방수 안 하고 타일만)
@@ -1558,7 +1665,7 @@ export function clientScopeText(c, calc) {
     const hoodKeep = /후드[^,.]{0,12}(?:기존|재사용|그대로|쓸게요|사용)/.test(`${c?.notes || ''} ${c?.rawInput || ''}`)
       ? ' (후드는 기존 것 사용)' : '';
     // 규모 미정이면 가정 규격(3.2m)을 본문에 확정처럼 적지 않는다 (라운드11)
-    if (calc?.sizeUnknown || c?.sizeUnit !== 'm' || !c?.sizeValue) return `싱크대를 새로 설치하는 작업${hoodKeep}`;
+    if (sizeBlocked(c, calc) || c?.sizeUnit !== 'm' || !c?.sizeValue) return `싱크대를 새로 설치하는 작업${hoodKeep}`;
     return `싱크대 ${c.sizeValue}m를 새로 설치하는 작업${hoodKeep}`;
   }
   if (trade === 'carpentry' && c?.partition) {
@@ -1570,28 +1677,28 @@ export function clientScopeText(c, calc) {
   }
   if (trade === 'carpentry') {
     // '문 3개'는 개소 규모다 — 평으로 바꿔 적지 않는다 (라운드12)
-    if (!calc?.sizeUnknown && (c?.sizeUnit === '개소' || c?.sizeUnit === '개') && c?.sizeValue) return `문·몰딩·목공 ${c.sizeValue}개소 작업`;
-    if (!calc?.sizeUnknown && c?.sizeUnit === 'm' && c?.sizeValue) return `문·몰딩·목공 ${c.sizeValue}m 작업`;
-    return `${!calc?.sizeUnknown && pyung && c?.sizeUnit === '평' ? `${pyung}평 ` : ''}문·몰딩·목공 작업`;
+    if (!sizeBlocked(c, calc) && (c?.sizeUnit === '개소' || c?.sizeUnit === '개') && c?.sizeValue) return `문·몰딩·목공 ${c.sizeValue}개소 작업`;
+    if (!sizeBlocked(c, calc) && c?.sizeUnit === 'm' && c?.sizeValue) return `문·몰딩·목공 ${c.sizeValue}m 작업`;
+    return `${!sizeBlocked(c, calc) && pyung && c?.sizeUnit === '평' ? `${pyung}평 ` : ''}문·몰딩·목공 작업`;
   }
   if (trade === 'tilewaterproof') {
     // 규모 미정이면 가정 면적(13.2㎡)을 본문에 남기지 않는다 (라운드12)
-    if (calc?.sizeUnknown) return '타일·방수 시공 작업';
+    if (sizeBlocked(c, calc)) return '타일·방수 시공 작업';
     const ts = clientSafeText(calc?.targetSummary || '타일·방수 시공 작업');
     return internalNameHit(ts) ? '타일·방수 시공 작업' : ts; // 라운드763
   }
-  if (trade === 'waste') return !calc?.sizeUnknown && c?.sizeValue ? `${josa(`폐기물 ${c.sizeValue}${c?.sizeUnit === '톤' ? '톤' : ''}`, '을/를')} 수거해 처리하는 작업` : '폐기물을 수거해 처리하는 작업';
+  if (trade === 'waste') return !sizeBlocked(c, calc) && c?.sizeValue ? `${josa(`폐기물 ${c.sizeValue}${c?.sizeUnit === '톤' ? '톤' : ''}`, '을/를')} 수거해 처리하는 작업` : '폐기물을 수거해 처리하는 작업';
   if (trade === 'wallpaper') {
     const hasWall = items.some((i) => i && i.id === 'wallpaper');
     const hasFloor = items.some((i) => i && i.id === 'floor');
     const what = hasWall && !hasFloor ? '도배' : hasFloor && !hasWall ? '장판' : '도배·장판';
-    return !calc?.sizeUnknown && pyung ? `${pyung}평 ${what} 작업` : `${what} 작업`;
+    return !sizeBlocked(c, calc) && pyung ? `${pyung}평 ${what} 작업` : `${what} 작업`;
   }
   if (['plumbing', 'repair'].includes(trade)) {
     const itemOnly = `${c?.notes || ''} ${c?.rawInput || ''}`.match(/(샤워기|수전|변기|세면대|수도꼭지)\s*만/);
     if (itemOnly) return `${itemOnly[1]}만 교체하는 작업`;
   }
-  if (trade === 'labor') return calc?.sizeUnknown ? '인력을 보내는 일' : `인력 ${c?.sizeValue || 1}명을 ${c?.laborDays || 1}일 보내는 일`;
+  if (trade === 'labor') return sizeBlocked(c, calc) ? '인력을 보내는 일' : `인력 ${c?.sizeValue || 1}명을 ${c?.laborDays || 1}일 보내는 일`;
   if (trade === 'combined') {
     const names = (c?.subScopes || []).map((s) => scopeNames[s] || (s.startsWith('x:') && !internalNameHit(s.slice(2)) ? s.slice(2) : '')).filter(Boolean);
     if (names.length) return `${Array.from(new Set(names)).join('·')}까지 함께 하는 작업`;
@@ -1603,7 +1710,7 @@ export function clientScopeText(c, calc) {
   }
   const fallbackRaw = clientSafeText(calc?.targetSummary || tradeLabelOf(c, calc));
   const fallback = internalNameHit(fallbackRaw) ? tradeLabelOf(c, calc) : fallbackRaw; // 라운드763
-  return calc?.sizeUnknown ? stripAssumedSpec(fallback) || tradeLabelOf(c, calc) : fallback;
+  return sizeBlocked(c, calc) ? stripAssumedSpec(fallback) || tradeLabelOf(c, calc) : fallback;
 }
 
 // 견적 보내기 보낼 글 — 숨고 요청서면 숨고 문구, 일반 문의면 고객님/사장님 호칭.
@@ -1643,7 +1750,7 @@ export function subsidyDisplayLines(c, calc) {
 
 
 export function clientQuoteMessage(c, calc) {
-  if (!(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
+  if (!Number.isFinite(Number(calc?.finalPrice)) || !(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
   const sup = getSupplier();
   const biz = bizNameOf(c, '철거·인테리어');
   const soomgo = isSoomgoCase(c);
@@ -1699,7 +1806,7 @@ export function clientQuoteMessage(c, calc) {
     lines.push(`기간은 ${dayText} 정도 생각하고 있고${cureNote}, 현장 사정에 따라 하루 이틀은 달라질 수 있습니다.`);
   }
   // 규모 미정 안내는 맨 뒤가 아니라 금액 바로 앞에 둔다 — 가정 금액이 확정처럼 읽히지 않게 (라운드11)
-  if (calc?.sizeUnknown) {
+  if (sizeBlocked(c, calc)) {
     lines.splice(2, 0, '아직 규모를 몰라서, 아래 금액은 규모를 가정한 추정입니다. 몇 평·몇 칸인지 알려주시면 그 기준으로 다시 말씀드리겠습니다.');
   }
   // 라운드743: 확정 견적 상태에서도 '가견적이라 다시 말씀드리겠다'고 나가
@@ -1715,7 +1822,7 @@ export function clientQuoteMessage(c, calc) {
     lines.push('철거 도중에 나오는 가전·가구 같은 생활폐기물이나 석면은 상황 봐서 미리 말씀드리고 따로 처리합니다.');
   }
   // 범위가 자세히 없는 요청(부분 인테리어만 적힘) — 금액을 확정한 것처럼 쓰지 않는다
-  if (c?.needsCheck && (trade === 'custom' || !calc?.sizeUnknown)) {
+  if (c?.needsCheck && (trade === 'custom' || !sizeBlocked(c, calc))) {
     lines.push('요청서에 시공 범위가 자세히 안 적혀 있어서, 무엇을 어디까지 하는지 확인한 뒤 정확한 금액으로 다시 말씀드리겠습니다.');
   }
   if ((trade === 'bathroom' || trade === 'tilewaterproof') && !/시공 없음|타일만|덧방/.test(calc?.targetSummary || '')) {
@@ -1726,7 +1833,7 @@ export function clientQuoteMessage(c, calc) {
 
 // 견적 안내 문자 — 손님에게 바로 보낼 수 있는 짧은 문자
 export function estimateSms(c, calc, completedCases = [], useStrength = true) {
-  if (!(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
+  if (!Number.isFinite(Number(calc?.finalPrice)) || !(Number(calc?.finalPrice) >= 1)) return TINY_PRICE_TEXT;
   const trade = calc?.trade;
   const isDemoJob = /시공 없음/.test(calc?.targetSummary || '');
   let label = tradeLabelOf(c, calc) === '상가·주택 철거' ? '철거' : tradeLabelOf(c, calc);
@@ -1773,7 +1880,7 @@ export function estimateSms(c, calc, completedCases = [], useStrength = true) {
   const lines = [
     `[${label} 견적] 안녕하세요. ${who}, ${biz}입니다.`,
     // 규모 미정 안내는 금액보다 앞에 둔다 (라운드11)
-    ...(calc?.sizeUnknown ? ['아직 규모를 몰라서, 아래 금액은 규모를 가정한 추정입니다. 몇 평·몇 칸인지 알려주시면 다시 말씀드리겠습니다.'] : []),
+    ...(sizeBlocked(c, calc) ? ['아직 규모를 몰라서, 아래 금액은 규모를 가정한 추정입니다. 몇 평·몇 칸인지 알려주시면 다시 말씀드리겠습니다.'] : []),
     `${placeLine} 건을 ${won(price)}으로 보고 있습니다. (${vat})`,
     `${scope}이고, ${goods.length ? `${goods.join('·')}까지 포함했습니다.` : '부가세를 뺀 금액입니다.'} ${finalQuoteReady(c, calc).ready ? '현장 확인 후 확정해 드린 금액입니다.' : '현장 한번 보고 정확한 금액으로 다시 말씀드리겠습니다. 방문 견적은 무료입니다.'}`,
     ...subsidyDisplayLines(c, calc),
@@ -1878,7 +1985,7 @@ export function orderSafeDetail(detail) {
 
 export function orderMessage(c, calc, design) {
   const combo = Array.isArray(design?.combo) ? design.combo : [];
-  const sizeUnknown = !!calc?.sizeUnknown;
+  const sizeUnknown = !!sizeBlocked(c, calc);
   const lines = [`[자재 발주] ${placeOf(c)} / ${sizeText(c)}`];
   if (sizeUnknown) lines.push('규모 확인 전이라 수량은 아직 정하지 않았습니다. 품목만 먼저 확인해 주세요.');
   // 라운드722: 제외한 자재·합의 전(conditional) 추가 자재는 발주 문자에 넣지 않는다.
@@ -1915,7 +2022,7 @@ export function orderMessage(c, calc, design) {
 // '품목·등급만 확인' 문구를 앞에 붙이고 내부말 줄은 걷어낸다.
 // EstimateTab 자재 복사 버튼이 이 함수를 쓰도록 연결하는 것은 UI 축 잔여다.
 export function materialSpecText(c, calc, label, specLines) {
-  const sizeUnknown = !!(calc?.sizeUnknown || c?.sizeEstimated);
+  const sizeUnknown = sizeBlocked(c, calc);
   const lines = [];
   // 라운드743: 규모 미정인데 사양 줄의 수량(20롤·24평)이 그대로 복사됐다 —
   // 안내 문구만 붙이고 수량은 품목에서 걷어낸다.
@@ -1953,7 +2060,7 @@ export function neighborMessage(c) {
   const start = c?.startDate || c?.dispatch?.date || '';
   const sup = getSupplier();
   const who = safeText(sup.phone) ? josa(safeText(sup.phone), '으로/로') : '아래 번호로';
-  const when = start ? `${korDateLabel(start)}부터` : '착공 날짜가 정해지면 다시 알려드리겠습니다. 그날부터';
+  const when = start && isISODate(start) ? `${korDateLabel(start)}부터` : '착공 날짜가 정해지면 다시 알려드리겠습니다. 그날부터';
   // 라운드156: 도배·필름 현장에도 '철거하는 날 소음'이라 보내던 것 — 공종에 맞는 인사로
   const loud = c?.trade === 'demolition' || c?.trade === 'waste' || (c?.subScopes || []).includes('demolition');
   const noise = loud ? '소음이 큰 날은 철거하는 날이라 미리 인사드려요.' : '작업 소리가 날 수 있어 미리 인사드려요.';
@@ -1983,8 +2090,8 @@ export function contentCertDraft(c, calc) {
   const dueISO = addDaysISO(kstToday(), 14);
   const fmt = () => { const [y, m, d] = dueISO.split('-').map(Number); return `${y}. ${m}. ${d}.`; };
   // 계약일·완료일은 입력한 값만 쓴다. 현장 만든 날짜를 계약일로 지어내지 않는다.
-  const contract = c?.contractDate ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
-  const completed = c?.completedDate ? korDateLabel(c.completedDate) : '(완료일 입력 필요)';
+  const contract = c?.contractDate && isISODate(c.contractDate) ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
+  const completed = c?.completedDate && isISODate(c.completedDate) ? korDateLabel(c.completedDate) : '(완료일 입력 필요)';
   return [
     `[내용증명 초안]`,
     `1. ${contract} 체결한 공사계약(총 ${wonFull(total)})에 따라 ${completed} 공사를 완료하였습니다.`,
@@ -2001,9 +2108,9 @@ export function contentCertDraft(c, calc) {
 // 비어 있는 값은 지어내지 않고 (입력 필요)로 남긴다. 원가·마진 없음.
 export function contractText(c, calc, design, waste) {
   const doc = buildQuote(c, calc, design, waste);
-  if (!(Number(doc?.total) >= 1)) return '[금액 확인 필요]\n금액이 비어 있어 계약서를 만들 수 없습니다. 내가 부를 금액을 만원 단위로 먼저 넣어 주세요.';
+  if (!Number.isFinite(Number(doc?.total)) || !(Number(doc?.total) >= 1)) return '[금액 확인 필요]\n금액이 비어 있어 계약서를 만들 수 없습니다. 내가 부를 금액을 만원 단위로 먼저 넣어 주세요.';
   const sup = doc.supplier || {};
-  const contractDate = c?.contractDate ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
+  const contractDate = c?.contractDate && isISODate(c.contractDate) ? korDateLabel(c.contractDate) : '(계약일 입력 필요)';
   const clientNm = safeText(c?.clientName, '');
   const clientPh = safeText(c?.clientPhone, '');
   const lines = [
@@ -2142,7 +2249,7 @@ export function buildSubsidySheet(c, calc) {
     };
   });
 
-  const supplyTotal = Math.round((calc?.clientPrice || 0) * 10000);
+  const supplyTotal = Math.round(finiteOr0(calc?.clientPrice) * 10000);
   const vat = Math.round(supplyTotal * 0.1);
 
   return {

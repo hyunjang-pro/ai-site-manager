@@ -15,6 +15,7 @@ import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
 import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch, duplicateCase } from './lib/storage.js';
 import { detectExternalChange, storageUsage } from './lib/storageSync.js';
+import { mergeDeletedCases } from './lib/backup.js';
 import { STORAGE_KEY } from './lib/constants.js';
 import { setGeminiKey } from './lib/geminiKey.js';
 import { DEFAULT_RATES, mergeRates } from './lib/rates.js';
@@ -473,9 +474,7 @@ export default function App() {
                   setState((prev) => ({
                     ...prev,
                     cases: mergedCases,
-                    deletedCases: [...(prev.deletedCases || []), ...(externalState.deletedCases || [])]
-                      .filter((x, i, arr) => x?.id && !alive.has(x.id) && arr.findIndex((y) => y.id === x.id) === i)
-                      .slice(-2000),
+                    deletedCases: mergeDeletedCases(prev.deletedCases, externalState.deletedCases, alive),
                   }));
                   setExternalState(null);
                   showToast('두 화면 장부를 합쳤습니다');

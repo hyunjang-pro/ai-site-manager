@@ -136,7 +136,7 @@ for (const [text, price] of [
 }
 
 // ── G: 풀·재라벨링·손님문서 ──
-ok('풀 509/316 유지', POOL_META.collected === 682 && POOL_META.embedded === 479, JSON.stringify(POOL_META));
+ok('풀 509/316 유지', POOL_META.collected === 685 && POOL_META.embedded === 482, JSON.stringify(POOL_META));
 const relabel = JSON.parse(readFileSync(new URL('../../ai-site-manager/relabel-102-r29.json', import.meta.url), 'utf8'));
 ok('재라벨 102건', relabel.cases.length === 102);
 ok('재라벨 근거 기록', relabel.cases.every((x) => x.basis && x.scope));

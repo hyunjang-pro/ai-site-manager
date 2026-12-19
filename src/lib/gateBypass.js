@@ -32,7 +32,8 @@ const stable = (v, seen = new Set(), depth = 0) => {
   if (typeof v === 'boolean') return ['b', v];
   if (typeof v === 'object') {
     if (seen.has(v)) return ['cycle'];
-    if (depth > 32) return ['deep'];
+    // 라운드773: 깊이 상한 32 아래(40단 중첩) 안쪽 변경이 서명에 안 묶였다.
+    if (depth > 256) return ['deep'];
     seen.add(v);
     let out;
     try {
@@ -50,6 +51,31 @@ const stable = (v, seen = new Set(), depth = 0) => {
   return ['s', String(v)];
 };
 
+// 라운드773: 사진은 개수만 묶여 있어 같은 장수로 사진을 바꿔도 옛 우회가
+// 붙었다. dataUrl 원문을 서명에 넣으면 서명이 사진만큼 커지므로
+// 길이+해시로 내용만 묶는다.
+const digestText = (s) => {
+  const t = String(s || '');
+  let h1 = 0x811c9dc5; let h2 = 5381;
+  for (let i = 0; i < t.length; i += 1) {
+    h1 = Math.imul(h1 ^ t.charCodeAt(i), 0x01000193);
+    h2 = Math.imul(h2, 33) ^ t.charCodeAt(i);
+  }
+  return `${t.length}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
+};
+const photoDigest = (photos) => (Array.isArray(photos) ? photos : []).map((p) => {
+  if (typeof p === 'string') return ['s', digestText(p)];
+  if (!p || typeof p !== 'object') return stable(p);
+  const rest = {};
+  Object.keys(p).sort().forEach((k) => {
+    try {
+      const v = p[k];
+      rest[k] = typeof v === 'string' && v.length > 200 ? `digest:${digestText(v)}` : v;
+    } catch { rest[k] = 'err'; }
+  });
+  return stable(rest);
+});
+
 // 라운드763: 사유·기록 시각도 서명에 묶는다 — 저장본에서 사유를 바꾸거나
 // 시각을 새로 고쳐 90일 만료를 늘리는 조작으로 옛 우회를 살릴 수 없다.
 export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
@@ -64,6 +90,9 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     Number(calc?.clientPrice) || 0,
     Number(calc?.effectiveFloorPrice ?? calc?.floorPrice) || 0,
     calc?.belowFloor === true ? 'below' : 'above',
+    // 라운드773: belowFloor undefined와 false가 같은 서명이었다 — 정확히 묶는다.
+    stable(calc?.belowFloor ?? null), stable(calc?.effectiveFloorPrice ?? null),
+    stable(calc?.floorPrice ?? null),
     stable(c?.sizeValue ?? ''),
     stable(c?.sizeUnit ?? ''),
     calc?.trade || c?.trade || '',
@@ -77,6 +106,10 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(calc?.identifyMissing || []),
     calc?.identifyComplete === true ? 'id-done' : 'id-open',
     calc?.sizeUnknown === true ? 'size-unknown' : 'size-known',
+    // 라운드773: 규모 플래그가 케이스/계산 어느 쪽에 있어도 서명에 묶는다.
+    stable(c?.sizeUnknown ?? null), stable(c?.sizeUnconfirmed ?? null),
+    stable(calc?.sizeUnknown ?? null), stable(calc?.sizeUnconfirmed ?? null),
+    stable(calc?.sizeEstimated ?? null),
     c?.includeVat === true ? 'vat' : 'novat',
     c?.taxInvoice === true ? 'tax-invoice' : 'no-tax-invoice',
     stable(c?.paymentPlan || {}),
@@ -163,6 +196,14 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(calc?.agreedExtraDelta ?? null),
     stable(Number(calc?.finalPrice) || 0), stable(Number(calc?.vatAmount) || 0),
     stable(calc?.payments || {}), stable(calc?.plan || {}),
+    // 라운드773: 굳히기 일수·기본포함 묶음·계산 변동기록·철거 종류가 바뀌어도
+    // 문서 기간·범위·특약이 달라지는데 서명은 그대로였다. 사진 내용도 묶는다.
+    stable(calc?.cureDays ?? null), stable(c?.cureDays ?? null),
+    stable(calc?.baseIncluded ?? null), stable(c?.baseIncluded ?? null),
+    stable(calc?.changeLogs || []), stable(calc?.demolitionKind ?? ''),
+    stable(c?.demolitionKind ?? ''), stable(calc?.bundleProcesses ?? null),
+    stable(c?.bundleProcesses ?? null), stable(photoDigest(c?.photos)),
+    stable(photoDigest(c?.evidencePhotos)),
     stable({ name: sup.name, owner: sup.owner, bizNo: sup.bizNo, phone: sup.phone, account: sup.account, address: sup.address }),
     stable(items.map((i) => [i?.id ?? '', i?.key ?? '', i?.amount ?? null, i?.engineAmount ?? null,
       i?.excluded === true, i?.conditional === true, i?.category ?? '', i?.axis ?? '', i?.name ?? '',
@@ -170,7 +211,9 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
       i?.clientDelta ?? null,
       // 라운드763: 줄 수량·단위·단가·사유·편집 여부가 바뀌어도 서명이 같았다.
       i?.qty ?? null, i?.unit ?? '', i?.unitPrice ?? null, i?.reason ?? '',
-      i?.edited === true, i?.isAdjust === true])),
+      i?.edited === true, i?.isAdjust === true,
+      // 라운드773: 기본포함 묶음 공정 목록이 바뀌어도 서명이 같았다.
+      stable(i?.bundleProcesses ?? null), stable(i?.separateProcesses ?? null)])),
   ]);
 }
 

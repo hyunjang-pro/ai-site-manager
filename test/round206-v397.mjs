@@ -118,7 +118,7 @@ const indexHtml = src('../index.html');
   const extra = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra35.json', import.meta.url), 'utf8'));
   ok(extra.cases.length === 0 && extra.meta.new === 0 && extra.meta.round === 210,
     '210 케이스 신규 0건 정직 기록 (extra35)');
-  ok(JSON.stringify(POOL_META).includes('682'), '210 풀 682 유지');
+  ok(JSON.stringify(POOL_META).includes('685'), '210 풀 685 유지');
 }
 
 // ── 210 교차검수 + 실사용 판정 (시뮬레이션) ──

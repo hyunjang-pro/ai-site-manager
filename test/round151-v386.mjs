@@ -114,8 +114,8 @@ const mk = (text) => {
   ok(merged[0].contactLog.length === 2, '155 병합에서 연락 기록 합집합 (어느 쪽 골라도 보존)');
   const info = src('../src/components/tabs/InfoTab.jsx');
   ok(/손님 연락 기록/.test(info) && /addContactEntry/.test(info), '155 고객 정보 연락 기록 배선');
-  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
-    '155 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)');
+  ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482,
+    '155 풀 685·범위확인 293·임베딩 482 유지 (신규 0건)');
   const extra24 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra24.json', import.meta.url), 'utf8'));
   ok(extra24.cases.length === 0 && extra24.meta.new === 0
     && /템플릿/.test(extra24.meta.note) && /구간표/.test(extra24.meta.note),

@@ -772,7 +772,14 @@ export function sanitizeStoredCase(c, rates) {
     if (before > after) truncated.push({ list, dropped: before - after });
   };
   noteTruncation('extraLines', merged.extraLines.length, Math.min(merged.extraLines.length, 200));
-  merged.extraLines = merged.extraLines.slice(-200).map((x) => ({ // 라운드762 뒤에 붙은 다른 폰 합의줄이 먼저 잘렸다
+  // 라운드772: 합의줄이 미합의줄보다 먼저 잘리지 않게 우선 보존 (순서는 유지)
+  if (merged.extraLines.length > 200) {
+    const keepIdx = new Set(merged.extraLines.map((x, i) => [x, i])
+      .sort((a, b) => ((a[0]?.agreed === true ? 1 : 0) - (b[0]?.agreed === true ? 1 : 0)) || a[1] - b[1])
+      .slice(-200).map(([, i]) => i));
+    merged.extraLines = merged.extraLines.filter((_, i) => keepIdx.has(i));
+  }
+  merged.extraLines = merged.extraLines.map((x) => ({ // 라운드762 뒤에 붙은 다른 폰 합의줄이 먼저 잘렸다
     ...x,
     ...(canonId(x.id) ? { id: canonId(x.id) } : {}),
     // 라운드621·622: 추가작업 수량형·노무형 칸이 '2개·10만원·2명·3일·22만원'
@@ -1120,17 +1127,23 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드762: 상한이 없던 목록(입금·변경·직접체크·인원계획·변경일지·
   // 추가작업 문자열·사진·철거/디자인 항목)이 백업 하나로 저장 공간을 먹어
   // 장부 전체 저장이 막혔다. 최신 기록을 남기고 절단을 표시한다.
-  const capAppendList = (rows, cap, listName) => {
+  // 라운드772: 날짜순 절단이 legacy 누적 입금·합의 감소 기록 같은 돈 기록을
+  // 먼저 버렸다 — 우선순위 높은 기록을 먼저 지키고 나머지는 최신순으로 남긴다.
+  const capAppendList = (rows, cap, listName, priorityOf = () => 0) => {
     if (!Array.isArray(rows) || rows.length <= cap) return rows;
     truncated.push({ list: listName, dropped: rows.length - cap });
     const dateOf = (x) => String(x?.date || x?.at || x?.sentAt || x?.expectedDate || x?.expiryDate || '');
     const keepIdx = new Set(rows.map((x, i) => [x, i])
-      .sort((a, b) => dateOf(a[0]).localeCompare(dateOf(b[0])) || a[1] - b[1])
+      .sort((a, b) => (priorityOf(a[0]) - priorityOf(b[0]))
+        || dateOf(a[0]).localeCompare(dateOf(b[0])) || a[1] - b[1])
       .slice(-cap).map(([, i]) => i));
     return rows.filter((_, i) => keepIdx.has(i));
   };
-  merged.paymentsLog = capAppendList(merged.paymentsLog, 1000, 'paymentsLog');
-  merged.changeLogs = capAppendList(merged.changeLogs, 300, 'changeLogs');
+  merged.paymentsLog = capAppendList(merged.paymentsLog, 1000, 'paymentsLog',
+    (x) => (x?.id === 'legacy-paid' || x?.kind === 'legacy' ? 2 : 0));
+  merged.changeLogs = capAppendList(merged.changeLogs, 300, 'changeLogs',
+    (x) => (x?.agreed === true && x?.type === 'decrease' ? 3
+      : x?.agreed === true ? 2 : x?.type === 'decrease' ? 1 : 0));
   merged.customChecklist = capAppendList(merged.customChecklist, 300, 'customChecklist');
   merged.crew = capAppendList(merged.crew, 300, 'crew');
   merged.editJournal = capAppendList(merged.editJournal, 100, 'editJournal');
@@ -1362,13 +1375,20 @@ export function saveStateDetailed(state) {
   }
   // 라운드123: 백업 사본이 공간을 차지해 본저장까지 막는 경우, 백업을 비우고
   // 사진 없는 본문만이라도 저장한다 (장부 숫자가 사진·백업보다 먼저다).
+  // 라운드772: 백업을 비우고도 저장이 실패하면 백업 사본까지 사라졌다 —
+  // 실패하면 비웠던 백업을 되돌린다 (본저장은 실패 시 옛 본이 남는다).
+  let droppedBackup = null;
   try {
     const { state: pruned, stripped, strippedKeys } = prunePhotosForStorage(state, 0);
+    droppedBackup = localStorage.getItem(BACKUP_STORAGE_KEY);
     localStorage.removeItem(BACKUP_STORAGE_KEY);
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...pruned, lastSaved: new Date().toISOString() }));
     return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: 0, backupDropped: true };
   } catch (e) {
     lastError = e;
+    if (droppedBackup) {
+      try { localStorage.setItem(BACKUP_STORAGE_KEY, droppedBackup); } catch (e2) { /* 복원 실패는 원래 실패를 가리지 않는다 */ }
+    }
   }
   return { ok: false, strippedPhotos: 0, strippedKeys: [], budgetUsed: 0, errorName: lastError?.name || 'unknown' };
 }

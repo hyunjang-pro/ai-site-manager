@@ -199,8 +199,8 @@ probe('주방 2.8m 싱크대 교체 해주세요', 324, true);
 }
 
 // ── J: 케이스 풀 509건 + 도배 유사사례 표시 ──
-ok('풀 509건 재생성', POOL_META.collected === 682 && POOL_META.embedded === 479
-  && POOL_META.detail === 290 && POOL_META.nodetail === 189 && POOL_ROWS.length === 479,
+ok('풀 509건 재생성', POOL_META.collected === 685 && POOL_META.embedded === 482
+  && POOL_META.detail === 293 && POOL_META.nodetail === 189 && POOL_ROWS.length === 482,
   JSON.stringify(POOL_META));
 const r28 = POOL_ROWS.find((r) => r[0] === 'R28-001');
 ok('R28 지방 B 임베딩', !!r28 && r28[1] === 'wallpaper' && r28[3] === 24 && r28[4] === 370
@@ -212,7 +212,7 @@ ok('풀 개인정보·URL 없음', POOL_ROWS.every((r) => !/https?:|010-\d|@/.te
   const sim = similarCases(c, calc);
   ok('R27-001 도배 유사사례 표시 도달', sim.items.some((i) => i.id === 'R27-001'),
     sim.items.map((i) => i.id).join(','));
-  ok('근거 문구 509·316', sim.basis.includes('수집 682건') && sim.basis.includes('479건'), sim.basis);
+  ok('근거 문구 509·316', sim.basis.includes('수집 685건') && sim.basis.includes('482건'), sim.basis);
   const both = intake('24평 도배 장판 해주세요');
   const sim2 = similarCases(both.c, both.calc);
   ok('R28-001 도배·장판 유사사례 표시', sim2.items.some((i) => i.id === 'R28-001'),

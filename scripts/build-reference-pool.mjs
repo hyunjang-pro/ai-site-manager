@@ -188,6 +188,21 @@ for (const c of read('quote-cases-extra78.json').cases) {
     `${c.region} ${c.pyung}평 전체철거`, '불법건축물 창고 내벽·천장 철거, 폐기물 처리 포함, 추가비용 0원', '']);
 }
 
+// extra108 (전수25차 임베딩) — 디자인무디 실공사 정산 B 2건(경북 포항·울산 34평
+// 전체 인테리어, 샷시 제외, 폐기물 별도 줄 포함, 컨설팅비 포함 총액).
+// 총액은 부가세 포함이라 공급가(÷1.1)로 환산: 포항 44,183,289원→4,016.7만,
+// 울산 27,785,185원→2,525.9만. 공종은 combined(전체 인테리어)로 매칭한다.
+for (const c of [...read('quote-cases-extra108.json').cases, ...read('quote-cases-extra112.json').cases]) {
+  collected += 1;
+  const exactWon = { 'X108-001': 44183289, 'X108-002': 27785185, 'X112-001': 27354388 }[c.id];
+  const supply = Math.round(((exactWon ? exactWon / 10000 : c.total_man) / 1.1) * 10) / 10;
+  rows.push([c.id, 'combined', 'full', c.pyung, supply, supply, c.grade,
+    c.region, 'r', tri(c.waste_included), -1, 1, 'bathroom,kitchen,wallpaper,floor',
+    `${c.region} ${c.pyung}평 전체 인테리어`,
+    '전체 인테리어(샷시 제외), 폐기물 별도 줄 포함, 컨설팅비 포함 총액 · 부가세 포함 금액을 공급가로 환산',
+    `dm:${c.region}:`]);
+}
+
 // 범위확인 행과 같은 현장인 범위미기록 행 제거 (라운드34) — extra4 청년철거
 // B사례 6건이 interior(moco100) 수집분과 같은 현장(공종·평수·금액·지역 일치)
 // 이라, 범위·폐기물이 확인된 extra4 행만 남기고 미기록 중복을 뺀다.

@@ -104,6 +104,8 @@ export function normalizePaymentLog(log) {
     const memo = canonText(p.memo) || '입금';
     const kind = ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(p.kind) ? p.kind : kindOfMemo(memo);
     const amountRounded = Math.round(Math.min(amount, 1e7) * 10) / 10;
+    // 라운드772: 0.04만처럼 반올림하면 0원이 되는 입금이 돈 기록으로 세어졌다.
+    if (!(amountRounded > 0)) return;
     const dup = seenIds.has(id)
       ? out.find((x) => x.id === id && x.amount === amountRounded
         && x.date === paymentDateOf(p.date) && x.memo === memo && x.kind === kind)
@@ -221,7 +223,9 @@ export function paymentTombstones(c) {
 export function isPaymentTombstoned(c, p) {
   const t = paymentTombstones(c).get(canonId(p?.id));
   if (!t || t.keep >= t.count) return false;
-  const recTs = tombTs(p?.updatedAt);
+  // 라운드772: 삭제 뒤 날짜만으로 재기록한 입금(updatedAt 없음)은 입금일이
+  // 삭제일보다 늦으면 살린다 — 단계 id(pay-stage-…) 재사용 포함.
+  const recTs = tombTs(p?.updatedAt) ?? tombTs(p?.date);
   return !(t.ts !== null && recTs !== null && recTs > t.ts);
 }
 // 라운드752: 정규화된 원장에 삭제 표시를 다중집합으로 적용한다.
@@ -257,11 +261,18 @@ export function livePayments(c, log = normalizePaymentLog(c?.paymentsLog)) {
       return occ < firstOcc + t.count || t.keep > 0
         || (!hasExact && m && !isPayIndex && occ === firstOcc + t.count);
     });
+    // 라운드772: 순번 표시(pay-1)가 내용 id·명시 id 본에 닿지 않으면
+    // 그 순번 행부터 count+keep건을 후보로 본다 (옛 순번 id 별칭).
+    if (!candidates.length && isPayIndex) {
+      const idx = Number(t.id.slice(4));
+      candidates.push(...log.slice(idx, idx + t.count + t.keep).filter((p) => !dead.has(p)));
+    }
     if (!candidates.length) continue;
     candidates.sort((a, b) => (a.id === t.id ? 0 : 1) - (b.id === t.id ? 0 : 1)
       || (occOf(a.id) || 0) - (occOf(b.id) || 0));
     const eligible = candidates.filter((p) => {
-      const recTs = tombTs(p.updatedAt);
+      // 라운드772: 삭제 뒤 날짜만 재기록 면제 (isPaymentTombstoned와 동일)
+      const recTs = tombTs(p.updatedAt) ?? tombTs(p.date);
       return !(t.ts !== null && recTs !== null && recTs > t.ts);
     });
     const budget = Math.max(0, Math.min(t.count, eligible.length, candidates.length - t.keep));
@@ -301,7 +312,7 @@ export function migratePayments(c) {
   // 라운드752: 동일 복사본 중 지운 수(count)만 빼고 생존본은 옮긴다.
   const log = livePayments(c);
   const legacyPaid = finiteAmount(c?.paidAmount);
-  if (Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')
+  if (Number.isFinite(legacyPaid) && Math.round(Math.min(legacyPaid, 1e7) * 10) / 10 > 0 && !log.some((p) => p.id === 'legacy-paid')
     && !isPaymentTombstoned(c, { id: 'legacy-paid' })) {
     log.unshift({
       id: 'legacy-paid',
@@ -336,7 +347,7 @@ export function newPaymentId() {
 
 export function addPayment(log, { date = '', amount, memo = '입금', kind } = {}) {
   const amt = finiteAmount(amount);
-  if (!Number.isFinite(amt) || amt <= 0) return normalizePaymentLog(log);
+  if (!Number.isFinite(amt) || Math.round(Math.min(amt, 1e7) * 10) / 10 <= 0) return normalizePaymentLog(log);
   const cleanMemo = canonText(memo) || '입금';
   return [
     ...normalizePaymentLog(log),
@@ -386,7 +397,7 @@ export function ensureStagePayment(log, { kind, amount, cumulative, date = '', m
   // 일부만 받아 둔 상태면 누적 예정액까지 모자란 만큼만 넣는다 — 예정액 전액을 또 얹지 않는다.
   // 중도금·잔금을 먼저 체크하면 그 앞 단계까지 받은 것으로 보고 누적액까지 채운다(순서 무관).
   const add = Number.isFinite(target) && target > total ? target - total : amt;
-  if (!(add > 0)) return clean;
+  if (!(Math.round(add * 10) / 10 > 0)) return clean; // 라운드772 0원 보충 금지
   const stageCount = clean.filter((p) => p.kind === kind).length;
   // 라운드762: 앞 단계 기록을 지운 뒤 보충하면 같은 id가 다시 생겨
   // 정규화에서 접미사로 갈라지고 삭제 표시가 엉뚱한 기록을 죽였다.

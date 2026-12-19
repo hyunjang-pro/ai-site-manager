@@ -1,10 +1,50 @@
 // 다기기·다탭 동시편집 충돌 감지 (라운드68)
 // 서버가 없어 자동 병합은 못 한다. 대신 다른 화면이 장부를 바꿨으면
 // 조용히 덮어쓰지 않고, 어느 쪽을 쓸지 사람이 고르게 한다.
+
+// 라운드772: 키 순서만 다른 같은 장부가 충돌로 떴고, cases가 객체맵
+// ({c1:{...}})으로 오면 통째로 무시돼 자동저장이 다른 화면 본을 덮었다.
+// 지문은 키를 정렬해 계산하고, 객체맵 cases/deletedCases는 배열로 펴서 본다.
+const canonId = (v) => (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))
+  ? String(v).normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : '');
+
+function normalizeStateShape(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  const out = { ...state };
+  if (out.cases && typeof out.cases === 'object' && !Array.isArray(out.cases)) {
+    out.cases = Object.entries(out.cases).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+      ? { ...v, id: canonId(v.id) || canonId(k) } : v));
+  }
+  if (out.deletedCases && typeof out.deletedCases === 'object' && !Array.isArray(out.deletedCases)) {
+    out.deletedCases = Object.entries(out.deletedCases).map(([k, v]) => (v && typeof v === 'object'
+      ? { id: canonId(k), ...v } : { id: canonId(k), at: typeof v === 'string' ? v : '' }));
+  }
+  return out;
+}
+
+const stableText = (v, depth = 0, path = new Set()) => {
+  if (typeof v === 'string') return JSON.stringify(v.normalize('NFC'));
+  if (typeof v === 'bigint') return JSON.stringify(`#bigint:${v}`);
+  if (typeof v === 'number' && !Number.isFinite(v)) return JSON.stringify(`#${v}`);
+  if (v instanceof Date) return JSON.stringify(Number.isNaN(v.getTime()) ? '#date:invalid' : v.toISOString());
+  if (v && typeof v === 'object') {
+    if (depth > 80) return '"#deep"';
+    if (path.has(v)) return '"#cycle"';
+    path.add(v);
+    const out = Array.isArray(v)
+      ? `[${v.map((x) => stableText(x, depth + 1, path)).join(',')}]`
+      : `{${Object.keys(v).filter((k) => v[k] !== undefined && typeof v[k] !== 'function' && typeof v[k] !== 'symbol')
+        .sort().map((k) => `${JSON.stringify(k.normalize('NFC'))}:${stableText(v[k], depth + 1, path)}`).join(',')}}`;
+    path.delete(v);
+    return out;
+  }
+  return JSON.stringify(v ?? null);
+};
+
 export function stateFingerprint(state) {
   if (!state || typeof state !== 'object') return '';
-  const { lastSaved, ...rest } = state;
-  const text = JSON.stringify(rest);
+  const { lastSaved, ...rest } = normalizeStateShape(state);
+  const text = stableText(rest);
   let hash = 0;
   for (let i = 0; i < text.length; i += 1) {
     hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
@@ -18,9 +58,11 @@ export function detectExternalChange(rawValue, currentState) {
   if (!rawValue) return null;
   let parsed;
   try { parsed = JSON.parse(rawValue); } catch (e) { return null; }
-  if (!parsed || !Array.isArray(parsed.cases)) return null;
-  if (stateFingerprint(parsed) === stateFingerprint(currentState)) return null;
-  return parsed;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const normalized = normalizeStateShape(parsed);
+  if (!Array.isArray(normalized.cases)) return null;
+  if (stateFingerprint(normalized) === stateFingerprint(currentState)) return null;
+  return normalized;
 }
 
 export function storageUsage(state, limitChars = 5_000_000) {

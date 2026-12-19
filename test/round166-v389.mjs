@@ -112,7 +112,7 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
   const noDate = { ...c, contractDate: '' };
   ok(docGate(noDate, calc, 'contract', contractText(noDate, calc, null, null)).ok === false,
     '168 계약일 없으면 계약서 복사 차단');
-  ok(docGate(c, { ...calc, identifyComplete: true }, 'contract', txt).ok === true, '168 당사자·계약일·금액·식별 갖추면 계약서 통과'); // 라운드711 계약서 식별 게이트
+  ok(docGate(c, { ...calc, identifyComplete: true, identifyMissing: [] }, 'contract', txt).ok === true, '168 당사자·계약일·금액·식별 갖추면 계약서 통과'); // 라운드711 계약서 식별 게이트
   const cheap = { ...c, calledPrice: '10' };
   ok(docGate(cheap, computeEstimate(cheap), 'contract', contractText(cheap, computeEstimate(cheap), null, null)).ok === false,
     '168 하한 아래 금액 계약서 차단');
@@ -160,8 +160,8 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
   ok(yearlyTaxText([], '2026').includes('체크된 현장이 없습니다'), '170 발행 0건 정직 안내');
   const home = src('../src/components/HomeScreen.jsx');
   ok(/세무 자료 복사/.test(home) && /yearlyTaxText/.test(home), '170 홈 세무 자료 배선');
-  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
-    '170 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)');
+  ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482,
+    '170 풀 685·범위확인 293·임베딩 482 유지 (신규 0건)');
   const extra27 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra27.json', import.meta.url), 'utf8'));
   ok(extra27.cases.length === 0 && extra27.meta.new === 0
     && /템플릿/.test(extra27.meta.note) && /구간표/.test(extra27.meta.note),

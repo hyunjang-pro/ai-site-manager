@@ -21,7 +21,7 @@ const mk = (txt = '안동 24평 상가 전체 철거 견적 부탁드립니다. 
   c.calibrationVersion = 3; c.stage = 'survey';
   return c;
 };
-const fullCalc = (c) => ({ ...computeEstimate(c), identifyComplete: true, belowFloor: false, sizeUnknown: false });
+const fullCalc = (c) => ({ ...computeEstimate(c), identifyComplete: true, identifyMissing: [], belowFloor: false, sizeUnknown: false });
 const ALL_CHECKS = { days: true, rent: true, usage: true, company: true, closed: true, once: true };
 
 // 1. 내부말 추가 변형 — 동의어·한자·그리스 동형문자·구두점 쪼개기

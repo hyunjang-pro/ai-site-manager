@@ -90,8 +90,8 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
 
 // ── 88 케이스 0건 정직 ──
 {
-  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
-    `88 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)`);
+  ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482,
+    `88 풀 685·범위확인 293·임베딩 482 유지 (신규 0건)`);
   const extra11 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra11.json', import.meta.url), 'utf8'));
   ok(extra11.cases.length === 0 && extra11.meta.new === 0 && /중복/.test(extra11.meta.note) && /템플릿/.test(extra11.meta.note),
     '88 extra11 0건·제외 사유 기록');

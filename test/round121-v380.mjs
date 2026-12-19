@@ -131,8 +131,8 @@ const demo = () => mk('안동 24평 상가 전체 철거 견적 부탁드립니�
 
 // ── 124 케이스 0건 정직 ──
 {
-  ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479,
-    '124 풀 682·범위확인 290·임베딩 479 유지 (신규 0건)');
+  ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482,
+    '124 풀 685·범위확인 293·임베딩 482 유지 (신규 0건)');
   const extra18 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra18.json', import.meta.url), 'utf8'));
   ok(extra18.cases.length === 0 && extra18.meta.new === 0
     && /평균/.test(extra18.meta.note) && /가격표/.test(extra18.meta.note) && /구간표/.test(extra18.meta.note),

@@ -79,7 +79,7 @@ for (const [name, text] of [['철거', DEMO],
   const cut = { ...withBp, calledPrice: '150' };
   ok(docGate(cut, computeEstimate(cut), 'quote', '견적 150만원').ok === false, '우회 후 금액 깎으면 게이트 재차단');
 }
-ok(POOL_META.collected === 682 && POOL_META.detail === 290 && POOL_META.embedded === 479, '케이스 풀 유지');
+ok(POOL_META.collected === 685 && POOL_META.detail === 293 && POOL_META.embedded === 482, '케이스 풀 유지');
 {
   const root = new URL('../src/', import.meta.url).pathname; const files = [];
   const walk = (dir) => { for (const name of readdirSync(dir)) { const p = join(dir, name); if (statSync(p).isDirectory()) walk(p); else if (/\.(js|jsx)$/.test(name)) files.push(p); } };
