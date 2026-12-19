@@ -27,7 +27,7 @@ export function kindOfMemo(memo) {
 const finiteAmount = (v) => {
   // 라운드527: 백업·병합으로 온 입금 금액이 '100만원'·'삼백만원' 문자열이면
   // NaN으로 버려져 받은 돈이 사라졌다. 금액 표기는 파서로 읽는다.
-  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')))) {
     const parsed = parseManwonInput(v);
     return parsed.ok ? parsed.amount : NaN;
   }
@@ -46,6 +46,10 @@ export function normalizePaymentLog(log) {
     const amount = finiteAmount(p.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
     let id = typeof p.id === 'string' && p.id ? p.id : `pay-${i}`;
+    // 라운드667: 같은 id·금액·날짜·메모가 두 번 실린 백업은 같은 입금의
+    // 복사본이라 한 번만 센다 (다른 내용이면 이름만 바꿔 둘 다 남긴다).
+    if (seenIds.has(id) && out.some((x) => x.id === id && x.amount === Math.round(Math.min(amount, 1e7) * 10) / 10
+      && x.date === normalizeISODate(p.date) && x.memo === (typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금'))) return;
     if (seenIds.has(id)) id = `${id}-${i}`;
     seenIds.add(id);
     const memo = typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금';

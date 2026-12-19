@@ -344,7 +344,7 @@ const clampNum = (v, min, max, fallback) => {
 // 라운드542: 백업·병합으로 온 금액이 '17만원·삼십만원' 문자열이면 0으로
 // 지워져 합의금이 사라졌다. 금액 칸은 공용 파서로 읽는다.
 const manwonOf = (v) => {
-  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')))) {
     const parsed = parseManwonInput(v);
     return parsed.ok ? parsed.amount : NaN;
   }
@@ -479,7 +479,7 @@ export function sanitizeStoredCase(c, rates) {
     if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
       // 라운드527: '삼백만원'·'1억2천'으로 저장된 부른 금액이 복구 때
       // 지워져 앱 계산가로 되돌아갔다. 금액 표기는 파서로 읽는다.
-      const parsed = typeof merged[k] === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged[k])
+      const parsed = typeof merged[k] === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(merged[k]) || (/^[\d,\s]+$/.test(merged[k]) && merged[k].includes(',')))
         ? parseManwonInput(merged[k]) : null;
       const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(merged[k]);
       // 0·음수·비유한 호출가는 '안 부른 것'으로 되돌린다 — 0원 견적서가 나가는 경로 차단
@@ -504,7 +504,7 @@ export function sanitizeStoredCase(c, rates) {
   Object.keys(merged.surveyAmounts).forEach((k) => {
     // 라운드116: 답사 금액 "2천만원" 표기도 만원으로 읽는다
     const rawAmt = merged.surveyAmounts[k];
-    const parsedAmt = typeof rawAmt === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(rawAmt) ? parseManwonInput(rawAmt) : null; // 라운드601 원·한글수사 답사금액 소실 방지
+    const parsedAmt = typeof rawAmt === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(rawAmt) || (/^[\d,\s]+$/.test(rawAmt) && rawAmt.includes(','))) ? parseManwonInput(rawAmt) : null; // 라운드601 원·한글수사 답사금액 소실 방지
     const n = parsedAmt ? (parsedAmt.ok ? parsedAmt.amount : NaN) : Number(rawAmt);
     if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
     else merged.surveyAmounts[k] = Math.min(n, 10000);
@@ -566,6 +566,8 @@ export function sanitizeStoredCase(c, rates) {
     days: clampNum(unitNum(l.days, '일'), -365, 365, 0), // 라운드624 '2일' 일정 변동 소실 방지
   }));
   // 라운드319: 보낸 견적 판 스냅샷 금액 — 음수·거대값이 이력·비교 표시에 남지 않게
+  // 라운드668: 같은 id 보낸 견적판이 두 번 실리면 같은 판의 복사본이라 한 번만 남긴다.
+  merged.quoteVersions = merged.quoteVersions.filter((v, i, arr) => !v.id || arr.findIndex((x) => x.id === v.id) === i);
   merged.quoteVersions = merged.quoteVersions.slice(-50).map((v) => ({
     ...v,
     // 라운드593: 보낸 견적판 금액이 문자열이면 0으로 지워져 비교 기준이 사라졌다.
@@ -596,7 +598,7 @@ export function sanitizeStoredCase(c, rates) {
     if (v !== '' && v !== null && v !== undefined) {
       // 라운드111: "1억2천"처럼 적은 실측 금액도 만원으로 읽는다.
       // 예전엔 숫자 아닌 글자를 지워 "12"만 남아 12만원으로 오염될 수 있었다.
-      const parsed = typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v) ? parseManwonInput(v) : null; // 라운드592 원·한글수사 포함
+      const parsed = typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(','))) ? parseManwonInput(v) : null; // 라운드592 원·한글수사 포함
       const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(v);
       merged.actuals[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }

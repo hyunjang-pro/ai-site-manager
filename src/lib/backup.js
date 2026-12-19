@@ -16,8 +16,10 @@ const SECRET_KEYS = new Set(['apiKey', 'geminiKey', 'account', 'bizNo', 'pin', '
 function isSecretKey(k) {
   if (SECRET_KEYS.has(k)) return true;
   const n = String(k).toLowerCase().replace(/[_-]/g, '');
-  return /(apikey|geminikey|accesstoken|refreshtoken|password|passwd|secret|pincode|accountno|bankaccount|bizno|biznumber|businessnumber|residentno|ssn)$/.test(n)
-    || n === 'pin' || n === 'token';
+  // 라운드664: apiKeyValue·credential·privateKey·accountNumber·juminNo 같은
+  // 변형이 접미사 검사를 빠져나가 백업에 실렸다 — 포함 기준으로 넓힌다.
+  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|secret|credential|privatekey|pincode|pinnumber|accountno|accountnumber|bankaccount|bankno|bizno|biznumber|bizregno|businessnumber|residentno|residentnumber|jumin|ssn|taxid)/.test(n)
+    || n === 'pin' || n === 'token' || n === 'auth' || n === 'key';
 }
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
@@ -56,7 +58,8 @@ export const BACKUP_PLAINTEXT_WARNING =
 
 export function backupHasSecrets(backup) {
   const text = JSON.stringify(backup || {});
-  return /"[A-Za-z0-9_-]*(?:apiKey|geminiKey|account|bizNo|pin|password|token|secret)[A-Za-z0-9_-]*"\s*:\s*"[^"]+"/i.test(text);
+  // 라운드665: 숫자 값 비밀(pin 숫자)도 검사에 걸리게 한다.
+  return /"[A-Za-z0-9_-]*(?:apiKey|geminiKey|account|bizNo|bizReg|pin|password|passwd|token|secret|credential|privateKey|jumin|resident)[A-Za-z0-9_-]*"\s*:\s*(?:"[^"]+"|\d{4,})/i.test(text);
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.

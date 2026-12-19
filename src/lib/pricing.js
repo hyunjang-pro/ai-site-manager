@@ -55,7 +55,8 @@ function laborChargeOf(rates, notes) {
 // 0·음수도 '안 부른 것'으로 본다(0원 견적 차단, 저장 정화와 같은 규칙).
 function manwonAmountOf(raw) {
   if (raw === null || raw === undefined || String(raw).trim() === '') return null;
-  if (typeof raw === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(raw)) {
+  // 라운드666: 쉼표 원 단위('3,000,000')가 NaN으로 버려져 앱 계산가로 돌아갔다.
+  if (typeof raw === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(raw) || /^\s*[\d,]+\s*$/.test(raw) && raw.includes(','))) {
     const parsed = parseManwonInput(raw);
     return parsed.ok && parsed.amount > 0 ? Math.round(parsed.amount) : null;
   }
@@ -112,7 +113,7 @@ export function clampPlanPercentInput(raw) {
 export function clampManInput(raw, max) {
   const cap = Number(max) > 0 ? Number(max) : 10000;
   // 라운드543: '2천만원·삼십만원'을 붙여 넣으면 숫자만 남아 2만·0으로 깎였다.
-  if (typeof raw === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(raw)) {
+  if (typeof raw === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(raw) || /^\s*[\d,]+\s*$/.test(raw) && raw.includes(','))) {
     const parsed = parseManwonInput(raw);
     return parsed.ok ? String(Math.round(Math.min(cap, parsed.amount) * 10) / 10) : '';
   }

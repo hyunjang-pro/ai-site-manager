@@ -234,6 +234,28 @@ function unionAppendOnly(chosen, other) {
   const crew = union(chosen.crew, other.crew, (x) => x?.id || `${x?.role || x?.name || ''}|${x?.people || ''}|${x?.days || ''}`);
   const customChecklist = union(chosen.customChecklist, other.customChecklist, (x) => x?.id || `${x?.label || x?.text || ''}`);
   const editJournal = union(chosen.editJournal, other.editJournal, (x) => `${x?.at || ''}|${x?.label || ''}`);
+  // 라운드661~663: 객체맵 기록(발주 체크·답사 금액·줄수정·증거·게이트)이
+  // 합집합 대상이 아니어서 다른 폰에서 체크·수정한 기록이 사라졌다.
+  const unionMap = (a, b) => ({ ...(b && typeof b === 'object' ? b : {}), ...(a && typeof a === 'object' ? a : {}) });
+  const orderChecks = unionMap(chosen.orderChecks, other.orderChecks);
+  Object.keys(orderChecks).forEach((k) => {
+    const x = chosen.orderChecks?.[k]; const y = other.orderChecks?.[k];
+    if (x && y && (x.done || y.done)) orderChecks[k] = { ...(x.done ? x : y), done: true, date: (x.done ? x.date : y.date) || x.date || y.date || '' };
+  });
+  const surveyAmounts = unionMap(chosen.surveyAmounts, other.surveyAmounts);
+  const lineEdits = unionMap(chosen.lineEdits, other.lineEdits);
+  const evidence = { ...unionMap(chosen.evidence, other.evidence) };
+  Object.keys(evidence).forEach((k) => { evidence[k] = !!(chosen.evidence?.[k] || other.evidence?.[k]); });
+  const gates = { ...(other.gates || {}), ...(chosen.gates || {}) };
+  Object.keys(gates).forEach((k) => {
+    if (typeof chosen.gates?.[k] === 'boolean' || typeof other.gates?.[k] === 'boolean') gates[k] = !!(chosen.gates?.[k] || other.gates?.[k]);
+  });
+  gates.lift = { ...(other.gates?.lift || {}), ...(chosen.gates?.lift || {}) };
+  Object.keys(gates.lift).forEach((k) => { gates.lift[k] = !!(chosen.gates?.lift?.[k] || other.gates?.lift?.[k]); });
+  const wpA = chosen.gates?.waterproof || {}; const wpB = other.gates?.waterproof || {};
+  gates.waterproof = { ...wpB, ...wpA, startedAt: wpA.startedAt || wpB.startedAt || '', belowOk: !!(wpA.belowOk || wpB.belowOk),
+    checks: { ...(wpB.checks || {}), ...(wpA.checks || {}) } };
+  Object.keys(gates.waterproof.checks).forEach((k) => { gates.waterproof.checks[k] = !!(wpA.checks?.[k] || wpB.checks?.[k]); });
   const thanksSentDate = [chosen.thanksSentDate || '', other.thanksSentDate || ''].sort().pop() || '';
   // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
@@ -275,8 +297,13 @@ function unionAppendOnly(chosen, other) {
     && thanksSentDate === (chosen.thanksSentDate || '')
     && Object.keys(finishChecks).length === Object.keys(chosen.finishChecks || {}).length
     && satisfaction === satOf(chosen)
-    && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, changeLogs, extraWorks, extraLines, crew, customChecklist, editJournal };
+    && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length
+    && Object.keys(orderChecks).length === Object.keys(chosen.orderChecks || {}).length
+    && Object.keys(surveyAmounts).length === Object.keys(chosen.surveyAmounts || {}).length
+    && Object.keys(lineEdits).length === Object.keys(chosen.lineEdits || {}).length
+    && Object.keys(evidence).every((k) => evidence[k] === !!chosen.evidence?.[k])
+    && Object.keys(gates).every((k) => typeof gates[k] !== 'boolean' || gates[k] === !!chosen.gates?.[k])) return chosen;
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, changeLogs, extraWorks, extraLines, crew, customChecklist, editJournal, orderChecks, surveyAmounts, lineEdits, evidence, gates };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.
