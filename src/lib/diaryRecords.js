@@ -4,11 +4,12 @@
 // 멈춘 이유가 머릿속·카톡에만 있어 하자·분쟁 때 근거가 없었다.
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다. 병합 합집합, 복제 비움.
 
-import { parseManwonInput } from './payments.js';
+import { parseManwonInput, storedManwonOf } from './payments.js';
 import { normalizeISODate } from './date.js';
 // 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
 const validISODate = (v) => normalizeISODate(v) !== '';
 const clamp = (v, min, max, fallback) => {
+  if (typeof v !== 'number' && typeof v !== 'string') return fallback; // 라운드742 불리언·배열 금액 금지
   // 라운드581: 금액이 '22만원·삼백만원' 문자열로 오면(병합·백업) Number()가
   // NaN이라 0으로 사라졌다 — 미지급 일당·폐기물 실비가 월 손익에서 누락.
   if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
@@ -20,21 +21,73 @@ const clamp = (v, min, max, fallback) => {
   const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
-const text = (v, max = 120) => String(v || '').trim().slice(0, max);
+const manwon = (v, max) => clamp(storedManwonOf(v), 0, max, 0); // 라운드742 원 단위 문자열 금액
+const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : ''); // 라운드742 불리언·배열·객체가 'true'·'[object Object]'로 남지 않게
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
+// 라운드742: 기록 상한이 목록마다 100/200/300으로 갈리고, 상한을 넘으면
+// 뒤 기록(방금 적은 것 포함)이 무음으로 잘렸다. 상한을 300으로 맞추고,
+// 넘으면 날짜가 오래된 것부터 버리되 잘린 건수를 truncatedCount로 남긴다
+// (storage가 needsCheck·truncatedRecords 표시로 옮긴다). 객체맵 입력,
+// id 없는 동일 기록 2건, 같은 id 다른 내용도 여기서 지킨다.
+const RECORD_CAP = 300;
+const FLAG_FIELDS = ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed',
+  'doneDate', 'paidDate', 'returnedDate', 'receivedDate', 'usedDate', 'updatedAt'];
 function normalizeList(list, mapFn, sortKey = 'date') {
-  const seen = new Set();
+  const rows = Array.isArray(list) ? list
+    : (list && typeof list === 'object'
+      ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim()
+          : (typeof v.id === 'number' && Number.isFinite(v.id) ? String(v.id) : k.trim()) } : v))
+      : []);
+  const byId = new Map();
   const out = [];
-  for (const x of Array.isArray(list) ? list : []) {
-    if (!x || typeof x !== 'object') continue;
+  const contentKey = (row) => {
+    const rest = { ...row };
+    delete rest.id;
+    FLAG_FIELDS.forEach((f) => delete rest[f]);
+    return JSON.stringify(rest);
+  };
+  for (const x of rows) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
     const row = mapFn(x);
-    if (!row || seen.has(row.id)) continue;
-    seen.add(row.id);
+    if (!row) continue;
+    // 라운드742: 수정 시각이 정규화에서 떨어지면 삭제 뒤 재기록 판정이 무너진다.
+    if (typeof x.updatedAt === 'string' && x.updatedAt && !row.updatedAt) row.updatedAt = x.updatedAt;
+    if (typeof row.id === 'number') row.id = String(row.id);
+    const hasExplicitId = (typeof x.id === 'string' && x.id.trim() !== '')
+      || (typeof x.id === 'number' && Number.isFinite(x.id));
+    const prev = byId.get(row.id);
+    if (prev && hasExplicitId && contentKey(prev) === contentKey(row)) {
+      // 같은 기록의 복사본 — 완료·지급 표시와 최신 수정 시각만 합친다.
+      FLAG_FIELDS.forEach((f) => {
+        if (!row[f]) return;
+        if (f === 'updatedAt') { if (String(row[f]) > String(prev[f] || '')) prev[f] = row[f]; }
+        else if (!prev[f] || /Date$/.test(f)) prev[f] = row[f];
+      });
+      continue;
+    }
+    if (prev) {
+      // id 없는 동일 기록 2건, 또는 같은 id 다른 내용 — 접미사로 갈라 둘 다 남긴다.
+      let suffix = 2;
+      while (byId.has(`${row.id}-${suffix}`)) suffix += 1;
+      row.id = `${row.id}-${suffix}`;
+    }
+    byId.set(row.id, row);
     out.push(row);
-    if (out.length >= 200) break;
   }
-  return out.sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')));
+  let dropped = 0;
+  let kept = out;
+  if (out.length > RECORD_CAP) {
+    dropped = out.length - RECORD_CAP;
+    const keepKey = (r) => String(r.date || r.rentDate || r.startDate || r.expiryDate || r.expectedDate || '');
+    kept = out.map((r, i) => [r, i])
+      .sort((a, b) => keepKey(a[0]).localeCompare(keepKey(b[0])) || a[1] - b[1])
+      .slice(-RECORD_CAP).map(([r]) => r);
+  }
+  kept.sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')));
+  Object.defineProperty(kept, 'truncatedCount', { value: dropped, enumerable: false });
+  return kept;
 }
 
 // ── 181 현장 일지 ──
@@ -53,7 +106,7 @@ export function normalizeDiaryLog(list) {
 }
 export function addDiaryEntry(list, { date, work, memo } = {}) {
   if (!text(work)) return normalizeDiaryLog(list);
-  return normalizeDiaryLog([...(Array.isArray(list) ? list : []), {
+  return normalizeDiaryLog([...(Array.isArray(list) ? list : normalizeDiaryLog(list)), {
     id: newId('di'), date: normalizeISODate(date), work, memo,
   }]);
 }
@@ -90,14 +143,14 @@ export function normalizeOptionLog(list) {
       item: item || '선택 항목',
       choice,
       status: OPTION_STATUSES.includes(x.status) ? x.status : '미정',
-      amountMan: clamp(x.amountMan, 0, 100000, 0),
+      amountMan: manwon(x.amountMan, 100000),
       memo: text(x.memo, 200),
     };
   });
 }
 export function addOptionEntry(list, { date, item, choice, status, amountMan, memo } = {}) {
   if (!text(item) && !text(choice)) return normalizeOptionLog(list);
-  return normalizeOptionLog([...(Array.isArray(list) ? list : []), {
+  return normalizeOptionLog([...(Array.isArray(list) ? list : normalizeOptionLog(list)), {
     id: newId('op'), date: normalizeISODate(date), item, choice, status, amountMan, memo,
   }]);
 }
@@ -141,7 +194,7 @@ export function normalizeMaterialSpecLog(list) {
 }
 export function addMaterialSpecEntry(list, { date, item, brand, model, color, memo } = {}) {
   if (!text(item)) return normalizeMaterialSpecLog(list);
-  return normalizeMaterialSpecLog([...(Array.isArray(list) ? list : []), {
+  return normalizeMaterialSpecLog([...(Array.isArray(list) ? list : normalizeMaterialSpecLog(list)), {
     id: newId('ms'), date: normalizeISODate(date), item, brand, model, color, memo,
   }]);
 }
@@ -179,7 +232,7 @@ export function normalizeDelayLog(list) {
 }
 export function addDelayEntry(list, { startDate, endDate, reason, memo } = {}) {
   if (!validISODate(startDate)) return normalizeDelayLog(list);
-  return normalizeDelayLog([...(Array.isArray(list) ? list : []), {
+  return normalizeDelayLog([...(Array.isArray(list) ? list : normalizeDelayLog(list)), {
     id: newId('dl'), startDate, endDate, reason, memo, resumed: !!endDate,
   }]);
 }

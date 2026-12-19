@@ -107,13 +107,60 @@ export function normalizePaymentLog(log) {
   return out;
 }
 
+// 라운드742: 삭제 표시(tombstone)가 붙은 입금은 정화·병합 전에도 돈으로
+// 세지 않는다. 표시만 있고 기록이 남은 본(백업·수동 편집)에서 받은 돈이
+// 되살아나 잔금을 덜 청구하던 경로 차단. 삭제 뒤 재기록(updatedAt가
+// 삭제 시각보다 늦음)은 살린다.
+const tombTs = (v) => {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  const s = v.trim();
+  const dateOnly = normalizeISODate(s);
+  if (/^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s) || /^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return dateOnly ? Date.parse(`${dateOnly}T00:00:00+09:00`) : null;
+  }
+  const t = Date.parse(/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : `${s.replace(' ', 'T')}+09:00`);
+  return Number.isFinite(t) ? t : null;
+};
+export function paymentTombstones(c) {
+  const raw = c?.deletedRecords ?? c?.recordTombstones;
+  const out = new Map();
+  const push = (list, id, at) => {
+    const cleanId = typeof id === 'string' ? id.trim()
+      : (typeof id === 'number' && Number.isFinite(id) ? String(id) : '');
+    if (String(list || '').trim() !== 'paymentsLog' || !cleanId) return;
+    const prev = out.get(cleanId);
+    const ts = tombTs(at);
+    // 날짜 있는 표시가 날짜 없는 표시보다 우선, 둘 다 있으면 늦은 삭제가 우선
+    if (!prev || (ts !== null && (prev.ts === null || ts > prev.ts))) {
+      out.set(cleanId, { id: cleanId, at: typeof at === 'string' ? at : '', ts });
+    }
+  };
+  if (Array.isArray(raw)) {
+    for (const x of raw) {
+      if (typeof x === 'string') { const [list, ...rest] = x.split(':'); push(list, rest.join(':'), ''); }
+      else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt);
+    }
+  } else if (raw && typeof raw === 'object' && Array.isArray(raw.paymentsLog)) {
+    raw.paymentsLog.forEach((id) => push('paymentsLog', typeof id === 'object' ? id?.id : id, id?.at || id?.deletedAt));
+  }
+  return out;
+}
+export function isPaymentTombstoned(c, p) {
+  const t = paymentTombstones(c).get(typeof p?.id === 'string' ? p.id.trim() : String(p?.id ?? ''));
+  if (!t) return false;
+  const recTs = tombTs(p?.updatedAt);
+  return !(t.ts !== null && recTs !== null && recTs > t.ts);
+}
+
 // 옛 paidAmount를 원장 항목으로 옮긴다. 이미 옮긴 항목(legacy)이 있으면 다시 넣지 않는다.
 // paidAmount와 원장이 둘 다 있던 저장본은 합계를 그대로 보존한다(돈이 사라지지 않게) —
 // 이중 기록이었다면 4단계 입금 기록에서 눈으로 보고 지울 수 있다.
 export function migratePayments(c) {
-  const log = normalizePaymentLog(c?.paymentsLog);
+  // 라운드742: 삭제 표시된 입금은 옮기지 않고, legacy 누적값도 되살리지 않는다.
+  const log = normalizePaymentLog(c?.paymentsLog).filter((p) => !isPaymentTombstoned(c, p));
   const legacyPaid = finiteAmount(c?.paidAmount);
-  if (Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')) {
+  if (Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')
+    && !isPaymentTombstoned(c, { id: 'legacy-paid' })) {
     log.unshift({
       id: 'legacy-paid',
       date: normalizeISODate(c?.createdAt),
@@ -132,9 +179,10 @@ export function paymentTotal(log) {
 // 현장의 받은 돈 — 원장 합계가 유일한 값이다.
 // 단, sanitize를 거치지 않은 옛 모양(paidAmount만 있음)도 잃지 않게 읽는다.
 export function paidOf(c) {
-  const log = normalizePaymentLog(c?.paymentsLog);
+  const log = normalizePaymentLog(c?.paymentsLog).filter((p) => !isPaymentTombstoned(c, p));
   const legacyPaid = finiteAmount(c?.paidAmount);
-  const legacy = Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid') ? Math.min(legacyPaid, 1e7) : 0;
+  const legacy = Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')
+    && !isPaymentTombstoned(c, { id: 'legacy-paid' }) ? Math.min(legacyPaid, 1e7) : 0;
   return Math.round((log.reduce((s, p) => s + p.amount, 0) + legacy) * 10) / 10;
 }
 

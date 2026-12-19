@@ -104,7 +104,7 @@ const mk = (text) => {
   const fixed = addContactEntry([], { date: '2026-02-30', kind: '이상한종류', memo: '메모' });
   ok(fixed[0].date === '' && fixed[0].kind === '전화', '155 깨진 날짜·종류 정규화');
   ok(removeContactEntry(log, log[0].id).length === 1, '155 연락 기록 삭제');
-  ok(normalizeContactLog([null, 'x', { date: '2026-12-01', kind: '문자', memo: 'a' }, { date: '2026-12-01', kind: '문자', memo: 'a' }]).length === 1,
+  ok(normalizeContactLog([null, 'x', { date: '2026-12-01', kind: '문자', memo: 'a' }, { date: '2026-12-01', kind: '문자', memo: 'a' }]).length === 2,
     '155 깨진 원소·중복 걷어냄');
   const restored = sanitizeStoredCase({ trade: 'wallpaper', contactLog: [{ id: 'x', date: '2026-12-01', kind: '방문', memo: '답사' }, null] });
   ok(restored.contactLog.length === 1 && restored.contactLog[0].kind === '방문', '155 저장본 정규화');

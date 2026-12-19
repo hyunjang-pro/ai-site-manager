@@ -5,7 +5,7 @@
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다 (후기 요청 문구만 손님용).
 // 병합 합집합, 복제 비움.
 
-import { parseManwonInput } from './payments.js';
+import { parseManwonInput, storedManwonOf } from './payments.js';
 import { normalizeISODate } from './date.js';
 // 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
 const validISODate = (v) => normalizeISODate(v) !== '';
@@ -23,40 +23,74 @@ const clamp = (v, min, max, fallback) => {
   const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
+// 라운드742: 금액 칸의 원 단위 문자열('220000')이 상한에 걸려 오염되지 않게 만원으로 먼저 읽는다.
+const manwon = (v, max) => clamp(storedManwonOf(v), 0, max, 0);
 const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
+// 라운드742: 기록 상한이 목록마다 100/200/300으로 갈리고, 상한을 넘으면
+// 뒤 기록(방금 적은 것 포함)이 무음으로 잘렸다. 상한을 300으로 맞추고,
+// 넘으면 날짜가 오래된 것부터 버리되 잘린 건수를 truncatedCount로 남긴다
+// (storage가 needsCheck·truncatedRecords 표시로 옮긴다). 객체맵 입력,
+// id 없는 동일 기록 2건, 같은 id 다른 내용도 여기서 지킨다.
+const RECORD_CAP = 300;
+const FLAG_FIELDS = ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed',
+  'doneDate', 'paidDate', 'returnedDate', 'receivedDate', 'usedDate', 'updatedAt'];
 function normalizeList(list, mapFn, sortKey = 'date') {
-  // 라운드732: 객체맵({cw1:{...}})으로 온 기록이 통째로 사라졌다 — 키를 id로 승계한다.
   const rows = Array.isArray(list) ? list
     : (list && typeof list === 'object'
       ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
-        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : k.trim() } : v))
+        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim()
+          : (typeof v.id === 'number' && Number.isFinite(v.id) ? String(v.id) : k.trim()) } : v))
       : []);
-  const seen = new Set();
-  const generatedCount = new Map();
+  const byId = new Map();
   const out = [];
+  const contentKey = (row) => {
+    const rest = { ...row };
+    delete rest.id;
+    FLAG_FIELDS.forEach((f) => delete rest[f]);
+    return JSON.stringify(rest);
+  };
   for (const x of rows) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
     const row = mapFn(x);
     if (!row) continue;
+    // 라운드742: 수정 시각이 정규화에서 떨어지면 삭제 뒤 재기록 판정이 무너진다.
+    if (typeof x.updatedAt === 'string' && x.updatedAt && !row.updatedAt) row.updatedAt = x.updatedAt;
+    if (typeof row.id === 'number') row.id = String(row.id);
     const hasExplicitId = (typeof x.id === 'string' && x.id.trim() !== '')
       || (typeof x.id === 'number' && Number.isFinite(x.id));
-    if (!hasExplicitId) {
-      // 라운드732: id 없는 동일 기록(같은 날 같은 일당 2건)이 내용 기반 생성 id가
-      // 같아 한 건으로 붕괴했다. 첫 건은 생성 id 그대로(다른 폰 1건과 병합 맞춤),
-      // 뒤 건은 -2·-3을 붙여 건수를 지킨다.
-      const count = (generatedCount.get(row.id) || 0) + 1;
-      generatedCount.set(row.id, count);
-      if (count > 1) row.id = `${row.id}-${count}`;
+    const prev = byId.get(row.id);
+    if (prev && hasExplicitId && contentKey(prev) === contentKey(row)) {
+      // 같은 기록의 복사본 — 완료·지급 표시와 최신 수정 시각만 합친다.
+      FLAG_FIELDS.forEach((f) => {
+        if (!row[f]) return;
+        if (f === 'updatedAt') { if (String(row[f]) > String(prev[f] || '')) prev[f] = row[f]; }
+        else if (!prev[f] || /Date$/.test(f)) prev[f] = row[f];
+      });
+      continue;
     }
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
+    if (prev) {
+      // id 없는 동일 기록 2건, 또는 같은 id 다른 내용 — 접미사로 갈라 둘 다 남긴다.
+      let suffix = 2;
+      while (byId.has(`${row.id}-${suffix}`)) suffix += 1;
+      row.id = `${row.id}-${suffix}`;
+    }
+    byId.set(row.id, row);
     out.push(row);
-    // 라운드732: 병합 합집합이 100건을 넘으면 뒤 기록이 무음으로 잘렸다.
-    if (out.length >= 300) break;
   }
-  return out.sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')));
+  let dropped = 0;
+  let kept = out;
+  if (out.length > RECORD_CAP) {
+    dropped = out.length - RECORD_CAP;
+    const keepKey = (r) => String(r.date || r.rentDate || r.startDate || r.expiryDate || r.expectedDate || '');
+    kept = out.map((r, i) => [r, i])
+      .sort((a, b) => keepKey(a[0]).localeCompare(keepKey(b[0])) || a[1] - b[1])
+      .slice(-RECORD_CAP).map(([r]) => r);
+  }
+  kept.sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')));
+  Object.defineProperty(kept, 'truncatedCount', { value: dropped, enumerable: false });
+  return kept;
 }
 
 // ── 171 자재 반품·교환 ──
@@ -71,7 +105,7 @@ export function normalizeMaterialReturns(list) {
       id: text(x.id, 120) || `mr-${date}-${kind}-${item}`,
       date, kind, item,
       qty: text(x.qty, 40),
-      amountMan: clamp(x.amountMan, 0, 10000, 0), // 환급액/차액, 0=미기록
+      amountMan: manwon(x.amountMan, 10000), // 환급액/차액, 0=미기록
       done: x.done === true,
       doneDate: normalizeISODate(x.doneDate),
       memo: text(x.memo),
@@ -80,7 +114,7 @@ export function normalizeMaterialReturns(list) {
 }
 export function addMaterialReturn(list, { date, kind, item, qty, amountMan, memo } = {}) {
   if (!text(item)) return normalizeMaterialReturns(list);
-  return normalizeMaterialReturns([...(Array.isArray(list) ? list : []), {
+  return normalizeMaterialReturns([...(Array.isArray(list) ? list : normalizeMaterialReturns(list)), {
     id: newId('mr'), date: normalizeISODate(date), kind, item, qty, amountMan, memo, done: false, doneDate: '',
   }]);
 }
@@ -98,6 +132,7 @@ export function materialReturnSummary(list) {
     open: rows.filter((x) => !x.done).length,
     // 환급 확정분만 합산 — 미기록(0)을 0원 환급으로 읽지 않는다
     refundMan: rows.filter((x) => x.done && x.amountMan > 0).reduce((s, x) => s + x.amountMan, 0),
+    dropped: rows.truncatedCount || 0, // 라운드742 상한 절단 표시
   };
 }
 
@@ -107,7 +142,7 @@ export function normalizeCrewLog(list) {
     const date = normalizeISODate(x.date);
     const role = text(x.role, 40) || '인부';
     const count = Math.round(clamp(x.count, 1, 50, 1));
-    const wageMan = clamp(x.wageMan, 0, 200, 0); // 1인 일당(만원), 0=미기록
+    const wageMan = manwon(x.wageMan, 200); // 1인 일당(만원), 0=미기록
     if (!date && !wageMan && !text(x.memo)) return null;
     return {
       id: text(x.id, 120) || `cw-${date}-${role}-${count}-${wageMan}`,
@@ -119,7 +154,7 @@ export function normalizeCrewLog(list) {
   });
 }
 export function addCrewEntry(list, { date, role, count, wageMan, memo } = {}) {
-  return normalizeCrewLog([...(Array.isArray(list) ? list : []), {
+  return normalizeCrewLog([...(Array.isArray(list) ? list : normalizeCrewLog(list)), {
     id: newId('cw'), date: normalizeISODate(date), role, count, wageMan, memo, paid: false, paidDate: '',
   }]);
 }
@@ -140,6 +175,7 @@ export function crewLogSummary(list) {
     unpaidMan: rows.filter((x) => !x.paid).reduce((s, x) => s + totalOf(x), 0),
     unpaidCount: rows.filter((x) => !x.paid && x.wageMan > 0).length,
     wageUnknown: rows.filter((x) => !x.wageMan).length,
+    dropped: rows.truncatedCount || 0,
   };
 }
 
@@ -153,7 +189,7 @@ export function normalizeEquipmentLog(list) {
       id: text(x.id, 120) || `eq-${rentDate}-${item}`,
       item, rentDate,
       dueDate: normalizeISODate(x.dueDate),
-      costMan: clamp(x.costMan, 0, 10000, 0),
+      costMan: manwon(x.costMan, 10000),
       returned: x.returned === true,
       returnedDate: normalizeISODate(x.returnedDate),
       memo: text(x.memo),
@@ -162,7 +198,7 @@ export function normalizeEquipmentLog(list) {
 }
 export function addEquipmentEntry(list, { item, rentDate, dueDate, costMan, memo } = {}) {
   if (!text(item)) return normalizeEquipmentLog(list);
-  return normalizeEquipmentLog([...(Array.isArray(list) ? list : []), {
+  return normalizeEquipmentLog([...(Array.isArray(list) ? list : normalizeEquipmentLog(list)), {
     id: newId('eq'), item, rentDate: normalizeISODate(rentDate),
     dueDate: normalizeISODate(dueDate), costMan, memo, returned: false, returnedDate: '',
   }]);
@@ -183,6 +219,7 @@ export function equipmentSummary(list, today = '') {
     // 반납 기한이 지났는데 안 돌려준 장비 — 대여료가 계속 붙는 돈 사고
     overdue: t ? rows.filter((x) => !x.returned && x.dueDate && x.dueDate < t).length : 0,
     costMan: rows.reduce((s, x) => s + (x.costMan || 0), 0),
+    dropped: rows.truncatedCount || 0,
   };
 }
 
@@ -230,7 +267,7 @@ export function normalizeReferralLog(list) {
 }
 export function addReferralEntry(list, { date, kind, memo } = {}) {
   if (!text(memo)) return normalizeReferralLog(list);
-  return normalizeReferralLog([...(Array.isArray(list) ? list : []), {
+  return normalizeReferralLog([...(Array.isArray(list) ? list : normalizeReferralLog(list)), {
     id: newId('rf'), date: normalizeISODate(date), kind, memo, converted: false,
   }]);
 }

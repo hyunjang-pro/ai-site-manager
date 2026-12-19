@@ -106,7 +106,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
   ok(out.agencyFeeRate === 10 && out.region === '안동' && out.apiKey === 'keep', '277 소개비·지역·키 정화');
   ok(out.rates.labor.helper > 0 && out.useAi === false, '277 단가표·useAi 정화');
   ok(JSON.stringify(sanitizeDeletedCases([{ id: 'a', at: '2026-12-18' }, { id: 'a' }, 'b', null, { id: 3 }]))
-    === JSON.stringify([{ id: 'a', at: '2026-12-18' }, { id: 'b', at: '' }]), '277 삭제 기록 정화');
+    === JSON.stringify([{ id: 'a', at: '2026-12-18' }, { id: 'b', at: '' }, { id: '3', at: '' }]), '277 삭제 기록 정화');
 }
 
 // ── 278 답사·AI 금액 상한 ──

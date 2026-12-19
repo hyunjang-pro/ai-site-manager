@@ -24,6 +24,11 @@ export const SHOW_MODE_FORBIDDEN = [
   '방어금액', '바닥선', '최저한도', '간접비', '일반관리비', '공과잡비',
   '하청가', '하청금액', '하청단가', '도급금액', '외주단가', '페이백', '뒷거래',
   'contingency', 'overhead', '下限', '安全線', '最低線', '利潤',
+  // 라운드743: copyGuard·docs와 동기화
+  '투입금액', '실행금액', '외주비', '업체단가', '매입금액', '최저단가', '바닥단가',
+  '안전가격', '최소한도', '양보선', '협상선', '남을금액', '챙길금액', '사장몫', '회사몫',
+  '순수입', '흑자', '판관비', '제경비', '직접노무비', '간접재료비',
+  'floorprice', 'ebitda', 'cogs', 'buffer', '成本', '利润', '底价', '毛利',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -56,27 +61,12 @@ export function buildShowModel(c, calc, design, waste) {
     vat: Number(doc.vat) || 0,
     supplierName: safeField(doc.supplier?.name || '', ''),
     supplierPhone: safeField(doc.supplier?.phone || '', ''),
-    // 게이트 (라운드66 P0-4): 단계와 무관하게 식별 미완·규모 미정·하한 아래면
-    // 가견적으로 표시한다. 확정 합계처럼 캡처되는 경로를 막는다.
-    // 라운드733: 범위 확인 질문·유효기간 만료·지급 비율 불일치·줄 0원 severe가
-    // 남아 있어도 확정처럼 캡처되던 경로를 가견적 표시로 막는다.
-    isPrelim: c?.stage === 'prelim' || calc?.identifyComplete === false
-      || calc?.sizeUnknown === true || calc?.belowFloor === true
-      || !!c?.scopeCheck?.question
-      || (!!doc.validUntil && doc.validUntil < new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10))
-      || (calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05)
-      || calc?.planInvalid === true
-      || !!(calc?.lineEditSevereWarnings?.length
-        || (calc?.lineEditWarnings || []).some((w) => /0원으로|음수|극단적으로/.test(w))),
-    prelimReasons: [
-      ...(calc?.identifyComplete === false ? ['현장 확인이 아직 끝나지 않았어요'] : []),
-      ...(calc?.sizeUnknown === true ? ['공사 규모가 아직 정해지지 않았어요'] : []),
-      ...(c?.scopeCheck?.question ? ['공사 범위 확인이 아직 끝나지 않았어요'] : []),
-      ...(doc.validUntil && doc.validUntil < new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
-        ? [`견적 유효기간(${doc.validUntil})이 지났어요`] : []),
-      ...((calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05) || calc?.planInvalid === true
-        ? ['지급 비율 확인이 필요해요'] : []),
-    ],
+    // 게이트 (라운드66 P0-4): 확정 합계처럼 캡처되는 경로를 막는다.
+    // 라운드743: 견적서 확정 판정(finalQuoteReady)과 같은 판정을 쓴다 —
+    // 최종 표시가 없거나 규모 추정·공종 미정·석면·제외 항목·정합 미확인이
+    // 남아 있으면 가견적으로 표시한다.
+    isPrelim: doc.isFinalQuote !== true,
+    prelimReasons: Array.isArray(doc.finalBlockers) ? doc.finalBlockers : [],
   };
 }
 

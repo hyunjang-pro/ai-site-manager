@@ -55,6 +55,9 @@ function laborChargeOf(rates, notes) {
 // 0·음수도 '안 부른 것'으로 본다(0원 견적 차단, 저장 정화와 같은 규칙).
 function manwonAmountOf(raw) {
   if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  // 라운드743: '0x10'·'1e2' 같은 진법·지수 표기가 16만·100만으로 읽혀
+  // 부른 금액이 조용히 바뀌던 경로를 막는다 — 만원 금액은 십진 표기만 받는다.
+  if (typeof raw === 'string' && (/^[+-]?0[xXbBoO]/.test(raw.trim()) || /^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$/.test(raw.trim()))) return null;
   // 라운드666: 쉼표 원 단위('3,000,000')가 NaN으로 버려져 앱 계산가로 돌아갔다.
   if (typeof raw === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(raw) || /^\s*[\d,]+\s*$/.test(raw) && raw.includes(','))) {
     const parsed = parseManwonInput(raw);
@@ -1683,11 +1686,16 @@ export function computeEstimate(c, opts = {}) {
     // 라운드722: 가격만 내리는 변동(빼주세요·줄여주세요·낮춰주세요·협상 조정·깎아주세요)은
     // 일이 빠진 게 아니므로 원가·하한을 같이 내리지 않는다. 범위 자체가 빠지는
     // 변동('가벽 철거 빼기로 함')은 금액·가격 말이 없으면 기존대로 원가도 준다.
-    if (log?.type === 'decrease' && (log?.costAmount === null || log?.costAmount === undefined || String(log.costAmount).trim() === '')) {
+    // 라운드743: 서비스로/무료로/싸게/예산 맞춤/단가·총액·견적·합계 조정/
+    // '300만원에 해주세요' 같은 동의어로 바꾸거나 costAmount를 같이 적어도
+    // 가격 흥정은 원가·하한을 내리지 않는다.
+    if (log?.type === 'decrease') {
       const txt = `${log?.item || ''} ${log?.reason || ''}`;
-      const priceOnly = /협상|깎|할인|네고|가격\s*조정|금액\s*조정/.test(txt)
-        || /(만원|금액|가격|값|비용)[^\n]{0,12}(빼|줄여|낮춰|내려)/.test(txt)
-        || /(빼|줄여|낮춰|내려)\s*주/.test(txt) && /(만원|금액|가격|값|비용|손님\s*요청)/.test(txt);
+      const priceOnly = /협상|깎|할인|네고|감액|싸게|저렴하게|서비스\s*(로|차원)|무료로|공짜로|덤으로|예산에\s*맞|예산\s*맞춤/.test(txt)
+        || /(단가|총액|견적|합계|금액|가격|값|비용)\s*(조정|인하|감액|할인)/.test(txt)
+        || /(만원|금액|가격|값|비용|부담)[^\n]{0,12}(빼|줄여|낮춰|내려|덜어)/.test(txt)
+        || /(빼|줄여|낮춰|내려|덜어)\s*주/.test(txt) && /(만원|금액|가격|값|비용|손님|서비스|부담)/.test(txt)
+        || /\d[\d,]*\s*만원에\s*(해|받|맞춰)/.test(txt);
       if (priceOnly) return 0;
     }
     const raw = log?.costAmount;
@@ -2208,8 +2216,12 @@ export function computeEstimate(c, opts = {}) {
   // planSum 검사를 통과했다. 원본 비율이 범위를 벗어나면 planInvalid로 표시해
   // 문서 게이트가 막는다 (금액 자체는 위 클램프로 이미 안전하게 계산된다).
   const planInvalid = ['deposit', 'mid', 'balance'].some((key) => {
-    if (planInput[key] === undefined || planInput[key] === null || planInput[key] === '') return false;
-    const n = Number(planInput[key]);
+    const v = planInput[key];
+    if (v === undefined || v === null || v === '') return false;
+    // 라운드743: true·[30]·{} 같은 깨진 타입이 Number()로 1·30·NaN이 되어
+    // 합계만 100으로 위장하던 경로를 막는다 — 숫자·숫자 문자열만 받는다.
+    if (typeof v !== 'number' && !(typeof v === 'string' && /^-?\d+(?:\.\d+)?$/.test(v.trim()))) return true;
+    const n = Number(v);
     return !Number.isFinite(n) || n < 0 || n > 100;
   });
   // 계약금+중도금이 100%를 넘으면 비율대로 줄인다 — 지급합이 최종가를 넘는 문서 방지

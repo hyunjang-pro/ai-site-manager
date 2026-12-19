@@ -15,6 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -917,30 +918,37 @@ export function sanitizeStoredCase(c, rates) {
     merged.finishChecks = { ...merged.finishChecks, cleaning: merged.finishChecks.clean };
     delete merged.finishChecks.clean;
   }
-  merged.contactLog = normalizeContactLog(merged.contactLog);
-  merged.defectLog = normalizeDefectLog(merged.defectLog);
-  merged.wasteLog = normalizeWasteLog(merged.wasteLog);
+  // 라운드742: 기록 상한(300) 절단이 무음이었다 — 잘린 건수를
+  // truncatedRecords에 남기고 needsCheck로 표시한다 (extraLines와 같은 채널).
+  const applyRecords = (key, fn) => {
+    const rows = fn(merged[key]);
+    if (rows.truncatedCount) truncated.push({ list: key, dropped: rows.truncatedCount });
+    merged[key] = rows;
+  };
+  applyRecords('contactLog', normalizeContactLog);
+  applyRecords('defectLog', normalizeDefectLog);
+  applyRecords('wasteLog', normalizeWasteLog);
   merged.safetyChecks = normalizeSafetyChecks(merged.safetyChecks);
-  merged.materialReturns = normalizeMaterialReturns(merged.materialReturns);
-  merged.crewLog = normalizeCrewLog(merged.crewLog);
-  merged.equipmentLog = normalizeEquipmentLog(merged.equipmentLog);
+  applyRecords('materialReturns', normalizeMaterialReturns);
+  applyRecords('crewLog', normalizeCrewLog);
+  applyRecords('equipmentLog', normalizeEquipmentLog);
   merged.satisfaction = normalizeSatisfaction(merged.satisfaction);
-  merged.referralLog = normalizeReferralLog(merged.referralLog);
-  merged.competitorQuotes = normalizeCompetitorQuotes(merged.competitorQuotes);
-  merged.visitLog = normalizeVisitLog(merged.visitLog);
-  merged.stockLog = normalizeStockLog(merged.stockLog);
-  merged.vehicleLog = normalizeVehicleLog(merged.vehicleLog);
-  merged.diaryLog = normalizeDiaryLog(merged.diaryLog);
-  merged.optionLog = normalizeOptionLog(merged.optionLog);
-  merged.materialSpecLog = normalizeMaterialSpecLog(merged.materialSpecLog);
-  merged.delayLog = normalizeDelayLog(merged.delayLog);
+  applyRecords('referralLog', normalizeReferralLog);
+  applyRecords('competitorQuotes', normalizeCompetitorQuotes);
+  applyRecords('visitLog', normalizeVisitLog);
+  applyRecords('stockLog', normalizeStockLog);
+  applyRecords('vehicleLog', normalizeVehicleLog);
+  applyRecords('diaryLog', normalizeDiaryLog);
+  applyRecords('optionLog', normalizeOptionLog);
+  applyRecords('materialSpecLog', normalizeMaterialSpecLog);
+  applyRecords('delayLog', normalizeDelayLog);
   merged.finishChecks = normalizeFinishChecks(merged.finishChecks);
-  merged.keyLog = normalizeKeyLog(merged.keyLog);
-  merged.docLog = normalizeDocLog(merged.docLog);
-  merged.complaintLog = normalizeComplaintLog(merged.complaintLog);
-  merged.partnerLog = normalizePartnerLog(merged.partnerLog);
-  merged.accessLog = normalizeAccessLog(merged.accessLog);
-  merged.deliveryLog = normalizeDeliveryLog(merged.deliveryLog);
+  applyRecords('keyLog', normalizeKeyLog);
+  applyRecords('docLog', normalizeDocLog);
+  applyRecords('complaintLog', normalizeComplaintLog);
+  applyRecords('partnerLog', normalizePartnerLog);
+  applyRecords('accessLog', normalizeAccessLog);
+  applyRecords('deliveryLog', normalizeDeliveryLog);
   merged.thanksSentDate = normalizeThanksSentDate(merged.thanksSentDate);
   // 라운드307: 음수·0 작업일수도 비운다 — 하루 수익·일정 계산이 뒤집히지 않게
   // 라운드594: 작업일수가 '3일' 문자열이면 지워져 일정·일당 계산이 추정으로 돌아갔다.
@@ -1009,28 +1017,59 @@ export function sanitizeStoredCase(c, rates) {
   if (typeof merged.lifting.carryDistance !== 'number' && typeof merged.lifting.carryDistance !== 'string') merged.lifting.carryDistance = '';
   if (typeof merged.waste.trucks !== 'number' && typeof merged.waste.trucks !== 'string') merged.waste.trucks = '';
   // 라운드732: 기록 삭제 표시(deletedRecords) 정규화 — 병합에서 되살리지 않는다.
+  // 라운드742: 모르는 목록·공백 낀 목록명·deletedAt 별칭·점 표기 날짜를
+  // 정리하고, 상한 500 무음 절단을 2000 + 절단 표시로 바꾸며, 표시와 함께
+  // 남은 기록은 정화 단계에서 바로 지운다(돈 되살아남 방지).
   const rawTombs = clean.deletedRecords ?? clean.recordTombstones;
   if (rawTombs !== undefined) {
     const tombRows = Array.isArray(rawTombs) ? rawTombs
       : (isObj(rawTombs) ? Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) ? ids : [ids])
-        .map((id) => ({ list, id: isObj(id) ? id.id : id, at: isObj(id) ? id.at : '' }))) : []);
+        .map((id) => ({ list, id: isObj(id) ? id.id : id, at: isObj(id) ? (id.at || id.deletedAt) : '' }))) : []);
     const tombMap = new Map();
     for (const x of tombRows) {
+      const rawAt = isObj(x) ? (x.at || x.deletedAt) : '';
+      const atText = typeof rawAt === 'string' ? rawAt.trim() : '';
+      const at = /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(atText) ? normalizeISODate(atText)
+        : (tombTs(atText) !== null ? atText : '');
       const row = typeof x === 'string'
         ? { list: x.split(':')[0]?.trim(), id: x.split(':').slice(1).join(':').trim(), at: '' }
-        : (isObj(x) ? { list: x.list || x.kind, id: typeof x.id === 'string' ? x.id.trim() : (typeof x.id === 'number' ? String(x.id) : ''), at: typeof x.at === 'string' ? x.at : '' } : null);
-      if (!row || typeof row.list !== 'string' || !row.id) continue;
+        : (isObj(x) ? { list: typeof (x.list || x.kind) === 'string' ? (x.list || x.kind).trim() : '',
+          id: typeof x.id === 'string' ? x.id.trim() : (typeof x.id === 'number' && Number.isFinite(x.id) ? String(x.id) : ''), at } : null);
+      if (!row || !RECORD_LISTS.includes(row.list) || !row.id) continue;
       const k = `${row.list}:${row.id}`;
-      if (!tombMap.has(k) || row.at > tombMap.get(k).at) tombMap.set(k, row);
+      const prev = tombMap.get(k);
+      const ts = tombTs(row.at);
+      const prevTs = prev ? tombTs(prev.at) : null;
+      if (!prev || (ts !== null && (prevTs === null || ts > prevTs))) tombMap.set(k, row);
     }
-    merged.deletedRecords = [...tombMap.values()].slice(-500);
+    let tombs = [...tombMap.values()];
+    if (tombs.length > 2000) {
+      truncated.push({ list: 'deletedRecords', dropped: tombs.length - 2000 });
+      // 날짜 없는 표시는 언제 지웠는지 몰라 가장 엄격하다 — 먼저 버리지 않는다.
+      const keep = new Set([...tombs]
+        .sort((a, b) => (tombTs(a.at) ?? Infinity) - (tombTs(b.at) ?? Infinity))
+        .slice(-2000));
+      tombs = tombs.filter((x) => keep.has(x));
+    }
+    if (tombs.length) merged.deletedRecords = tombs;
+    else delete merged.deletedRecords;
     delete merged.recordTombstones;
+    const purged = purgeTombstoned(merged);
+    if (purged !== merged) Object.assign(merged, purged);
   }
-  if (truncated.length) {
-    merged.needsCheck = true;
-    const prevTruncated = Array.isArray(clean.truncatedRecords) ? clean.truncatedRecords.filter(isObj) : [];
-    merged.truncatedRecords = [...prevTruncated, ...truncated].slice(-20);
-  }
+  // 라운드742: 이전 절단 표시는 모양을 검증하고, 같은 절단이 병합·재정화로
+  // 중복 누적되지 않게 접는다. 빈 표시는 지워 지문 충돌을 만들지 않는다.
+  const prevTruncated = (Array.isArray(clean.truncatedRecords) ? clean.truncatedRecords : [])
+    .filter(isObj)
+    .map((x) => ({ list: typeof x.list === 'string' ? x.list.trim().slice(0, 60) : '',
+      dropped: typeof x.dropped === 'number' && Number.isFinite(x.dropped) && x.dropped > 0
+        ? Math.round(x.dropped * 10) / 10 : 0 }))
+    .filter((x) => x.list && x.dropped > 0);
+  const dedupedTruncated = [...new Map([...prevTruncated, ...truncated]
+    .map((x) => [`${x.list}:${x.dropped}`, x])).values()].slice(-20);
+  if (truncated.length) merged.needsCheck = true;
+  if (dedupedTruncated.length) merged.truncatedRecords = dedupedTruncated;
+  else delete merged.truncatedRecords;
   merged.unitPriceSnapshot = isObj(merged.unitPriceSnapshot)
     ? mergeRates(DEFAULT_RATES, merged.unitPriceSnapshot)
     : mergeRates(DEFAULT_RATES, isObj(rates) ? rates : {});
@@ -1098,7 +1137,7 @@ function parseStoredState(raw) {
       const id = typeof x === 'string' ? x.trim()
         : (typeof x?.id === 'string' ? x.id.trim() : (typeof x?.id === 'number' ? String(x.id) : ''));
       if (!id) continue;
-      const at = typeof x?.at === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x.at) ? x.at.slice(0, 10) : '';
+      const at = typeof x?.at === 'string' ? normalizeISODate(x.at) : ''; // 라운드742 점 표기·없는 날짜 정리
       const prev = deletedById.get(id);
       if (!prev) deletedById.set(id, { id, at });
       else if (at && at > prev.at) { deletedById.delete(id); deletedById.set(id, { id, at }); }
@@ -1106,7 +1145,8 @@ function parseStoredState(raw) {
     const deletedAll = [...deletedById.values()];
     const deletedCases = deletedAll.length <= 2000 ? deletedAll
       : deletedAll.filter((x) => new Set([...deletedAll]
-        .sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-2000)).has(x));
+        // 라운드742: 날짜 없는 삭제 표시는 먼저 버리지 않는다(되살아남 방지).
+        .sort((a, b) => String(a.at || '9999-12-31').localeCompare(String(b.at || '9999-12-31'))).slice(-2000)).has(x));
     // 라운드123: 현장을 전부 지운 빈 장부(cases:[])는 깨진 저장본이 아니다.
     // 예전엔 null로 떨어져 백업/예시 6건이 되살아났다. 원래 현장이 있었는데
     // 전부 깨져 걸러진 경우만 깨진 것으로 본다.
@@ -1379,6 +1419,7 @@ export function duplicateCase(c) {
   next.coherenceAck = false; next.undoStack = [];
   next.paymentPlan = { ...fresh.paymentPlan };
   delete next.deletedRecords; delete next.recordTombstones; delete next.truncatedRecords; // 라운드732: 전 현장 삭제·절단 표시가 새 현장에 묻으면 안 된다
+  next.needsCheck = false; // 라운드742: 절단·확인 표시도 전 현장 것이다
   return next;
 }
 

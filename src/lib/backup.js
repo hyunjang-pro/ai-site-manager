@@ -8,6 +8,7 @@
 // 키 이름 기준으로 재귀 제거해 문구와 실제 파일을 일치시킨다.
 import { DEFAULT_RATES, mergeRates } from './rates.js';
 import { normalizeAgencyFeeRate } from './share.js';
+import { normalizeISODate } from './date.js';
 
 // 라운드534: 키 이름이 달라도 비밀값은 백업에 실리지 않게 넓힌다.
 const SECRET_KEYS = new Set(['apiKey', 'geminiKey', 'account', 'bizNo', 'pin', 'password', 'token', 'secret']);
@@ -189,10 +190,13 @@ export function sanitizeDeletedCases(raw) {
       : []);
   const byId = new Map();
   for (const x of rows) {
-    const rawId = typeof x === 'string' ? x : (x && typeof x === 'object' ? x.id : '');
-    const id = typeof rawId === 'string' ? rawId.trim() : '';
+    const rawId = typeof x === 'string' || typeof x === 'number' ? x : (x && typeof x === 'object' ? x.id : '');
+    // 라운드742: 숫자 id 삭제 기록이 버려져 지운 현장이 되살아났다.
+    const id = typeof rawId === 'string' ? rawId.trim()
+      : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : '');
     if (!id) continue;
-    const at = x && typeof x === 'object' && typeof x.at === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x.at) ? x.at.slice(0, 10) : '';
+    const rawAt = x && typeof x === 'object' ? (x.at || x.deletedAt) : '';
+    const at = typeof rawAt === 'string' ? normalizeISODate(rawAt) : ''; // 점 표기·없는 날짜 정리
     const prev = byId.get(id);
     if (!prev) { byId.set(id, { id, at }); continue; }
     // 다시 지운 기록은 최신 날짜로 갱신하고 뒤로 옮긴다 (상한 절단에서 먼저 안 버려지게)
@@ -200,6 +204,9 @@ export function sanitizeDeletedCases(raw) {
   }
   const out = [...byId.values()];
   if (out.length <= DELETED_CASES_CAP) return out;
-  const keep = new Set([...out].sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-DELETED_CASES_CAP));
+  // 라운드742: 날짜 없는 삭제 표시는 언제 지웠는지 몰라 먼저 버리지 않는다.
+  const keep = new Set([...out]
+    .sort((a, b) => String(a.at || '9999-12-31').localeCompare(String(b.at || '9999-12-31')))
+    .slice(-DELETED_CASES_CAP));
   return out.filter((x) => keep.has(x));
 }

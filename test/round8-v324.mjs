@@ -103,14 +103,14 @@ ok('견적 문자 금지어 없음', clientDocForbidden(estimateSms(bathBaseCase
 const dispatchCase = mk('bathroom', {
   sizeValue: '1', sizeUnit: '칸', notes: '욕실 올철거 타일 도기 교체',
   location: '경북 안동시 테스트아파트 101동 1203호',
-  startDate: '2026-12-18',
+  startDate: '2027-12-18',
   lifting: { floor: 12, elevator: 'yes', ladderAllowed: 'yes', carryDistance: 10, mode: 'elevator' },
-  dispatch: { date: '2026-12-18', time: '08:30', vehicle: '1톤 포터', safetyEdu: true, meeting: '101동 1층 경비실 앞', parking: '지하 2층 방문 주차' },
+  dispatch: { date: '2027-12-18', time: '08:30', vehicle: '1톤 포터', safetyEdu: true, meeting: '101동 1층 경비실 앞', parking: '지하 2층 방문 주차' },
 });
 const dispatchCalc = computeEstimate(dispatchCase);
 const dispatchText = dispatchMessage(dispatchCase, dispatchCalc);
 ok('인부 문자 내일 고정 제거', !dispatchText.includes('내일 작업 안내'));
-ok('인부 문자 실제 날짜 포함', dispatchText.includes('[12/18(금) 작업 안내]') && dispatchText.includes('12/18(금) 08:30'), dispatchText.split('\n')[0]);
+ok('인부 문자 실제 날짜 포함', dispatchText.includes('[12/18(토) 작업 안내]') && dispatchText.includes('12/18(토) 08:30'), dispatchText.split('\n')[0]);
 ok('인부 문자 주소·연락처 포함', dispatchText.includes('101동 1203호') && dispatchText.includes('담당 연락처: 010-0000-0000'));
 ok('인부 문자 집결·주차 포함', dispatchText.includes('집결 장소: 101동 1층 경비실 앞') && dispatchText.includes('주차: 지하 2층 방문 주차'));
 ok('인부 문자 게이트 통과', docGate(dispatchCase, dispatchCalc, 'dispatch', dispatchText).ok);
@@ -119,10 +119,10 @@ ok('주소 없으면 인부 문자 차단', !docGate(noAddress, dispatchCalc, 'd
 const unknownLift = { ...dispatchCase, lifting: { ...dispatchCase.lifting, floor: '', elevator: 'unknown' } };
 ok('층수·엘베 미확인이면 인부 문자 차단', !docGate(unknownLift, dispatchCalc, 'dispatch').ok);
 const combinedDispatchCase = mk('combined', {
-  sizeValue: '24', sizeUnit: '평', notes: '전체 인테리어', location: '경북 안동시 테스트아파트 101동 1203호', startDate: '2026-12-18',
+  sizeValue: '24', sizeUnit: '평', notes: '전체 인테리어', location: '경북 안동시 테스트아파트 101동 1203호', startDate: '2027-12-18',
   subScopes: ['demolition', 'plumbing', 'film', 'window', 'floor', 'paint'],
   lifting: { floor: 3, elevator: 'no', ladderAllowed: 'yes', carryDistance: 10, mode: 'carry' },
-  dispatch: { date: '2026-12-18', time: '08:00', vehicle: '1톤 포터', safetyEdu: true, meeting: '', parking: '' },
+  dispatch: { date: '2027-12-18', time: '08:00', vehicle: '1톤 포터', safetyEdu: true, meeting: '', parking: '' },
 });
 const combinedDispatch = dispatchMessage(combinedDispatchCase, computeEstimate(combinedDispatchCase));
 ok('복합 인부 문자 공정 잘림 없음', ['배관·수전', '필름·시트지', '창호 철거', '바닥재', '퍼티·도장'].every((x) => combinedDispatch.includes(x)), combinedDispatch);
