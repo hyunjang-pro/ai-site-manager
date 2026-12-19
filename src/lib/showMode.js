@@ -50,12 +50,25 @@ export const SHOW_MODE_FORBIDDEN = [
   '노임', '품값', 'earnings', 'cashback', 'our cut', 'wonga', 'majin',
   'コスト', 'マージン', '粗利', '赤字', '予備費', '手数料',
   '安全线', '最低线', '目标价', '差价', '回扣', '佣金', '亏损',
+  // 라운드783: copyGuard·docs와 동기화
+  '단가표', '기준가', '계산가', '앱가', '책정가', '산정가', '내부적으로',
+  '내부계산', '브로커비', '하루값', '밥값', '점심값', '새참값', '밑천',
+  '들어간돈', '남는게', '떨어지는게', '벌어가는', '챙겨가는', '우리수입',
+  '돈벌이', '완충', '예비로', '여유로', '쿠션을', '잡비를', 'grossmargin',
+  'netprofit', 'ourshare', 'takehome', '底價', '批發價', '純利', '最低価格',
+  '下請け', '底値',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
 // (견적서 종이에는 들어가지만, 폰 화면 캡처로 계좌가 퍼지는 경로는 막는다).
 export function buildShowModel(c, calc, design, waste) {
-  const doc = buildQuote(c, calc, design, waste);
+  // 라운드783: 문서 생성이 죽으면 확정 화면을 띄우지 않는다 (fail-closed).
+  let doc;
+  try {
+    doc = buildQuote(c, calc, design, waste) || {};
+  } catch {
+    doc = {};
+  }
   const lines = (doc.lines || [])
     .filter((l) => l && l.name)
     // 라운드73: 견적 줄 설명은 desc에 있는데 detail만 읽어 화면에서 사라졌다.
@@ -95,23 +108,32 @@ export function buildShowModel(c, calc, design, waste) {
   // 금지어가 되는 칸은 일반 문구로 바꾼다.
   const leaves = [];
   const leaf = (get, set, fallback) => leaves.push({ get, set, fallback });
+  // 라운드783: 칸 쪼개기 검사는 실제 렌더 순서대로 이어 붙인다 — 상호 '우리원'
+  // 다음 제목 '가나다 공사'가 오면 원가가 되는데, 옛 순서는 상호가 맨 뒤라
+  // 놓쳤다. 고정 문구가 사이에 끼어도 칸 쪼개기는 fail-closed로 본다
+  // (손님 '원' + 현장 '가 200만원' 기존 판정 유지).
+  leaf(() => model.supplierName, (v) => { model.supplierName = v; }, '');
   leaf(() => model.title, (v) => { model.title = v; }, '현장 견적');
   leaf(() => model.client, (v) => { model.client = v; }, '');
   leaf(() => model.site, (v) => { model.site = v; }, '');
   leaf(() => model.size, (v) => { model.size = v; }, '규모 미정');
+  model.prelimReasons.forEach((_, i) => leaf(
+    () => model.prelimReasons[i], (v) => { model.prelimReasons[i] = v; }, ''));
   leaf(() => model.summary, (v) => { model.summary = v; }, '');
+  leaf(() => model.vatNote, (v) => { model.vatNote = v; }, '');
+  model.subsidyLines.forEach((_, i) => leaf(
+    () => model.subsidyLines[i], (v) => { model.subsidyLines[i] = v; }, ''));
+  leaf(() => model.periodText, (v) => { model.periodText = v; }, '');
+  leaf(() => model.paymentText, (v) => { model.paymentText = v; }, '');
+  leaf(() => model.validUntil, (v) => { model.validUntil = v; }, '');
   model.lines.forEach((l) => {
     leaf(() => l.name, (v) => { l.name = v; }, '공사 항목');
     leaf(() => l.detail, (v) => { l.detail = v; }, '');
   });
-  ['excluded', 'subsidyLines', 'clauses', 'prelimReasons'].forEach((key) => {
-    model[key].forEach((_, i) => leaf(() => model[key][i], (v) => { model[key][i] = v; }, key === 'excluded' ? '별도 협의' : ''));
-  });
-  leaf(() => model.periodText, (v) => { model.periodText = v; }, '');
-  leaf(() => model.paymentText, (v) => { model.paymentText = v; }, '');
-  leaf(() => model.validUntil, (v) => { model.validUntil = v; }, '');
-  leaf(() => model.vatNote, (v) => { model.vatNote = v; }, '');
-  leaf(() => model.supplierName, (v) => { model.supplierName = v; }, '');
+  model.excluded.forEach((_, i) => leaf(
+    () => model.excluded[i], (v) => { model.excluded[i] = v; }, '별도 협의'));
+  model.clauses.forEach((_, i) => leaf(
+    () => model.clauses[i], (v) => { model.clauses[i] = v; }, ''));
   leaf(() => model.supplierPhone, (v) => { model.supplierPhone = v; }, '');
   let acc = '';
   leaves.forEach(({ get, set, fallback }) => {
@@ -133,28 +155,60 @@ export function buildShowModel(c, calc, design, waste) {
 // 라운드763: 안전선반·로스앤젤레스·신호등 앞·목표가방 같은 정상 말이
 // 부분 문자열만으로 누출로 잡히지 않게 copyGuard와 같은 예외를 둔다.
 const LEAK_EXCEPTIONS = {
-  '안전선': /안전선(?!반)/,
-  '로스': /로스(?!앤젤레스|쿨)/,
-  '신호등': /신호등(?!앞|사거리|건너|에서|교차로|옆|뒤편|뒤|근처)/,
-  '목표가': /목표가(?!방)/,
+  '안전선': /안전선(?!\s*(?:반|네))/,
+  '로스': /로스(?!\s*(?:앤젤레스|쿨|트|구이|팅))/,
+  '신호등': /신호등(?!\s*(?:앞|사거리|건너|에서|교차로|옆|뒤편|뒤|근처|맞은편|아래|지나|쪽))/,
+  '목표가': /목표가(?!\s*(?:방|게))/,
   // 라운드773: 원가시장·마진시장·하한리·손실장님·nonprofit·marginal은 누출이 아니다.
-  '원가': /원가(?!(?:시장|약국|상사|건설|종합건설|인테리어|부동산|산업|기업|동|로|길|마을|아파트|빌딩|타워|센터|마트|상가|주택|오피스텔|리))/,
-  '마진': /마진(?!(?:시장|약국|상사|건설|인테리어|동|리))/,
-  '하한': /하한(?!(?:시장|약국|상사|건설|인테리어|동|리))/,
-  '손실': /손실(?!장님)/,
+  '원가': /원가(?!\s*(?:시장|약국|상사|건설|종합건설|인테리어|부동산|산업|기업|동|로|길|마을|아파트|빌딩|타워|센터|마트|상가|주택|오피스텔|리|식당|병원|초등학교|중학교|고등학교|학교|역|네))/,
+  '마진': /마진(?!\s*(?:시장|약국|상사|건설|인테리어|동|리|네))/,
+  '하한': /하한(?!\s*(?:시장|약국|상사|건설|인테리어|동|리|식당|병원|초등학교|중학교|고등학교|학교|역|네))/,
+  '손실': /손실(?!\s*장(?:님|대표|사장|원장|선생|고객|씨|현장|$))/,
+  // 라운드783: 내부 철거·내부 공사는 내부말이 아니다.
+  '내부': /내부(?!\s*(?:철거|공사|인테리어|벽|공간|마감|구조|설비))/,
   'margin': /(?<![a-z])margins?(?![a-z])/i,
   'profit': /(?<![a-z])profits?(?![a-z])/i,
 };
 export function showModelLeaks(model) {
-  // 라운드773: 칸 쪼개기(원+가)도 잡히게 문자열 칸을 이어 붙여 검사한다.
+  // 라운드783: 칸 쪼개기(상호 원+제목 가)도 실제 렌더 순서로 이어 붙여
+  // 검사한다. 모델 밖 칸은 뒤에 붙이고, 순환 참조가 있어도 죽지 않는다.
+  const m = model && typeof model === 'object' ? model : {};
   const leaves = [];
+  const push = (v) => { if (typeof v === 'string' && v) leaves.push(v); };
+  push(m.supplierName);
+  push(m.title);
+  push(m.client);
+  push(m.site);
+  push(m.size);
+  (Array.isArray(m.prelimReasons) ? m.prelimReasons : []).forEach((x, i) => push(x));
+  push(m.summary);
+  push(m.vatNote);
+  (Array.isArray(m.subsidyLines) ? m.subsidyLines : []).forEach((x) => push(x));
+  push(m.periodText);
+  push(m.paymentText);
+  push(m.validUntil);
+  (Array.isArray(m.lines) ? m.lines : []).forEach((l, i) => {
+    push(l?.name);
+    push(l?.detail);
+  });
+  (Array.isArray(m.excluded) ? m.excluded : []).forEach((x, i) => push(x));
+  (Array.isArray(m.clauses) ? m.clauses : []).forEach((x, i) => push(x));
+  push(m.supplierPhone);
+  const known = new Set(['supplierName', 'title', 'client', 'site', 'size', 'prelimReasons',
+    'summary', 'vatNote', 'subsidyLines', 'periodText', 'paymentText', 'validUntil',
+    'lines', 'excluded', 'clauses', 'supplierPhone']);
+  const seen = new Set();
   const walk = (v) => {
-    if (typeof v === 'string') leaves.push(v);
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    if (typeof v === 'string') { if (v) leaves.push(v); return; }
+    if (!v || typeof v !== 'object' || seen.has(v)) return;
+    seen.add(v);
+    if (Array.isArray(v)) v.forEach(walk);
+    else Object.entries(v).forEach(([k, x]) => { if (!known.has(k)) walk(x); });
   };
-  walk(model || {});
-  const text = leaves.join('') + JSON.stringify(model || {});
+  walk(m);
+  let json = '';
+  try { json = JSON.stringify(m); } catch { json = ''; }
+  const text = leaves.join('') + json;
   const hits = SHOW_MODE_FORBIDDEN.filter((w) => (LEAK_EXCEPTIONS[w] ? LEAK_EXCEPTIONS[w].test(text) : text.includes(w)));
   clientDocForbidden(leaves.join('')).forEach((label) => { if (!hits.includes(label)) hits.push(label); });
   return hits;

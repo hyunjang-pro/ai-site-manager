@@ -122,12 +122,19 @@ const checksToMap = (v) => {
       if (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))) out[canonText(x)] = { done: true, date: '' };
       else if (x && typeof x === 'object') {
         const id = idOf(x.id);
-        if (id && !DANGEROUS_KEYS.has(id)) { if (x.done !== false) out[id] = { done: true, date: typeof x.date === 'string' ? x.date : '' }; }
-        else Object.entries(x).forEach(([k, val]) => {
+        // 라운드782: 배열형 명시 해제({id,done:false})를 버리면 다른 쪽 체크가
+        // 되살아났다 — 해제 항목도 맵에 남겨 고른 쪽 해제를 존중한다.
+        if (id && !DANGEROUS_KEYS.has(id)) {
+          out[id] = x.done === false || x.done === 'false'
+            ? { done: false, date: '' }
+            : { done: true, date: typeof x.date === 'string' ? x.date : '' };
+        } else Object.entries(x).forEach(([k, val]) => {
           const key = canonText(k);
           if (!key || DANGEROUS_KEYS.has(key)) return; // 라운드762 __proto__ 체크가 프로토타입을 바꿨다
           if (val === true) out[key] = { done: true, date: '' };
+          else if (val === false || val === 'false') out[key] = { done: false, date: '' };
           else if (val && typeof val === 'object' && val.done === true) out[key] = { done: true, date: val.date || '' };
+          else if (val && typeof val === 'object' && val.done === false) out[key] = { done: false, date: '' };
         });
       }
     }
@@ -137,6 +144,23 @@ const checksToMap = (v) => {
   return Object.fromEntries(Object.entries(v)
     .filter(([k]) => !DANGEROUS_KEYS.has(canonText(k)))
     .map(([k, val]) => [canonText(k), val]));
+};
+
+// 라운드782: 증거 값 형태({done:false}·'false'·0)를 참으로 오독해 해제가
+// 되살아났다 — 명시 참 형태만 증거 있음으로 본다.
+const evidenceOn = (v) => v === true || v === 1 || v === 'true'
+  || !!(v && typeof v === 'object' && v.done === true);
+const mapOfEvidence = (v) => {
+  const map = Array.isArray(v)
+    ? Object.fromEntries(v.flatMap((x) => {
+      if (typeof x === 'string' && canonText(x)) return [[canonText(x), true]];
+      const id = idOf(x?.id);
+      return id ? [[id, evidenceOn(x?.value ?? x)]] : [];
+    }))
+    : (v && typeof v === 'object' ? v : {});
+  return Object.fromEntries(Object.entries(map)
+    .filter(([k]) => canonText(k) && !DANGEROUS_KEYS.has(canonText(k)))
+    .map(([k, val]) => [canonText(k), evidenceOn(val)]));
 };
 
 // 라운드732: 게이트가 배열형(['deposit']·[{id:'deposit',done:true}]·
@@ -429,10 +453,13 @@ function recordUnits(list, rows) {
     taken.add(key);
     units.push({ rows: [index], key, base, occ, explicit: false, setLike: false });
   });
+  // 라운드782: 삭제 뒤 날짜만으로 재기록한 연락·인부·하자 등 지난 일 기록도
+  // 기록일로 면제 판정한다 (예약·예정일 목록은 미래 날짜라 제외).
+  const DATE_EXEMPT_LISTS = new Set(['paymentsLog', 'contactLog', 'crewLog', 'defectLog',
+    'diaryLog', 'wasteLog', 'vehicleLog', 'complaintLog', 'materialReturns', 'referralLog']);
   units.forEach((u) => {
     u.recTime = Math.max(...u.rows.map((i) => recordTsValue(rows[i])
-      // 라운드772: 삭제 뒤 날짜만으로 재기록한 입금은 입금일로 면제 판정
-      ?? (list === 'paymentsLog' ? tombTs(rows[i]?.date) : null) ?? -Infinity));
+      ?? (DATE_EXEMPT_LISTS.has(list) ? tombTs(rows[i]?.date) : null) ?? -Infinity));
     if (!Number.isFinite(u.recTime)) u.recTime = null;
   });
   return units;
@@ -638,7 +665,29 @@ export function caseMoneySummary(c) {
         if (v === true) return 1;
         if (v && typeof v === 'object') return Object.values(v).reduce((s, x) => s + countGateTrue(x), 0);
         return 0;
-      }(gatesToMap(c?.gates))),
+      }(gatesToMap(c?.gates)))
+      // 라운드782: 증거 체크·지원금 체크·계약/착공일·최종 견적 표시·식별 답·
+      // 인부 예약만 있는 현장이 기록 없음으로 삭제 전파됐다. 기본값은 세지 않는다.
+      + Object.values(mapOfEvidence(c?.evidence)).filter((v) => v === true).length
+      + (c?.subsidyCheck && typeof c.subsidyCheck === 'object'
+        ? Object.values(c.subsidyCheck).filter((v) => v === true).length : 0)
+      + (c?.contractDate || c?.startDate || c?.completedDate || c?.quoteIssuedAt ? 1 : 0)
+      + (c?.finalQuote === true || c?.finalQuote === 'true' ? 1 : 0)
+      + ((c?.bathroom && typeof c.bathroom === 'object' && (c.bathroom.mode || c.bathroom.method
+        || c.bathroom.scope || c.bathroom.premium || c.bathroom.sharedDemolition
+        || c.bathroom.methodAnswered || c.bathroom.includeAnswered || c.bathroom.lengthAnswered
+        || c.bathroom.partialWaterproof || c.bathroom.fixture)) ? 1 : 0)
+      + ((c?.kitchen && typeof c.kitchen === 'object' && (c.kitchen.mode || c.kitchen.method
+        || c.kitchen.scope || c.kitchen.sharedDemolition || c.kitchen.lengthAnswered)) ? 1 : 0)
+      + ((c?.wallpaper && typeof c.wallpaper === 'object' && (c.wallpaper.baseTier
+        || c.wallpaper.baseTierAnswered || c.wallpaper.moldRemoval)) ? 1 : 0)
+      + ((c?.plaster && typeof c.plaster === 'object' && (c.plaster.heating || c.plaster.tile)) ? 1 : 0)
+      + ((c?.dispatch && typeof c.dispatch === 'object' && (c.dispatch.date || c.dispatch.meeting
+        || c.dispatch.parking || c.dispatch.endTime || c.dispatch.payDay)) ? 1 : 0)
+      + ((c?.subsidyApplicant && typeof c.subsidyApplicant === 'object' && (c.subsidyApplicant.shopName
+        || c.subsidyApplicant.owner || c.subsidyApplicant.address || c.subsidyApplicant.closeDate)) ? 1 : 0)
+      + ((c?.actuals?.identify && typeof c.actuals.identify === 'object'
+        && Object.values(c.actuals.identify).some((v) => v === 'yes' || v === 'no')) ? 1 : 0),
     updatedAt: c?.updatedAt || '',
   };
 }
@@ -664,15 +713,21 @@ function conflictReasons(a, b) {
   }
   // 라운드732: 같은 id 기록의 금액 정정은 어느 쪽을 고르느냐에 따라 조용히
   // 사라졌다 — 정정 자체를 충돌 사유로 보여 주고 고르게 한다.
-  const amountOf = (x) => num(x?.amount ?? x?.clientDelta ?? x?.finalPrice ?? x?.wageMan);
+  const amountOf = (x) => num(x?.amount ?? x?.clientDelta ?? x?.finalPrice ?? x?.wageMan ?? x?.amountMan ?? x?.costMan);
   const corrections = [];
-  for (const list of ['paymentsLog', 'extraLines', 'changeLogs', 'quoteVersions', 'crewLog']) {
+  // 라운드782: 반품·장비·차량·선택·경쟁견적·폐기물 금액 정정도 사유에 없고
+  // 최신값이 선택을 덮었다 — 돈 목록 전부 같은 규칙(고른 쪽 금액)으로 맞춘다.
+  const correctionLabels = { paymentsLog: '입금', extraLines: '추가작업', changeLogs: '변경',
+    quoteVersions: '보낸 견적', crewLog: '인부 임금', materialReturns: '반품 금액',
+    equipmentLog: '장비 비용', vehicleLog: '차량 비용', optionLog: '선택 금액',
+    competitorQuotes: '경쟁 견적', wasteLog: '폐기물 비용' };
+  for (const list of Object.keys(correctionLabels)) {
     const otherById = new Map(asList(b?.[list]).filter((x) => trimId(x)).map((x) => [trimId(x), x]));
     for (const x of asList(a?.[list])) {
       // 라운드772: 순번 id(pay-0)는 같은 기록이라는 뜻이 아니다 — 내용키로 합친다.
       if (list === 'paymentsLog' && /^pay-\d+$/.test(trimId(x))) continue;
       const y = trimId(x) ? otherById.get(trimId(x)) : null;
-      if (y && amountOf(x) !== amountOf(y)) corrections.push(`${list} 이 폰 ${amountOf(x)}만·다른 쪽 ${amountOf(y)}만`);
+      if (y && amountOf(x) !== amountOf(y)) corrections.push(`${correctionLabels[list]} 이 폰 ${amountOf(x)}만·다른 쪽 ${amountOf(y)}만`);
     }
   }
   if (corrections.length) {
@@ -704,7 +759,7 @@ function conflictReasons(a, b) {
     ['인부 일당', num(a?.dispatch?.dayPay), num(b?.dispatch?.dayPay)],
   ].filter(([, x, y]) => x !== y);
   if (scalarMoney.length) {
-    reasons.push({ kind: 'scalarMoney', label: `금액 설정이 달라요 (${scalarMoney.map(([label, x, y]) => `${label} 이 폰 ${x || '미입력'}만·다른 쪽 ${y || '미입력'}만`).join(', ')}) — 고른 쪽 값이 남고, 비어 있는 쪽은 다른 쪽 값으로 채웁니다` });
+    reasons.push({ kind: 'scalarMoney', label: `금액 설정이 달라요 (${scalarMoney.map(([label, x, y]) => `${label} 이 폰 ${x || '미입력'}만·다른 쪽 ${y || '미입력'}만`).join(', ')}) — 고른 쪽 값이 남습니다 (비운 값은 비운 대로 두고, 칸이 없는 쪽만 채웁니다)` });
   }
   const mapMoney = [];
   for (const [list, label] of [['lineEdits', '줄수정'], ['surveyAmounts', '답사금액']]) {
@@ -760,15 +815,31 @@ const tombstoneAtById = (list) => {
   for (const x of rows) {
     const id = idOf(typeof x === 'string' || typeof x === 'number' ? x : x?.id);
     if (!id) continue;
-    const ts = tombTs(x && typeof x === 'object' ? (x.at ?? x.deletedAt) : '');
-    if (!out.has(id) || (ts !== null && (out.get(id) === null || ts > out.get(id)))) out.set(id, ts);
+    const rawAt = x && typeof x === 'object' ? (x.at ?? x.deletedAt) : '';
+    const ts = tombTs(rawAt);
+    const hasTime = rawAt instanceof Date
+      || (typeof rawAt === 'number' && Math.abs(rawAt) >= 1e9)
+      || (typeof rawAt === 'string' && /T|\d{1,2}시|\d{1,2}:\d{2}/.test(rawAt));
+    const prev = out.get(id);
+    if (!prev || (ts !== null && (prev.ts === null || ts > prev.ts))) out.set(id, { ts, hasTime });
   }
   return out;
 };
 const recreatedAfterDelete = (c, atById) => {
-  const deletedTs = atById.get(c?.id);
+  const deleted = atById.get(c?.id);
+  const deletedTs = deleted?.ts;
   const createdTs = tombTs(c?.createdAt);
-  return deletedTs !== null && deletedTs !== undefined && createdTs !== null && createdTs > deletedTs;
+  if (deletedTs === null || deletedTs === undefined || createdTs === null) return false;
+  if (createdTs > deletedTs) return true;
+  // 라운드782: 삭제 시각은 정밀한데 만든 날이 날짜만이고 같은 날이면
+  // 순서를 알 수 없다 — 같은 날 다시 만든 현장을 억제하지 않는다.
+  // 양쪽 다 날짜만이면 기존대로 삭제가 이긴다(라운드742).
+  if (!deleted.hasTime) return false;
+  const createdDateOnly = typeof c?.createdAt === 'string'
+    && /^\d{4}[-./]\d{1,2}[-./]\d{1,2}$/.test(c.createdAt.trim().normalize('NFKC'));
+  if (!createdDateOnly) return false;
+  const kstDay = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  return kstDay(createdTs) === kstDay(deletedTs);
 };
 
 // deletedHere/deletedThere: 삭제 기록 [{id,at}] — 돈 기록 없는 현장은 삭제가
@@ -792,7 +863,7 @@ function dedupeCases(list) {
     const score = (x) => { const m = caseMoneySummary(x); return m.paymentCount * 1000 + m.agreedCount * 100 + m.versionCount * 10 + m.recordCount + (m.calledPrice > 0 ? 1 : 0) + (m.actualsMan > 0 ? 1 : 0); };
     const richerFirst = score(c) > score(prev)
       || (score(c) === score(prev) && String(c.updatedAt || '') > String(prev.updatedAt || ''));
-    byId.set(id, richerFirst ? unionAppendOnly(c, prev) : unionAppendOnly(prev, c));
+    byId.set(id, richerFirst ? unionAppendOnly(c, prev, { dedupe: true }) : unionAppendOnly(prev, c, { dedupe: true }));
   }
   return [...byId.values()];
 }
@@ -846,8 +917,22 @@ export function analyzeMerge(currentCases = [], incomingCases = [], { deletedHer
 // 충돌에서 어느 쪽을 골라도 다른 쪽에만 있는 보낸 판·사진은 합쳐서 남긴다
 // (고른 쪽만 남기면 손님께 보낸 금액 기록이 조용히 사라질 수 있다).
 // 입금·합의는 삭제 의도가 있을 수 있어 합치지 않고 선택을 따른다.
-function unionAppendOnly(chosen, other) {
+function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false } = {}) {
   if (!other || chosen === other) return chosen;
+  // 라운드782: 빈 목록·빈 맵·비운 스칼라·전부 해제 게이트가 합집합/채움으로
+  // 되살아났다. 단 정화된 본의 기본값 빈칸까지 삭제로 보면 다른 폰 기록이
+  // 사라지므로(라운드571·661·723), 명시 선택이거나 고른 쪽이 더 최신이거나
+  // 양쪽 다 수정 시각이 없을 때만 비움을 삭제로 존중한다.
+  const chosenTs = tombTs(chosen.updatedAt);
+  const otherTs = tombTs(other.updatedAt);
+  const chosenNewer = chosenTs !== null && (otherTs === null || chosenTs > otherTs);
+  const chosenClears = !dedupe && (explicitChoice || chosenNewer
+    || (chosenTs === null && otherTs === null));
+  const isEmptyList = (v) => Array.isArray(v) && v.length === 0;
+  const isEmptyMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+    && Object.keys(v).length === 0;
+  const clearedList = (key) => chosenClears && key in chosen && isEmptyList(chosen[key]);
+  const clearedMap = (key) => chosenClears && key in chosen && isEmptyMap(chosen[key]);
   // 라운드752: 양쪽 행에 확정 키(base/base-2…)를 심어 합집합 키를 맞춘다.
   // 생존본 id(base-2)와 id 없는 동일 기록 2건이 서로 다른 기록으로
   // 갈라져 건수가 불어나던 것 방지.
@@ -889,28 +974,35 @@ function unionAppendOnly(chosen, other) {
   const quoteVersions = union(canon('quoteVersions', chosen), canon('quoteVersions', other), versionKey, true) // 라운드772 같은 id 판 금액은 고른 쪽
     .map((v) => (v && typeof v === 'object' && v.lines && typeof v.lines === 'object' && !Array.isArray(v.lines)
       ? { ...v, lines: asList(v.lines) } : v));
-  const photos = union(canon('photos', chosen), canon('photos', other), photoKey);
+  const photos = union(canon('photos', chosen), canon('photos', other), photoKey, true);
   // 라운드155: 손님 연락 기록도 쌓이는 기록이라 어느 쪽을 골라도 합쳐 남긴다.
-  const contactLog = union(canon('contactLog', chosen), canon('contactLog', other), (x) => trimId(x) || `${x?.date || ''}|${canonText(x?.kind)}|${canonText(x?.memo)}`);
+  const contactLog = union(canon('contactLog', chosen), canon('contactLog', other), (x) => trimId(x) || `${x?.date || ''}|${canonText(x?.kind)}|${canonText(x?.memo)}`, true);
   // 라운드166: 폐기물 반출 기록도 쌓이는 기록이라 합집합으로 남긴다.
-  const wasteLog = union(canon('wasteLog', chosen), canon('wasteLog', other), (x) => trimId(x) || `${x?.date || ''}|${canonText(x?.vehicle)}|${x?.trips || ''}|${x?.costMan || ''}`);
+  const wasteLog = union(canon('wasteLog', chosen), canon('wasteLog', other), (x) => trimId(x) || `${x?.date || ''}|${canonText(x?.vehicle)}|${x?.trips || ''}|${x?.costMan || ''}`, true);
   // 라운드171~175: 운영 기록도 쌓이는 기록이라 합집합으로 남긴다.
   // 완료·지급·반납·계약 표시가 한쪽에만 있으면 그 표시를 살린다.
   // 라운드732: id 없는 동일 기록 건수 보존 + 같은 id 정정은 최신 시각 우선.
   const unionDone = (a, b, flag) => {
     const dateFields = ['doneDate', 'paidDate', 'returnedDate', 'receivedDate', 'usedDate'];
+    // 라운드782: 같은 id 돈 기록(임금·반품액 등)은 안내 문구대로 고른 쪽
+    // 금액이 남는다 — 늦은 updatedAt가 선택을 덮지 않는다. 돈 칸이 아닌
+    // 메모 등은 최신 행을 바탕으로 하되 돈 칸만 고른 쪽으로 되돌린다.
+    const MONEY_FIELDS = ['wageMan', 'amountMan', 'costMan', 'amount', 'clientDelta',
+      'finalPrice', 'clientPrice', 'wage', 'unit'];
     const mergePair = (x, y) => {
-      const baseRow = recordTs(y) > recordTs(x) ? y : x;
-      // 라운드772: 지급·완료 체크를 푼 최신 정정이 OR로 되살아났다.
-      // 명시 해제(false) 쪽 수정 시각이 표시 쪽보다 늦으면 해제를 존중하고,
-      // 시각이 없거나 같으면 기존대로 표시를 살린다(기록 소실 방지).
+      const newerRow = recordTs(y) > recordTs(x) ? y : x;
+      const baseRow = { ...newerRow };
+      MONEY_FIELDS.forEach((f) => { if (f in x) baseRow[f] = x[f]; });
       if (!!x[flag] !== !!y[flag]) {
-        const onRow = x[flag] ? x : y;
-        const offRow = x[flag] ? y : x;
-        const offTs = recordTsValue(offRow);
-        const onTs = Math.max(recordTsValue(onRow) ?? -Infinity,
-          ...dateFields.map((f) => tombTs(onRow[f]) ?? -Infinity));
-        if (offTs !== null && offTs > onTs) {
+        // 고른 쪽 표시가 참이면 참. 고른 쪽이 해제(false)이고 그 행에 수정
+        // 시각이 있으면 같은 날 해제까지 존중한다(라운드782). 수정 시각이
+        // 없는 해제는 기본값일 수 있어 기존대로 표시를 살린다(라운드772).
+        if (x[flag]) {
+          const out = { ...baseRow, [flag]: true };
+          dateFields.forEach((f) => { if (x[f]) out[f] = x[f]; });
+          return out;
+        }
+        if (flag in x && recordTsValue(x) !== null) {
           const out = { ...baseRow, [flag]: false };
           dateFields.forEach((f) => { delete out[f]; });
           return out;
@@ -967,6 +1059,7 @@ function unionAppendOnly(chosen, other) {
   const delayLog = unionDone(canon('delayLog', chosen), canon('delayLog', other), 'resumed');
   // 라운드187~189: 마무리 체크·열쇠·서류 기록도 합집합 (반납 표시 보존)
   const finishChecks = (() => {
+    if (clearedMap('finishChecks')) return {};
     const mergedChecks = mergeFinishChecks(checksToMap(chosen.finishChecks), checksToMap(other.finishChecks));
     // 라운드772: 고른 쪽 명시 해제({done:false})는 되살리지 않는다.
     for (const [k, v] of Object.entries(checksToMap(chosen.finishChecks))) {
@@ -1054,17 +1147,20 @@ function unionAppendOnly(chosen, other) {
   // 첫 항목만 남았다 — 문자열 자체를 키로 쓴다.
   const worksList = (v) => (v && typeof v === 'object' && !Array.isArray(v)
     && Object.values(v).every((x) => typeof x === 'boolean' || typeof x === 'string') ? scopeList(v) : v);
-  const extraWorks = union(canonicalRows('extraWorks', worksList(chosen.extraWorks)), canonicalRows('extraWorks', worksList(other.extraWorks)), (x) => (typeof x === 'string' ? `s:${canonText(x)}` : trimId(x) || `${canonText(x?.label || x?.name)}|${x?.amount || ''}`));
+  const extraWorks = clearedList('extraWorks') ? []
+    : union(canonicalRows('extraWorks', worksList(chosen.extraWorks)), canonicalRows('extraWorks', worksList(other.extraWorks)), (x) => (typeof x === 'string' ? `s:${canonText(x)}` : trimId(x) || `${canonText(x?.label || x?.name)}|${x?.amount || ''}`), true);
   // 라운드571: 합의 추가작업 줄(extraLines)도 돈 기록이라 합집합. 인원 계획·
   // 직접 체크·변경 일지도 기록이라 함께 남긴다(범위 설정 subScopes·제외 목록은
   // 설정이라 고른 쪽을 따른다).
   const extraLines = union(canon('extraLines', chosen), canon('extraLines', other), (x) => trimId(x) || `${canonText(x?.name)}|${x?.amount || ''}`, true);
-  const crew = union(canon('crew', chosen), canon('crew', other), (x) => trimId(x) || `${canonText(x?.role || x?.name)}|${x?.people || ''}|${x?.days || ''}`);
-  const customChecklist = union(canon('customChecklist', chosen), canon('customChecklist', other), (x) => trimId(x) || `${canonText(x?.label || x?.text)}`);
+  const crew = clearedList('crew') ? []
+    : union(canon('crew', chosen), canon('crew', other), (x) => trimId(x) || `${canonText(x?.role || x?.name)}|${x?.people || ''}|${x?.days || ''}`, true);
+  const customChecklist = clearedList('customChecklist') ? []
+    : union(canon('customChecklist', chosen), canon('customChecklist', other), (x) => trimId(x) || `${canonText(x?.label || x?.text)}`, true);
   // 라운드772: editJournal 키에 before/after 포함 (같은 시각 연속 수정 붕괴 방지)
   const editJournal = union(canon('editJournal', chosen), canon('editJournal', other),
     (x) => trimId(x) && !String(trimId(x)).includes('|') ? trimId(x)
-      : `${x?.at || ''}|${canonText(x?.label)}|${stable(x?.before ?? null)}|${stable(x?.after ?? null)}`);
+      : `${x?.at || ''}|${canonText(x?.label)}|${stable(x?.before ?? null)}|${stable(x?.after ?? null)}`, true);
   // 라운드661~663: 객체맵 기록(발주 체크·답사 금액·줄수정·증거·게이트)이
   // 합집합 대상이 아니어서 다른 폰에서 체크·수정한 기록이 사라졌다.
   // 라운드732: 맵 기록이 배열형([{id,...}])으로 오면 {...배열}이 숫자 키 맵이 됐다.
@@ -1087,27 +1183,32 @@ function unionAppendOnly(chosen, other) {
   // (false 포함)는 고른 쪽이 이기고, 고른 쪽에 없는 키만 다른 쪽에서 가져온다.
   const chosenOrder = checksToMap(chosen.orderChecks);
   const otherOrder = checksToMap(other.orderChecks);
-  const orderChecks = unionMap(chosenOrder, otherOrder);
-  const surveyAmounts = unionMap(chosen.surveyAmounts, other.surveyAmounts);
-  const lineEdits = unionMap(chosen.lineEdits, other.lineEdits);
-  const chosenEvidence = mapOf(chosen.evidence);
-  const otherEvidence = mapOf(other.evidence);
-  const evidence = { ...unionMap(chosenEvidence, otherEvidence) };
-  Object.keys(evidence).forEach((k) => {
-    evidence[k] = k in chosenEvidence ? !!chosenEvidence[k] : !!otherEvidence[k];
-  });
+  const orderChecks = clearedMap('orderChecks') ? {} : unionMap(chosenOrder, otherOrder);
+  const surveyAmounts = clearedMap('surveyAmounts') ? {} : unionMap(chosen.surveyAmounts, other.surveyAmounts);
+  const lineEdits = clearedMap('lineEdits') ? {} : unionMap(chosen.lineEdits, other.lineEdits);
+  const chosenEvidence = mapOfEvidence(chosen.evidence);
+  const otherEvidence = mapOfEvidence(other.evidence);
+  const evidence = clearedMap('evidence') ? {}
+    : { ...otherEvidence, ...chosenEvidence };
   const chosenGates = gatesToMap(chosen.gates);
   const otherGates = gatesToMap(other.gates);
-  // 정화된 본의 게이트 false는 기본값일 수 있어, 전부 채워진 맵에서는
-  // 고른 쪽이 더 최신일 때만 해제로 본다. 부분 맵의 명시 false는 해제다.
+  // 라운드782 게이트 재설계: 정화된 본의 false는 기본값일 수 있어(라운드661
+  // 양쪽 서로 다른 게이트만 켠 본 합집합) 전부 채워진 맵의 개별 false는
+  // 고른 쪽이 더 최신이거나 명시 선택일 때만 해제로 본다. 단 게이트를
+  // 전부 끈 본(전부 해제)·부분 맵의 명시 false는 같은 날·시각 없음이어도
+  // 해제로 존중한다 — 해제 부활이 게이트 소실보다 위험하다.
   const GATE_KEYS = ['deposit', 'midPaid', 'strip', 'primer', 'dry', 'demo', 'water', 'gas',
     'measure', 'separate', 'plan', 'evidence', 'donePhoto', 'defect', 'balancePaid'];
-  const chosenNewer = (tombTs(chosen.updatedAt) ?? -Infinity) > (tombTs(other.updatedAt) ?? -Infinity);
+  const allGatesOff = GATE_KEYS.every((k) => k in chosenGates && !chosenGates[k])
+    && ['notice', 'protect', 'neighbor', 'ladder'].every((k) => !chosenGates.lift?.[k])
+    && ['level', 'h24', 'beforeDrain'].every((k) => !chosenGates.waterproof?.checks?.[k])
+    && !chosenGates.waterproof?.belowOk;
   const gateBool = (chosenMap, otherMap, k, fullKeys) => {
     if (!(k in chosenMap)) return !!otherMap?.[k];
     if (chosenMap[k]) return true;
     const fullMap = fullKeys.every((key) => key in chosenMap);
-    return fullMap && !chosenNewer ? !!otherMap?.[k] : false;
+    if (!fullMap) return false;
+    return !dedupe && (explicitChoice || chosenNewer || allGatesOff) ? false : !!otherMap?.[k];
   };
   const gates = { ...otherGates, ...chosenGates };
   Object.keys(gates).forEach((k) => {
@@ -1123,18 +1224,24 @@ function unionAppendOnly(chosen, other) {
   });
   const wpA = chosenGates?.waterproof || {}; const wpB = otherGates?.waterproof || {};
   gates.waterproof = { ...wpB, ...wpA, startedAt: wpA.startedAt || wpB.startedAt || '',
-    belowOk: 'belowOk' in wpA && wpA.belowOk ? true
-      : ('belowOk' in wpA && chosenNewer ? false : !!wpB.belowOk),
+    belowOk: gateBool(wpA, wpB, 'belowOk', ['belowOk', 'startedAt', 'checks']),
     checks: { ...(wpB.checks || {}), ...(wpA.checks || {}) } };
   Object.keys(gates.waterproof.checks).forEach((k) => {
     gates.waterproof.checks[k] = gateBool(wpA.checks || {}, wpB.checks || {}, k,
       ['level', 'h24', 'beforeDrain']);
   });
-  const thanksSentDate = [chosen.thanksSentDate || '', other.thanksSentDate || ''].sort().pop() || '';
-  // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
+  const thanksSentDate = chosenNewer && 'thanksSentDate' in chosen && !chosen.thanksSentDate
+    ? ''
+    : [chosen.thanksSentDate || '', other.thanksSentDate || ''].sort().pop() || '';
+  // 만족도는 점수·후기 표시가 있는 쪽을 살린다. 단 고른 쪽이 명시로 비운
+  // 경우(점수 0·후기 해제 + 최신/명시 선택)는 지움을 존중한다(라운드782).
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
   const satScore = (v) => ((typeof v.score === 'number' || typeof v.score === 'string') && Number(v.score) > 0 ? 2 : 0) + (v.reviewDone ? 1 : 0) + (v.reviewAskedDate ? 1 : 0);
-  const satisfaction = satScore(satOf(other)) > satScore(satOf(chosen)) ? satOf(other) : satOf(chosen);
+  const satisfaction = chosenNewer && chosen.satisfaction && typeof chosen.satisfaction === 'object'
+    && 'score' in chosen.satisfaction && !(Number(chosen.satisfaction.score) > 0)
+    && !chosen.satisfaction.reviewDone
+    ? satOf(chosen)
+    : (satScore(satOf(other)) > satScore(satOf(chosen)) ? satOf(other) : satOf(chosen));
   // 라운드167: 안전 점검은 한쪽 체크가 사라지지 않게 합친다.
   // 라운드772: 단, 고른 쪽이 전부 해제(빈 맵)거나 명시 해제({done:false})면
   // 되살리지 않는다 — 거짓 안전 기록이 체크 소실보다 위험하다.
@@ -1154,31 +1261,43 @@ function unionAppendOnly(chosen, other) {
   const demoItems = (c) => asList(c?.demolition?.items).map((x) => (typeof x === 'string' ? { id: x } : x));
   const demolition = (chosen.demolition || other.demolition)
     ? { ...(other.demolition || {}), ...(chosen.demolition || {}),
-      items: applyTombstones('demolition.items', union(canonicalRows('demolition.items', demoItems(chosen)), canonicalRows('demolition.items', demoItems(other)), (x) => trimId(x) || `${canonText(x?.label || x?.name)}`), tombMap).live }
+      items: chosenClears && isEmptyList(chosen.demolition?.items) ? []
+        : applyTombstones('demolition.items', union(canonicalRows('demolition.items', demoItems(chosen)), canonicalRows('demolition.items', demoItems(other)), (x) => trimId(x) || `${canonText(x?.label || x?.name)}`, true), tombMap).live }
     : chosen.demolition;
   // 라운드742: 디자인 상세 기록도 합집합 + 삭제 표시 적용
   const design = (chosen.design || other.design)
     ? { ...(other.design || {}), ...(chosen.design || {}),
-      details: applyTombstones('design.details', union(canonicalRows('design.details', chosen.design?.details), canonicalRows('design.details', other.design?.details), (x) => trimId(x) || `${canonText(x?.label || x?.name)}`), tombMap).live }
+      details: chosenClears && isEmptyList(chosen.design?.details) ? []
+        : applyTombstones('design.details', union(canonicalRows('design.details', chosen.design?.details), canonicalRows('design.details', other.design?.details), (x) => trimId(x) || `${canonText(x?.label || x?.name)}`, true), tombMap).live }
     : chosen.design;
-  // 라운드772: 스칼라 돈값(협상가·폐기물 실비·일당·부른 금액)은 고른 쪽이
-  // 비어 있으면 다른 쪽 값으로 채운다 — 조용한 소실 방지. 양쪽 다 있으면
-  // 고른 쪽이 이기고 충돌 사유(scalarMoney)로 보여 준다.
-  const fillScalar = (chosenVal, otherVal) => (num(chosenVal) > 0 ? chosenVal : (num(otherVal) > 0 ? otherVal : chosenVal));
+  // 라운드772·782: 스칼라 돈값은 고른 쪽에 칸 자체가 없을 때만 다른 쪽
+  // 값으로 채운다(조용한 소실 방지). 고른 쪽이 명시로 비운 값(''·0)은
+  // 최신/명시 선택이면 지움을 존중한다 — 비운 협상가가 되살아나면 안 된다.
+  const fillScalar = (hasChosen, chosenVal, otherVal) => {
+    if (num(chosenVal) > 0) return chosenVal;
+    if (hasChosen && chosenClears) return chosenVal;
+    return num(otherVal) > 0 ? otherVal : chosenVal;
+  };
   const negotiation = { ...(other.negotiation || {}), ...(chosen.negotiation || {}) };
-  negotiation.proposal = fillScalar(chosen.negotiation?.proposal, other.negotiation?.proposal);
+  negotiation.proposal = fillScalar(!!chosen.negotiation && 'proposal' in chosen.negotiation,
+    chosen.negotiation?.proposal, other.negotiation?.proposal);
   if ('finalMan' in negotiation || num(other.negotiation?.finalMan) > 0) {
-    negotiation.finalMan = fillScalar(chosen.negotiation?.finalMan, other.negotiation?.finalMan);
+    negotiation.finalMan = fillScalar(!!chosen.negotiation && 'finalMan' in chosen.negotiation,
+      chosen.negotiation?.finalMan, other.negotiation?.finalMan);
   }
   const waste = { ...(other.waste || {}), ...(chosen.waste || {}) };
-  waste.actualCost = fillScalar(chosen.waste?.actualCost, other.waste?.actualCost);
-  if (!(num(chosen.waste?.actualCost) > 0) && num(other.waste?.actualCost) > 0 && other.waste?.applyActual !== undefined) {
+  waste.actualCost = fillScalar(!!chosen.waste && 'actualCost' in chosen.waste,
+    chosen.waste?.actualCost, other.waste?.actualCost);
+  if (!(num(chosen.waste?.actualCost) > 0) && num(waste.actualCost) > 0
+    && other.waste?.applyActual !== undefined) {
     waste.applyActual = other.waste.applyActual;
   }
   const dispatch = { ...(other.dispatch || {}), ...(chosen.dispatch || {}) };
-  dispatch.dayPay = fillScalar(chosen.dispatch?.dayPay, other.dispatch?.dayPay);
-  const calledPrice = fillScalar(chosen.calledPrice, other.calledPrice);
-  const customClientPrice = fillScalar(chosen.customClientPrice, other.customClientPrice);
+  dispatch.dayPay = fillScalar(!!chosen.dispatch && 'dayPay' in chosen.dispatch,
+    chosen.dispatch?.dayPay, other.dispatch?.dayPay);
+  const calledPrice = fillScalar('calledPrice' in chosen, chosen.calledPrice, other.calledPrice);
+  const customClientPrice = fillScalar('customClientPrice' in chosen,
+    chosen.customClientPrice, other.customClientPrice);
   const deletedRecords = [...tombMap.values()].map(tombShape); // 라운드742 늦은 삭제 표시가 이긴다
   const live = (list, rows) => (list === 'paymentsLog' ? paymentsLive : applyTombstones(list, rows, tombMap).live);
   const result = { ...chosen,
@@ -1220,8 +1339,10 @@ function unionAppendOnly(chosen, other) {
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.
 // 결과 순서: 이 폰 순서 유지 + 새로 온 현장 뒤에 붙임. 어느 쪽 현장도 지우지 않는다.
 export function applyMerge(currentCases = [], incomingCases = [], choices = {}, { deletedHere = [], deletedThere = [] } = {}) {
+  // 라운드782: 선택값 대소문자·공백 변형('Incoming')이 기본 선택으로 떨어져
+  // 고른 쪽이 무시됐다.
   const canonChoices = Object.fromEntries(Object.entries(choices && typeof choices === 'object' ? choices : {})
-    .map(([k, v]) => [canonId(k), v]));
+    .map(([k, v]) => [canonId(k), typeof v === 'string' ? v.trim().toLowerCase() : v]));
   const delHere = tombstoneIds(deletedHere);
   const delThere = tombstoneIds(deletedThere);
   const delHereAt = tombstoneAtById(deletedHere);
@@ -1234,7 +1355,10 @@ export function applyMerge(currentCases = [], incomingCases = [], choices = {}, 
     const inc = inById.get(cur.id);
     if (!inc) return purgeTombstoned(cur);
     if (caseFingerprint(cur) === caseFingerprint(inc)) return purgeTombstoned(cur);
-    return canonChoices[cur.id] === 'incoming' ? unionAppendOnly(inc, cur) : unionAppendOnly(cur, inc);
+    const choice = canonChoices[cur.id];
+    return choice === 'incoming'
+      ? unionAppendOnly(inc, cur, { explicitChoice: true })
+      : unionAppendOnly(cur, inc, { explicitChoice: choice === 'current' });
   });
   for (const inc of incoming) {
     if (curIds.has(inc.id)) continue;

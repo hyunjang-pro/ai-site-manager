@@ -26,9 +26,10 @@ const stableText = (v, depth = 0, path = new Set()) => {
   if (typeof v === 'string') return JSON.stringify(v.normalize('NFC'));
   if (typeof v === 'bigint') return JSON.stringify(`#bigint:${v}`);
   if (typeof v === 'number' && !Number.isFinite(v)) return JSON.stringify(`#${v}`);
+  if (Object.is(v, -0)) return '"#-0"'; // 라운드782 -0/0 지문 구분
   if (v instanceof Date) return JSON.stringify(Number.isNaN(v.getTime()) ? '#date:invalid' : v.toISOString());
   if (v && typeof v === 'object') {
-    if (depth > 80) return '"#deep"';
+    if (depth > 500) return '"#deep"'; // 라운드782 깊은 중첩(90단계) 변경 놓침 방지
     if (path.has(v)) return '"#cycle"';
     path.add(v);
     const out = Array.isArray(v)
@@ -44,6 +45,16 @@ const stableText = (v, depth = 0, path = new Set()) => {
 export function stateFingerprint(state) {
   if (!state || typeof state !== 'object') return '';
   const { lastSaved, ...rest } = normalizeStateShape(state);
+  // 라운드782: 현장 순서만 다른 장부가 충돌로 떴다 — id가 모두 있고
+  // 겹치지 않을 때만 순서 무관 지문으로 본다.
+  const sortById = (rows) => {
+    if (!Array.isArray(rows) || rows.length < 2) return rows;
+    const ids = rows.map((x) => canonId(x?.id));
+    if (ids.some((id) => !id) || new Set(ids).size !== ids.length) return rows;
+    return rows.map((x, i) => [ids[i], x]).sort((a, b) => a[0].localeCompare(b[0])).map(([, x]) => x);
+  };
+  rest.cases = sortById(rest.cases);
+  rest.deletedCases = sortById(rest.deletedCases);
   const text = stableText(rest);
   let hash = 0;
   for (let i = 0; i < text.length; i += 1) {

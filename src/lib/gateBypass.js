@@ -27,9 +27,12 @@ const normalizeKind = (kind) => {
 const stable = (v, seen = new Set(), depth = 0) => {
   if (v === undefined) return ['u'];
   if (v === null) return ['z'];
-  if (typeof v === 'number') return ['n', Number.isFinite(v) ? v : String(v)];
+  // 라운드783: -0과 0, BigInt와 문자열, Date/Map/Set이 같은 서명이던 충돌 해소.
+  if (typeof v === 'number') return ['n', Object.is(v, -0) ? '-0' : Number.isFinite(v) ? v : String(v)];
   if (typeof v === 'string') return ['s', v];
   if (typeof v === 'boolean') return ['b', v];
+  if (typeof v === 'bigint') return ['bigint', String(v)];
+  if (typeof v === 'symbol' || typeof v === 'function') return ['fn', String(v)];
   if (typeof v === 'object') {
     if (seen.has(v)) return ['cycle'];
     // 라운드773: 깊이 상한 32 아래(40단 중첩) 안쪽 변경이 서명에 안 묶였다.
@@ -37,7 +40,15 @@ const stable = (v, seen = new Set(), depth = 0) => {
     seen.add(v);
     let out;
     try {
-      out = Array.isArray(v)
+      if (v instanceof Date) out = ['date', Number.isFinite(v.getTime()) ? v.toISOString() : 'invalid'];
+      else if (v instanceof Map) out = ['map', [...v.entries()].map(([k, x]) => {
+        try { return [stable(k, seen, depth + 1), stable(x, seen, depth + 1)]; } catch { return ['err']; }
+      })];
+      else if (v instanceof Set) out = ['set', [...v.values()].map((x) => {
+        try { return stable(x, seen, depth + 1); } catch { return ['err']; }
+      })];
+      else if (v instanceof RegExp) out = ['re', String(v)];
+      else out = Array.isArray(v)
         ? ['a', v.map((x) => { try { return stable(x, seen, depth + 1); } catch { return ['err']; } })]
         : ['o', Object.keys(v).sort().map((k) => {
           try { return [k, stable(v[k], seen, depth + 1)]; } catch { return [k, ['err']]; }
@@ -82,11 +93,12 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
   const sup = getSupplier();
   const items = Array.isArray(calc?.items) ? calc.items : [];
   return JSON.stringify([
-    'bypass-v4',
+    'bypass-v5',
     stable(extra?.reason ?? ''),
     stable(extra?.at ?? ''),
     normalizeKind(kind),
-    c?.finalQuote === true ? 'final' : 'prelim',
+    [true, 1, 'true', 'yes', '1'].includes(typeof c?.finalQuote === 'string' ? c.finalQuote.trim().toLowerCase() : c?.finalQuote) ? 'final' : 'prelim',
+    stable(c?.finalQuote ?? null), stable(c?.needsCheck ?? null),
     Number(calc?.clientPrice) || 0,
     Number(calc?.effectiveFloorPrice ?? calc?.floorPrice) || 0,
     calc?.belowFloor === true ? 'below' : 'above',
@@ -110,7 +122,8 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(c?.sizeUnknown ?? null), stable(c?.sizeUnconfirmed ?? null),
     stable(calc?.sizeUnknown ?? null), stable(calc?.sizeUnconfirmed ?? null),
     stable(calc?.sizeEstimated ?? null),
-    c?.includeVat === true ? 'vat' : 'novat',
+    [true, 1, 'true', 'yes', '1'].includes(typeof c?.includeVat === 'string' ? c.includeVat.trim().toLowerCase() : c?.includeVat) ? 'vat' : 'novat',
+    stable(c?.includeVat ?? null), stable(c?.vatRate ?? null),
     c?.taxInvoice === true ? 'tax-invoice' : 'no-tax-invoice',
     stable(c?.paymentPlan || {}),
     stable(calc?.planSum ?? null),
@@ -178,6 +191,11 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(c?.evidence || {}), stable(c?.gates || {}),
     stable(c?.actuals || {}), stable(c?.aiAnalysis ?? null),
     stable(c?.expertAudit ?? null), stable(c?.surveyPlan ?? null),
+    // 라운드783: 손님 이메일·메모·특약·견적 버전·문서 메모가 바뀌어도
+    // 옛 우회가 붙던 미바인딩 칸을 마저 묶는다.
+    stable(c?.clientEmail ?? ''), stable(c?.memo ?? ''),
+    stable(c?.customClauses ?? null), stable(c?.quoteVersions ?? null),
+    stable(c?.docNote ?? ''),
     stable(c?.preview ?? null), stable(c?.titleAuto ?? null),
     // 라운드763: 계산 요약문·자재 사양·차량 대수·공고 여부·줄 경고·시세
     // 밴드·입금/잔금·공사일수·양중·인원 계획·원가 합계가 바뀌면 문서
@@ -195,7 +213,14 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
     stable(calc?.baseClientPrice ?? null), stable(calc?.adjustmentTotal ?? null),
     stable(calc?.agreedExtraDelta ?? null),
     stable(Number(calc?.finalPrice) || 0), stable(Number(calc?.vatAmount) || 0),
-    stable(calc?.payments || {}), stable(calc?.plan || {}),
+    // 라운드783: vatAmount 누락과 0, payments null과 {}가 같은 서명이던 구멍과
+    // 공정 줄·설계·폐기물·할인·부가세율·소계 미바인딩을 막는다.
+    stable(calc?.finalPrice ?? null), stable(calc?.vatAmount ?? null),
+    stable(calc?.payments ?? null), stable(calc?.plan ?? null),
+    stable(calc?.planInvalid ?? null), stable(calc?.scopeLines ?? null),
+    stable(calc?.design ?? null), stable(calc?.waste ?? null),
+    stable(calc?.discount ?? null), stable(calc?.vatRate ?? null),
+    stable(calc?.subtotal ?? null),
     // 라운드773: 굳히기 일수·기본포함 묶음·계산 변동기록·철거 종류가 바뀌어도
     // 문서 기간·범위·특약이 달라지는데 서명은 그대로였다. 사진 내용도 묶는다.
     stable(calc?.cureDays ?? null), stable(c?.cureDays ?? null),
@@ -213,7 +238,13 @@ export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
       i?.qty ?? null, i?.unit ?? '', i?.unitPrice ?? null, i?.reason ?? '',
       i?.edited === true, i?.isAdjust === true,
       // 라운드773: 기본포함 묶음 공정 목록이 바뀌어도 서명이 같았다.
-      stable(i?.bundleProcesses ?? null), stable(i?.separateProcesses ?? null)])),
+      stable(i?.bundleProcesses ?? null), stable(i?.separateProcesses ?? null),
+      // 라운드783: 줄 규격·메모·손님 설명·공정이 바뀌어도 서명이 같았다.
+      stable(i?.spec ?? null), stable(i?.note ?? null),
+      stable(i?.clientDesc ?? null), stable(i?.process ?? null),
+      stable(i?.desc ?? null), stable(i?.excluded ?? null),
+      stable(i?.conditional ?? null), stable(i?.agreed ?? null),
+      stable(i?.isExtraLine ?? null)])),
   ]);
 }
 
@@ -224,6 +255,15 @@ export function makeGateBypass(c, calc, reason, at = new Date().toISOString(), k
 // 서명 없는 옛 우회는 무효다 — 다시 눌러 지금 금액 기준으로 남겨야 한다.
 // 라운드743: 기록 시각이 깨졌거나 미래인 우회도 무효다(조작·복원 오염).
 export function gateBypassValid(c, calc, kind = 'quote') {
+  try {
+    return gateBypassValidInner(c, calc, kind);
+  } catch {
+    // 라운드783: 서명 검사가 던지면 우회를 인정하지 않는다.
+    return false;
+  }
+}
+
+function gateBypassValidInner(c, calc, kind = 'quote') {
   const b = c?.gateBypass;
   if (!b || typeof b.reason !== 'string' || !b.reason.trim() || typeof b.signature !== 'string' || !b.signature) return false;
   const at = Date.parse(b.at || '');

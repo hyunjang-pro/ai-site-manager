@@ -109,12 +109,28 @@ function normalizeList(list, mapFn, sortKey = 'date') {
       || (typeof x.id === 'number' && Number.isFinite(x.id));
     const prev = byId.get(row.id);
     if (prev && hasExplicitId && contentKey(prev) === contentKey(row)) {
-      // 같은 기록의 복사본 — 완료·지급 표시와 최신 수정 시각만 합친다.
-      FLAG_FIELDS.forEach((f) => {
-        if (!row[f]) return;
-        if (f === 'updatedAt') { if (String(row[f]) > String(prev[f] || '')) prev[f] = row[f]; }
-        else if (!prev[f] || /Date$/.test(f)) prev[f] = row[f];
-      });
+      // 같은 기록의 복사본 — 라운드782: 최신 수정 시각 복사본의 표시가
+      // 이긴다. 지급·완료 해제를 적은 최신 복사본이 OR로 되살아나면 안 된다.
+      // 시각이 같거나 없으면 기존대로 표시를 합친다(기록 소실 방지).
+      const prevTs = String(prev.updatedAt || '');
+      const rowTs = String(row.updatedAt || '');
+      if (rowTs && rowTs > prevTs) {
+        FLAG_FIELDS.forEach((f) => {
+          if (f === 'updatedAt') prev[f] = row[f];
+          else if (row[f]) prev[f] = row[f];
+          else delete prev[f];
+        });
+        // 해제 복사본은 완료일 등 날짜 칸도 비운 상태로 맞춘다
+        ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed'].forEach((f) => {
+          if (f in row && !row[f]) prev[f] = row[f];
+        });
+      } else if (!prevTs || prevTs === rowTs) {
+        FLAG_FIELDS.forEach((f) => {
+          if (!row[f]) return;
+          if (f === 'updatedAt') { if (String(row[f]) > String(prev[f] || '')) prev[f] = row[f]; }
+          else if (!prev[f] || /Date$/.test(f)) prev[f] = row[f];
+        });
+      }
       continue;
     }
     if (prev) {
@@ -131,8 +147,13 @@ function normalizeList(list, mapFn, sortKey = 'date') {
   if (out.length > RECORD_CAP) {
     dropped = out.length - RECORD_CAP;
     const keepKey = (r) => String(r.date || r.rentDate || r.startDate || r.expiryDate || r.expectedDate || '');
+    // 라운드782: 미지급·미완료·미반납 등 미해결 기록이 오래됐다는 이유로
+    // 먼저 잘렸다 — 미해결을 먼저 지키고 나머지는 날짜 최신순으로 남긴다.
+    const unresolved = (r) => ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed']
+      .some((f) => f in r && r[f] !== true) ? 1 : 0;
     kept = out.map((r, i) => [r, i])
-      .sort((a, b) => keepKey(a[0]).localeCompare(keepKey(b[0])) || a[1] - b[1])
+      .sort((a, b) => (unresolved(a[0]) - unresolved(b[0]))
+        || keepKey(a[0]).localeCompare(keepKey(b[0])) || a[1] - b[1])
       .slice(-RECORD_CAP).map(([r]) => r);
   }
   kept.sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')));

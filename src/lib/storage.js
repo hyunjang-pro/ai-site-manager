@@ -771,12 +771,17 @@ export function sanitizeStoredCase(c, rates) {
   const noteTruncation = (list, before, after) => {
     if (before > after) truncated.push({ list, dropped: before - after });
   };
-  noteTruncation('extraLines', merged.extraLines.length, Math.min(merged.extraLines.length, 200));
+  // 라운드782: 병합 합집합으로 합의줄(손님 몫 확정)이 250건이 되면 상한
+  // 200에 합의금 50건이 잘렸다 — 손님 몫 합의줄만큼 상한을 넓힌다(최대 1000).
+  const agreedClientLines = merged.extraLines
+    .filter((x) => x?.agreed === true && x?.clientDelta !== undefined && x?.clientDelta !== '').length;
+  const extraLinesCap = Math.min(1000, 200 + agreedClientLines);
+  noteTruncation('extraLines', merged.extraLines.length, Math.min(merged.extraLines.length, extraLinesCap));
   // 라운드772: 합의줄이 미합의줄보다 먼저 잘리지 않게 우선 보존 (순서는 유지)
-  if (merged.extraLines.length > 200) {
+  if (merged.extraLines.length > extraLinesCap) {
     const keepIdx = new Set(merged.extraLines.map((x, i) => [x, i])
       .sort((a, b) => ((a[0]?.agreed === true ? 1 : 0) - (b[0]?.agreed === true ? 1 : 0)) || a[1] - b[1])
-      .slice(-200).map(([, i]) => i));
+      .slice(-extraLinesCap).map(([, i]) => i));
     merged.extraLines = merged.extraLines.filter((_, i) => keepIdx.has(i));
   }
   merged.extraLines = merged.extraLines.map((x) => ({ // 라운드762 뒤에 붙은 다른 폰 합의줄이 먼저 잘렸다
@@ -797,7 +802,14 @@ export function sanitizeStoredCase(c, rates) {
   // 추가 작업 합계(원가·손님 몫 각각)와 답사 조정 합계에 천장을 둔다.
   const capSum = (rows, key, cap) => {
     let rest = cap;
-    rows.forEach((x) => {
+    // 라운드782: 미합의 큰 줄이 합계 상한을 먼저 먹어 뒤의 합의줄 금액이
+    // 0으로 잘렸다 — 합의줄(손님 몫 있는 줄 먼저)에 상한을 먼저 배정한다.
+    const ordered = [...rows].sort((a, b) => {
+      const rank = (x) => (x?.agreed === true && x?.clientDelta !== undefined && x?.clientDelta !== '' ? 2
+        : x?.agreed === true ? 1 : 0);
+      return rank(b) - rank(a);
+    });
+    ordered.forEach((x) => {
       const v = plainNum(x[key]) || 0;
       if (v > rest) { x[key] = Math.max(0, rest); truncated.push({ list: `extraLines.${key}`, dropped: Math.round((v - x[key]) * 10) / 10 }); }
       rest -= Math.max(0, plainNum(x[key]) || 0);
@@ -832,7 +844,14 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드732: 같은 id·다른 금액 판은 둘 다 남기고(접미사), 상한도 올린다.
   merged.quoteVersions = dedupeIdenticalById(merged.quoteVersions);
   noteTruncation('quoteVersions', merged.quoteVersions.length, Math.min(merged.quoteVersions.length, 200));
-  merged.quoteVersions = merged.quoteVersions.slice(-200).map((v) => {
+  // 라운드782: 최종 견적판이 오래됐다고 먼저 잘렸다 — 최종판을 먼저 지킨다.
+  if (merged.quoteVersions.length > 200) {
+    const keepIdx = new Set(merged.quoteVersions.map((x, i) => [x, i])
+      .sort((a, b) => ((a[0]?.finalQuote === true ? 1 : 0) - (b[0]?.finalQuote === true ? 1 : 0)) || a[1] - b[1])
+      .slice(-200).map(([, i]) => i));
+    merged.quoteVersions = merged.quoteVersions.filter((_, i) => keepIdx.has(i));
+  }
+  merged.quoteVersions = merged.quoteVersions.map((v) => {
     // 라운드732: 줄(lines)이 객체맵으로 오면 줄이 통째로 사라졌다.
     const rawLines = Array.isArray(v.lines) ? v.lines
       : (isObj(v.lines) ? Object.entries(v.lines).map(([key, l]) => (isObj(l) ? { ...l, id: canonId(l.id) || canonId(key) } : l)) : []);
@@ -941,7 +960,18 @@ export function sanitizeStoredCase(c, rates) {
     return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : v;
   };
   // 라운드632: 만든 날·지급일·폐업일·방수 시작일도 점·슬래시 표기를 읽는다.
-  ['createdAt', 'updatedAt'].forEach((k) => { if (merged[k]) merged[k] = canonDateOf(merged[k]) || merged[k]; });
+  if (merged.createdAt) merged.createdAt = canonDateOf(merged.createdAt) || merged.createdAt;
+  // 라운드782: updatedAt 시각을 날짜로 자르면 같은 날 파일 선택에서 더 최신
+  // 본의 게이트 해제가 이 폰 값으로 되살아났다 — 시각이 있으면 보존한다.
+  if (merged.updatedAt) {
+    const ts = tombTs(merged.updatedAt);
+    const hasTime = merged.updatedAt instanceof Date
+      || (typeof merged.updatedAt === 'number' && Math.abs(merged.updatedAt) >= 1e9)
+      || (typeof merged.updatedAt === 'string' && /T|\d{1,2}시|\d{1,2}:\d{2}/.test(merged.updatedAt));
+    merged.updatedAt = ts !== null && hasTime
+      ? new Date(ts).toISOString()
+      : (canonDateOf(merged.updatedAt) || merged.updatedAt);
+  }
   if (merged.dispatch?.payDay) merged.dispatch.payDay = canonDateOf(merged.dispatch.payDay) || merged.dispatch.payDay;
   if (merged.subsidyApplicant?.closeDate) merged.subsidyApplicant.closeDate = canonDateOf(merged.subsidyApplicant.closeDate) || merged.subsidyApplicant.closeDate;
   if (merged.gates?.waterproof?.startedAt) merged.gates.waterproof.startedAt = canonDateOf(merged.gates.waterproof.startedAt);
@@ -988,6 +1018,60 @@ export function sanitizeStoredCase(c, rates) {
     if (rows.truncatedCount) truncated.push({ list: key, dropped: rows.truncatedCount });
     merged[key] = rows;
   };
+  // 라운드782: 같은 id 복사본은 최신 수정 시각 복사본의 표시가 이긴다.
+  // 지급·완료 해제를 적은 최신 복사본이 정규화 OR 합침으로 되살아났다.
+  // (기록 모듈 밖 목록인 하자·연락·폐기물까지 정화 단계에서 맞춘다.)
+  const RECORD_FLAG_BY_LIST = { crewLog: 'paid', defectLog: 'done', equipmentLog: 'returned',
+    materialReturns: 'done', keyLog: 'returned', deliveryLog: 'received', stockLog: 'used',
+    delayLog: 'resumed', referralLog: 'converted' };
+  const collapseRecordCopies = (rows) => {
+    if (!Array.isArray(rows)) return rows;
+    const FLAG_FIELDS = ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed',
+      'doneDate', 'paidDate', 'returnedDate', 'receivedDate', 'usedDate', 'updatedAt', 'editedAt', 'modifiedAt'];
+    const byKey = new Map();
+    const out = [];
+    for (const x of rows) {
+      const id = canonId(x?.id);
+      if (!id || !isObj(x)) { out.push(x); continue; }
+      const rest = { ...x };
+      delete rest.id;
+      FLAG_FIELDS.forEach((f) => delete rest[f]);
+      Object.keys(rest).forEach((k) => { if (rest[k] === '' || rest[k] === undefined) delete rest[k]; });
+      const key = `${id}|${stableKey(rest)}`;
+      const prev = byKey.get(key);
+      if (!prev) { byKey.set(key, x); out.push(x); continue; }
+      const prevTs = tombTs(prev.updatedAt) ?? -Infinity;
+      const rowTs = tombTs(x.updatedAt) ?? -Infinity;
+      if (rowTs > prevTs) {
+        out[out.indexOf(prev)] = x;
+        byKey.set(key, x);
+      } else if (rowTs === prevTs) {
+        FLAG_FIELDS.forEach((f) => { if (x[f] && !prev[f]) prev[f] = x[f]; });
+      }
+    }
+    return out;
+  };
+  ['contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog',
+    'referralLog', 'competitorQuotes', 'visitLog', 'stockLog', 'vehicleLog', 'diaryLog',
+    'optionLog', 'materialSpecLog', 'delayLog', 'keyLog', 'docLog', 'complaintLog',
+    'partnerLog', 'accessLog', 'deliveryLog'].forEach((k) => {
+    merged[k] = collapseRecordCopies(merged[k]);
+  });
+  // 라운드782: 미완료 하자 기록이 오래됐다고 먼저 잘렸다. 정규화 모듈 밖
+  // 목록(연락·하자·폐기물)은 정화 단계에서 미해결 우선으로 먼저 줄인다.
+  ['contactLog', 'defectLog', 'wasteLog'].forEach((k) => {
+    const rows = merged[k];
+    if (!Array.isArray(rows) || rows.length <= 300) return;
+    const flag = RECORD_FLAG_BY_LIST[k] || 'done';
+    truncated.push({ list: k, dropped: rows.length - 300 });
+    const keepIdx = new Set(rows.map((x, i) => [x, i])
+      .sort((a, b) => (((a[0]?.[flag] === true ? 0 : 1) - (b[0]?.[flag] === true ? 0 : 1))
+        || String(normalizeISODate(a[0]?.date) || a[0]?.date || '')
+          .localeCompare(String(normalizeISODate(b[0]?.date) || b[0]?.date || ''))
+        || a[1] - b[1]))
+      .slice(-300).map(([, i]) => i));
+    merged[k] = rows.filter((_, i) => keepIdx.has(i));
+  });
   applyRecords('contactLog', normalizeContactLog);
   applyRecords('defectLog', normalizeDefectLog);
   applyRecords('wasteLog', normalizeWasteLog);
@@ -1112,10 +1196,20 @@ export function sanitizeStoredCase(c, rates) {
     let tombs = [...tombMap.values()];
     if (tombs.length > 2000) {
       truncated.push({ list: 'deletedRecords', dropped: tombs.length - 2000 });
-      // 날짜 없는 표시는 언제 지웠는지 몰라 가장 엄격하다 — 먼저 버리지 않는다.
-      const keep = new Set([...tombs]
-        .sort((a, b) => (tombTs(a.at) ?? Infinity) - (tombTs(b.at) ?? Infinity))
-        .slice(-2000));
+      // 라운드742·782: 날짜 없는 표시에 예약 슬롯(10%)을 주고 나머지는
+      // 날짜 최신순으로 채운다 — 최신 삭제가 날짜 없는 표시에 밀리지 않게.
+      const datedTombs = tombs.map((x, i) => [x, i]).filter(([x]) => tombTs(x.at) !== null)
+        .sort((a, b) => (tombTs(a[0].at) - tombTs(b[0].at)) || a[1] - b[1]);
+      const undatedTombs = tombs.map((x, i) => [x, i]).filter(([x]) => tombTs(x.at) === null);
+      const reserveTombs = Math.min(undatedTombs.length, 200);
+      const keep = new Set([...datedTombs.slice(-(2000 - reserveTombs)),
+        ...undatedTombs.slice(-reserveTombs)].map(([x]) => x));
+      if (keep.size < 2000) {
+        for (const [x] of [...undatedTombs].reverse()) {
+          if (keep.size >= 2000) break;
+          keep.add(x);
+        }
+      }
       tombs = tombs.filter((x) => keep.has(x));
     }
     if (tombs.length) merged.deletedRecords = tombs.map(tombShape);
@@ -1132,15 +1226,25 @@ export function sanitizeStoredCase(c, rates) {
   const capAppendList = (rows, cap, listName, priorityOf = () => 0) => {
     if (!Array.isArray(rows) || rows.length <= cap) return rows;
     truncated.push({ list: listName, dropped: rows.length - cap });
-    const dateOf = (x) => String(x?.date || x?.at || x?.sentAt || x?.expectedDate || x?.expiryDate || '');
+    // 라운드782: '2026-9-01' 같은 날짜가 문자열 비교에서 12월보다 뒤로 가
+    // 절단 순서가 뒤집혔다 — 정규화한 날짜로 비교한다.
+    const dateOf = (x) => {
+      const raw = x?.date || x?.at || x?.sentAt || x?.expectedDate || x?.expiryDate || '';
+      return normalizeISODate(raw) || String(raw || '');
+    };
     const keepIdx = new Set(rows.map((x, i) => [x, i])
       .sort((a, b) => (priorityOf(a[0]) - priorityOf(b[0]))
         || dateOf(a[0]).localeCompare(dateOf(b[0])) || a[1] - b[1])
       .slice(-cap).map(([, i]) => i));
     return rows.filter((_, i) => keepIdx.has(i));
   };
+  // 라운드782: 오래된 큰 계약금이 작은 최근 입금 1000건에 밀려 잘렸다 —
+  // 금액이 큰 입금을 먼저 지킨다(legacy 누적값이 최우선).
   merged.paymentsLog = capAppendList(merged.paymentsLog, 1000, 'paymentsLog',
-    (x) => (x?.id === 'legacy-paid' || x?.kind === 'legacy' ? 2 : 0));
+    (x) => (x?.id === 'legacy-paid' || x?.kind === 'legacy' ? 4
+      : Math.abs(plainNum(x?.amount) || 0) >= 100 ? 3
+        : Math.abs(plainNum(x?.amount) || 0) >= 10 ? 2
+          : Math.abs(plainNum(x?.amount) || 0) >= 1 ? 1 : 0));
   merged.changeLogs = capAppendList(merged.changeLogs, 300, 'changeLogs',
     (x) => (x?.agreed === true && x?.type === 'decrease' ? 3
       : x?.agreed === true ? 2 : x?.type === 'decrease' ? 1 : 0));
@@ -1148,7 +1252,10 @@ export function sanitizeStoredCase(c, rates) {
   merged.crew = capAppendList(merged.crew, 300, 'crew');
   merged.editJournal = capAppendList(merged.editJournal, 100, 'editJournal');
   merged.extraWorks = capAppendList(merged.extraWorks, 300, 'extraWorks');
-  merged.photos = capAppendList(merged.photos, 300, 'photos');
+  // 라운드782: 시공전 사진이 먼저 잘렸다 — 시공전·시공후 근거 사진을 지킨다.
+  merged.photos = capAppendList(merged.photos, 300, 'photos',
+    (x) => (/시공전|착공전|before/i.test(String(x?.name || x?.kind || x?.category || '')) ? 2
+      : /시공후|완료|after/i.test(String(x?.name || x?.kind || x?.category || '')) ? 1 : 0));
   if (merged.demolition) merged.demolition = { ...merged.demolition,
     items: capAppendList(merged.demolition.items, 300, 'demolition.items') };
   if (merged.design) merged.design = { ...merged.design,
@@ -1234,13 +1341,31 @@ function parseStoredState(raw) {
       const at = normTombAt(x?.at ?? x?.deletedAt); // 라운드742·762 점 표기·epoch·한국어 날짜 정리
       const prev = deletedById.get(id);
       if (!prev) deletedById.set(id, { id, at });
-      else if (at && (tombTs(at) ?? -Infinity) > (tombTs(prev.at) ?? -Infinity)) { deletedById.delete(id); deletedById.set(id, { id, at }); }
+      else {
+        // 라운드782: 같은 날짜 재삭제도 뒤로 옮겨 절단에서 잊히지 않게 한다.
+        const keepAt = (tombTs(at) ?? -Infinity) >= (tombTs(prev.at) ?? -Infinity) ? at : prev.at;
+        deletedById.delete(id);
+        deletedById.set(id, { id, at: keepAt });
+      }
     }
     const deletedAll = [...deletedById.values()];
-    const deletedCases = deletedAll.length <= 2000 ? deletedAll
-      : deletedAll.filter((x) => new Set([...deletedAll]
-        // 라운드742: 날짜 없는 삭제 표시는 먼저 버리지 않는다(되살아남 방지).
-        .sort((a, b) => (tombTs(a.at) ?? Infinity) - (tombTs(b.at) ?? Infinity)).slice(-2000)).has(x));
+    const deletedCases = (() => {
+      if (deletedAll.length <= 2000) return deletedAll;
+      // 라운드742·782: 날짜 없는 표시 예약 슬롯(10%) + 날짜 최신순
+      const datedRows = deletedAll.map((row, i) => [row, i]).filter(([row]) => tombTs(row.at) !== null)
+        .sort((a, b) => (tombTs(a[0].at) - tombTs(b[0].at)) || a[1] - b[1]);
+      const undatedRows = deletedAll.map((row, i) => [row, i]).filter(([row]) => tombTs(row.at) === null);
+      const reserveRows = Math.min(undatedRows.length, 200);
+      const keepRows = new Set([...datedRows.slice(-(2000 - reserveRows)),
+        ...undatedRows.slice(-reserveRows)].map(([row]) => row));
+      if (keepRows.size < 2000) {
+        for (const [row] of [...undatedRows].reverse()) {
+          if (keepRows.size >= 2000) break;
+          keepRows.add(row);
+        }
+      }
+      return deletedAll.filter((x) => keepRows.has(x));
+    })();
     // 라운드123: 현장을 전부 지운 빈 장부(cases:[])는 깨진 저장본이 아니다.
     // 예전엔 null로 떨어져 백업/예시 6건이 되살아났다. 원래 현장이 있었는데
     // 전부 깨져 걸러진 경우만 깨진 것으로 본다.
@@ -1351,6 +1476,10 @@ export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
 export function saveStateDetailed(state) {
   const attempts = [PHOTO_BUDGET_CHARS, 1_600_000, 0];
   let lastError = null;
+  // 라운드782: 저장 시도가 백업 사본을 이전 본으로 덮은 뒤 최종 실패하면
+  // 원래 백업(옛 백업)까지 사라졌다 — 시작 시점 백업을 기억해 복원한다.
+  let originalBackup = null;
+  try { originalBackup = localStorage.getItem(BACKUP_STORAGE_KEY); } catch (e) { /* 무시 */ }
   for (const budget of attempts) {
     try {
       const { state: pruned, stripped, strippedKeys } = prunePhotosForStorage(state, budget);
@@ -1386,8 +1515,12 @@ export function saveStateDetailed(state) {
     return { ok: true, strippedPhotos: stripped, strippedKeys, budgetUsed: 0, backupDropped: true };
   } catch (e) {
     lastError = e;
-    if (droppedBackup) {
-      try { localStorage.setItem(BACKUP_STORAGE_KEY, droppedBackup); } catch (e2) { /* 복원 실패는 원래 실패를 가리지 않는다 */ }
+    const restore = originalBackup ?? droppedBackup;
+    if (restore) {
+      try {
+        localStorage.removeItem(BACKUP_STORAGE_KEY);
+        localStorage.setItem(BACKUP_STORAGE_KEY, restore);
+      } catch (e2) { /* 복원 실패는 원래 실패를 가리지 않는다 */ }
     }
   }
   return { ok: false, strippedPhotos: 0, strippedKeys: [], budgetUsed: 0, errorName: lastError?.name || 'unknown' };

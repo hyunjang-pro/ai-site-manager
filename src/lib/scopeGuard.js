@@ -10,7 +10,7 @@
 //      계산되는데 범위가 좁혀진 신호도 같은 방식으로 막는다.
 // 정상 문장(일정·부가세 별도·엘베 없이·수량만 등)은 신호로 세지 않아 과차단을 줄인다.
 import { josa } from './josa.js';
-import { MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, WASTE_SELF_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC, prohibitDecisions, prohibitTargets, maskMartialHall, maskWholeScopeOverride, normalizeNumerals } from './engine/text.js';
+import { MOVE_KEEP_STEM_SRC, KEEP_STATE_STEM_SRC, WASTE_SELF_STEM_SRC, PLAIN_STEM_SRC, PRED_END_SRC, PROHIBIT_SRC, prohibitDecisions, prohibitTargets, maskMartialHall, maskWholeScopeOverride, normalizeNumerals, normalizeTypos } from './engine/text.js';
 // 확인 질문 조사 — '은(는)' 표기를 그대로 노출하지 않고 받침에 맞게 붙인다 (라운드18 P2)
 const jp = (word, pair) => josa(word, pair).slice(String(word).length);
 //
@@ -348,13 +348,9 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   // 전체 선언이 부분·한정 부정을 뒤집는 구절은 신호로 세지 않는다 (라운드35).
   // "싱크대만 철거하면 안 돼요 24평 전체 다"·"부분 철거 아니고 전체 철거예요"의
   // 유지·부분 오인을 걷어내되, 다른 유지 신호(싱크대는 남겨주세요)는 그대로 막는다.
-  // 라운드771: 오타 품목명(샤워긔·스위취·조멍·환풍긔·몰딍·페인투·비대)은
-  // 분류와 같은 기준으로 맞춰 읽는다 — 사전 밖 'X만' 게이트 과차단 방지.
-  const t = maskWholeScopeOverride(String(text || ''))
-    .replace(/비대(?=\s*(?:만|교체|설치|해|랑|이랑|와|과|도|은|는|을|를|$))/g, '비데')
-    .replace(/샤워긔/g, '샤워기').replace(/스위취/g, '스위치')
-    .replace(/조멍/g, '조명').replace(/환풍긔/g, '환풍기')
-    .replace(/몰딍/g, '몰딩').replace(/페인투/g, '페인트');
+  // 오타 품목명은 분류·가격과 같은 표로 맞춰 읽는다 (라운드781) —
+  // '싱크데만·세면데만·신발짱만'이 사전 밖 'X만' 게이트로 막히던 과차단 방지.
+  const t = normalizeTypos(maskWholeScopeOverride(String(text || '')));
   const universe = universeOf(trade, subScopes);
   // 모델링된 제한(X만·수량만)이 있으면 그 밖 대상의 유지·제외는 모순이 아니다.
   // 단 제한 범위 안의 부위(도배만인데 천장 그대로)는 모순이라 차단한다.
@@ -690,6 +686,9 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       if (conceptKind === 'nonscope' || conceptKind === 'accessory' || ACCESSORY_IDS.includes(id)) continue;
       const stripped = negatedConcepts.has(id) && !mentionedWork.has(id);
       const settled = (stripped && exclusionModeled(id)) || modeledConsistent(id);
+      // 라운드781: '중문은 패스할게요 신발장만' — 지워진 문 하위품목은
+      // 연기 백스톱에서도 반영된 것이다 (7-3과 같은 면제).
+      if (id === 'door' && doorSubtypeSettled(t)) continue;
       // 7-1) 연기: 'X만' 한정 뒤 다른 공종 주어 + 미래형/생활사건 절
       const deferSettled = stripped && exclusionModeled(id);
       if (modeledIds.length && !modeledIds.includes(id) && !deferSettled
@@ -783,15 +782,15 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const bathWorkVerb = /리모델링|올\s*수리|올수리|덧방|타일|도기|변기|세면대|수전|욕조|샤워|방수/.test(t)
     || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t)
     // 라운드751: '주방 그대로 욕실만 해주세요'는 욕실 공사 요청이지 공간 설명이 아니다
-    || /(?:욕실|화장실)\s*(?:(?:\d+|한|두|세|네)\s*칸\s*)?(?:만\s*(?:새로\s*)?|둘\s*다\s*|다\s*)?(?:해\s*주세요|해주세요|만요)/.test(t) // 라운드771: 욕실 두 칸 다 해주세요
+    || /(?:욕실|화장실)\s*(?:(?:\d+|한|두|세|네)\s*칸\s*)?(?:만\s*(?:새로\s*)?|둘\s*다\s*|다\s*|새로\s*)?(?:해\s*주세요|해주세요|만요)/.test(t) // 라운드771: 욕실 두 칸 다 · 라운드781: 욕실 새로 해주세요
     // 욕실+주방 복합에서 교체 동사가 주방 쪽에 붙은 경우("욕실 1칸이랑 주방
     // 싱크대 교체" 라운드35)는 욕실 공사도 함께 말한 것으로 본다.
     || (trade === 'combined' && (subScopes || []).includes('bathroom')
-      && (subScopes || []).includes('kitchen') && /교체|시공|새로/.test(t));
+      && (subScopes || []).includes('kitchen') && /교체|시공|새로|해\s*주세요|해주세요/.test(t) && !/있어요|있습니다|있는\s*집/.test(t)); // 라운드781
   const bathSpaceOnly = /(?:욕실|화장실)\s*(?:\d+|한|두|세|네)?\s*칸?\s*(?:이|가)?\s*(?:있어요|있습니다|있는|있고|있음)/.test(t);
   const explicitBathWork = /리모델링|올\s*수리|올수리|덧방|타일|도기|변기|세면대|수전|욕조|샤워|방수/.test(t)
     || /(?:욕실|화장실)[^,.]{0,10}(?:공사|교체|시공|철거|수리)/.test(t)
-    || /(?:욕실|화장실)\s*(?:(?:\d+|한|두|세|네)\s*칸\s*)?(?:만\s*(?:새로\s*)?|둘\s*다\s*|다\s*)?(?:해\s*주세요|해주세요|만요)/.test(t) // 라운드771: 욕실 두 칸 다 해주세요;
+    || /(?:욕실|화장실)\s*(?:(?:\d+|한|두|세|네)\s*칸\s*)?(?:만\s*(?:새로\s*)?|둘\s*다\s*|다\s*|새로\s*)?(?:해\s*주세요|해주세요|만요)/.test(t) // 라운드771: 욕실 두 칸 다 · 라운드781: 욕실 새로 해주세요;
   if (/욕실|화장실/.test(t) && (!bathWorkVerb || (bathSpaceOnly && !explicitBathWork))
     && !/(?:욕실|화장실)(?:은|는|을|를)?\s*(?:그대로|유지|남겨|안\s*건드|기존)/.test(t)) {
     const bathInPrice = trade === 'bathroom' || (subScopes || []).includes('bathroom');
