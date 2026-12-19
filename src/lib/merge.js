@@ -275,7 +275,7 @@ const RECORD_LIST_ALIASES = (() => {
     출역부: 'crewLog', 반출: 'wasteLog', 폐기물반출: 'wasteLog', 하자보수: 'defectLog',
     장비대여: 'equipmentLog', 자재반품: 'materialReturns', worker: 'crewLog',
     labor: 'crewLog', deposit: 'paymentsLog', extrawork: 'extraLines', change: 'changeLogs',
-    extra: 'extraLines' }; // 라운드852 extraRecords
+    extra: 'extraLines', 자재납품: 'deliveryLog' }; // 라운드852 extraRecords, 라운드882 자재납품은 납품 기록
   for (const [k, v] of Object.entries(korean)) map.set(norm(k), v);
   map.set('payment', 'paymentsLog'); map.set('payments', 'paymentsLog');
   map.set('paymentlog', 'paymentsLog');
@@ -300,7 +300,11 @@ export const canonRecordList = (list) => {
     // 접두를 뗀 이름이 정확히 별칭이면 먼저 본다.
     const prefixHit = RECORD_LIST_ALIASES.get(k.replace(/^(현장|손님|고객|추가)/, ''));
     if (prefixHit && /^(현장|손님|고객|추가)/.test(k)) return prefixHit;
-    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|서|표|부|철|파일|처|접수|예약|records|record|logs|log|list|history|lines|entries|rows|row|items|item)$/, ''); // 라운드862 paymentRows·견적항목, 라운드872 입금표·견적서·연락처·민원접수·방문예약 같은 접미사도 같은 목록
+    // 라운드882: 현금입금·계약금입금처럼 돈 종류 접두가 붙은 입금 목록명도
+    // 같은 입금 기록이다 — 접두를 뗀 이름이 별칭일 때만 본다.
+    const moneyPrefixHit = RECORD_LIST_ALIASES.get(k.replace(/^(현금|이체|송금|정산|수금|잔금|계약금|중도금)/, ''));
+    if (moneyPrefixHit && /^(현금|이체|송금|정산|수금|잔금|계약금|중도금)/.test(k)) return moneyPrefixHit;
+    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|서|표|부|철|파일|처|접수|예약|지급|입고|첨부|records|record|logs|log|list|history|lines|entries|rows|row|items|item)$/, ''); // 라운드862 paymentRows·견적항목, 라운드872 입금표·견적서·연락처·민원접수·방문예약, 라운드882 급여지급·재고입고·사진첨부 같은 접미사도 같은 목록
     if (stripped !== k && stripped) {
       for (const cand of [`${stripped}log`, stripped, `${stripped}s`, `${stripped}lines`]) {
         const candHit = RECORD_LIST_ALIASES.get(cand);
@@ -925,6 +929,11 @@ export function caseMoneySummary(c) {
           && c.asbestos[k].trim() !== '' && c.asbestos[k] !== 'unknown')) ? 1 : 0)
       + (num(c?.subsidyApplicant?.areaSqm) > 0 ? 1 : 0)
       + (c?.satisfaction?.askedDate ? 1 : 0)
+      // 라운드882: 규모 추정·미확인·미정 표시와 추론 장소만 있는 현장도
+      // 빈 껍데기가 아니다 — 삭제 전파로 사라지면 추정 규모가 확정처럼 굳는다.
+      + ((c?.sizeEstimated === true || c?.sizeUnconfirmed === true
+        || c?.sizeUnknown === true) ? 1 : 0)
+      + ((c?.placeInferred === 'commercial' || c?.placeInferred === 'residential') ? 1 : 0)
 ,
     updatedAt: c?.updatedAt || '',
   };
@@ -1962,7 +1971,10 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     // 게이트 우회·분석 기록을 덮었다. 고른 쪽이 비움을 명시한 경우가 아니면
     // 기본값 칸만 다른 쪽 값으로 채운다.
     for (const k of ['taxInvoice', 'includeVat', 'fullInterior', 'finalQuote',
-      'coherenceAck', 'needsCheck']) {
+      'coherenceAck', 'needsCheck',
+      // 라운드882: 규모 추정·미확인·미정 표시도 오래된 본의 false 기본값에
+      // 지워지면 추정 규모가 확정 견적으로 굳는다 — 켠 표시는 살린다.
+      'sizeEstimated', 'sizeUnconfirmed', 'sizeUnknown']) {
       if (!chosen[k] && other[k] === true) filledScalars[k] = true;
     }
     if (chosen.smsStrength !== false && other.smsStrength === false) filledScalars.smsStrength = false;

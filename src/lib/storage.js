@@ -390,7 +390,7 @@ const BOOL_FALSE = new Set(['false', 'no', 'n', '아니오', 'off', '0',
 // 전/중/예정/안함 같은 미완료 표지가 먼저 이긴다.
 const boolStringValue = (v) => {
   if (typeof v !== 'string') return null;
-  const t = v.normalize('NFKC').replace(/[\s·]/g, '').trim().toLowerCase();
+  const t = v.normalize('NFKC').replace(/[\s·]/g, '').trim().toLowerCase().replace(/[.?!~…]+$/, ''); // 라운드882 done.·ok! 같은 마침표 붙은 표기도 같은 완료 표기
   if (!t) return null;
   if (BOOL_TRUE.has(t)) return true;
   if (BOOL_FALSE.has(t)) return false;
@@ -405,11 +405,21 @@ const boolStringValue = (v) => {
   // 명시 거짓으로 읽어 체크 맵에서도 문자열로 남지 않게 한다.
   if (['아직', '안돼요', '못돼요', '안되요', 'pending', 'unpaid', 'notyet', 'nope', 'x'].includes(t)) return false;
   if (/(완료|완납|확인|체결|끝남|종결|받음|받았음|했음|하였음|됐음|되었음|냈음|쳤음|종료|마무리|함|됨)$/.test(t)) return true;
-  if (/(았어요|했어요|됐어요|받았어요)$/.test(t)) return true;
+  if (/(았어요|했어요|됐어요|받았어요|냈어요|쳤어요|났어요)$/.test(t)) return true; // 라운드882 끝냈어요·마쳤어요·끝났어요도 완료 표기
   if (/^ㅇ+$/.test(String(v).trim())) return true; // NFKC에서 자모가 바뀌어 목록 비교가 안 된다
   if (['확정', '날인', '수취', '영수', '납부', '납입', '이체', '반환',
-    '응', 'ok', 'done', 'paid', 'agreed', 'completed', 'complete',
-    'checked', 'finished', 'finish'].includes(t)) return true;
+    '응', '응응', '네네', 'ok', 'done', 'paid', 'agreed', 'completed', 'complete',
+    'checked', 'finished', 'finish', 't', 'o',
+    // 라운드882: 영문 과거형 완료 표기(settled·received·approved 등)도
+    // 완료다 — 거짓으로 읽히면 합의·지급 기록이 사라졌다.
+    'settled', 'received', 'sent', 'approved', 'confirmed', 'signed',
+    'delivered', 'returned', 'converted', 'resumed', 'used'].includes(t)) return true;
+  // 라운드882: waiting·todo·incomplete 같은 영문 미완료 표기도 명시 거짓으로
+  // 읽어 체크 맵에 문자열로 남지 않게 한다.
+  if (['waiting', 'hold', 'later', 'todo', 'inprogress', 'processing',
+    'checking', 'reviewing', 'incomplete', 'notdone', 'unsettled',
+    'unreceived', 'unsent', 'unapproved', 'unconfirmed', 'unsigned',
+    'undelivered', 'unreturned', 'unused'].includes(t)) return false;
   return null;
 };
 const boolValueOf = (v) => (v === true || v === 1 || boolStringValue(v) === true);

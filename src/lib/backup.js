@@ -45,7 +45,9 @@ function isSecretKey(k) {
   // 라운드862: 회원·보험·연금·신분증·생체·열쇠·잠금·승인·쿠폰 번호/코드/키와
   // 스마트키도 개인·가치 식별값이다 (계약·주문·송장·예약 번호 같은 업무
   // 기록 번호는 그대로 둔다).
-  if (/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|음성|정맥|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|차키)(번호|코드|키)|스마트키/.test(n)) return true;
+  if (/(회원|멤버십|적립|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|음성|정맥|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|차키)(번호|코드|키)|스마트키/.test(n)) return true;
+  // 라운드882: 건강보험증번호·주민등록증번호처럼 증이 낀 번호 칸도 개인 식별값이다.
+  if (/(보험증|등록증|면허증)(번호|코드)/.test(n)) return true;
   // 라운드872: 사원·직원·환자·진료·처방·손바닥 번호와 학번, 장소+열쇠
   // (현관열쇠·금고열쇠) 칸도 개인·출입 식별값이다 (고객·계약 번호는 업무 기록).
   if (/(사원|직원|환자|진료|처방|손바닥)(번호|코드|키)/.test(n) || n === '학번'
@@ -183,7 +185,10 @@ function isSecretKey(k) {
   // 라운드872: 사원·학생·환자·쿠폰·상품권·포인트류 번호/식별자도 개인·가치
   // 식별값이다 (주문·티켓·고객 번호 같은 업무 기록 번호는 그대로 둔다).
   if (has('employee', 'student', 'patient', 'coupon', 'voucher', 'loyalty',
-    'points', 'mileage', 'staff', 'worker')
+    'points', 'mileage', 'staff', 'worker',
+    // 라운드882: member·voter·security·bank 번호도 개인·계좌 식별값이다
+    // (bankName·cardName 같은 이름 칸은 메타데이터 규칙으로 통과).
+    'member', 'voter', 'security', 'bank')
     && has('number', 'no', 'num', 'id')) return true;
   if (has('key') && has('link', 'url', 'file', 'path')) return true;
   // 라운드812: 인증서 파일·시드 단어·접근 값 칸도 비밀값이다.
@@ -473,15 +478,18 @@ function redactInner(text, depth = 0) {
   s = s.replace(/(^|[\s,;])(?:([A-Za-z][A-Za-z0-9_-]*)\s+)?(code)\s*[:=]\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
     (m, pre, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress)$/i.test(place || '')
       ? m : `${pre}${place ? `${place} ` : ''}${kind} ${REDACTED}`));
-  s = s.replace(/\b(employee|student|patient|coupon|voucher|loyalty|staff|worker|points|mileage|gift\s+card)\s+(number|no\.?|id)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
+  s = s.replace(/\b(employee|student|patient|coupon|voucher|loyalty|staff|worker|points|mileage|member|voter|gift\s+card|debit\s+card|insurance\s+card|health\s+card|credit\s+card|prepaid\s+card)\s+(number|no\.?|id)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
     (m, label, kind) => `${label} ${kind} ${REDACTED}`);
+  // 라운드882: gift card 단독 표지 뒤 값도 상품권 번호다.
+  s = s.replace(/\bgift\s+card\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{3,}\b/gi,
+    () => `gift card ${REDACTED}`);
   // 라운드862: 한글 *코드 숫자값(도서관 코드 1234)과 회원·보험·신분증·
   // 생체·열쇠·승인·쿠폰 번호, 스마트키·차키 값도 같은 비밀이다
   // (상태·상품·지역 코드와 계약·주문 번호 같은 업무 기록은 남긴다).
   s = s.replace(/([가-힣]{2,10})\s*코드["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
     (m, place) => (/^(상태|분류|상품|품목|색상|사이즈|종류|지역|국가|우편|페이지|오류|에러|결과|그룹|단위|통화|언어|정렬|검색|필터|은행|지점|공항|역|바|유니)$/.test(place)
       ? m : `${place}코드 ${REDACTED}`));
-  s = s.replace(/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|사원|직원|환자|진료|처방|손바닥)\s*(번호|코드|키)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
+  s = s.replace(/(회원|멤버십|적립|보험증|등록증|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|사원|직원|환자|진료|처방|손바닥)\s*(번호|코드|키)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
     (m, label, kind) => `${label}${kind} ${REDACTED}`);
   s = s.replace(/(스마트키|차키)(?:\s*번호)?["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
     (m, label) => `${label} ${REDACTED}`);
@@ -491,6 +499,20 @@ function redactInner(text, depth = 0) {
     (m, label) => `${label} ${REDACTED}`);
   s = s.replace(/([가-힣]{2,10})\s+키["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{3,}\b/g,
     (m, place) => `${place} 키 ${REDACTED}`);
+  // 라운드882: sessionId:/session=/cookie= 대입과 auth header·seed/recovery
+  // phrase 표지 값도 비밀값이다 (sessionCount 같은 개수 칸은 이름이 달라 통과).
+  // cookie:/session: 뒤 일반 단어(cookie: chocolate chip)는 값이 아니므로
+  // cookie·session은 = 대입만, sessionId·auth header는 := 둘 다 본다.
+  s = s.replace(/\b(session[_-]?id|auth[_-]?header)\s*[:=]\s*["']?\s*[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/\b(session|cookie)\s*=\s*["']?\s*[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/\b(session\s+id|auth\s+header|seed\s+phrase|recovery\s+phrase|mnemonic\s+phrase)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  // 라운드882: 금고·사물함·택배함·우편함·인터폰 단독 표지 뒤 숫자도
+  // 출입 코드다 (1234호·1234만원 같은 위치·금액 표기는 건드리지 않는다).
+  s = s.replace(/(금고|사물함|택배함|우편함|인터폰)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}(?!\d)(?![만천백십원개층호동지])/g,
+    (m, label) => `${label} ${REDACTED}`);
   // 라운드792: 인코딩 토큰(base64·hex) 안에 비밀 문장이 있으면 토큰째 가린다.
   if (depth < 2) {
     s = s.replace(/\b[0-9A-Za-z+/=_-]{24,4096}\b/g, (token) => (
