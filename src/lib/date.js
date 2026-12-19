@@ -87,6 +87,16 @@ export function korWeekday(iso) {
   return new Date(t).getUTCDay();
 }
 
+// 라운드626·631: 백업·병합으로 온 날짜가 '2026.12.20'·'2026/12/20' 표기면
+// 기록 정규화가 지워 입금일·하자일·약속일이 사라졌다. 점·슬래시 표기는
+// ISO로 바꿔 읽고, 없는 날짜(2월 30일)는 빈 값으로 차단한다.
+export function normalizeISODate(value) {
+  const raw = String(value || '').trim();
+  const m = raw.match(/^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})$/);
+  const iso = m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : raw.slice(0, 10);
+  return parseISO(iso) !== null ? iso : '';
+}
+
 export function isISODate(value) {
   // 라운드284: 모양만 보면 2월 30일이 통과해 일정표 시작일이 됐다
   return parseISO(value) !== null;

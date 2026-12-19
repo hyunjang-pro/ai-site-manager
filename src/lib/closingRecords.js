@@ -8,13 +8,10 @@ import { addDaysISO, korDateLabel } from './date.js';
 import { openDefectCount } from './defectLog.js';
 import { photoAlbumSummary } from './diaryRecords.js';
 import { complaintSummary } from './fieldRecords.js';
+import { normalizeISODate } from './date.js';
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 const text = (v, max = 120) => String(v || '').trim().slice(0, max);
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
@@ -39,8 +36,8 @@ function normalizeList(list, mapFn, sortKey = 'date') {
 // 지어내지 않고, 완료일이 없으면 남은 일수를 지어내지 않는다.
 export function warrantyAlerts(c, hasScopeFn, today = '') {
   const has = typeof hasScopeFn === 'function' ? hasScopeFn : () => false;
-  const done = validISODate(c?.completedDate) ? c.completedDate : '';
-  const t = validISODate(today) ? today : '';
+  const done = normalizeISODate(c?.completedDate);
+  const t = normalizeISODate(today);
   const defs = [];
   if (has(c, 'bathroom') || has(c, 'tilewaterproof')) defs.push({ label: '방수 하자보수', years: 3 });
   if (has(c, 'window')) defs.push({ label: '창호 하자보수', years: 2 });
@@ -82,7 +79,7 @@ export function normalizeFinishChecks(checks) {
   for (const item of FINISH_ITEMS) {
     const v = checks[item.id];
     if (v && typeof v === 'object' && v.done === true) {
-      out[item.id] = { done: true, date: validISODate(v.date) ? v.date : '' };
+      out[item.id] = { done: true, date: normalizeISODate(v.date) };
     }
   }
   return out;
@@ -91,7 +88,7 @@ export function toggleFinishCheck(checks, id, today = '') {
   const cur = normalizeFinishChecks(checks);
   if (!FINISH_ITEMS.some((x) => x.id === id)) return cur;
   if (cur[id]?.done) delete cur[id];
-  else cur[id] = { done: true, date: validISODate(today) ? today : '' };
+  else cur[id] = { done: true, date: normalizeISODate(today) };
   return cur;
 }
 export function finishProgress(checks) {
@@ -114,13 +111,13 @@ export function normalizeKeyLog(list) {
   return normalizeList(list, (x) => {
     const label = text(x.label, 80);
     if (!label) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `ky-${date}-${label}`,
       date, label,
       holder: text(x.holder, 60),
       returned: x.returned === true,
-      returnedDate: x.returned === true && validISODate(x.returnedDate) ? x.returnedDate : '',
+      returnedDate: x.returned === true ? normalizeISODate(x.returnedDate) : '',
       memo: text(x.memo, 200),
     };
   });
@@ -128,13 +125,13 @@ export function normalizeKeyLog(list) {
 export function addKeyEntry(list, { date, label, holder, memo } = {}) {
   if (!text(label)) return normalizeKeyLog(list);
   return normalizeKeyLog([...(Array.isArray(list) ? list : []), {
-    id: newId('ky'), date: validISODate(date) ? date : '', label, holder, memo, returned: false,
+    id: newId('ky'), date: normalizeISODate(date), label, holder, memo, returned: false,
   }]);
 }
 export function toggleKeyReturned(list, id, today = '') {
   return normalizeKeyLog(list).map((x) =>
     x.id === id
-      ? { ...x, returned: !x.returned, returnedDate: !x.returned && validISODate(today) ? today : '' }
+      ? { ...x, returned: !x.returned, returnedDate: !x.returned ? normalizeISODate(today) : '' }
       : x);
 }
 export function removeKeyEntry(list, id) {
@@ -155,7 +152,7 @@ export function normalizeDocLog(list) {
     const name = text(x.name, 100);
     const kind = DOC_KINDS.includes(x.kind) ? x.kind : '기타 서류';
     if (!name && kind === '기타 서류') return null;
-    const expiryDate = validISODate(x.expiryDate) ? x.expiryDate : '';
+    const expiryDate = normalizeISODate(x.expiryDate);
     return {
       id: text(x.id, 120) || `dc-${kind}-${name}-${expiryDate}`,
       kind, name: name || kind, expiryDate,
@@ -174,7 +171,7 @@ export function removeDocEntry(list, id) {
 }
 export function docSummary(list, today = '') {
   const rows = normalizeDocLog(list);
-  const t = validISODate(today) ? today : '';
+  const t = normalizeISODate(today);
   let expired = 0; let soon = 0; let noExpiry = 0;
   rows.forEach((x) => {
     if (!x.expiryDate) { noExpiry += 1; return; }

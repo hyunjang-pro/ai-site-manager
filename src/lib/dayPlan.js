@@ -311,7 +311,7 @@ export function sanitizeCrew(crew) {
     .filter((p) => p && typeof p === 'object' && String(p.role || '').trim())
     .map((p) => ({
       role: String(p.role).trim().slice(0, 20),
-      count: Math.min(50, Math.round(Number(p.count) || 0)),
+      count: Math.min(50, Math.round(Number(typeof p.count === 'string' ? p.count.trim().replace(/(명|대)$/, '') : p.count) || 0)), // 라운드628 '2명' 인원 소실 방지
       ...(p.unit === '대' ? { unit: '대' } : {}),
     }))
     .filter((p) => p.count >= 1)

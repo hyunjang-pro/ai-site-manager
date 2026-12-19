@@ -3,13 +3,10 @@
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다. 병합에서는 합집합,
 // 복제에서는 비운다 (전 손님 하자가 새 현장에 묻으면 안 된다).
 import { addDaysISO } from './date.js';
+import { normalizeISODate } from './date.js';
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 
 export function normalizeDefectLog(list) {
   const seen = new Set();
@@ -18,11 +15,11 @@ export function normalizeDefectLog(list) {
     if (!x || typeof x !== 'object') continue;
     const text = String(x.text || '').trim().slice(0, 200);
     if (!text) continue;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     const id = String(x.id || `df-${date}-${text}`).slice(0, 120);
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, date, text, done: x.done === true, doneDate: validISODate(x.doneDate) ? x.doneDate : '' });
+    out.push({ id, date, text, done: x.done === true, doneDate: normalizeISODate(x.doneDate) });
     if (out.length >= 100) break;
   }
   return out.sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -33,7 +30,7 @@ export function addDefectEntry(list, { date, text } = {}) {
   if (!t) return normalizeDefectLog(list);
   const entry = {
     id: `df-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    date: validISODate(date) ? date : '',
+    date: normalizeISODate(date),
     text: t,
     done: false,
     doneDate: '',
@@ -43,7 +40,7 @@ export function addDefectEntry(list, { date, text } = {}) {
 
 export function toggleDefectEntry(list, id, today = '') {
   return normalizeDefectLog(list).map((x) =>
-    x.id === id ? { ...x, done: !x.done, doneDate: !x.done && validISODate(today) ? today : '' } : x);
+    x.id === id ? { ...x, done: !x.done, doneDate: !x.done ? normalizeISODate(today) : '' } : x);
 }
 
 export function removeDefectEntry(list, id) {
@@ -58,7 +55,7 @@ export function openDefectCount(list) {
 // 완료일이 없으면 기간만, 있으면 만료일까지 적는다. 없는 보증을 지어내지 않는다.
 export function warrantyLines(c, hasScopeFn) {
   const has = typeof hasScopeFn === 'function' ? hasScopeFn : () => false;
-  const done = validISODate(c?.completedDate) ? c.completedDate : '';
+  const done = normalizeISODate(c?.completedDate);
   const until = (years) => (done ? ` (${addDaysISO(done, years * 365)}까지)` : '');
   const lines = [];
   if (has(c, 'bathroom') || has(c, 'tilewaterproof')) lines.push(`방수 하자보수 3년${until(3)}`);

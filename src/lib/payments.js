@@ -3,6 +3,8 @@
 // 전부 이 파일의 함수로 같은 원장을 고친다. paidAmount는 옛 저장본 호환용으로만
 // 읽고(sanitize에서 원장 항목으로 옮긴 뒤 0으로 비운다), 새 코드는 쓰지 않는다.
 
+import { normalizeISODate } from './date.js';
+
 export const PAYMENT_KINDS = [
   { id: 'deposit', label: '계약금' },
   { id: 'mid', label: '중도금' },
@@ -50,7 +52,7 @@ export function normalizePaymentLog(log) {
     const kind = ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(p.kind) ? p.kind : kindOfMemo(memo);
     out.push({
       id,
-      date: typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(p.date) ? p.date.slice(0, 10) : '',
+      date: normalizeISODate(p.date), // 라운드626 점·슬래시 입금일 소실 방지
       amount: Math.round(Math.min(amount, 1e7) * 10) / 10,
       memo,
       kind,
@@ -68,7 +70,7 @@ export function migratePayments(c) {
   if (Number.isFinite(legacyPaid) && legacyPaid > 0 && !log.some((p) => p.id === 'legacy-paid')) {
     log.unshift({
       id: 'legacy-paid',
-      date: typeof c?.createdAt === 'string' ? c.createdAt.slice(0, 10) : '',
+      date: normalizeISODate(c?.createdAt),
       amount: Math.round(Math.min(legacyPaid, 1e7) * 10) / 10,
       memo: '기존 받은 돈',
       kind: 'legacy',

@@ -10,7 +10,10 @@ export const IDENTIFY_AXES = [
   { id: 'duration', label: '걸린 기간' },
 ];
 
+import { parseManwonInput } from './payments.js';
 const num = (v) => {
+  // 라운드592: 실측 금액이 '300만원·삼백만원·3,000,000원' 문자열이면 0으로 사라졌다(병합 경로).
+  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) { const p = parseManwonInput(v); return p.ok && p.amount > 0 ? p.amount : 0; }
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };

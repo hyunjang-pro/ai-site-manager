@@ -4,14 +4,20 @@
 // 멈춘 이유가 머릿속·카톡에만 있어 하자·분쟁 때 근거가 없었다.
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다. 병합 합집합, 복제 비움.
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+import { parseManwonInput } from './payments.js';
+import { normalizeISODate } from './date.js';
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 const clamp = (v, min, max, fallback) => {
-  const n = Number(v);
+  // 라운드581: 금액이 '22만원·삼백만원' 문자열로 오면(병합·백업) Number()가
+  // NaN이라 0으로 사라졌다 — 미지급 일당·폐기물 실비가 월 손익에서 누락.
+  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+    const parsed = parseManwonInput(v);
+    if (parsed.ok) return Math.min(max, Math.max(min, parsed.amount));
+  }
+  // 라운드633: 수량·횟수·점수가 '2회·3일·5점·2박스' 문자열이면 기본값으로 떨어졌다.
+  const unit = typeof v === 'string' ? v.trim().match(/^(\d+(?:\.\d+)?)\s*(?:회|일|점|박스|개|명|대|칸|㎡|m2|평|m|km|톤|%)$/i) : null;
+  const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const text = (v, max = 120) => String(v || '').trim().slice(0, max);
@@ -37,7 +43,7 @@ export function normalizeDiaryLog(list) {
   return normalizeList(list, (x) => {
     const work = text(x.work, 200);
     if (!work) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `di-${date}-${work}`,
       date, work,
@@ -48,7 +54,7 @@ export function normalizeDiaryLog(list) {
 export function addDiaryEntry(list, { date, work, memo } = {}) {
   if (!text(work)) return normalizeDiaryLog(list);
   return normalizeDiaryLog([...(Array.isArray(list) ? list : []), {
-    id: newId('di'), date: validISODate(date) ? date : '', work, memo,
+    id: newId('di'), date: normalizeISODate(date), work, memo,
   }]);
 }
 export function removeDiaryEntry(list, id) {
@@ -77,7 +83,7 @@ export function normalizeOptionLog(list) {
     const item = text(x.item, 80);
     const choice = text(x.choice, 120);
     if (!item && !choice) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `op-${date}-${item}-${choice}`,
       date,
@@ -92,7 +98,7 @@ export function normalizeOptionLog(list) {
 export function addOptionEntry(list, { date, item, choice, status, amountMan, memo } = {}) {
   if (!text(item) && !text(choice)) return normalizeOptionLog(list);
   return normalizeOptionLog([...(Array.isArray(list) ? list : []), {
-    id: newId('op'), date: validISODate(date) ? date : '', item, choice, status, amountMan, memo,
+    id: newId('op'), date: normalizeISODate(date), item, choice, status, amountMan, memo,
   }]);
 }
 export function cycleOptionStatus(list, id) {
@@ -122,7 +128,7 @@ export function normalizeMaterialSpecLog(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item, 80);
     if (!item) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `ms-${date}-${item}-${text(x.model, 60)}`,
       date, item,
@@ -136,7 +142,7 @@ export function normalizeMaterialSpecLog(list) {
 export function addMaterialSpecEntry(list, { date, item, brand, model, color, memo } = {}) {
   if (!text(item)) return normalizeMaterialSpecLog(list);
   return normalizeMaterialSpecLog([...(Array.isArray(list) ? list : []), {
-    id: newId('ms'), date: validISODate(date) ? date : '', item, brand, model, color, memo,
+    id: newId('ms'), date: normalizeISODate(date), item, brand, model, color, memo,
   }]);
 }
 export function removeMaterialSpecEntry(list, id) {
@@ -157,9 +163,9 @@ export function materialSpecSummary(list) {
 export const DELAY_REASONS = ['날씨', '자재 늦음', '손님 요청', '관리소·민원', '기타'];
 export function normalizeDelayLog(list) {
   return normalizeList(list, (x) => {
-    const startDate = validISODate(x.startDate) ? x.startDate : '';
+    const startDate = normalizeISODate(x.startDate);
     if (!startDate && !text(x.memo)) return null;
-    let endDate = validISODate(x.endDate) ? x.endDate : '';
+    let endDate = normalizeISODate(x.endDate);
     // 끝이 시작보다 앞이면 깨진 기록 — 끝을 비워 '아직 안 끝남'으로 본다
     if (endDate && startDate && endDate < startDate) endDate = '';
     return {
@@ -179,7 +185,7 @@ export function addDelayEntry(list, { startDate, endDate, reason, memo } = {}) {
 }
 export function resumeDelayEntry(list, id, today = '') {
   return normalizeDelayLog(list).map((x) =>
-    x.id === id ? { ...x, resumed: true, endDate: x.endDate || (validISODate(today) ? today : '') } : x);
+    x.id === id ? { ...x, resumed: true, endDate: x.endDate || (normalizeISODate(today)) } : x);
 }
 export function removeDelayEntry(list, id) {
   return normalizeDelayLog(list).filter((x) => x.id !== id);
@@ -187,7 +193,7 @@ export function removeDelayEntry(list, id) {
 const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 export function delaySummary(list, today = '') {
   const rows = normalizeDelayLog(list);
-  const t = validISODate(today) ? today : '';
+  const t = normalizeISODate(today);
   let totalDays = 0;
   rows.forEach((x) => {
     const end = x.endDate || (x.resumed ? '' : t);

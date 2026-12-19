@@ -5,14 +5,20 @@
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다 (후기 요청 문구만 손님용).
 // 병합 합집합, 복제 비움.
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+import { parseManwonInput } from './payments.js';
+import { normalizeISODate } from './date.js';
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 const clamp = (v, min, max, fallback) => {
-  const n = Number(v);
+  // 라운드581: 금액이 '22만원·삼백만원' 문자열로 오면(병합·백업) Number()가
+  // NaN이라 0으로 사라졌다 — 미지급 일당·폐기물 실비가 월 손익에서 누락.
+  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+    const parsed = parseManwonInput(v);
+    if (parsed.ok) return Math.min(max, Math.max(min, parsed.amount));
+  }
+  // 라운드633: 수량·횟수·점수가 '2회·3일·5점·2박스' 문자열이면 기본값으로 떨어졌다.
+  const unit = typeof v === 'string' ? v.trim().match(/^(\d+(?:\.\d+)?)\s*(?:회|일|점|박스|개|명|대|칸|㎡|m2|평|m|km|톤|%)$/i) : null;
+  const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const text = (v, max = 120) => String(v || '').trim().slice(0, max);
@@ -38,7 +44,7 @@ export function normalizeMaterialReturns(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item);
     if (!item) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     const kind = RETURN_KINDS.includes(x.kind) ? x.kind : '반품';
     return {
       id: text(x.id, 120) || `mr-${date}-${kind}-${item}`,
@@ -46,7 +52,7 @@ export function normalizeMaterialReturns(list) {
       qty: text(x.qty, 40),
       amountMan: clamp(x.amountMan, 0, 10000, 0), // 환급액/차액, 0=미기록
       done: x.done === true,
-      doneDate: validISODate(x.doneDate) ? x.doneDate : '',
+      doneDate: normalizeISODate(x.doneDate),
       memo: text(x.memo),
     };
   });
@@ -54,12 +60,12 @@ export function normalizeMaterialReturns(list) {
 export function addMaterialReturn(list, { date, kind, item, qty, amountMan, memo } = {}) {
   if (!text(item)) return normalizeMaterialReturns(list);
   return normalizeMaterialReturns([...(Array.isArray(list) ? list : []), {
-    id: newId('mr'), date: validISODate(date) ? date : '', kind, item, qty, amountMan, memo, done: false, doneDate: '',
+    id: newId('mr'), date: normalizeISODate(date), kind, item, qty, amountMan, memo, done: false, doneDate: '',
   }]);
 }
 export function toggleMaterialReturn(list, id, today = '') {
   return normalizeMaterialReturns(list).map((x) =>
-    x.id === id ? { ...x, done: !x.done, doneDate: !x.done && validISODate(today) ? today : '' } : x);
+    x.id === id ? { ...x, done: !x.done, doneDate: !x.done ? normalizeISODate(today) : '' } : x);
 }
 export function removeMaterialReturn(list, id) {
   return normalizeMaterialReturns(list).filter((x) => x.id !== id);
@@ -77,7 +83,7 @@ export function materialReturnSummary(list) {
 // ── 172 인부 출역·일당 정산 ──
 export function normalizeCrewLog(list) {
   return normalizeList(list, (x) => {
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     const role = text(x.role, 40) || '인부';
     const count = Math.round(clamp(x.count, 1, 50, 1));
     const wageMan = clamp(x.wageMan, 0, 200, 0); // 1인 일당(만원), 0=미기록
@@ -86,19 +92,19 @@ export function normalizeCrewLog(list) {
       id: text(x.id, 120) || `cw-${date}-${role}-${count}-${wageMan}`,
       date, role, count, wageMan,
       paid: x.paid === true,
-      paidDate: validISODate(x.paidDate) ? x.paidDate : '',
+      paidDate: normalizeISODate(x.paidDate),
       memo: text(x.memo),
     };
   });
 }
 export function addCrewEntry(list, { date, role, count, wageMan, memo } = {}) {
   return normalizeCrewLog([...(Array.isArray(list) ? list : []), {
-    id: newId('cw'), date: validISODate(date) ? date : '', role, count, wageMan, memo, paid: false, paidDate: '',
+    id: newId('cw'), date: normalizeISODate(date), role, count, wageMan, memo, paid: false, paidDate: '',
   }]);
 }
 export function toggleCrewPaid(list, id, today = '') {
   return normalizeCrewLog(list).map((x) =>
-    x.id === id ? { ...x, paid: !x.paid, paidDate: !x.paid && validISODate(today) ? today : '' } : x);
+    x.id === id ? { ...x, paid: !x.paid, paidDate: !x.paid ? normalizeISODate(today) : '' } : x);
 }
 export function removeCrewEntry(list, id) {
   return normalizeCrewLog(list).filter((x) => x.id !== id);
@@ -121,14 +127,14 @@ export function normalizeEquipmentLog(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item);
     if (!item) return null;
-    const rentDate = validISODate(x.rentDate) ? x.rentDate : '';
+    const rentDate = normalizeISODate(x.rentDate);
     return {
       id: text(x.id, 120) || `eq-${rentDate}-${item}`,
       item, rentDate,
-      dueDate: validISODate(x.dueDate) ? x.dueDate : '',
+      dueDate: normalizeISODate(x.dueDate),
       costMan: clamp(x.costMan, 0, 10000, 0),
       returned: x.returned === true,
-      returnedDate: validISODate(x.returnedDate) ? x.returnedDate : '',
+      returnedDate: normalizeISODate(x.returnedDate),
       memo: text(x.memo),
     };
   }, 'rentDate');
@@ -136,20 +142,20 @@ export function normalizeEquipmentLog(list) {
 export function addEquipmentEntry(list, { item, rentDate, dueDate, costMan, memo } = {}) {
   if (!text(item)) return normalizeEquipmentLog(list);
   return normalizeEquipmentLog([...(Array.isArray(list) ? list : []), {
-    id: newId('eq'), item, rentDate: validISODate(rentDate) ? rentDate : '',
-    dueDate: validISODate(dueDate) ? dueDate : '', costMan, memo, returned: false, returnedDate: '',
+    id: newId('eq'), item, rentDate: normalizeISODate(rentDate),
+    dueDate: normalizeISODate(dueDate), costMan, memo, returned: false, returnedDate: '',
   }]);
 }
 export function toggleEquipmentReturned(list, id, today = '') {
   return normalizeEquipmentLog(list).map((x) =>
-    x.id === id ? { ...x, returned: !x.returned, returnedDate: !x.returned && validISODate(today) ? today : '' } : x);
+    x.id === id ? { ...x, returned: !x.returned, returnedDate: !x.returned ? normalizeISODate(today) : '' } : x);
 }
 export function removeEquipmentEntry(list, id) {
   return normalizeEquipmentLog(list).filter((x) => x.id !== id);
 }
 export function equipmentSummary(list, today = '') {
   const rows = normalizeEquipmentLog(list);
-  const t = validISODate(today) ? today : '';
+  const t = normalizeISODate(today);
   return {
     count: rows.length,
     out: rows.filter((x) => !x.returned).length,
@@ -165,8 +171,8 @@ export function normalizeSatisfaction(v) {
   const score = Math.round(clamp(x.score, 0, 5, 0));
   return {
     score, // 0=아직 안 물어봄, 1~5
-    askedDate: validISODate(x.askedDate) ? x.askedDate : '',
-    reviewAskedDate: validISODate(x.reviewAskedDate) ? x.reviewAskedDate : '',
+    askedDate: normalizeISODate(x.askedDate),
+    reviewAskedDate: normalizeISODate(x.reviewAskedDate),
     reviewDone: x.reviewDone === true,
     memo: text(x.memo, 200),
   };
@@ -191,7 +197,7 @@ export const REFERRAL_KINDS = ['재방문', '소개받음', '소개해줌'];
 export function normalizeReferralLog(list) {
   return normalizeList(list, (x) => {
     const memo = text(x.memo, 200);
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     if (!memo && !date) return null;
     const kind = REFERRAL_KINDS.includes(x.kind) ? x.kind : '재방문';
     return {
@@ -204,7 +210,7 @@ export function normalizeReferralLog(list) {
 export function addReferralEntry(list, { date, kind, memo } = {}) {
   if (!text(memo)) return normalizeReferralLog(list);
   return normalizeReferralLog([...(Array.isArray(list) ? list : []), {
-    id: newId('rf'), date: validISODate(date) ? date : '', kind, memo, converted: false,
+    id: newId('rf'), date: normalizeISODate(date), kind, memo, converted: false,
   }]);
 }
 export function toggleReferralConverted(list, id) {

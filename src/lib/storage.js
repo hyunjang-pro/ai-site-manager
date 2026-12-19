@@ -4,7 +4,7 @@ import { autoCaseTitle } from './title.js';
 import { emptyWasteScopes } from './waste.js';
 import { DEFAULT_RATES, cloneRates, mergeRates } from './rates.js';
 import { migratePayments, parseManwonInput } from './payments.js';
-import { kstToday } from './date.js';
+import { kstToday, normalizeISODate } from './date.js';
 import { inferPlace } from './place.js';
 import { normalizeContactLog } from './contactLog.js';
 import { normalizeDefectLog } from './defectLog.js';
@@ -388,7 +388,7 @@ export function sanitizeStoredCase(c, rates) {
   if (!['', 'fixtureOnly', 'tileOnly', 'singleFixture'].includes(merged.bathroom.mode)) merged.bathroom.mode = '';
   // 라운드319: 샤워부스·욕조 단독(314)이 저장 정화에서 지워져 올수리로 되살아나던 것
   if (!['toilet', 'basin', 'both', 'showerbooth', 'bathtub'].includes(merged.bathroom.fixture)) merged.bathroom.fixture = '';
-  merged.bathroom.fixtureCount = Math.max(0, Math.min(20, Math.round(Number(merged.bathroom.fixtureCount) || 0)));
+  merged.bathroom.fixtureCount = Math.max(0, Math.min(20, Math.round(Number(typeof merged.bathroom.fixtureCount === 'string' ? merged.bathroom.fixtureCount.trim().replace(/개$/, '') : merged.bathroom.fixtureCount) || 0))); // 라운드641 '2개' 도기 개수 소실 방지
   if (merged.bathroom.mode !== 'singleFixture') { merged.bathroom.fixture = ''; merged.bathroom.fixtureCount = 0; }
   if (!['', 'full', 'overlay', 'ubr'].includes(merged.bathroom.method)) merged.bathroom.method = '';
   if (!['', 'premium600'].includes(merged.bathroom.premium)) merged.bathroom.premium = '';
@@ -409,7 +409,22 @@ export function sanitizeStoredCase(c, rates) {
   merged.wallpaper.moldRemoval = merged.wallpaper.moldRemoval === true;
   merged.tileRemain = merged.tileRemain === true;
   // 숫자 칸 유한성 — NaN/Infinity가 판단 표시·문서에 그대로 찍히지 않게
-  merged.marginRate = clampNum(merged.marginRate, 0, 90, base.marginRate);
+  // 라운드602~608: 단위 붙은 문자열 숫자('25%'·'3일'·'3.6m'·'79㎡')가 NaN으로
+  // 기본값·추정으로 돌아가던 것 — 숫자+단위만 정확히 읽는다.
+  const unitNum = (v, units) => {
+    if (typeof v !== 'string') return v;
+    const m = v.trim().match(new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*(?:${units})$`));
+    return m ? Number(m[1]) : v;
+  };
+  merged.marginRate = clampNum(unitNum(merged.marginRate, '%'), 0, 90, base.marginRate);
+  merged.bufferRate = merged.bufferRate !== undefined ? unitNum(merged.bufferRate, '%') : merged.bufferRate;
+  merged.agencyFeeRate = unitNum(merged.agencyFeeRate, '%');
+  merged.laborDays = unitNum(merged.laborDays, '일');
+  merged.distanceKm = unitNum(merged.distanceKm, 'km|킬로미터');
+  if (merged.kitchen) merged.kitchen.lengthM = unitNum(merged.kitchen.lengthM, 'm|미터');
+  if (merged.asbestos) { merged.asbestos.areaSqm = unitNum(merged.asbestos.areaSqm, '㎡|m2|제곱미터'); merged.asbestos.builtYear = unitNum(merged.asbestos.builtYear, '년'); }
+  merged.subsidyApplicant = { ...base.subsidyApplicant, ...merged.subsidyApplicant };
+  merged.subsidyApplicant.areaSqm = unitNum(merged.subsidyApplicant.areaSqm, '㎡|m2|제곱미터');
   if (merged.bufferRate !== undefined) merged.bufferRate = clampNum(merged.bufferRate, 0, 30, undefined);
   merged.laborDays = clampNum(merged.laborDays, 1, 365, 1); // 라운드319: 0일 인력 견적 차단
   merged.agencyFeeRate = clampNum(merged.agencyFeeRate, 0, 10, 10); // 소개비 상한 10% (라운드134)
@@ -424,6 +439,15 @@ export function sanitizeStoredCase(c, rates) {
       merged[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }
   });
+  // 라운드572: 규모가 '24평'·'24 평'·'79㎡' 문자열로 오면 Number()가 NaN이라
+  // 규모 미정으로 떨어져 추정 규모(철거 15평)로 과소 견적이 나갔다.
+  if (typeof merged.sizeValue === 'string') {
+    const m = merged.sizeValue.trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(평|㎡|m2|칸|m)?$/i); // 라운드645 '1,200' 규모 소실 방지
+    if (m) {
+      merged.sizeValue = m[1];
+      if (m[2]) merged.sizeUnit = m[2] === '㎡' || /^m2$/i.test(m[2]) ? '㎡' : m[2];
+    }
+  }
   const sizeN = Number(merged.sizeValue);
   merged.sizeValue = merged.sizeValue === '' || merged.sizeValue === null || merged.sizeValue === undefined || !Number.isFinite(sizeN) || sizeN <= 0
     ? ''
@@ -433,19 +457,21 @@ export function sanitizeStoredCase(c, rates) {
   Object.keys(merged.surveyAmounts).forEach((k) => {
     // 라운드116: 답사 금액 "2천만원" 표기도 만원으로 읽는다
     const rawAmt = merged.surveyAmounts[k];
-    const parsedAmt = typeof rawAmt === 'string' && /[억천만]/.test(rawAmt) ? parseManwonInput(rawAmt) : null;
+    const parsedAmt = typeof rawAmt === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(rawAmt) ? parseManwonInput(rawAmt) : null; // 라운드601 원·한글수사 답사금액 소실 방지
     const n = parsedAmt ? (parsedAmt.ok ? parsedAmt.amount : NaN) : Number(rawAmt);
     if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
     else merged.surveyAmounts[k] = Math.min(n, 10000);
   });
   ['deposit', 'mid', 'balance'].forEach((k) => {
-    merged.paymentPlan[k] = clampNum(merged.paymentPlan[k], 0, 100, base.paymentPlan[k]);
+    merged.paymentPlan[k] = clampNum(typeof merged.paymentPlan[k] === 'string' ? Number(String(merged.paymentPlan[k]).trim().replace(/%$/, '')) : merged.paymentPlan[k], 0, 100, base.paymentPlan[k]); // 라운드603 '50%' 비율 소실 방지
   });
   // 줄 편집·추가 작업·변동 로그의 금액도 유한하게
   Object.values(merged.lineEdits).forEach((ed) => {
     if (!isObj(ed)) return;
     ['qty', 'people', 'days'].forEach((k) => {
-      if (ed[k] !== undefined) ed[k] = clampNum(ed[k], -10000, 10000, 0);
+      // 라운드623: 수량·인원·일수가 '2개·2명·3일' 문자열이면 0으로 지워져
+      // 직접 수정한 줄 금액(수량×단가·인원×일수×일당)이 0원이 됐다.
+      if (ed[k] !== undefined) ed[k] = clampNum(unitNum(ed[k], '개|명|일|대|칸|㎡|m2|평|m|회|박스'), -10000, 10000, 0);
     });
     ['unit', 'wage', 'amount', 'engineAmountMan'].forEach((k) => {
       if (ed[k] !== undefined) ed[k] = clampMan(ed[k], -10000, 10000, 0);
@@ -453,6 +479,13 @@ export function sanitizeStoredCase(c, rates) {
   });
   merged.extraLines = merged.extraLines.slice(0, 50).map((x) => ({
     ...x,
+    // 라운드621·622: 추가작업 수량형·노무형 칸이 '2개·10만원·2명·3일·22만원'
+    // 문자열이면 pricing이 NaN으로 읽어 합의 추가금이 0원이 됐다.
+    ...(x.qty !== undefined ? { qty: clampNum(unitNum(x.qty, '개|대|칸|㎡|m2|평|m|회|박스'), 0, 10000, 0) } : {}),
+    ...(x.unit !== undefined ? { unit: clampMan(x.unit, 0, 10000, 0) } : {}),
+    ...(x.people !== undefined ? { people: clampNum(unitNum(x.people, '명'), 0, 1000, 0) } : {}),
+    ...(x.days !== undefined ? { days: clampNum(unitNum(x.days, '일'), -365, 365, 0) } : {}),
+    ...(x.wage !== undefined ? { wage: clampMan(x.wage, 0, 10000, 0) } : {}),
     amount: clampMan(x.amount, -10000, 10000, 0),
     ...(x.clientDelta !== undefined && x.clientDelta !== '' ? { clientDelta: clampMan(x.clientDelta, -10000, 10000, 0) } : {}),
   }));
@@ -483,15 +516,16 @@ export function sanitizeStoredCase(c, rates) {
     ...(l.costAmount !== undefined && l.costAmount !== '' && l.costAmount !== null
       ? { costAmount: clampMan(Math.abs(manwonOf(l.costAmount) || 0), 0, 100000, 0) }
       : {}),
-    days: clampNum(l.days, -365, 365, 0),
+    days: clampNum(unitNum(l.days, '일'), -365, 365, 0), // 라운드624 '2일' 일정 변동 소실 방지
   }));
   // 라운드319: 보낸 견적 판 스냅샷 금액 — 음수·거대값이 이력·비교 표시에 남지 않게
   merged.quoteVersions = merged.quoteVersions.slice(-50).map((v) => ({
     ...v,
-    clientPrice: clampNum(v.clientPrice, 0, 1000000, 0),
-    finalPrice: clampNum(v.finalPrice, 0, 1000000, 0),
+    // 라운드593: 보낸 견적판 금액이 문자열이면 0으로 지워져 비교 기준이 사라졌다.
+    clientPrice: clampMan(v.clientPrice, 0, 1000000, 0),
+    finalPrice: clampMan(v.finalPrice, 0, 1000000, 0),
     lines: (Array.isArray(v.lines) ? v.lines : []).filter(isObj).slice(0, 100)
-      .map((l) => ({ ...l, amount: clampNum(l.amount, -100000, 100000, 0) })),
+      .map((l) => ({ ...l, amount: clampMan(l.amount, -100000, 100000, 0) })),
   }));
   // 입금 단일 원장 — 옛 paidAmount를 원장 항목으로 옮기고 비운다(이중 합산 차단)
   merged.paymentsLog = migratePayments(merged);
@@ -515,7 +549,7 @@ export function sanitizeStoredCase(c, rates) {
     if (v !== '' && v !== null && v !== undefined) {
       // 라운드111: "1억2천"처럼 적은 실측 금액도 만원으로 읽는다.
       // 예전엔 숫자 아닌 글자를 지워 "12"만 남아 12만원으로 오염될 수 있었다.
-      const parsed = typeof v === 'string' && /[억천만]/.test(v) ? parseManwonInput(v) : null;
+      const parsed = typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v) ? parseManwonInput(v) : null; // 라운드592 원·한글수사 포함
       const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(v);
       merged.actuals[k] = Number.isFinite(n) && n > 0 ? String(Math.min(n, 1000000)) : '';
     }
@@ -524,7 +558,7 @@ export function sanitizeStoredCase(c, rates) {
   [['days', 365], ['waitDays', 365], ['crewDays', 3650]].forEach(([k, cap]) => {
     const v = merged.actuals[k];
     if (v !== '' && v !== null && v !== undefined) {
-      const n = Number(v);
+      const n = Number(unitNum(v, '일|명')); // 라운드625 실측 '3일·6명' 소실 방지
       merged.actuals[k] = Number.isFinite(n) && n >= 0 ? String(Math.min(n, cap)) : '';
     }
   });
@@ -560,6 +594,8 @@ export function sanitizeStoredCase(c, rates) {
     merged.survey.wasteExcluded = merged.survey.wasteBasis === 'excluded';
     if (merged.survey.wasteBasis === 'unknown') merged.survey.wasteAutoFilled = false;
   }
+  // 라운드611: 예상일수 '4일' 문자열이 지워져 기간 성격(며칠형) 판단이 빠졌다.
+  if (typeof merged.demolition.expectedDays === 'string' && /^\s*\d+(?:\.\d+)?\s*일\s*$/.test(merged.demolition.expectedDays)) merged.demolition.expectedDays = parseFloat(merged.demolition.expectedDays);
   merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
     ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
   if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;
@@ -567,12 +603,33 @@ export function sanitizeStoredCase(c, rates) {
   if (!merged.title || typeof merged.title !== 'string') merged.title = '이름 없는 현장';
   merged.title = merged.title.slice(0, 120); // 라운드307: 깨진 백업의 거대 제목이 목록을 밀어내지 않게
   const validISODate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  // 라운드612: 날짜가 '2026.12.20'·'2026/12/20' 표기면 지워져 일정·계약일이 사라졌다.
+  const normDate = (v) => {
+    const m = String(v || '').trim().match(/^(\d{4})[.\/](\d{1,2})[.\/](\d{1,2})$/);
+    return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : v;
+  };
+  // 라운드632: 만든 날·지급일·폐업일·방수 시작일도 점·슬래시 표기를 읽는다.
+  ['createdAt', 'updatedAt'].forEach((k) => { if (merged[k]) merged[k] = normalizeISODate(merged[k]) || merged[k]; });
+  if (merged.dispatch?.payDay) merged.dispatch.payDay = normalizeISODate(merged.dispatch.payDay) || merged.dispatch.payDay;
+  if (merged.subsidyApplicant?.closeDate) merged.subsidyApplicant.closeDate = normalizeISODate(merged.subsidyApplicant.closeDate) || merged.subsidyApplicant.closeDate;
+  if (merged.gates?.waterproof?.startedAt) merged.gates.waterproof.startedAt = normalizeISODate(merged.gates.waterproof.startedAt);
   ['startDate', 'contractDate', 'completedDate', 'quoteIssuedAt'].forEach((k) => {
+    if (merged[k]) merged[k] = normDate(merged[k]);
     if (merged[k] && !validISODate(merged[k])) merged[k] = '';
   });
+  if (merged.dispatch?.date) merged.dispatch.date = normDate(merged.dispatch.date);
   if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
   // 라운드287: 깨진 출근·종료 시각이 저장본에 남아 인부 문자에 나가지 않게
   ['time', 'endTime'].forEach((k) => {
+    // 라운드643: '오전 8시·오후 5시·8시30분' 표기가 기본값으로 돌아가 인부 문자 시각이 틀렸다.
+    const kor = String(merged.dispatch?.[k] || '').trim().match(/^(오전|오후)?\s*(\d{1,2})시\s*(\d{1,2})?분?$/);
+    if (kor) {
+      let h = Number(kor[2]);
+      if (kor[1] === '오후' && h < 12) h += 12;
+      if (kor[1] === '오전' && h === 12) h = 0;
+      const min = Number(kor[3] || 0);
+      merged.dispatch[k] = h <= 23 && min <= 59 ? `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` : 'invalid';
+    }
     const m = String(merged.dispatch?.[k] || '').match(/^(\d{1,2}):(\d{2})$/);
     if (merged.dispatch?.[k] && !(m && Number(m[1]) <= 23 && Number(m[2]) <= 59)) merged.dispatch[k] = k === 'time' ? '08:00' : '';
   });
@@ -602,24 +659,51 @@ export function sanitizeStoredCase(c, rates) {
   merged.deliveryLog = normalizeDeliveryLog(merged.deliveryLog);
   merged.thanksSentDate = normalizeThanksSentDate(merged.thanksSentDate);
   // 라운드307: 음수·0 작업일수도 비운다 — 하루 수익·일정 계산이 뒤집히지 않게
+  // 라운드594: 작업일수가 '3일' 문자열이면 지워져 일정·일당 계산이 추정으로 돌아갔다.
+  if (typeof merged.workDays === 'string' && /^\s*\d+(?:\.\d+)?\s*일\s*$/.test(merged.workDays)) merged.workDays = parseFloat(merged.workDays);
   if (merged.workDays !== '' && merged.workDays != null && !(Number(merged.workDays) > 0 && Number(merged.workDays) <= 365)) merged.workDays = '';
+  // 라운드595: 층수가 '3층' 문자열이면 Number가 NaN이라 양중·게이트 판단이 어긋났다.
+  if (typeof merged.lifting.floor === 'string' && /^\s*\d+\s*층\s*$/.test(merged.lifting.floor)) merged.lifting.floor = parseInt(merged.lifting.floor, 10);
+  // 라운드596: 인부 일당이 '22만원' 문자열이면 인부 문자에서 일당이 빠졌다.
+  if (typeof merged.dispatch.dayPay === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged.dispatch.dayPay)) { const p = parseManwonInput(merged.dispatch.dayPay); merged.dispatch.dayPay = p.ok ? String(p.amount) : ''; }
+  // 라운드591: 협상 제안가 문자열 정규화
+  merged.negotiation = { ...base.negotiation, ...merged.negotiation };
+  if (typeof merged.negotiation.proposal === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged.negotiation.proposal)) { const p = parseManwonInput(merged.negotiation.proposal); merged.negotiation.proposal = p.ok ? String(p.amount) : ''; }
   // 라운드121: 작업일수 변경·직접 계획 입력 경계 — 깨진/오입력 값이 저장본에 남아
   // 다시 열 때마다 억 단위 견적을 만들지 않게 정규화한다.
   merged.scheduleEdit = { ...base.scheduleEdit, ...merged.scheduleEdit };
   if (!['people', 'wait', 'faster', ''].includes(merged.scheduleEdit.mode)) merged.scheduleEdit.mode = '';
   {
-    const d = Number(merged.scheduleEdit.days);
+    const d = typeof merged.scheduleEdit.days === 'string' && /^\s*\d+(?:\.\d+)?\s*일\s*$/.test(merged.scheduleEdit.days) ? parseFloat(merged.scheduleEdit.days) : Number(merged.scheduleEdit.days); // 라운드613 '3일' 일정 조정 소실 방지
     merged.scheduleEdit.days = Number.isFinite(d) && d > 0 ? Math.min(90, d) : '';
     if (!merged.scheduleEdit.days) merged.scheduleEdit.mode = '';
   }
+  // 라운드615: 폐기물 실비가 '삼백만원' 문자열이면 0으로 읽혀 실비 반영가가 과소해졌다.
+  merged.waste = { ...base.waste, ...merged.waste };
+  if (typeof merged.waste.actualCost === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(merged.waste.actualCost)) { const p = parseManwonInput(merged.waste.actualCost); merged.waste.actualCost = p.ok ? p.amount : 0; }
   merged.customPlan = { ...base.customPlan, ...merged.customPlan };
   [['people', 50], ['days', 90], ['wage', 200], ['material', 10000], ['equip', 10000], ['waste', 10000]].forEach(([k, cap]) => {
     const v = merged.customPlan[k];
     if (v !== '' && v !== null && v !== undefined) {
-      const n = ['wage', 'material', 'equip', 'waste'].includes(k) ? manwonOf(v) : Number(v);
+      const n = ['wage', 'material', 'equip', 'waste'].includes(k) ? manwonOf(v) : typeof v === 'string' && /^\s*\d+(?:\.\d+)?\s*(?:명|일)\s*$/.test(v) ? parseFloat(v) : Number(v); // 라운드614 직접계획 '2명·3일' 소실 방지
       merged.customPlan[k] = Number.isFinite(n) && n >= 0 ? String(Math.min(n, cap)) : '';
     }
   });
+  // 라운드642: 불리언이 'false' 문자열이면 참으로 읽혀 부가세 포함·실비 적용이
+  // 뒤집혔다. 문자열 불리언은 실제 값으로 정규화한다.
+  const boolOf = (v) => v === true || v === 'true' || v === 1;
+  merged.includeVat = boolOf(merged.includeVat);
+  merged.fullInterior = boolOf(merged.fullInterior);
+  merged.smsStrength = merged.smsStrength === undefined ? true : boolOf(merged.smsStrength);
+  merged.waste.heavy = boolOf(merged.waste.heavy);
+  merged.waste.applyActual = boolOf(merged.waste.applyActual);
+  merged.demolition.exterior = boolOf(merged.demolition.exterior);
+  merged.demolition.scopeConfirmed = boolOf(merged.demolition.scopeConfirmed);
+  merged.demolition.bathIncluded = boolOf(merged.demolition.bathIncluded);
+  merged.sizeUnknown = boolOf(merged.sizeUnknown) || !merged.sizeValue;
+  // 라운드644: 보낸 견적판 발행일·발주 체크일 점 표기 정규화
+  merged.quoteVersions = merged.quoteVersions.map((v) => ({ ...v, ...(v.at ? { at: normalizeISODate(v.at) || v.at } : {}) }));
+  Object.values(merged.orderChecks || {}).forEach((v) => { if (isObj(v) && v.date) v.date = normalizeISODate(v.date) || v.date; });
   merged.unitPriceSnapshot = isObj(merged.unitPriceSnapshot)
     ? mergeRates(DEFAULT_RATES, merged.unitPriceSnapshot)
     : mergeRates(DEFAULT_RATES, isObj(rates) ? rates : {});

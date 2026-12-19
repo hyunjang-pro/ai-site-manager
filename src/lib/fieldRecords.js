@@ -8,13 +8,10 @@
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다(감사 문자 문안만
 // 손님에게 보내는 글). 병합 합집합, 복제 비움.
 import { korDateLabel } from './date.js';
+import { normalizeISODate } from './date.js';
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 const validTime = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : '';
 const text = (v, max = 120) => String(v || '').trim().slice(0, max);
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -41,14 +38,14 @@ export function normalizeComplaintLog(list) {
   return normalizeList(list, (x) => {
     const body = text(x.text, 200);
     if (!body) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `cp-${date}-${body}`,
       date,
       kind: COMPLAINT_KINDS.includes(x.kind) ? x.kind : '기타',
       text: body,
       done: x.done === true,
-      doneDate: x.done === true && validISODate(x.doneDate) ? x.doneDate : '',
+      doneDate: x.done === true ? normalizeISODate(x.doneDate) : '',
       memo: text(x.memo, 200),
     };
   });
@@ -56,13 +53,13 @@ export function normalizeComplaintLog(list) {
 export function addComplaintEntry(list, { date, kind, text: body, memo } = {}) {
   if (!text(body)) return normalizeComplaintLog(list);
   return normalizeComplaintLog([...(Array.isArray(list) ? list : []), {
-    id: newId('cp'), date: validISODate(date) ? date : '', kind, text: body, memo, done: false,
+    id: newId('cp'), date: normalizeISODate(date), kind, text: body, memo, done: false,
   }]);
 }
 export function toggleComplaintDone(list, id, today = '') {
   return normalizeComplaintLog(list).map((x) =>
     x.id === id
-      ? { ...x, done: !x.done, doneDate: !x.done && validISODate(today) ? today : '' }
+      ? { ...x, done: !x.done, doneDate: !x.done ? normalizeISODate(today) : '' }
       : x);
 }
 export function removeComplaintEntry(list, id) {
@@ -88,7 +85,7 @@ export function normalizePartnerLog(list) {
     const rating = Math.round(Number(x.rating) || 0);
     return {
       id: text(x.id, 120) || `pt-${name}-${text(x.trade, 40)}`,
-      date: validISODate(x.date) ? x.date : '',
+      date: normalizeISODate(x.date),
       name,
       trade: text(x.trade, 40),
       phone: text(x.phone, 30),
@@ -100,7 +97,7 @@ export function normalizePartnerLog(list) {
 export function addPartnerEntry(list, { date, name, trade, phone, rating, memo } = {}) {
   if (!text(name)) return normalizePartnerLog(list);
   return normalizePartnerLog([...(Array.isArray(list) ? list : []), {
-    id: newId('pt'), date: validISODate(date) ? date : '', name, trade, phone, rating, memo,
+    id: newId('pt'), date: normalizeISODate(date), name, trade, phone, rating, memo,
   }]);
 }
 export function ratePartnerEntry(list, id, rating) {
@@ -128,7 +125,7 @@ export const ACCESS_KINDS = ['엘리베이터 예약', '주차 등록', '관리�
 export function normalizeAccessLog(list) {
   return normalizeList(list, (x) => {
     const kind = ACCESS_KINDS.includes(x.kind) ? x.kind : '';
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     if (!kind || !date) return null;
     return {
       id: text(x.id, 120) || `ac-${date}-${kind}`,
@@ -153,7 +150,7 @@ export function removeAccessEntry(list, id) {
 }
 export function accessSummary(list, today = '') {
   const rows = normalizeAccessLog(list);
-  const t = validISODate(today) ? today : '';
+  const t = normalizeISODate(today);
   const open = rows.filter((x) => !x.done);
   return {
     count: rows.length,
@@ -171,7 +168,7 @@ export function normalizeDeliveryLog(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item, 100);
     if (!item) return null;
-    const expectedDate = validISODate(x.expectedDate) ? x.expectedDate : '';
+    const expectedDate = normalizeISODate(x.expectedDate);
     return {
       id: text(x.id, 120) || `dl-${expectedDate}-${item}`,
       date: expectedDate,
@@ -179,7 +176,7 @@ export function normalizeDeliveryLog(list) {
       qty: text(x.qty, 40),
       expectedDate,
       received: x.received === true,
-      receivedDate: x.received === true && validISODate(x.receivedDate) ? x.receivedDate : '',
+      receivedDate: x.received === true ? normalizeISODate(x.receivedDate) : '',
       issue: text(x.issue, 200),
     };
   }, 'expectedDate');
@@ -187,13 +184,13 @@ export function normalizeDeliveryLog(list) {
 export function addDeliveryEntry(list, { item, qty, expectedDate, issue } = {}) {
   if (!text(item)) return normalizeDeliveryLog(list);
   return normalizeDeliveryLog([...(Array.isArray(list) ? list : []), {
-    id: newId('dl'), item, qty, expectedDate: validISODate(expectedDate) ? expectedDate : '', issue, received: false,
+    id: newId('dl'), item, qty, expectedDate: normalizeISODate(expectedDate), issue, received: false,
   }]);
 }
 export function toggleDeliveryReceived(list, id, today = '') {
   return normalizeDeliveryLog(list).map((x) =>
     x.id === id
-      ? { ...x, received: !x.received, receivedDate: !x.received && validISODate(today) ? today : '' }
+      ? { ...x, received: !x.received, receivedDate: !x.received ? normalizeISODate(today) : '' }
       : x);
 }
 export function removeDeliveryEntry(list, id) {
@@ -201,7 +198,7 @@ export function removeDeliveryEntry(list, id) {
 }
 export function deliverySummary(list, today = '') {
   const rows = normalizeDeliveryLog(list);
-  const t = validISODate(today) ? today : '';
+  const t = normalizeISODate(today);
   const open = rows.filter((x) => !x.received);
   return {
     count: rows.length,
@@ -216,7 +213,7 @@ export function deliverySummary(list, today = '') {
 // 완료일과 잔금 정산이 끝나기 전에는 막는다(끝나기 전 감사·소개 부탁은
 // 돈 달라는 말로 읽힌다). 금액·내부 정보는 넣지 않는다.
 export function normalizeThanksSentDate(v) {
-  return validISODate(v) ? v : '';
+  return normalizeISODate(v);
 }
 export function thanksGate(c, calc) {
   const missing = [];

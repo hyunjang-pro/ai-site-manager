@@ -6,14 +6,20 @@
 import { crewLogSummary, equipmentSummary, materialReturnSummary } from './siteRecords.js';
 import { wasteLogSummary } from './wasteLog.js';
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+import { parseManwonInput } from './payments.js';
+import { normalizeISODate } from './date.js';
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 const clamp = (v, min, max, fallback) => {
-  const n = Number(v);
+  // 라운드581: 금액이 '22만원·삼백만원' 문자열로 오면(병합·백업) Number()가
+  // NaN이라 0으로 사라졌다 — 미지급 일당·폐기물 실비가 월 손익에서 누락.
+  if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
+    const parsed = parseManwonInput(v);
+    if (parsed.ok) return Math.min(max, Math.max(min, parsed.amount));
+  }
+  // 라운드633: 수량·횟수·점수가 '2회·3일·5점·2박스' 문자열이면 기본값으로 떨어졌다.
+  const unit = typeof v === 'string' ? v.trim().match(/^(\d+(?:\.\d+)?)\s*(?:회|일|점|박스|개|명|대|칸|㎡|m2|평|m|km|톤|%)$/i) : null;
+  const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const text = (v, max = 120) => String(v || '').trim().slice(0, max);
@@ -42,7 +48,7 @@ export function normalizeCompetitorQuotes(list) {
     const company = text(x.company, 60);
     const amountMan = clamp(x.amountMan, 0, 100000, 0);
     if (!company && !amountMan) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `cq-${date}-${company}-${amountMan}`,
       date, company: company || '다른 업체', amountMan,
@@ -54,7 +60,7 @@ export function normalizeCompetitorQuotes(list) {
 export function addCompetitorQuote(list, { date, company, amountMan, scopeMemo, memo } = {}) {
   if (!text(company) && !(Number(amountMan) > 0)) return normalizeCompetitorQuotes(list);
   return normalizeCompetitorQuotes([...(Array.isArray(list) ? list : []), {
-    id: newId('cq'), date: validISODate(date) ? date : '', company, amountMan, scopeMemo, memo,
+    id: newId('cq'), date: normalizeISODate(date), company, amountMan, scopeMemo, memo,
   }]);
 }
 export function removeCompetitorQuote(list, id) {
@@ -78,7 +84,7 @@ export function competitorSummary(list, ourMan = 0) {
 export const VISIT_KINDS = ['답사', '상담', '현장 확인', '기타'];
 export function normalizeVisitLog(list) {
   return normalizeList(list, (x) => {
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     if (!date && !text(x.memo)) return null;
     const kind = VISIT_KINDS.includes(x.kind) ? x.kind : '답사';
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time || '')) ? x.time : '';
@@ -87,7 +93,7 @@ export function normalizeVisitLog(list) {
       date, time, kind,
       memo: text(x.memo, 200),
       done: x.done === true,
-      doneDate: validISODate(x.doneDate) ? x.doneDate : '',
+      doneDate: normalizeISODate(x.doneDate),
     };
   });
 }
@@ -99,14 +105,14 @@ export function addVisitEntry(list, { date, time, kind, memo } = {}) {
 }
 export function toggleVisitDone(list, id, today = '') {
   return normalizeVisitLog(list).map((x) =>
-    x.id === id ? { ...x, done: !x.done, doneDate: !x.done && validISODate(today) ? today : '' } : x);
+    x.id === id ? { ...x, done: !x.done, doneDate: !x.done ? normalizeISODate(today) : '' } : x);
 }
 export function removeVisitEntry(list, id) {
   return normalizeVisitLog(list).filter((x) => x.id !== id);
 }
 export function visitSummary(list, today = '') {
   const rows = normalizeVisitLog(list);
-  const t = validISODate(today) ? today : '';
+  const t = normalizeISODate(today);
   const open = rows.filter((x) => !x.done && x.date);
   const upcoming = t ? open.filter((x) => x.date >= t).sort((a, b) => a.date.localeCompare(b.date)) : open;
   return {
@@ -127,14 +133,14 @@ export function normalizeStockLog(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item);
     if (!item) return null;
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     return {
       id: text(x.id, 120) || `st-${date}-${item}`,
       date, item,
       qty: text(x.qty, 40),
       place: STOCK_PLACES.includes(x.place) ? x.place : '창고',
       used: x.used === true,
-      usedDate: validISODate(x.usedDate) ? x.usedDate : '',
+      usedDate: normalizeISODate(x.usedDate),
       memo: text(x.memo),
     };
   });
@@ -142,12 +148,12 @@ export function normalizeStockLog(list) {
 export function addStockEntry(list, { date, item, qty, place, memo } = {}) {
   if (!text(item)) return normalizeStockLog(list);
   return normalizeStockLog([...(Array.isArray(list) ? list : []), {
-    id: newId('st'), date: validISODate(date) ? date : '', item, qty, place, memo, used: false, usedDate: '',
+    id: newId('st'), date: normalizeISODate(date), item, qty, place, memo, used: false, usedDate: '',
   }]);
 }
 export function toggleStockUsed(list, id, today = '') {
   return normalizeStockLog(list).map((x) =>
-    x.id === id ? { ...x, used: !x.used, usedDate: !x.used && validISODate(today) ? today : '' } : x);
+    x.id === id ? { ...x, used: !x.used, usedDate: !x.used ? normalizeISODate(today) : '' } : x);
 }
 export function removeStockEntry(list, id) {
   return normalizeStockLog(list).filter((x) => x.id !== id);
@@ -167,7 +173,7 @@ export function stockSummary(list) {
 export const VEHICLE_KINDS = ['주유', '통행료', '수리·점검', '기타'];
 export function normalizeVehicleLog(list) {
   return normalizeList(list, (x) => {
-    const date = validISODate(x.date) ? x.date : '';
+    const date = normalizeISODate(x.date);
     const amountMan = clamp(x.amountMan, 0, 10000, 0);
     if (!date && !amountMan && !text(x.memo)) return null;
     const kind = VEHICLE_KINDS.includes(x.kind) ? x.kind : '주유';
@@ -181,7 +187,7 @@ export function normalizeVehicleLog(list) {
 }
 export function addVehicleEntry(list, { date, kind, amountMan, vehicle, memo } = {}) {
   return normalizeVehicleLog([...(Array.isArray(list) ? list : []), {
-    id: newId('vh'), date: validISODate(date) ? date : '', kind, amountMan, vehicle, memo,
+    id: newId('vh'), date: normalizeISODate(date), kind, amountMan, vehicle, memo,
   }]);
 }
 export function removeVehicleEntry(list, id) {

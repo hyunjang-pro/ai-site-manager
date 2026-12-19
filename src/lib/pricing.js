@@ -75,6 +75,22 @@ export function finiteMan(v, fallback = 0) {
   return Number.isFinite(n) ? Math.min(1e7, Math.max(-1e7, n)) : fallback;
 }
 
+// 라운드621~623: 저장 정화를 거치지 않은 경로(병합·백업 불러오기)로 온
+// 수량·인원·일수·단가 문자열('2개·2명·3일·10만원')을 0으로 읽지 않는다.
+export function qtyNum(v) {
+  if (typeof v === 'string') {
+    const t = v.trim();
+    const m = t.match(/^(\d+(?:\.\d+)?)\s*(?:개|명|일|대|칸|㎡|m2|평|m|회|박스)?$/i);
+    if (m) return Number(m[1]);
+    if (/[억천만백십일이삼사오육칠팔구원]/.test(t)) {
+      const parsed = parseManwonInput(t);
+      return parsed.ok ? parsed.amount : 0;
+    }
+  }
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
 // 수금 비율 입력 정규화 (라운드223) — 계산은 0~100%로 자르는데 화면에는
 // 999%가 그대로 보여 표시와 금액 근거가 어긋났다. 입력 단계에서 같은 범위로
 // 맞춘다. 빈 값은 미입력('') 유지, 소수 첫째 자리까지(합계 표시와 동일),
@@ -1808,9 +1824,9 @@ export function computeEstimate(c, opts = {}) {
     it.engineAmount = Number(it.amount) || 0;
     const ed = lineEdits[it.key] || lineEdits[it.id];
     if (ed) {
-      const amt = ed.kind === 'qty' ? Math.round((Number(ed.qty) || 0) * (Number(ed.unit) || 0))
-        : ed.kind === 'labor' ? Math.round((Number(ed.people) || 0) * (Number(ed.days) || 0) * (Number(ed.wage) || 0))
-        : Math.round(Number(ed.amount) || 0);
+      const amt = ed.kind === 'qty' ? Math.round(qtyNum(ed.qty) * qtyNum(ed.unit))
+        : ed.kind === 'labor' ? Math.round(qtyNum(ed.people) * qtyNum(ed.days) * qtyNum(ed.wage))
+        : Math.round(qtyNum(ed.amount));
       it.amount = Math.min(MAX_LINE_MAN, Math.max(0, amt)); // 음수·과대 줄 수정 차단 (수량×단가 곱셈 폭발 포함)
       it.edited = true;
       it.editStale = ed.engineAmountMan != null && Math.abs(it.engineAmount - Number(ed.engineAmountMan)) >= Math.max(5, Math.abs(it.engineAmount) * 0.1);
@@ -1818,9 +1834,9 @@ export function computeEstimate(c, opts = {}) {
     }
   });
   (Array.isArray(c?.extraLines) ? c.extraLines.filter((x) => x && typeof x === 'object') : []).forEach((x) => {
-    const amt = x.kind === 'qty' ? Math.round((Number(x.qty) || 0) * (Number(x.unit) || 0))
-      : x.kind === 'labor' ? Math.round((Number(x.people) || 0) * (Number(x.days) || 0) * (Number(x.wage) || 0))
-      : Math.round(Number(x.amount) || 0);
+    const amt = x.kind === 'qty' ? Math.round(qtyNum(x.qty) * qtyNum(x.unit))
+      : x.kind === 'labor' ? Math.round(qtyNum(x.people) * qtyNum(x.days) * qtyNum(x.wage))
+      : Math.round(qtyNum(x.amount));
     items.push({
       id: `extra_${x.id}`, key: `extra_${x.id}`, category: x.axis === 'material' ? '자재' : x.axis === 'waste' ? '폐기물' : x.axis === 'equip' ? '장비' : '노무',
       name: x.name || '추가 작업', clientName: x.clientName || x.name || '추가 작업', detail: x.reason || '현장에서 추가',

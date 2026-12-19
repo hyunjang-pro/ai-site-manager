@@ -134,7 +134,9 @@ export function quoteSignal(calc, c) {
 // 4. 최종·수익 — 답사 후 수주 판단
 export function finalSignal(calc, c) {
   const budget = parseBudget(`${c?.rawInput || ''} ${c?.notes || ''}`);
-  const proposalRaw = Number(c?.negotiation?.proposal);
+  // 라운드591: 제안가가 '200만원·삼백만원' 문자열이면 무시돼 손해 제안에도 노랑이 떴다.
+  const proposalParsed = typeof c?.negotiation?.proposal === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(c.negotiation.proposal) ? parseManwonInput(c.negotiation.proposal) : null;
+  const proposalRaw = proposalParsed ? (proposalParsed.ok ? proposalParsed.amount : NaN) : Number(c?.negotiation?.proposal);
   const proposal = Number.isFinite(proposalRaw) && proposalRaw > 0 ? Math.min(proposalRaw, 1e7) : 0;
   const target = proposal > 0 ? proposal : Math.round(fin(calc?.clientPrice));
   const cost = Math.round(fin(calc?.costWithBuffer));

@@ -227,6 +227,13 @@ function unionAppendOnly(chosen, other) {
   const paymentsLog = union(chosen.paymentsLog, other.paymentsLog, (x) => x?.id || `${x?.date || ''}|${x?.amount || ''}|${x?.memo || ''}`);
   const changeLogs = union(chosen.changeLogs, other.changeLogs, (x) => x?.id || `${x?.date || ''}|${x?.amount || ''}|${x?.text || x?.memo || ''}`);
   const extraWorks = union(chosen.extraWorks, other.extraWorks, (x) => x?.id || `${x?.label || x?.name || ''}|${x?.amount || ''}`);
+  // 라운드571: 합의 추가작업 줄(extraLines)도 돈 기록이라 합집합. 인원 계획·
+  // 직접 체크·변경 일지도 기록이라 함께 남긴다(범위 설정 subScopes·제외 목록은
+  // 설정이라 고른 쪽을 따른다).
+  const extraLines = union(chosen.extraLines, other.extraLines, (x) => x?.id || `${x?.name || ''}|${x?.amount || ''}`);
+  const crew = union(chosen.crew, other.crew, (x) => x?.id || `${x?.role || x?.name || ''}|${x?.people || ''}|${x?.days || ''}`);
+  const customChecklist = union(chosen.customChecklist, other.customChecklist, (x) => x?.id || `${x?.label || x?.text || ''}`);
+  const editJournal = union(chosen.editJournal, other.editJournal, (x) => `${x?.at || ''}|${x?.label || ''}`);
   const thanksSentDate = [chosen.thanksSentDate || '', other.thanksSentDate || ''].sort().pop() || '';
   // 만족도는 점수·후기 표시가 있는 쪽을 살린다 (빈 쪽이 덮으면 안 된다)
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
@@ -261,11 +268,15 @@ function unionAppendOnly(chosen, other) {
     && paymentsLog.length === (chosen.paymentsLog?.length || 0)
     && changeLogs.length === (chosen.changeLogs?.length || 0)
     && extraWorks.length === (chosen.extraWorks?.length || 0)
+    && extraLines.length === (chosen.extraLines?.length || 0)
+    && crew.length === (chosen.crew?.length || 0)
+    && customChecklist.length === (chosen.customChecklist?.length || 0)
+    && editJournal.length === (chosen.editJournal?.length || 0)
     && thanksSentDate === (chosen.thanksSentDate || '')
     && Object.keys(finishChecks).length === Object.keys(chosen.finishChecks || {}).length
     && satisfaction === satOf(chosen)
     && Object.keys(safetyChecks).length === Object.keys(chosen.safetyChecks || {}).length) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, changeLogs, extraWorks };
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, changeLogs, extraWorks, extraLines, crew, customChecklist, editJournal };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

@@ -3,13 +3,10 @@
 // 건드리면 사고로 바로 이어진다. 공종에 맞는 항목만 보여 주고 체크 날짜를 남긴다.
 // 내부 기록이다: 손님 문서·보여주기에는 넣지 않는다. 병합은 체크됨 우선, 복제 비움.
 import { hasScope } from './constants.js';
+import { normalizeISODate } from './date.js';
 
-const validISODate = (v) => {
-  const s = String(v || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
+// 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
+const validISODate = (v) => normalizeISODate(v) !== '';
 
 // 이 현장에 해당되는 안전 항목만 — 해당 없는 항목을 체크하게 만들면
 // 부모님이 전부 눌러 버려 기록이 거짓이 된다.
@@ -41,7 +38,7 @@ export function normalizeSafetyChecks(v) {
     if (!/^[a-zA-Z]{2,24}$/.test(id)) continue;
     if (x === true) { out[id] = { done: true, date: '' }; continue; }
     if (x && typeof x === 'object' && x.done === true) {
-      out[id] = { done: true, date: validISODate(x.date) ? x.date : '' };
+      out[id] = { done: true, date: normalizeISODate(x.date) };
     }
   }
   return out;
@@ -50,7 +47,7 @@ export function normalizeSafetyChecks(v) {
 export function toggleSafetyCheck(checks, id, today = '') {
   const cur = normalizeSafetyChecks(checks);
   if (cur[id]?.done) { delete cur[id]; return cur; }
-  cur[id] = { done: true, date: validISODate(today) ? today : '' };
+  cur[id] = { done: true, date: normalizeISODate(today) };
   return cur;
 }
 
