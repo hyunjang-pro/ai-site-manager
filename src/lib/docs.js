@@ -868,6 +868,11 @@ export function docGate(c, calc, kind, text = '') {
     if (!c?.contractDate) missing.push('계약한 날짜가 비어 있습니다. 아래에서 계약일을 넣어 주세요.');
     if (!(sup.name || c?.businessName)) missing.push('우리 상호가 비어 있습니다. 설정에서 업체 정보를 넣어 주세요.');
     if (calc?.belowFloor) missing.push('하한 아래 금액이라 계약서를 만들 수 없습니다. 금액을 먼저 확인해 주세요.');
+    // 라운드711: 계약서는 최종 견적보다 강한 문서인데 식별 미완·규모 미정·
+    // 석면 조사 전에도 열렸다.
+    if (calc?.identifyComplete === false && !gateBypassValid(c, calc)) missing.push('현장 식별이 끝나지 않아 계약서를 만들 수 없습니다. 답사에서 범위·폐기물을 확인하거나 우회 사유를 남겨 주세요.');
+    if (calc?.sizeUnknown || c?.sizeEstimated) missing.push('공사 규모가 정해지지 않아 계약서를 만들 수 없습니다. 규모를 확인한 뒤 만들어 주세요.');
+    if (asbestosGateBlocked(c, calc?.trade || c?.trade)) missing.push('석면 기관조사 대상 현장입니다. 조사 완료를 표시하기 전에는 계약서를 만들 수 없습니다.');
   }
   if (kind === 'notice') {
     if (!start) missing.push('착공 날짜가 비어 있습니다. 5단계 시공에서 날짜를 정한 뒤 붙이세요.');

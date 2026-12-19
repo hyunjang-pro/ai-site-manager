@@ -112,7 +112,7 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
   const noDate = { ...c, contractDate: '' };
   ok(docGate(noDate, calc, 'contract', contractText(noDate, calc, null, null)).ok === false,
     '168 계약일 없으면 계약서 복사 차단');
-  ok(docGate(c, calc, 'contract', txt).ok === true, '168 당사자·계약일·금액 갖추면 계약서 통과');
+  ok(docGate(c, { ...calc, identifyComplete: true }, 'contract', txt).ok === true, '168 당사자·계약일·금액·식별 갖추면 계약서 통과'); // 라운드711 계약서 식별 게이트
   const cheap = { ...c, calledPrice: '10' };
   ok(docGate(cheap, computeEstimate(cheap), 'contract', contractText(cheap, computeEstimate(cheap), null, null)).ok === false,
     '168 하한 아래 금액 계약서 차단');

@@ -368,8 +368,11 @@ export function sanitizeStoredCase(c, rates) {
   });
   // 객체 배열 — null·문자열·숫자 원소는 버린다
   ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog', 'referralLog', 'competitorQuotes', 'visitLog', 'stockLog', 'vehicleLog', 'diaryLog', 'optionLog', 'materialSpecLog', 'delayLog', 'keyLog', 'docLog', 'complaintLog', 'partnerLog', 'accessLog', 'deliveryLog'].forEach((k) => {
-    merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter(isObj);
+    // 라운드711: 객체맵 형태로 저장된 기록이 전량 소실됐다 — 값 배열로 복구한다.
+    const raw = Array.isArray(merged[k]) ? merged[k] : (isObj(merged[k]) ? Object.values(merged[k]) : []);
+    merged[k] = raw.filter(isObj);
   });
+  if (isObj(merged.paymentsLog)) merged.paymentsLog = Object.values(merged.paymentsLog);
   // 문자열 배열
   ['subScopes', 'excludedScopes', 'extraWorks', 'excludedWorks', 'excludedItems'].forEach((k) => {
     // 라운드691: 같은 범위가 중복 누적되면 그 공종이 여러 번 계산됐다.
@@ -778,6 +781,8 @@ export function sanitizeStoredCase(c, rates) {
   merged.quoteVersions = merged.quoteVersions.map((v) => ({ ...v, ...(v.sentAt ? { sentAt: normalizeISODate(v.sentAt) || v.sentAt } : {}) }));
   // 라운드673: 보양 곳수·반출 거리·폐기물 대수 단위 문자열 정규화
   if (typeof merged.protectSpots === 'string') { const m = merged.protectSpots.trim().match(/^(\d+)\s*(?:곳|개소)?$/); if (m) merged.protectSpots = Number(m[1]); }
+  // 라운드711: 보양 곳수 99999가 견적을 억 단위로 폭발시켰다.
+  merged.protectSpots = Math.max(0, Math.min(30, Math.round(Number(merged.protectSpots) || 0)));
   if (typeof merged.lifting.carryDistance === 'string') { const m = merged.lifting.carryDistance.trim().match(/^(\d+(?:\.\d+)?)\s*(?:m|미터)?$/i); if (m) merged.lifting.carryDistance = Number(m[1]); }
   if (typeof merged.waste.trucks === 'string') { const m = merged.waste.trucks.trim().match(/^(\d+(?:\.\d+)?)\s*(?:대|회|차)?$/); if (m) merged.waste.trucks = Number(m[1]); }
   Object.values(merged.orderChecks || {}).forEach((v) => { if (isObj(v) && v.date) v.date = normalizeISODate(v.date) || v.date; });
