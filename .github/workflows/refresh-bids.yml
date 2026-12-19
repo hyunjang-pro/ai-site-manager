@@ -4,7 +4,10 @@ on:
   schedule:
     - cron: '0 */4 * * *' # 4시간마다
   workflow_dispatch:
-
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'src/data/bids.json'
 permissions:
   contents: write
 
@@ -43,8 +46,13 @@ jobs:
           else
             git add src/data/bids.json
             git commit -m "chore: 관공서 공고 자동 갱신"
-            git push
+                        for i in 1 2 3; do
+              git pull --rebase origin main && git push && break
+              echo "push 재시도 $i"
+              sleep 5
+            done
           fi
+                    git pull --rebase origin main || true
 
       - run: npm run build
 
