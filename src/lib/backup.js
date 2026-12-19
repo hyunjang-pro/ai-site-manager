@@ -18,8 +18,12 @@ function isSecretKey(k) {
   const n = String(k).toLowerCase().replace(/[_-]/g, '');
   // 라운드664: apiKeyValue·credential·privateKey·accountNumber·juminNo 같은
   // 변형이 접미사 검사를 빠져나가 백업에 실렸다 — 포함 기준으로 넓힌다.
-  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|secret|credential|privatekey|pincode|pinnumber|accountno|accountnumber|bankaccount|bankno|bizno|biznumber|bizregno|businessnumber|residentno|residentnumber|jumin|ssn|taxid)/.test(n)
-    || n === 'pin' || n === 'token' || n === 'auth' || n === 'key';
+  // 라운드691: 한국어 키(계좌번호·사업자번호·주민번호·비밀번호·인증키)와
+  // acctNo·businessRegistrationNumber·authKey·sessionId·otp 같은 변형이
+  // 빠져나가 백업에 실렸다.
+  if (/(계좌|사업자번호|주민|비밀번호|인증키|비밀키|입금계좌|인증번호)/.test(String(k))) return true;
+  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|password|passwd|secret|credential|privatekey|pincode|pinnumber|accountno|accountnumber|bankaccount|bankno|bankacct|acctno|bizno|biznumber|bizregno|businessnumber|businessregistration|registrationno|corpno|vatno|taxnumber|taxid|residentno|residentnumber|jumin|authkey|accesskey|sessionid|cookie|bearer|verificationcode)/.test(n)
+    || n === 'pin' || n === 'token' || n === 'auth' || n === 'key' || n === 'otp' || n === 'ssn' || /(ssnno|ssnnumber)$/.test(n); // businessName의 ssn 오탐 방지
 }
 function stripSecrets(value) {
   if (Array.isArray(value)) return value.map(stripSecrets);
@@ -59,7 +63,7 @@ export const BACKUP_PLAINTEXT_WARNING =
 export function backupHasSecrets(backup) {
   const text = JSON.stringify(backup || {});
   // 라운드665: 숫자 값 비밀(pin 숫자)도 검사에 걸리게 한다.
-  return /"[A-Za-z0-9_-]*(?:apiKey|geminiKey|account|bizNo|bizReg|pin|password|passwd|token|secret|credential|privateKey|jumin|resident)[A-Za-z0-9_-]*"\s*:\s*(?:"[^"]+"|\d{4,})/i.test(text);
+  return /"[^"]*(?:apiKey|geminiKey|account|acctNo|bankAcct|bizNo|bizReg|businessRegistration|registrationNo|corpNo|vatNo|taxNumber|authKey|accessKey|sessionId|cookie|bearer|otp|verificationCode|pin|password|passwd|token|secret|credential|privateKey|jumin|resident|계좌|사업자번호|주민|비밀번호|인증키|비밀키|인증번호)[^"]*"\s*:\s*(?:"[^"]+"|\d{4,})/i.test(text);
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.

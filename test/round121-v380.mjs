@@ -44,7 +44,7 @@ const demo = () => mk('안동 24평 상가 전체 철거 견적 부탁드립니�
   ok(docGate({ ...custom, finalQuote: true }, calc, 'quote', quoteText(buildQuote(custom, calc, null, null), calc)).ok === false,
     '121 극단 직접 계획은 최종 문서 게이트 차단');
   const plan = sanitizeStoredCase(custom).customPlan;
-  ok(plan.people === '50' && plan.days === '90' && plan.wage === '200' && plan.material === '10000',
+  ok(plan.people === '50' && plan.days === '90' && plan.wage === '25' && plan.material === '100',
     '121 직접 계획 저장 정규화 상한');
   const normal = mk('기타 작업 견적');
   normal.trade = 'custom';

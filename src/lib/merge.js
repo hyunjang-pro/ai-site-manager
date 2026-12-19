@@ -61,6 +61,14 @@ export function caseMoneySummary(c) {
     versionCount: Array.isArray(c?.quoteVersions) ? c.quoteVersions.length : 0,
     calledPrice: num(c?.calledPrice) || num(c?.customClientPrice) || 0,
     photoCount: Array.isArray(c?.photos) ? c.photos.length : 0,
+    // 라운드691: 인건비 지급·폐기물 비용·미합의 추가금·줄수정·답사 금액·사진·
+    // 연락 기록만 있는 현장이 돈 기록 없음으로 판정돼 삭제 전파로 사라졌다.
+    recordCount: ['crewLog', 'wasteLog', 'equipmentLog', 'materialReturns', 'vehicleLog', 'optionLog', 'competitorQuotes', 'contactLog', 'photos', 'changeLogs', 'extraLines', 'extraWorks']
+      .reduce((sum, k) => sum + (Array.isArray(c?.[k]) ? c[k].length : 0), 0)
+      + Object.keys(c?.lineEdits || {}).length + Object.keys(c?.surveyAmounts || {}).length
+      + (num(c?.actuals?.costMan) > 0 || num(c?.actuals?.sentMan) > 0 ? 1 : 0)
+      + (c?.customPlan?.enabled ? 1 : 0) + (num(c?.negotiation?.finalMan) > 0 ? 1 : 0)
+      + (num(c?.dispatch?.dayPay) > 0 ? 1 : 0) + (c?.subsidyApplicant?.bizNo ? 1 : 0),
     updatedAt: c?.updatedAt || '',
   };
 }
@@ -90,7 +98,7 @@ function conflictReasons(a, b) {
 
 const hasMoney = (c) => {
   const s = caseMoneySummary(c);
-  return s.paymentCount > 0 || s.agreedCount > 0 || s.versionCount > 0 || s.calledPrice > 0 || s.actualsMan > 0;
+  return s.paymentCount > 0 || s.agreedCount > 0 || s.versionCount > 0 || s.calledPrice > 0 || s.actualsMan > 0 || s.recordCount > 0;
 };
 const tombstoneIds = (list) => new Set((Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : x?.id)).filter(Boolean));
 
@@ -225,6 +233,10 @@ function unionAppendOnly(chosen, other) {
   // 예전에는 어느 쪽을 골라도 다른 폰에서 적은 입금이 사라져 잔금을 다시
   // 청구할 수 있었다. 같은 id는 고른 쪽 값이 이긴다(금액 수정 반영).
   const paymentsLog = union(chosen.paymentsLog, other.paymentsLog, (x) => x?.id || `${x?.date || ''}|${x?.amount || ''}|${x?.memo || ''}`);
+  // 라운드691: 옛 paidAmount(누적값)와 원장이 합쳐지며 입금이 이중합산됐다
+  // (100+150=250). 누적값은 더하지 않고, 양쪽 총액 중 큰 쪽에 맞춰 남긴다.
+  const unionPaid = normalizePaymentLog(paymentsLog).reduce((sum, x) => sum + x.amount, 0);
+  const paidAmount = Math.max(0, Math.round((Math.max(paidOf(chosen), paidOf(other)) - unionPaid) * 10) / 10);
   const changeLogs = union(chosen.changeLogs, other.changeLogs, (x) => x?.id || `${x?.date || ''}|${x?.amount || ''}|${x?.text || x?.memo || ''}`);
   const extraWorks = union(chosen.extraWorks, other.extraWorks, (x) => x?.id || `${x?.label || x?.name || ''}|${x?.amount || ''}`);
   // 라운드571: 합의 추가작업 줄(extraLines)도 돈 기록이라 합집합. 인원 계획·
@@ -263,31 +275,33 @@ function unionAppendOnly(chosen, other) {
   const satisfaction = satScore(satOf(other)) > satScore(satOf(chosen)) ? satOf(other) : satOf(chosen);
   // 라운드167: 안전 점검은 한쪽 체크가 사라지지 않게 합친다.
   const safetyChecks = mergeSafetyChecks(chosen.safetyChecks, other.safetyChecks);
+  const flagSame = (list, orig, flag) => list.length === (orig?.length || 0) && list.every((x, i) => !!x[flag] === !!orig?.[i]?.[flag]);
   if (quoteVersions.length === (chosen.quoteVersions?.length || 0)
     && photos.length === (chosen.photos?.length || 0)
     && contactLog.length === (chosen.contactLog?.length || 0)
     && defectLog.length === (chosen.defectLog?.length || 0)
     && defectLog.every((x, i) => x.done === chosen.defectLog?.[i]?.done)
     && wasteLog.length === (chosen.wasteLog?.length || 0)
-    && materialReturns.length === (chosen.materialReturns?.length || 0)
-    && crewLog.length === (chosen.crewLog?.length || 0)
-    && equipmentLog.length === (chosen.equipmentLog?.length || 0)
-    && referralLog.length === (chosen.referralLog?.length || 0)
-    && competitorQuotes.length === (chosen.competitorQuotes?.length || 0)
-    && visitLog.length === (chosen.visitLog?.length || 0)
-    && stockLog.length === (chosen.stockLog?.length || 0)
-    && vehicleLog.length === (chosen.vehicleLog?.length || 0)
-    && diaryLog.length === (chosen.diaryLog?.length || 0)
-    && optionLog.length === (chosen.optionLog?.length || 0)
-    && materialSpecLog.length === (chosen.materialSpecLog?.length || 0)
-    && delayLog.length === (chosen.delayLog?.length || 0)
-    && keyLog.length === (chosen.keyLog?.length || 0)
-    && docLog.length === (chosen.docLog?.length || 0)
-    && complaintLog.length === (chosen.complaintLog?.length || 0)
-    && partnerLog.length === (chosen.partnerLog?.length || 0)
-    && accessLog.length === (chosen.accessLog?.length || 0)
-    && deliveryLog.length === (chosen.deliveryLog?.length || 0)
+    && flagSame(materialReturns, chosen.materialReturns, 'done')
+    && flagSame(crewLog, chosen.crewLog, 'paid')
+    && flagSame(equipmentLog, chosen.equipmentLog, 'returned')
+    && flagSame(referralLog, chosen.referralLog, 'converted')
+    && flagSame(competitorQuotes, chosen.competitorQuotes, 'done')
+    && flagSame(visitLog, chosen.visitLog, 'done')
+    && flagSame(stockLog, chosen.stockLog, 'used')
+    && flagSame(vehicleLog, chosen.vehicleLog, 'done')
+    && flagSame(diaryLog, chosen.diaryLog, 'done')
+    && flagSame(optionLog, chosen.optionLog, 'done')
+    && flagSame(materialSpecLog, chosen.materialSpecLog, 'done')
+    && flagSame(delayLog, chosen.delayLog, 'resumed')
+    && flagSame(keyLog, chosen.keyLog, 'returned')
+    && flagSame(docLog, chosen.docLog, 'done')
+    && flagSame(complaintLog, chosen.complaintLog, 'done')
+    && flagSame(partnerLog, chosen.partnerLog, 'done')
+    && flagSame(accessLog, chosen.accessLog, 'done')
+    && flagSame(deliveryLog, chosen.deliveryLog, 'received')
     && paymentsLog.length === (chosen.paymentsLog?.length || 0)
+    && paidAmount === (Number(chosen.paidAmount) || 0)
     && changeLogs.length === (chosen.changeLogs?.length || 0)
     && extraWorks.length === (chosen.extraWorks?.length || 0)
     && extraLines.length === (chosen.extraLines?.length || 0)
@@ -303,7 +317,7 @@ function unionAppendOnly(chosen, other) {
     && Object.keys(lineEdits).length === Object.keys(chosen.lineEdits || {}).length
     && Object.keys(evidence).every((k) => evidence[k] === !!chosen.evidence?.[k])
     && Object.keys(gates).every((k) => typeof gates[k] !== 'boolean' || gates[k] === !!chosen.gates?.[k])) return chosen;
-  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, changeLogs, extraWorks, extraLines, crew, customChecklist, editJournal, orderChecks, surveyAmounts, lineEdits, evidence, gates };
+  return { ...chosen, quoteVersions, photos, contactLog, defectLog, wasteLog, safetyChecks, materialReturns, crewLog, equipmentLog, referralLog, satisfaction, competitorQuotes, visitLog, stockLog, vehicleLog, diaryLog, optionLog, materialSpecLog, delayLog, finishChecks, keyLog, docLog, complaintLog, partnerLog, accessLog, deliveryLog, thanksSentDate, paymentsLog, paidAmount, changeLogs, extraWorks, extraLines, crew, customChecklist, editJournal, orderChecks, surveyAmounts, lineEdits, evidence, gates };
 }
 
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.

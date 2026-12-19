@@ -344,7 +344,7 @@ const clampNum = (v, min, max, fallback) => {
 // 라운드542: 백업·병합으로 온 금액이 '17만원·삼십만원' 문자열이면 0으로
 // 지워져 합의금이 사라졌다. 금액 칸은 공용 파서로 읽는다.
 const manwonOf = (v) => {
-  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')))) {
+  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')) || /^\d{6,}$/.test(v.trim()))) { // 라운드691 원 단위 숫자 문자열
     const parsed = parseManwonInput(v);
     return parsed.ok ? parsed.amount : NaN;
   }
@@ -372,7 +372,8 @@ export function sanitizeStoredCase(c, rates) {
   });
   // 문자열 배열
   ['subScopes', 'excludedScopes', 'extraWorks', 'excludedWorks', 'excludedItems'].forEach((k) => {
-    merged[k] = (Array.isArray(merged[k]) ? merged[k] : []).filter((x) => typeof x === 'string');
+    // 라운드691: 같은 범위가 중복 누적되면 그 공종이 여러 번 계산됐다.
+    merged[k] = [...new Set((Array.isArray(merged[k]) ? merged[k] : []).filter((x) => typeof x === 'string'))];
   });
   // 중첩 객체가 깨진 경우까지 기본값으로 메운다 (gates.lift 등)
   merged.gates = { ...base.gates, ...merged.gates, lift: { ...base.gates.lift, ...(isObj(merged.gates.lift) ? merged.gates.lift : {}) } };
@@ -479,7 +480,7 @@ export function sanitizeStoredCase(c, rates) {
     if (merged[k] !== '' && merged[k] !== null && merged[k] !== undefined) {
       // 라운드527: '삼백만원'·'1억2천'으로 저장된 부른 금액이 복구 때
       // 지워져 앱 계산가로 되돌아갔다. 금액 표기는 파서로 읽는다.
-      const parsed = typeof merged[k] === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(merged[k]) || (/^[\d,\s]+$/.test(merged[k]) && merged[k].includes(',')))
+      const parsed = typeof merged[k] === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(merged[k]) || (/^[\d,\s]+$/.test(merged[k]) && merged[k].includes(',')) || /^\d{6,}$/.test(merged[k].trim()))
         ? parseManwonInput(merged[k]) : null;
       const n = parsed ? (parsed.ok ? parsed.amount : NaN) : Number(merged[k]);
       // 0·음수·비유한 호출가는 '안 부른 것'으로 되돌린다 — 0원 견적서가 나가는 경로 차단
@@ -489,22 +490,31 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드572: 규모가 '24평'·'24 평'·'79㎡' 문자열로 오면 Number()가 NaN이라
   // 규모 미정으로 떨어져 추정 규모(철거 15평)로 과소 견적이 나갔다.
   if (typeof merged.sizeValue === 'string') {
-    const m = merged.sizeValue.trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(평|㎡|m2|칸|m)?$/i); // 라운드645 '1,200' 규모 소실 방지
+    const m = merged.sizeValue.trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*(평|㎡|m2|sqm|평방미터|제곱미터|칸|m)?$/i); // 라운드645·691 단위 변형
     if (m) {
       merged.sizeValue = m[1];
-      if (m[2]) merged.sizeUnit = m[2] === '㎡' || /^m2$/i.test(m[2]) ? '㎡' : m[2];
+      if (m[2]) merged.sizeUnit = /^(㎡|m2|sqm|평방미터|제곱미터)$/i.test(m[2]) ? '㎡' : m[2];
     }
   }
   const sizeN = Number(merged.sizeValue);
   merged.sizeValue = merged.sizeValue === '' || merged.sizeValue === null || merged.sizeValue === undefined || !Number.isFinite(sizeN) || sizeN <= 0
     ? ''
     : String(Math.min(sizeN, 10000)); // 라운드307: 10만평 같은 오타 규모 상한
+  // 라운드691: 단위 칸 자체가 변형('㎡ '·'m2'·'평방미터')이면 ㎡로 맞추고,
+  // 철거·인테리어에서 '칸'·'모름' 단위는 규모 미정으로 본다 (24칸=24평 과대 방지).
+  if (typeof merged.sizeUnit === 'string') {
+    const u = merged.sizeUnit.trim();
+    if (/^(㎡|m2|sqm|평방미터|제곱미터)$/i.test(u)) merged.sizeUnit = '㎡';
+    else if (u === 'pyung' || u === '평형') merged.sizeUnit = '평';
+    else merged.sizeUnit = u;
+  }
+  if ((merged.sizeUnit === '칸' && merged.trade !== 'bathroom') || merged.sizeUnit === '모름') merged.sizeUnknown = true;
   if (!merged.sizeValue) merged.sizeUnknown = true;
   // surveyAmounts·paymentPlan 안의 비유한 숫자도 걷어낸다
   Object.keys(merged.surveyAmounts).forEach((k) => {
     // 라운드116: 답사 금액 "2천만원" 표기도 만원으로 읽는다
     const rawAmt = merged.surveyAmounts[k];
-    const parsedAmt = typeof rawAmt === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(rawAmt) || (/^[\d,\s]+$/.test(rawAmt) && rawAmt.includes(','))) ? parseManwonInput(rawAmt) : null; // 라운드601 원·한글수사 답사금액 소실 방지
+    const parsedAmt = typeof rawAmt === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(rawAmt) || (/^[\d,\s]+$/.test(rawAmt) && rawAmt.includes(',')) || /^\d{6,}$/.test(rawAmt.trim())) ? parseManwonInput(rawAmt) : null; // 라운드601·691
     const n = parsedAmt ? (parsedAmt.ok ? parsedAmt.amount : NaN) : Number(rawAmt);
     if (!Number.isFinite(n) || n < 0) delete merged.surveyAmounts[k];
     else merged.surveyAmounts[k] = Math.min(n, 10000);
@@ -647,7 +657,14 @@ export function sanitizeStoredCase(c, rates) {
   if (typeof merged.demolition.expectedDays === 'string' && /^\s*\d+(?:\.\d+)?\s*일\s*$/.test(merged.demolition.expectedDays)) merged.demolition.expectedDays = parseFloat(merged.demolition.expectedDays);
   merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
     ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
-  if (!merged.id || typeof merged.id !== 'string') merged.id = base.id;
+  if (!c.id || typeof c.id !== 'string') { // base 기본 id(랜덤)를 쓰면 매번 달라진다
+    // 라운드691: id 없는·숫자 id 현장은 정화할 때마다 새 id가 생겨 병합 시
+    // 같은 현장이 둘로 갈라지고 입금이 이중합산됐다. 내용 해시로 고정한다.
+    const seed = `${merged.title || ''}|${merged.createdAt || ''}|${merged.trade || ''}|${merged.sizeValue || ''}|${merged.location || ''}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    merged.id = `case-h${(h >>> 0).toString(36)}`;
+  }
   if (!TRADES[merged.trade]) merged.trade = 'unclassified';
   if (!merged.title || typeof merged.title !== 'string') merged.title = '이름 없는 현장';
   merged.title = merged.title.slice(0, 120); // 라운드307: 깨진 백업의 거대 제목이 목록을 밀어내지 않게

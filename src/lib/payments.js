@@ -27,7 +27,9 @@ export function kindOfMemo(memo) {
 const finiteAmount = (v) => {
   // 라운드527: 백업·병합으로 온 입금 금액이 '100만원'·'삼백만원' 문자열이면
   // NaN으로 버려져 받은 돈이 사라졌다. 금액 표기는 파서로 읽는다.
-  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')))) {
+  // 라운드691: 쉼표 없는 원 단위 숫자 문자열('1000000')이 100만 만원으로
+  // 오염됐다. 6자리 이상 순수 숫자는 원 단위로 읽는다.
+  if (typeof v === 'string' && (/[억천만백십일이삼사오육칠팔구원]/.test(v) || (/^[\d,\s]+$/.test(v) && v.includes(',')) || /^\d{6,}$/.test(v.trim()))) {
     const parsed = parseManwonInput(v);
     return parsed.ok ? parsed.amount : NaN;
   }
