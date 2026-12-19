@@ -27,14 +27,23 @@ const hashText = (t) => {
 // 라운드732: 깊은 중첩·순환 참조에서 지문 계산이 RangeError로 죽어 병합
 // 화면 자체가 안 떴다. 깊이 상한 너머와 순환은 표시로 접는다.
 const stable = (v, depth = 0, path = new Set()) => {
-  if (typeof v === 'string' && v.length > 512) return JSON.stringify(`#${hashText(v)}`);
+  // 라운드762: NFD/NFC 표기만 다른 같은 글이 가짜 충돌이 됐고, BigInt는
+  // 지문 계산을 throw시켰으며 NaN/Infinity가 null과 같은 지문이었다.
+  if (typeof v === 'string') {
+    const t = v.normalize('NFC');
+    return t.length > 512 ? JSON.stringify(`#${hashText(t)}`) : JSON.stringify(t);
+  }
+  if (typeof v === 'bigint') return JSON.stringify(`#bigint:${v}`);
+  if (typeof v === 'number' && !Number.isFinite(v)) return JSON.stringify(`#${v}`);
+  if (Object.is(v, -0)) return '"#-0"';
+  if (v instanceof Date) return JSON.stringify(Number.isNaN(v.getTime()) ? '#date:invalid' : v.toISOString());
   if (v && typeof v === 'object') {
     if (depth > 60) return '"#deep"';
     if (path.has(v)) return '"#cycle"';
     path.add(v);
     const out = Array.isArray(v)
       ? `[${v.map((x) => stable(x, depth + 1, path)).join(',')}]`
-      : `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k], depth + 1, path)}`).join(',')}}`;
+      : `{${Object.keys(v).filter((k) => v[k] !== undefined && typeof v[k] !== 'function' && typeof v[k] !== 'symbol').sort().map((k) => `${JSON.stringify(k.normalize('NFC'))}:${stable(v[k], depth + 1, path)}`).join(',')}}`;
     path.delete(v);
     return out;
   }
@@ -62,13 +71,27 @@ const num = (v) => {
 
 // 객체맵({p1:{...}})으로 온 기록 목록 — 키가 id다 (라운드723 id 승계).
 // 배열로 펴지 않으면 병합 합집합에서 통째로 사라지거나 id가 갈라져 이중합산된다.
-const idOf = (v) => (typeof v === 'string' && v.trim() ? v.trim()
-  : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''));
+// 라운드762: 같은 id가 NFD·전각·제로폭 문자 표기로 갈라져 같은 현장이
+// 둘로 병합되고 삭제 표시가 닿지 않았다. id는 NFKC+제로폭 제거로 맞추고,
+// 길이 상한(300)에서는 복사본 접미사(-2)를 잘라내지 않는다.
+export const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const canonText = (v) => (typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : '');
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const idOf = (v) => canonId(v);
 const asList = (v) => {
   if (Array.isArray(v)) return v;
   if (v && typeof v === 'object') {
     return Object.entries(v).map(([k, x]) => (x && typeof x === 'object' && !Array.isArray(x)
-      ? { ...x, id: idOf(x.id) || k.trim() } : x));
+      ? { ...x, id: idOf(x.id) || canonId(k) } : x));
   }
   return [];
 };
@@ -77,13 +100,13 @@ const trimId = (x) => idOf(x?.id);
 // 라운드732: 범위 목록이 객체맵({wallpaper:true})으로 오면 통째로 사라졌다.
 const scopeList = (v) => {
   if (Array.isArray(v)) {
-    return [...new Set(v.map((x) => (typeof x === 'string' ? x.trim()
-      : (x && typeof x === 'object' && x.on !== false && x.done !== false ? idOf(x.id) || (typeof x.name === 'string' ? x.name.trim() : '') : ''))).filter(Boolean))];
+    return [...new Set(v.map((x) => (typeof x === 'string' ? canonText(x)
+      : (x && typeof x === 'object' && x.on !== false && x.done !== false ? idOf(x.id) || canonText(x.name) : ''))).filter(Boolean))];
   }
   if (v && typeof v === 'object') {
     return [...new Set(Object.entries(v).flatMap(([k, x]) => {
-      if (typeof x === 'string' && x.trim()) return [x.trim()];
-      if (x === true || (x && typeof x === 'object' && x.on !== false && x.done !== false)) return [k.trim()];
+      if (typeof x === 'string' && canonText(x)) return [canonText(x)];
+      if (x === true || (x && typeof x === 'object' && x.on !== false && x.done !== false)) return [canonText(k)];
       return [];
     }).filter(Boolean))];
   }
@@ -96,19 +119,24 @@ const checksToMap = (v) => {
   if (Array.isArray(v)) {
     const out = {};
     for (const x of v) {
-      if (typeof x === 'string' && x.trim()) out[x.trim()] = { done: true, date: '' };
+      if (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))) out[canonText(x)] = { done: true, date: '' };
       else if (x && typeof x === 'object') {
         const id = idOf(x.id);
-        if (id) { if (x.done !== false) out[id] = { done: true, date: typeof x.date === 'string' ? x.date : '' }; }
+        if (id && !DANGEROUS_KEYS.has(id)) { if (x.done !== false) out[id] = { done: true, date: typeof x.date === 'string' ? x.date : '' }; }
         else Object.entries(x).forEach(([k, val]) => {
-          if (val === true) out[k] = { done: true, date: '' };
-          else if (val && typeof val === 'object' && val.done === true) out[k] = { done: true, date: val.date || '' };
+          const key = canonText(k);
+          if (!key || DANGEROUS_KEYS.has(key)) return; // 라운드762 __proto__ 체크가 프로토타입을 바꿨다
+          if (val === true) out[key] = { done: true, date: '' };
+          else if (val && typeof val === 'object' && val.done === true) out[key] = { done: true, date: val.date || '' };
         });
       }
     }
     return out;
   }
-  return v && typeof v === 'object' ? v : {};
+  if (!v || typeof v !== 'object') return {};
+  return Object.fromEntries(Object.entries(v)
+    .filter(([k]) => !DANGEROUS_KEYS.has(canonText(k)))
+    .map(([k, val]) => [canonText(k), val]));
 };
 
 // 라운드732: 게이트가 배열형(['deposit']·[{id:'deposit',done:true}]·
@@ -117,17 +145,19 @@ const gatesToMap = (v) => {
   if (Array.isArray(v)) {
     const out = {};
     for (const x of v) {
-      if (typeof x === 'string' && x.trim()) out[x.trim()] = true;
+      if (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))) out[canonText(x)] = true;
       else if (x && typeof x === 'object') {
         const id = idOf(x.id);
-        if (id) out[id] = x.done !== false && x.value !== false;
-        else Object.entries(x).forEach(([k, val]) => { out[k] = val; });
+        if (id && !DANGEROUS_KEYS.has(id)) out[id] = x.done !== false && x.value !== false;
+        else Object.entries(x).forEach(([k, val]) => { const key = canonText(k); if (key && !DANGEROUS_KEYS.has(key)) out[key] = val; });
       }
     }
     return gatesToMap(out);
   }
   if (!v || typeof v !== 'object') return {};
-  const out = { ...v };
+  const out = Object.fromEntries(Object.entries(v)
+    .filter(([k]) => !DANGEROUS_KEYS.has(canonText(k)))
+    .map(([k, val]) => [canonText(k), val]));
   if (out.lift !== undefined) {
     const lift = gatesToMap(out.lift);
     out.lift = Object.fromEntries(Object.entries(lift).map(([k, val]) => [k, val === true || val?.done === true]));
@@ -159,20 +189,67 @@ export const RECORD_LISTS = ['paymentsLog', 'extraLines', 'changeLogs', 'extraWo
 // 점 표기 날짜('2026.12.19')·시간대 오프셋·깨진 시각('zzz')이 문자열 비교에서
 // 재기록을 죽이거나 지운 기록을 되살렸다. 날짜만 있으면 그날 시작(KST)으로 본다.
 export const tombTs = (v) => {
+  // 라운드762: epoch 숫자·숫자 문자열·'2026년 12월 19일'·Date 객체 시각이
+  // 읽히지 않아 삭제 뒤 재기록이 죽었고, 2월 30일 datetime은 3월로 굴러갔다.
+  if (v instanceof Date) { const t = v.getTime(); return Number.isFinite(t) ? t : null; }
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return tombTs(String(v));
+    if (Math.abs(v) >= 1e12) return v;
+    if (Math.abs(v) >= 1e9) return v * 1000;
+    return null;
+  }
   if (typeof v !== 'string' || !v.trim()) return null;
-  const s = v.trim();
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return Number(s) * 1000;
+  if (/^\d{13}$/.test(s)) return Number(s);
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) {
+    const d = normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+    return d ? Date.parse(`${d}T00:00:00+09:00`) : null;
+  }
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일(?:\s*(오전|오후)?\s*(\d{1,2})시(?:\s*(\d{1,2})분)?(?:\s*(\d{1,2})초)?)?$/);
+  if (kor) {
+    const d = normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+    if (!d) return null;
+    let h = Number(kor[5] || 0);
+    if (kor[4] === '오후' && h < 12) h += 12;
+    if (kor[4] === '오전' && h === 12) h = 0;
+    const min = Number(kor[6] || 0); const sec = Number(kor[7] || 0);
+    if (h > 23 || min > 59 || sec > 59) return null;
+    return Date.parse(`${d}T${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}+09:00`);
+  }
   if (/^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s) || /^\d{4}-\d{2}-\d{2}$/.test(s)) {
     const d = normalizeISODate(s);
     return d ? Date.parse(`${d}T00:00:00+09:00`) : null;
   }
+  const dt = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (dt) {
+    if (!normalizeISODate(`${dt[1]}-${dt[2]}-${dt[3]}`)) return null;
+    if (Number(dt[4]) > 23 || Number(dt[5]) > 59 || Number(dt[6] || 0) > 59) return null;
+    if (dt[7] && dt[7].toUpperCase() !== 'Z') {
+      const off = dt[7].replace(':', '');
+      if (Number(off.slice(1, 3)) > 14 || Number(off.slice(3, 5)) > 59) return null;
+    }
+  }
   const t = Date.parse(/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : `${s.replace(' ', 'T')}+09:00`);
   return Number.isFinite(t) ? t : null;
 };
-const normTombAt = (at) => {
-  if (typeof at !== 'string' || !at.trim()) return '';
-  const s = at.trim();
-  if (/^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s)) return normalizeISODate(s);
-  return tombTs(s) !== null ? s : '';
+export const normTombAt = (at) => {
+  const ts = tombTs(at);
+  if (ts === null) return '';
+  if (typeof at === 'string') {
+    const s = at.trim().normalize('NFKC');
+    if (/^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s)) return normalizeISODate(s);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{8}$/.test(s)) return normalizeISODate(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`);
+    if (/^\d{4}년/.test(s) && !/시/.test(s)) {
+      const m = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/);
+      return m ? normalizeISODate(`${m[1]}-${m[2]}-${m[3]}`) : new Date(ts).toISOString();
+    }
+    if (/^\d{10}$/.test(s) || /^\d{13}$/.test(s)) return new Date(ts).toISOString();
+    return s;
+  }
+  return new Date(ts).toISOString();
 };
 // 라운드752: 삭제 표시는 다중집합이다. 같은 내용 기록이 여러 건이면
 // (id 없는 동일 인부 2건·같은 id 다른 입금) 표시 하나로 전부 죽거나
@@ -214,7 +291,7 @@ const tombstonesOf = (c) => {
   const raw = c?.deletedRecords ?? c?.recordTombstones;
   const seen = new Map();
   const push = (list, id, at = '', count, keep) => {
-    const cleanList = typeof list === 'string' ? list.trim() : '';
+    const cleanList = typeof list === 'string' ? canonId(list) : '';
     const cleanId = idOf(id);
     const n = tombCountOf(count);
     if (!RECORD_LISTS.includes(cleanList) || !cleanId || n <= 0) return;
@@ -265,7 +342,7 @@ const NORMALIZER_BY_LIST = {
   accessLog: normalizeAccessLog, deliveryLog: normalizeDeliveryLog,
 };
 export const recordKeyOf = (list, x) => {
-  if (typeof x === 'string') return x.trim();
+  if (typeof x === 'string') return canonText(x);
   const id = trimId(x);
   if (id) return id;
   if (!x || typeof x !== 'object') return '';
@@ -273,15 +350,15 @@ export const recordKeyOf = (list, x) => {
   if (normalize) return normalize([x])[0]?.id || '';
   // 라운드752: 정규화 모듈이 없는 목록도 id 없는 기록의 삭제 표시가
   // 닿아야 한다 — 병합 합집합이 쓰는 내용 키와 같은 모양으로 맞춘다.
-  if (list === 'editJournal') return `${x.at || ''}|${x.label || ''}`;
-  if (list === 'extraLines') return `${x.name || ''}|${x.amount || ''}`;
-  if (list === 'changeLogs') return `${x.date || ''}|${x.amount || ''}|${x.text || x.memo || ''}`;
-  if (list === 'quoteVersions') return `${x.sentAt || x.at || ''}|${x.label || ''}|${x.finalPrice ?? x.clientPrice ?? ''}`;
-  if (list === 'photos') return `ph-${x.name || ''}-${hashText(String(x.dataUrl || ''))}`;
-  if (list === 'crew') return `${x.role || x.name || ''}|${x.people || ''}|${x.days || ''}`;
-  if (list === 'customChecklist') return `${x.label || x.text || ''}`;
-  if (list === 'demolition.items' || list === 'design.details') return `${x.label || x.name || ''}`;
-  if (list === 'extraWorks') return `${x.label || x.name || ''}|${x.amount || ''}`;
+  if (list === 'editJournal') return `${x.at || ''}|${canonText(x.label)}`;
+  if (list === 'extraLines') return `${canonText(x.name)}|${x.amount || ''}`;
+  if (list === 'changeLogs') return `${x.date || ''}|${x.amount || ''}|${canonText(x.text || x.memo)}`;
+  if (list === 'quoteVersions') return `${x.sentAt || x.at || ''}|${canonText(x.label)}|${x.finalPrice ?? x.clientPrice ?? ''}`;
+  if (list === 'photos') return `ph-${canonText(x.name)}-${hashText(String(x.dataUrl || ''))}`;
+  if (list === 'crew') return `${canonText(x.role || x.name)}|${x.people || ''}|${x.days || ''}`;
+  if (list === 'customChecklist') return `${canonText(x.label || x.text)}`;
+  if (list === 'demolition.items' || list === 'design.details') return `${canonText(x.label || x.name)}`;
+  if (list === 'extraWorks') return `${canonText(x.label || x.name)}|${x.amount || ''}`;
   return '';
 };
 const tombMapOf = (tombs) => {
@@ -298,7 +375,7 @@ const tombMapOf = (tombs) => {
 const FLAG_KEYS = ['done', 'paid', 'returned', 'received', 'used', 'converted', 'resumed',
   'doneDate', 'paidDate', 'returnedDate', 'receivedDate', 'usedDate', 'updatedAt', 'editedAt', 'modifiedAt'];
 const unitContentKey = (list, x) => {
-  if (list === 'paymentsLog') return `${x.date || ''}|${x.amount ?? ''}|${x.memo || ''}`;
+  if (list === 'paymentsLog') return `${x.date || ''}|${x.amount ?? ''}|${canonText(x.memo)}`;
   const rest = { ...x };
   delete rest.id;
   FLAG_KEYS.forEach((f) => delete rest[f]);
@@ -377,37 +454,58 @@ export function applyTombstones(list, rows, tombMap) {
   const dead = new Set();
   let killed = 0;
   for (const t of tombs) {
-    // 접미사 표시(base-2 count 2)는 다음 복사본(base-3)까지 지운다.
-    // 생존 접미사 복사본은 지운 범위 밖이라 후보가 아니다.
+    // 라운드762: 겹친 표시({base,count:2}+{base-2})가 적용 순서에 따라
+    // 생존 복사본까지 죽였다. 표시는 발생 순서 구간 [first, first+count)
+    // 으로 고정하고, 구간 밖 단위는 keep 계산용 후보로만 센다.
+    // 명시 접미사 id(base-2) 행도 같은 복사본 가족의 발생 순서로 본다.
+    const count = t.count || 1;
     const suffixMatch = t.id.match(/^(.*)-(\d+)$/);
     const prefix = suffixMatch ? suffixMatch[1] : t.id;
     const firstOcc = suffixMatch ? Number(suffixMatch[2]) : 1;
-    let candidates = units.filter((u) => !dead.has(u) && u.key
-      && (u.key === t.id || u.base === t.id
-        || (u.base === prefix && u.occ > firstOcc
-          && (u.occ < firstOcc + (t.count || 1) || (t.keep || 0) > 0))
-        // id 없는 입금 순번 표시(pay-0 count 2)는 다음 순번까지 지운다.
-        || (list === 'paymentsLog' && /^pay-\d+$/.test(t.id) && /^pay-\d+$/.test(u.key)
-          && Number(u.key.slice(4)) > Number(t.id.slice(4))
-          && Number(u.key.slice(4)) < Number(t.id.slice(4)) + (t.count || 1))));
-    if (!candidates.length && list === 'paymentsLog') {
-      // 옛 접미사(p1-1)·순번(pay-1) 표시가 확정 키(p1-2)와 어긋난 경우.
+    const payIndex = list === 'paymentsLog' ? t.id.match(/^pay-(\d+)$/) : null;
+    const occOf = (u) => {
+      if (!u.key) return null;
+      if (payIndex) {
+        const m = u.key.match(/^pay-(\d+)$/);
+        return m ? { occ: Number(m[1]), first: Number(payIndex[1]) } : null;
+      }
+      if (u.base === t.id) return { occ: u.occ, first: 1 };
+      if (u.key === t.id) return { occ: firstOcc, first: firstOcc };
+      if (suffixMatch && u.base === prefix) return { occ: u.occ, first: firstOcc };
+      if (u.key.startsWith(`${t.id}-`) && /^\d+$/.test(u.key.slice(t.id.length + 1))) {
+        return { occ: Number(u.key.slice(t.id.length + 1)), first: 1 };
+      }
+      if (suffixMatch && u.key.startsWith(`${prefix}-`) && /^\d+$/.test(u.key.slice(prefix.length + 1))) {
+        return { occ: Number(u.key.slice(prefix.length + 1)), first: firstOcc };
+      }
+      return null;
+    };
+    const pool = units.filter((u) => !dead.has(u) && occOf(u));
+    let interval = pool.filter((u) => {
+      const { occ, first } = occOf(u);
+      return occ >= first && occ < first + count;
+    });
+    if (!interval.length && list === 'paymentsLog' && !units.some((u) => u.key === t.id)) {
+      // 옛 접미사(p1-1)·순번(pay-1) 별칭 — 정확 id가 처음부터 없을 때만.
+      // 겹친 표시로 이미 죽은 경우까지 별칭이 번지면 생존본이 죽는다.
       const m = t.id.match(/^(.*)-(\d+)$/);
-      if (m) candidates = units.filter((u) => !dead.has(u) && u.key === `${m[1]}-${Number(m[2]) + 1}`);
-      if (!candidates.length && /^pay-\d+$/.test(t.id)) {
-        const idx = Number(t.id.slice(4));
-        candidates = units.filter((u) => !dead.has(u) && u.rows.includes(idx));
+      if (m && !payIndex) interval = pool.filter((u) => u.key === `${m[1]}-${Number(m[2]) + 1}`);
+      if (!interval.length && payIndex) {
+        const idx = Number(payIndex[1]);
+        interval = units.filter((u) => !dead.has(u) && u.rows.includes(idx));
       }
     }
-    if (!candidates.length) continue;
-    candidates.sort((a, b) => (a.key === t.id ? 0 : 1) - (b.key === t.id ? 0 : 1) || a.occ - b.occ);
+    if (!pool.length && !interval.length) continue;
     const tombTime = tombTs(t.at);
-    const eligible = candidates.filter((u) => !(tombTime !== null && u.recTime !== null && u.recTime > tombTime));
-    const setLike = candidates.some((u) => u.setLike);
+    const notExempt = (u) => !(tombTime !== null && u.recTime !== null && u.recTime > tombTime);
+    const setLike = pool.some((u) => u.setLike);
+    const eligible = (setLike ? pool.filter((u) => u.setLike) : interval)
+      .filter(notExempt)
+      .sort((a, b) => (occOf(a)?.occ ?? 0) - (occOf(b)?.occ ?? 0));
     const budget = Math.max(0, Math.min(
-      setLike ? candidates.length : (t.count || 1),
+      setLike ? eligible.length : count,
       eligible.length,
-      candidates.length - (t.keep || 0),
+      pool.length - (t.keep || 0),
     ));
     eligible.slice(0, budget).forEach((u) => { dead.add(u); killed += 1; });
   }
@@ -673,8 +771,8 @@ function unionAppendOnly(chosen, other) {
   // 생존본 id(base-2)와 id 없는 동일 기록 2건이 서로 다른 기록으로
   // 갈라져 건수가 불어나던 것 방지.
   const canon = (list, c) => canonicalRows(list, c?.[list]);
-  const versionKey = (v) => trimId(v) || `${v?.sentAt || v?.at || ''}|${v?.label || ''}|${v?.finalPrice ?? v?.clientPrice ?? ''}`;
-  const photoKey = (ph) => trimId(ph) || `${ph?.name || ''}|${String(ph?.dataUrl || '').length}|${String(ph?.dataUrl || '').slice(-32)}`;
+  const versionKey = (v) => trimId(v) || `${v?.sentAt || v?.at || ''}|${canonText(v?.label)}|${v?.finalPrice ?? v?.clientPrice ?? ''}`;
+  const photoKey = (ph) => trimId(ph) || `${canonText(ph?.name)}|${String(ph?.dataUrl || '').length}|${String(ph?.dataUrl || '').slice(-32)}`;
   // 라운드732: id 없는 동일 기록 2건이 키 하나로 붕괴했다 — 건수까지 세는
   // 다중집합 합집합으로 바꾼다(양쪽 건수 중 많은 쪽). 같은 id·다른 내용은
   // 금액 정정일 수 있어, 수정 시각이 더 늦은 쪽이 이긴다(없으면 고른 쪽).
@@ -710,9 +808,9 @@ function unionAppendOnly(chosen, other) {
       ? { ...v, lines: asList(v.lines) } : v));
   const photos = union(canon('photos', chosen), canon('photos', other), photoKey);
   // 라운드155: 손님 연락 기록도 쌓이는 기록이라 어느 쪽을 골라도 합쳐 남긴다.
-  const contactLog = union(canon('contactLog', chosen), canon('contactLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.kind || ''}|${x?.memo || ''}`);
+  const contactLog = union(canon('contactLog', chosen), canon('contactLog', other), (x) => trimId(x) || `${x?.date || ''}|${canonText(x?.kind)}|${canonText(x?.memo)}`);
   // 라운드166: 폐기물 반출 기록도 쌓이는 기록이라 합집합으로 남긴다.
-  const wasteLog = union(canon('wasteLog', chosen), canon('wasteLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.vehicle || ''}|${x?.trips || ''}|${x?.costMan || ''}`);
+  const wasteLog = union(canon('wasteLog', chosen), canon('wasteLog', other), (x) => trimId(x) || `${x?.date || ''}|${canonText(x?.vehicle)}|${x?.trips || ''}|${x?.costMan || ''}`);
   // 라운드171~175: 운영 기록도 쌓이는 기록이라 합집합으로 남긴다.
   // 완료·지급·반납·계약 표시가 한쪽에만 있으면 그 표시를 살린다.
   // 라운드732: id 없는 동일 기록 건수 보존 + 같은 id 정정은 최신 시각 우선.
@@ -781,7 +879,7 @@ function unionAppendOnly(chosen, other) {
   // 라운드563: 입금·합의 추가금·추가작업도 돈 기록이라 합집합으로 남긴다.
   // 예전에는 어느 쪽을 골라도 다른 폰에서 적은 입금이 사라져 잔금을 다시
   // 청구할 수 있었다. 같은 id는 고른 쪽 값이 이긴다(금액 수정 반영).
-  let paymentsLog = union(canon('paymentsLog', chosen), canon('paymentsLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${x?.memo || ''}`);
+  let paymentsLog = union(canon('paymentsLog', chosen), canon('paymentsLog', other), (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${canonText(x?.memo)}`);
   // 라운드691: 옛 paidAmount(누적값)와 원장이 합쳐지며 입금이 이중합산됐다
   // (100+150=250). 누적값은 더하지 않고, 양쪽 총액 중 큰 쪽에 맞춰 남긴다.
   // 라운드723: 한쪽이 legacy-paid 누적값만 있고 다른 쪽에 상세 원장(60+40)이
@@ -826,19 +924,19 @@ function unionAppendOnly(chosen, other) {
   const paidAmount = needsResidual
     ? Math.max(0, Math.round((Math.max(effectivePaid(chosen), effectivePaid(other)) - unionPaid) * 10) / 10)
     : 0;
-  const changeLogs = union(canon('changeLogs', chosen), canon('changeLogs', other), (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${x?.text || x?.memo || ''}`);
+  const changeLogs = union(canon('changeLogs', chosen), canon('changeLogs', other), (x) => trimId(x) || `${x?.date || ''}|${x?.amount || ''}|${canonText(x?.text || x?.memo)}`);
   // 라운드723: extraWorks는 문자열 목록이라 객체 키로 합치면 전부 같은 키가 돼
   // 첫 항목만 남았다 — 문자열 자체를 키로 쓴다.
   const worksList = (v) => (v && typeof v === 'object' && !Array.isArray(v)
     && Object.values(v).every((x) => typeof x === 'boolean' || typeof x === 'string') ? scopeList(v) : v);
-  const extraWorks = union(canonicalRows('extraWorks', worksList(chosen.extraWorks)), canonicalRows('extraWorks', worksList(other.extraWorks)), (x) => (typeof x === 'string' ? `s:${x}` : trimId(x) || `${x?.label || x?.name || ''}|${x?.amount || ''}`));
+  const extraWorks = union(canonicalRows('extraWorks', worksList(chosen.extraWorks)), canonicalRows('extraWorks', worksList(other.extraWorks)), (x) => (typeof x === 'string' ? `s:${canonText(x)}` : trimId(x) || `${canonText(x?.label || x?.name)}|${x?.amount || ''}`));
   // 라운드571: 합의 추가작업 줄(extraLines)도 돈 기록이라 합집합. 인원 계획·
   // 직접 체크·변경 일지도 기록이라 함께 남긴다(범위 설정 subScopes·제외 목록은
   // 설정이라 고른 쪽을 따른다).
-  const extraLines = union(canon('extraLines', chosen), canon('extraLines', other), (x) => trimId(x) || `${x?.name || ''}|${x?.amount || ''}`);
-  const crew = union(canon('crew', chosen), canon('crew', other), (x) => trimId(x) || `${x?.role || x?.name || ''}|${x?.people || ''}|${x?.days || ''}`);
-  const customChecklist = union(canon('customChecklist', chosen), canon('customChecklist', other), (x) => trimId(x) || `${x?.label || x?.text || ''}`);
-  const editJournal = union(canon('editJournal', chosen), canon('editJournal', other), (x) => `${x?.at || ''}|${x?.label || ''}`);
+  const extraLines = union(canon('extraLines', chosen), canon('extraLines', other), (x) => trimId(x) || `${canonText(x?.name)}|${x?.amount || ''}`);
+  const crew = union(canon('crew', chosen), canon('crew', other), (x) => trimId(x) || `${canonText(x?.role || x?.name)}|${x?.people || ''}|${x?.days || ''}`);
+  const customChecklist = union(canon('customChecklist', chosen), canon('customChecklist', other), (x) => trimId(x) || `${canonText(x?.label || x?.text)}`);
+  const editJournal = union(canon('editJournal', chosen), canon('editJournal', other), (x) => `${x?.at || ''}|${canonText(x?.label)}`);
   // 라운드661~663: 객체맵 기록(발주 체크·답사 금액·줄수정·증거·게이트)이
   // 합집합 대상이 아니어서 다른 폰에서 체크·수정한 기록이 사라졌다.
   // 라운드732: 맵 기록이 배열형([{id,...}])으로 오면 {...배열}이 숫자 키 맵이 됐다.
@@ -846,12 +944,15 @@ function unionAppendOnly(chosen, other) {
     if (Array.isArray(v)) {
       const out = {};
       v.forEach((x) => {
-        if (typeof x === 'string' && x.trim()) out[x.trim()] = true;
-        else if (x && typeof x === 'object' && trimId(x)) out[trimId(x)] = x;
+        if (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))) out[canonText(x)] = true;
+        else if (x && typeof x === 'object' && trimId(x) && !DANGEROUS_KEYS.has(trimId(x))) out[trimId(x)] = x;
       });
       return out;
     }
-    return v && typeof v === 'object' ? v : {};
+    if (!v || typeof v !== 'object') return {};
+    return Object.fromEntries(Object.entries(v)
+      .filter(([k]) => !DANGEROUS_KEYS.has(canonText(k)))
+      .map(([k, val]) => [canonText(k), val]));
   };
   const unionMap = (a, b) => ({ ...mapOf(b), ...mapOf(a) });
   const chosenOrder = checksToMap(chosen.orderChecks);
@@ -893,12 +994,12 @@ function unionAppendOnly(chosen, other) {
   const demoItems = (c) => asList(c?.demolition?.items).map((x) => (typeof x === 'string' ? { id: x } : x));
   const demolition = (chosen.demolition || other.demolition)
     ? { ...(other.demolition || {}), ...(chosen.demolition || {}),
-      items: applyTombstones('demolition.items', union(canonicalRows('demolition.items', demoItems(chosen)), canonicalRows('demolition.items', demoItems(other)), (x) => trimId(x) || `${x?.label || x?.name || ''}`), tombMap).live }
+      items: applyTombstones('demolition.items', union(canonicalRows('demolition.items', demoItems(chosen)), canonicalRows('demolition.items', demoItems(other)), (x) => trimId(x) || `${canonText(x?.label || x?.name)}`), tombMap).live }
     : chosen.demolition;
   // 라운드742: 디자인 상세 기록도 합집합 + 삭제 표시 적용
   const design = (chosen.design || other.design)
     ? { ...(other.design || {}), ...(chosen.design || {}),
-      details: applyTombstones('design.details', union(canonicalRows('design.details', chosen.design?.details), canonicalRows('design.details', other.design?.details), (x) => trimId(x) || `${x?.label || x?.name || ''}`), tombMap).live }
+      details: applyTombstones('design.details', union(canonicalRows('design.details', chosen.design?.details), canonicalRows('design.details', other.design?.details), (x) => trimId(x) || `${canonText(x?.label || x?.name)}`), tombMap).live }
     : chosen.design;
   const deletedRecords = [...tombMap.values()].map(tombShape); // 라운드742 늦은 삭제 표시가 이긴다
   const live = (list, rows) => (list === 'paymentsLog' ? paymentsLive : applyTombstones(list, rows, tombMap).live);
@@ -936,6 +1037,8 @@ function unionAppendOnly(chosen, other) {
 // choices: { [caseId]: 'current' | 'incoming' } — 안 고른 충돌은 이 폰 유지.
 // 결과 순서: 이 폰 순서 유지 + 새로 온 현장 뒤에 붙임. 어느 쪽 현장도 지우지 않는다.
 export function applyMerge(currentCases = [], incomingCases = [], choices = {}, { deletedHere = [], deletedThere = [] } = {}) {
+  const canonChoices = Object.fromEntries(Object.entries(choices && typeof choices === 'object' ? choices : {})
+    .map(([k, v]) => [canonId(k), v]));
   const delHere = tombstoneIds(deletedHere);
   const delThere = tombstoneIds(deletedThere);
   const current = dedupeCases(currentCases);
@@ -946,7 +1049,7 @@ export function applyMerge(currentCases = [], incomingCases = [], choices = {}, 
     const inc = inById.get(cur.id);
     if (!inc) return purgeTombstoned(cur);
     if (caseFingerprint(cur) === caseFingerprint(inc)) return purgeTombstoned(cur);
-    return choices?.[cur.id] === 'incoming' ? unionAppendOnly(inc, cur) : unionAppendOnly(cur, inc);
+    return canonChoices[cur.id] === 'incoming' ? unionAppendOnly(inc, cur) : unionAppendOnly(cur, inc);
   });
   for (const inc of incoming) {
     if (curIds.has(inc.id)) continue;

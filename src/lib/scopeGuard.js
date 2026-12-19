@@ -197,16 +197,16 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
 const MODELED_ONLY = {
   wallpaper: ['wallpaper', 'floor', 'wood', 'living', 'master'], // 거실만·안방만 도배는 방 규모로 모델링된다 (라운드751 과차단)
   demolition: ['demolition', 'waste', 'furniture', 'fixtureonly', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
-  bathroom: ['tile', 'overlay', 'bathroom', 'fixtures', 'toilet', 'basin'], // 변기만·세면대만 단독 모델 (라운드37)
+  bathroom: ['tile', 'overlay', 'bathroom', 'fixtures', 'toilet', 'basin', 'bathtub', 'showerbooth'], // 변기만·세면대만·욕조만 단독 모델 (라운드37·761)
   kitchen: ['sink', 'counter', 'kitchen'],
   window: ['window'],
   carpentry: ['door', 'partition', 'shoecabinet', 'builtin', 'molding', 'shelf', 'doorlock'], // 신발장만·붙박이장만·몰딩만은 개소·평수 모델 (라운드751)
-  electric: ['electric'],
+  electric: ['electric', 'ventilator'], // 환풍기만 개소 모델 (라운드761)
   plumbing: ['plumbing', 'faucet', 'toilet', 'basin', 'boiler'], // 샤워기·수전만 = 개소 부분품목 가격 (라운드15 과차단 완화)
   tilewaterproof: ['tile', 'waterproof'],
   film: ['film'],
   waste: ['waste'],
-  repair: ['silicone', 'mosquito', 'door', 'paint', 'film', 'toilet', 'basin', 'faucet', 'mirror', 'doorlock', 'grout', 'shoecabinet', 'builtin', 'shelf', 'bathtub', 'showerbooth', 'ventilator', 'hood'], // 거울만·도어락만 등 개소 모델 (라운드751)
+  repair: ['silicone', 'mosquito', 'door', 'paint', 'film', 'toilet', 'basin', 'faucet', 'mirror', 'doorlock', 'grout', 'shoecabinet', 'builtin', 'shelf', 'bathtub', 'showerbooth', 'ventilator', 'hood', 'cooktop', 'counter'], // 거울만·도어락만·인덕션만·상판만 개소 모델 (라운드751·761)
 };
 
 // 복합은 포함 공종에 따라 모델링된 'X만'이 달라진다 — 주방이 있으면 상판만,
@@ -709,6 +709,10 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
       }
       // 7-3) 부분품목 유지: 품목 주어 + 이동·제외·존치·남겨야 동사
       if (id === 'door' && doorSubtypeSettled(t)) continue;
+      // 라운드761: '베란다 제외하고 도배'·'안방 제외하고 거실 도배'는 섹션1
+      // 면제를 받았는데 맨몸 주어 백스톱이 다시 막았다 — 같은 면제를 적용한다.
+      if (['balcony', 'entrance'].includes(id) && trade === 'wallpaper' && stripped) continue;
+      if (id === 'master' && trade === 'wallpaper' && stripped && /거실|작은방|큰방/.test(workText)) continue;
       if (!settled && (included.has(id) || universe.has(id))
         && new RegExp(`(?:${MOVE_KEEP_STEM_SRC}|${KEEP_STATE_STEM_SRC})${PRED_END_SRC}|(?:${PLAIN_STEM_SRC})(?:다|대요|답니다)|${PROHIBIT_SRC}|제외|존치|남겨야|유지해\s*주세요|유지해주세요|보존해\s*주세요`).test(clause)
         && !/(?:철거하고|해체하고|제거하고)/.test(clause)) {

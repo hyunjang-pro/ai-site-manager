@@ -35,6 +35,12 @@ export const SHOW_MODE_FORBIDDEN = [
   '내부기준', '내부가격', '네고선', '할인한도', '양보금액', '타협선', '사수금액',
   '한계선', '레드라인', 'redline', '이득금', '잉여금', '뒷장부', '다운계약',
   '현금가', 'costbasis', 'pnl', '原价', '批发价', '仕入',
+  // 라운드763: copyGuard·docs와 동기화
+  '납품금액', '도매금액', '도매단가', '출고단가', '대리점금액', '수입가',
+  '구매액', '출하가', '본사가격', '총판가', '내부할인', '사내단가', '사내기준',
+  '회사단가', '회사비용', '최소가격', '위험가격', '한계금액', '남을돈',
+  '소개금액', '수수금액', '중개료', '비자금', '이중장부', '예정가격',
+  '기초금액', '투찰금액', 'wholesale', 'commission', 'rebate', '进货价', '下請価格',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -77,7 +83,15 @@ export function buildShowModel(c, calc, design, waste) {
 }
 
 // 보여주기 모델 전체를 문자열로 펴서 금지어가 섞였는지 검사한다 (테스트용).
+// 라운드763: 안전선반·로스앤젤레스·신호등 앞·목표가방 같은 정상 말이
+// 부분 문자열만으로 누출로 잡히지 않게 copyGuard와 같은 예외를 둔다.
+const LEAK_EXCEPTIONS = {
+  '안전선': /안전선(?!반)/,
+  '로스': /로스(?!앤젤레스|쿨)/,
+  '신호등': /신호등(?!앞|사거리|건너|에서|교차로)/,
+  '목표가': /목표가(?!방)/,
+};
 export function showModelLeaks(model) {
   const text = JSON.stringify(model || {});
-  return SHOW_MODE_FORBIDDEN.filter((w) => text.includes(w));
+  return SHOW_MODE_FORBIDDEN.filter((w) => (LEAK_EXCEPTIONS[w] ? LEAK_EXCEPTIONS[w].test(text) : text.includes(w)));
 }

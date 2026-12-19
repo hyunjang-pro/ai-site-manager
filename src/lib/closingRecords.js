@@ -12,10 +12,56 @@ import { normalizeISODate } from './date.js';
 
 // 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
 const validISODate = (v) => normalizeISODate(v) !== '';
-const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : ''); // 라운드742 불리언·배열·객체가 'true'·'[object Object]'로 남지 않게
+const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? [...String(v).normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()].slice(0, max).join('') : ''); // 라운드742 불리언·배열·객체가 'true'·'[object Object]'로 남지 않게
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
+// 라운드762: NFD·전각·제로폭 표기 id/종류가 같은 기록을 갈랐다.
+const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const canonStr = (v) => (typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : v);
+const canonRowInput = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, canonStr(v)]));
+const updatedAtOf = (v) => {
+  if (typeof v === 'string' && v) return v;
+  if (v instanceof Date && Number.isFinite(v.getTime())) return v.toISOString();
+  if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= 1e9) {
+    return new Date(Math.abs(v) >= 1e12 ? v : v * 1000).toISOString();
+  }
+  return '';
+};
+
+const canonDateOf = (v) => {
+  // 라운드762: Date·epoch·한국어 날짜·시간대 datetime이 날짜 칸에서 사라지거나 하루 밀렸다.
+  const kstDate = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? kstDate(v.getTime()) : '';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return canonDateOf(String(v));
+    if (Math.abs(v) >= 1e12) return kstDate(v);
+    if (Math.abs(v) >= 1e9) return kstDate(v * 1000);
+    return '';
+  }
+  if (typeof v !== 'string') return normalizeISODate(v);
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return kstDate(Number(s) * 1000);
+  if (/^\d{13}$/.test(s)) return kstDate(Number(s));
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? kstDate(t) : '';
+  }
+  return normalizeISODate(s);
+};
 // 라운드742: 기록 상한이 목록마다 100/200/300으로 갈리고, 상한을 넘으면
 // 뒤 기록(방금 적은 것 포함)이 무음으로 잘렸다. 상한을 300으로 맞추고,
 // 넘으면 날짜가 오래된 것부터 버리되 잘린 건수를 truncatedCount로 남긴다
@@ -28,8 +74,7 @@ function normalizeList(list, mapFn, sortKey = 'date') {
   const rows = Array.isArray(list) ? list
     : (list && typeof list === 'object'
       ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
-        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim()
-          : (typeof v.id === 'number' && Number.isFinite(v.id) ? String(v.id) : k.trim()) } : v))
+        ? { ...v, id: canonId(v.id) || canonId(k) } : v))
       : []);
   const byId = new Map();
   const out = [];
@@ -39,13 +84,15 @@ function normalizeList(list, mapFn, sortKey = 'date') {
     FLAG_FIELDS.forEach((f) => delete rest[f]);
     return JSON.stringify(rest);
   };
-  for (const x of rows) {
-    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+  for (const rawX of rows) {
+    if (!rawX || typeof rawX !== 'object' || Array.isArray(rawX)) continue;
+    const x = canonRowInput(rawX);
     const row = mapFn(x);
     if (!row) continue;
     // 라운드742: 수정 시각이 정규화에서 떨어지면 삭제 뒤 재기록 판정이 무너진다.
-    if (typeof x.updatedAt === 'string' && x.updatedAt && !row.updatedAt) row.updatedAt = x.updatedAt;
-    if (typeof row.id === 'number') row.id = String(row.id);
+    // 라운드762: epoch·Date 수정 시각도 ISO로 남긴다.
+    if (updatedAtOf(rawX.updatedAt) && !row.updatedAt) row.updatedAt = updatedAtOf(rawX.updatedAt);
+    row.id = canonId(row.id);
     const hasExplicitId = (typeof x.id === 'string' && x.id.trim() !== '')
       || (typeof x.id === 'number' && Number.isFinite(x.id));
     const prev = byId.get(row.id);
@@ -87,8 +134,8 @@ function normalizeList(list, mapFn, sortKey = 'date') {
 // 지어내지 않고, 완료일이 없으면 남은 일수를 지어내지 않는다.
 export function warrantyAlerts(c, hasScopeFn, today = '') {
   const has = typeof hasScopeFn === 'function' ? hasScopeFn : () => false;
-  const done = normalizeISODate(c?.completedDate);
-  const t = normalizeISODate(today);
+  const done = canonDateOf(c?.completedDate);
+  const t = canonDateOf(today);
   const defs = [];
   if (has(c, 'bathroom') || has(c, 'tilewaterproof')) defs.push({ label: '방수 하자보수', years: 3 });
   if (has(c, 'window')) defs.push({ label: '창호 하자보수', years: 2 });
@@ -127,19 +174,21 @@ export const FINISH_ITEMS = [
 export function normalizeFinishChecks(checks) {
   const out = {};
   if (!checks || typeof checks !== 'object') return out;
+  const byCanonKey = Object.fromEntries(Object.entries(checks).map(([k, v]) => [canonId(k), v]));
   for (const item of FINISH_ITEMS) {
-    const v = checks[item.id];
+    const v = byCanonKey[item.id];
     if (v && typeof v === 'object' && v.done === true) {
-      out[item.id] = { done: true, date: normalizeISODate(v.date) };
+      out[item.id] = { done: true, date: canonDateOf(v.date) };
     }
   }
   return out;
 }
 export function toggleFinishCheck(checks, id, today = '') {
   const cur = normalizeFinishChecks(checks);
-  if (!FINISH_ITEMS.some((x) => x.id === id)) return cur;
-  if (cur[id]?.done) delete cur[id];
-  else cur[id] = { done: true, date: normalizeISODate(today) };
+  const key = canonId(id);
+  if (!FINISH_ITEMS.some((x) => x.id === key)) return cur;
+  if (cur[key]?.done) delete cur[key];
+  else cur[key] = { done: true, date: canonDateOf(today) };
   return cur;
 }
 export function finishProgress(checks) {
@@ -162,13 +211,13 @@ export function normalizeKeyLog(list) {
   return normalizeList(list, (x) => {
     const label = text(x.label, 80);
     if (!label) return null;
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     return {
-      id: text(x.id, 120) || `ky-${date}-${label}`,
+      id: text(x.id, 300) || `ky-${date}-${label}`,
       date, label,
       holder: text(x.holder, 60),
       returned: x.returned === true,
-      returnedDate: x.returned === true ? normalizeISODate(x.returnedDate) : '',
+      returnedDate: x.returned === true ? canonDateOf(x.returnedDate) : '',
       memo: text(x.memo, 200),
     };
   });
@@ -176,17 +225,17 @@ export function normalizeKeyLog(list) {
 export function addKeyEntry(list, { date, label, holder, memo } = {}) {
   if (!text(label)) return normalizeKeyLog(list);
   return normalizeKeyLog([...(Array.isArray(list) ? list : normalizeKeyLog(list)), {
-    id: newId('ky'), date: normalizeISODate(date), label, holder, memo, returned: false,
+    id: newId('ky'), date: canonDateOf(date), label, holder, memo, returned: false,
   }]);
 }
 export function toggleKeyReturned(list, id, today = '') {
   return normalizeKeyLog(list).map((x) =>
     x.id === id
-      ? { ...x, returned: !x.returned, returnedDate: !x.returned ? normalizeISODate(today) : '' }
+      ? { ...x, returned: !x.returned, returnedDate: !x.returned ? canonDateOf(today) : '' }
       : x);
 }
 export function removeKeyEntry(list, id) {
-  return normalizeKeyLog(list).filter((x) => x.id !== id);
+  return normalizeKeyLog(list).filter((x) => x.id !== canonId(id));
 }
 export function keySummary(list) {
   const rows = normalizeKeyLog(list);
@@ -203,9 +252,9 @@ export function normalizeDocLog(list) {
     const name = text(x.name, 100);
     const kind = DOC_KINDS.includes(x.kind) ? x.kind : '기타 서류';
     if (!name && kind === '기타 서류') return null;
-    const expiryDate = normalizeISODate(x.expiryDate);
+    const expiryDate = canonDateOf(x.expiryDate);
     return {
-      id: text(x.id, 120) || `dc-${kind}-${name}-${expiryDate}`,
+      id: text(x.id, 300) || `dc-${kind}-${name}-${expiryDate}`,
       kind, name: name || kind, expiryDate,
       memo: text(x.memo, 200),
     };
@@ -218,11 +267,11 @@ export function addDocEntry(list, { kind, name, expiryDate, memo } = {}) {
   }]);
 }
 export function removeDocEntry(list, id) {
-  return normalizeDocLog(list).filter((x) => x.id !== id);
+  return normalizeDocLog(list).filter((x) => x.id !== canonId(id));
 }
 export function docSummary(list, today = '') {
   const rows = normalizeDocLog(list);
-  const t = normalizeISODate(today);
+  const t = canonDateOf(today);
   let expired = 0; let soon = 0; let noExpiry = 0;
   rows.forEach((x) => {
     if (!x.expiryDate) { noExpiry += 1; return; }

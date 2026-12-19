@@ -9,6 +9,17 @@
 import { DEFAULT_RATES, mergeRates } from './rates.js';
 import { normalizeAgencyFeeRate } from './share.js';
 import { normalizeISODate } from './date.js';
+// 라운드762: 표기 변형 id·위험 키·BigInt/Date 값이 백업을 갈라거나 죽였다.
+const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 // 라운드534: 키 이름이 달라도 비밀값은 백업에 실리지 않게 넓힌다.
 const SECRET_KEYS = new Set(['apiKey', 'geminiKey', 'account', 'bizNo', 'pin', 'password', 'token', 'secret']);
@@ -54,11 +65,13 @@ export function redactSecretsInText(text) {
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, REDACTED)
     .replace(/\bBearer\s+[0-9A-Za-z._-]{10,}/gi, `Bearer ${REDACTED}`);
   // 번호 형태 자체가 비밀인 것
+  // 라운드762: 공백으로 띄어 쓴 카드·사업자 번호와 전각 숫자가 그대로 나갔다.
   s = s.replace(/\b\d{6}-[1-4]\d{6}\b/g, REDACTED) // 주민등록번호 형태
-    .replace(/\b\d{3}-\d{2}-\d{5}\b/g, REDACTED) // 사업자등록번호 형태
-    .replace(/\b\d{4}-\d{4}-\d{4}-\d{4}\b/g, REDACTED); // 카드번호 형태
-  // 표지 + 숫자값 (계좌·사업자·주민·카드·보안카드·인증번호)
-  s = s.replace(/(계좌(?:번호)?|입금\s*계좌|통장(?:번호)?|사업자(?:등록)?번호|주민(?:등록)?번호|카드번호|보안카드(?:번호)?|인증번호|공동인증서)\s*(?:은|는|이|가|:|：|=)?\s*\d[\d-]{3,}\d/g,
+    .replace(/\b\d{3}[- ]\d{2}[- ]\d{5}\b/g, REDACTED) // 사업자등록번호 형태
+    .replace(/\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b/g, REDACTED) // 카드번호 형태
+    .replace(/[０-９]{4}[- ][０-９]{4}[- ][０-９]{4}[- ][０-９]{4}/g, REDACTED);
+  // 표지 + 숫자값 (계좌·사업자·주민·카드·보안카드·인증번호) — 공백 그룹 포함
+  s = s.replace(/(계좌(?:번호)?|입금\s*계좌|통장(?:번호)?|사업자(?:등록)?번호|주민(?:등록)?번호|카드(?:번호)?|보안카드(?:번호)?|인증번호|공동인증서)\s*(?:은|는|이|가|:|：|=)?\s*(?:[\d０-９]{2,6}[- ][\d０-９]{2,6}(?:[- ][\d０-９]{2,6}){0,3}|[\d０-９][\d０-９-]{3,}[\d０-９])/g,
     (m, label) => `${label} ${REDACTED}`);
   // 표지 + 토큰값 (비밀번호·키·토큰) — '비밀번호는 안 적음' 같은 한국어
   // 서술은 값이 아니므로 가리지 않는다.
@@ -78,7 +91,10 @@ const hasSecretText = (text) => typeof text === 'string' && redactSecretsInText(
 // 상한 너머는 생략 표시로 바꿔 그 안의 비밀값도 함께 나가지 않게 한다.
 const MAX_DEPTH = 80;
 function stripSecrets(value, depth = 0, path = new Set()) {
-  if (typeof value === 'string') return redactSecretsInText(value);
+  if (typeof value === 'string') return redactSecretsInText(value.normalize('NFC'));
+  if (typeof value === 'bigint') return String(value);
+  if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
   if (!value || typeof value !== 'object') return value;
   if (depth > MAX_DEPTH) return '[깊은 중첩 생략]';
   if (path.has(value)) return null;
@@ -89,8 +105,8 @@ function stripSecrets(value, depth = 0, path = new Set()) {
   } else {
     out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (isSecretKey(k)) continue;
-      out[k] = stripSecrets(v, depth + 1, path);
+      if (isSecretKey(k) || DANGEROUS_KEYS.has(k)) continue;
+      out[k.normalize('NFC')] = stripSecrets(v, depth + 1, path);
     }
   }
   path.delete(value);
@@ -139,7 +155,7 @@ export function backupHasSecrets(backup) {
     seen.add(value);
     if (Array.isArray(value)) { stack.push(...value); continue; }
     for (const [k, v] of Object.entries(value)) {
-      if (isSecretKey(k) && ((typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v) && v !== 0))) return true;
+      if (isSecretKey(k) && ((typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v) && v !== 0) || (typeof v === 'bigint' && v !== 0n))) return true;
       stack.push(v);
     }
   }
@@ -149,13 +165,17 @@ export function backupHasSecrets(backup) {
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.
 export function supplierFromBackup(backup, current = {}) {
   const pub = backup?.supplierPublic;
-  if (!pub || typeof pub !== 'object') return null;
+  if (!pub || typeof pub !== 'object' || Array.isArray(pub)) return null;
+  // 라운드762: 객체·배열·불리언 공개 정보가 그대로 들어가 화면에 찍혔다.
+  const str = (v, fallback) => (typeof v === 'string' && v.trim()
+    ? redactSecretsInText(v.normalize('NFC').trim())
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : (fallback || '')));
   return {
     ...current,
-    name: pub.name || current.name || '',
-    owner: pub.owner || current.owner || '',
-    phone: pub.phone || current.phone || '',
-    address: pub.address || current.address || '',
+    name: str(pub.name, current.name),
+    owner: str(pub.owner, current.owner),
+    phone: str(pub.phone, current.phone),
+    address: str(pub.address, current.address),
   };
 }
 
@@ -165,15 +185,17 @@ export function supplierFromBackup(backup, current = {}) {
 // 알려진 설정만, 안전한 모양으로만 받는다. API 키는 받지 않는다.
 export function sanitizeImportedSettings(raw, current = {}) {
   const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const str = (v, fallback, max = 60) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fallback);
+  const str = (v, fallback, max = 60) => (typeof v === 'string' && v.trim() ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().slice(0, max) : fallback);
   return {
     ...current,
     region: str(s.region, current.region || '안동', 20),
     businessName: str(s.businessName, current.businessName || ''),
     // 라운드732: 불리언·배열 소개비(true→1%·[5]→5%)가 그대로 들어갔다.
     agencyFeeRate: s.agencyFeeRate !== undefined && (typeof s.agencyFeeRate === 'number' || typeof s.agencyFeeRate === 'string')
-      ? normalizeAgencyFeeRate(s.agencyFeeRate) : (current.agencyFeeRate ?? 10),
-    useAi: typeof s.useAi === 'boolean' ? s.useAi : !!current.useAi,
+      ? normalizeAgencyFeeRate(typeof s.agencyFeeRate === 'string' ? s.agencyFeeRate.trim().replace(/%$/, '') : s.agencyFeeRate)
+      : (current.agencyFeeRate ?? 10),
+    useAi: typeof s.useAi === 'boolean' ? s.useAi
+      : (s.useAi === 'true' || s.useAi === 1 ? true : (s.useAi === 'false' || s.useAi === 0 ? false : !!current.useAi)),
     rates: s.rates && typeof s.rates === 'object' ? mergeRates(DEFAULT_RATES, s.rates) : (current.rates || mergeRates(DEFAULT_RATES, {})),
     apiKey: current.apiKey || '',
   };
@@ -183,6 +205,33 @@ export function sanitizeImportedSettings(raw, current = {}) {
 // 다른 폰 백업에서 되살아났다. 기록은 {id,at}뿐이라 상한을 2000으로 올리고,
 // 상한을 넘을 때만 날짜 오래된 것부터 버린다(순서는 유지).
 export const DELETED_CASES_CAP = 2000;
+// 라운드762: epoch·한국어 날짜·YYYYMMDD 삭제일이 버려져 순서 판정이 틀어졌다.
+const deletedAtOf = (v) => {
+  if (v instanceof Date && Number.isFinite(v.getTime())) return v.toISOString();
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return deletedAtOf(String(v));
+    if (Math.abs(v) >= 1e12) return new Date(v).toISOString();
+    if (Math.abs(v) >= 1e9) return new Date(v * 1000).toISOString();
+    return '';
+  }
+  if (typeof v !== 'string' || !v.trim()) return '';
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return new Date(Number(s) * 1000).toISOString();
+  if (/^\d{13}$/.test(s)) return new Date(Number(s)).toISOString();
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  const iso = normalizeISODate(s);
+  if (iso && /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s)) return iso;
+  const t = Date.parse(s);
+  return Number.isFinite(t) && /T|:/.test(s) ? new Date(t).toISOString() : iso;
+};
+const deletedTsOf = (at) => {
+  if (!at) return null;
+  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(at) ? `${at}T00:00:00+09:00` : at);
+  return Number.isFinite(t) ? t : null;
+};
 export function sanitizeDeletedCases(raw) {
   const rows = Array.isArray(raw) ? raw
     : (raw && typeof raw === 'object'
@@ -191,22 +240,21 @@ export function sanitizeDeletedCases(raw) {
   const byId = new Map();
   for (const x of rows) {
     const rawId = typeof x === 'string' || typeof x === 'number' ? x : (x && typeof x === 'object' ? x.id : '');
-    // 라운드742: 숫자 id 삭제 기록이 버려져 지운 현장이 되살아났다.
-    const id = typeof rawId === 'string' ? rawId.trim()
-      : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : '');
+    // 라운드742·762: 숫자·표기 변형 id 삭제 기록이 버려져 지운 현장이 되살아났다.
+    const id = canonId(rawId);
     if (!id) continue;
-    const rawAt = x && typeof x === 'object' ? (x.at || x.deletedAt) : '';
-    const at = typeof rawAt === 'string' ? normalizeISODate(rawAt) : ''; // 점 표기·없는 날짜 정리
+    const rawAt = x && typeof x === 'object' ? (x.at ?? x.deletedAt) : '';
+    const at = deletedAtOf(rawAt); // 점 표기·없는 날짜·epoch 정리
     const prev = byId.get(id);
     if (!prev) { byId.set(id, { id, at }); continue; }
     // 다시 지운 기록은 최신 날짜로 갱신하고 뒤로 옮긴다 (상한 절단에서 먼저 안 버려지게)
-    if (at && at > prev.at) { byId.delete(id); byId.set(id, { id, at }); }
+    if (at && (deletedTsOf(at) ?? -Infinity) > (deletedTsOf(prev.at) ?? -Infinity)) { byId.delete(id); byId.set(id, { id, at }); }
   }
   const out = [...byId.values()];
   if (out.length <= DELETED_CASES_CAP) return out;
   // 라운드742: 날짜 없는 삭제 표시는 언제 지웠는지 몰라 먼저 버리지 않는다.
   const keep = new Set([...out]
-    .sort((a, b) => String(a.at || '9999-12-31').localeCompare(String(b.at || '9999-12-31')))
+    .sort((a, b) => (deletedTsOf(a.at) ?? Infinity) - (deletedTsOf(b.at) ?? Infinity))
     .slice(-DELETED_CASES_CAP));
   return out.filter((x) => keep.has(x));
 }

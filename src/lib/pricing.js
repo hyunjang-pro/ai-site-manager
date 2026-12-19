@@ -1687,7 +1687,10 @@ export function computeEstimate(c, opts = {}) {
   // 실제로는 남는 현장을 적자로 보여 줬다. 변동은 '그 일이 빠지거나 붙은 것'이므로 원가도 같이 움직인다.
   const changeLogs = Array.isArray(c?.changeLogs) ? c.changeLogs.filter((x) => x && typeof x === 'object') : [];
   const signOf = (log) => (log?.type === 'decrease' ? -1 : 1);
-  const priceDeltaOf = (log) => signOf(log) * Math.max(0, finiteMan(log?.amount));
+  // 라운드763: 변동 금액·원가·일수의 진법·지수 표기('0x10'·'1e2')와 깨진
+  // 타입([100]·true)이 Number()로 금액이 되어 하한을 내리던 경로를
+  // 줄 편집·추가 작업과 같은 qtyNum으로 막는다.
+  const priceDeltaOf = (log) => signOf(log) * Math.max(0, qtyNum(log?.amount));
   // 원가 변동: 항목에 적힌 costAmount가 있으면 그 값을, 없으면 견적 변동액과 같은 만큼 본다.
   // costFree(값만 깎기·협상)면 원가는 그대로 — 순수한 가격 흥정은 남는 돈이 줄어드는 게 맞다.
   const costDeltaOf = (log) => {
@@ -1713,12 +1716,25 @@ export function computeEstimate(c, opts = {}) {
         || (/조정\s*(해|부탁)|맞춰\s*주/.test(txt) && !/일정|기간|날짜|시간/.test(txt))
         || /(?:\d[\d,]*|백|이백|삼백|사백|오백|육백|칠백|팔백|구백|천)\s*만?\s*원?\s*(?:으로|에|까지|이면)\s*(?:해|받|맞춰|하겠|진행)/.test(txt)
         || /예산이?\s*\d|예산\s*(?:최대|상한)|최대\s*\d[\d,]*\s*만|상한\s*\d[\d,]*\s*만|이\s*이상은\s*어렵|더\s*이상은\s*어렵/.test(txt)
-        || /현금으로|현금\s*결제|(?:세금)?계산서\s*없이|영수증\s*없이/.test(txt);
+        || /현금으로|현금\s*결제|(?:세금)?계산서\s*없이|영수증\s*없이/.test(txt)
+        // 라운드763: 덜 받으세요·양보/타협/절충·손해 보고/밑지고·본전만/
+        // 마진 없이/실비로·최저로/가능한 선에서·예산 부족/형편 어려움·
+        // 다른 업체 비교·금액이면 계약/합시다/낼 수 있어요·부가세 포함으로
+        // 같은 흥정 동의어로 바꿔도 원가·하한을 내리지 않는다. 자재를 손님이
+        // 사거나 폐기물을 직접 치우는 범위 감소는 여기 걸리지 않는다.
+        || /덜\s*받|양보|타협|절충|중간에서\s*만나/.test(txt)
+        || /손해\s*보|밑지|본전만|원가만|마진\s*없이|남는\s*거\s*없이|이익\s*없이|수익\s*없이|공임만|재료비만|실비(?:로|만)|인건비만/.test(txt)
+        || /최저로|최소로|바닥으로|한계까지|가능한\s*선|되는\s*선/.test(txt)
+        || /예산이?\s*부족|돈이\s*부족|형편이?\s*어렵|사정이?\s*어렵/.test(txt)
+        || /다른\s*업체|옆\s*업체|더\s*싸요|저렴한\s*곳|비교\s*견적/.test(txt)
+        || /(?:\d[\d,]*|백|이백|삼백|사백|오백|육백|칠백|팔백|구백|천)\s*만?\s*원?\s*(?:으로|에|까지|이면)(?:는|은)?\s*(?:바로\s*)?(?:계약|합시다|가시|돼|낼\s*수)/.test(txt)
+        || /낼\s*수\s*있는\s*돈|이상은\s*못\s*(?:냅니다|드립니다)|더는\s*못\s*드립니다/.test(txt)
+        || /부가세\s*포함으로|세금\s*포함해서|계좌이체로\s*바로|선금\s*다\s*드릴|소개해\s*드릴|다음\s*공사도\s*맡길|단골인데|비수기니까/.test(txt);
       if (priceOnly) return 0;
     }
     const raw = log?.costAmount;
-    const explicit = raw !== null && raw !== undefined && String(raw).trim() !== '' ? Number(raw) : null;
-    return signOf(log) * Math.max(0, finiteMan(Number.isFinite(explicit) ? explicit : log?.amount));
+    const hasExplicit = raw !== null && raw !== undefined && String(raw).trim() !== '';
+    return signOf(log) * Math.max(0, qtyNum(hasExplicit ? raw : log?.amount));
   };
   // 변경로그 부호·크기 오염 클램프 (라운드9 P1) — 깨진 백업의 '감소 999만'이 장부를
   // 음수 축합·고객가 0원으로 만들지 않게, 누적 감소는 변동 전 원가 규모를, 누적 증가는
@@ -1738,7 +1754,7 @@ export function computeEstimate(c, opts = {}) {
   const costDeltas = clampCumulative(costDeltaOf, -Math.round(approxBaseCost * 0.8), Math.max(500, approxBaseCost * 3));
   const adjustmentTotal = Math.round(priceDeltas.reduce((sum, v) => sum + v, 0));
   const adjustTotal = Math.round(costDeltas.reduce((sum, v) => sum + v, 0));
-  const adjustDays = Math.round(changeLogs.reduce((sum, l) => sum + Math.min(365, Math.max(-365, finiteMan(l?.days))), 0) * 10) / 10; // 단축(음수)도 반영
+  const adjustDays = Math.round(changeLogs.reduce((sum, l) => sum + Math.min(365, Math.max(-365, qtyNum(l?.days))), 0) * 10) / 10; // 단축(음수)도 반영
   if (adjustTotal !== 0) {
     const grew = adjustTotal > 0;
     items.push({

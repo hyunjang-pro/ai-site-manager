@@ -21,29 +21,44 @@ const normalizeKind = (kind) => {
 // 타입까지 구분하는 안정 직렬화 — '30'과 30, ['a+b']와 ['a','b']가 다르다.
 // 라운드753: 순환 참조·깊은 중첩(백업 오염)이 서명 계산을 죽여 게이트가
 // 통째로 무너지지 않게 순환·깊이를 표시값으로 접는다.
+// 라운드763: null과 undefined를 구분하고(빈 칸 지우기와 null 대입이 같은
+// 서명이던 구멍), 깊이 상한을 12→32로 올려 15단 중첩 안쪽 변경도 묶으며,
+// getter가 던지는 오염 객체가 서명 계산을 죽이지 않게 칸별로 접는다.
 const stable = (v, seen = new Set(), depth = 0) => {
-  if (v === null || v === undefined) return null;
+  if (v === undefined) return ['u'];
+  if (v === null) return ['z'];
   if (typeof v === 'number') return ['n', Number.isFinite(v) ? v : String(v)];
   if (typeof v === 'string') return ['s', v];
   if (typeof v === 'boolean') return ['b', v];
   if (typeof v === 'object') {
     if (seen.has(v)) return ['cycle'];
-    if (depth > 12) return ['deep'];
+    if (depth > 32) return ['deep'];
     seen.add(v);
-    const out = Array.isArray(v)
-      ? ['a', v.map((x) => stable(x, seen, depth + 1))]
-      : ['o', Object.keys(v).sort().map((k) => [k, stable(v[k], seen, depth + 1)])];
+    let out;
+    try {
+      out = Array.isArray(v)
+        ? ['a', v.map((x) => { try { return stable(x, seen, depth + 1); } catch { return ['err']; } })]
+        : ['o', Object.keys(v).sort().map((k) => {
+          try { return [k, stable(v[k], seen, depth + 1)]; } catch { return [k, ['err']]; }
+        })];
+    } catch {
+      out = ['err'];
+    }
     seen.delete(v);
     return out;
   }
   return ['s', String(v)];
 };
 
-export function gateBypassSignature(c, calc, kind = 'quote') {
+// 라운드763: 사유·기록 시각도 서명에 묶는다 — 저장본에서 사유를 바꾸거나
+// 시각을 새로 고쳐 90일 만료를 늘리는 조작으로 옛 우회를 살릴 수 없다.
+export function gateBypassSignature(c, calc, kind = 'quote', extra = {}) {
   const sup = getSupplier();
   const items = Array.isArray(calc?.items) ? calc.items : [];
   return JSON.stringify([
-    'bypass-v3',
+    'bypass-v4',
+    stable(extra?.reason ?? ''),
+    stable(extra?.at ?? ''),
     normalizeKind(kind),
     c?.finalQuote === true ? 'final' : 'prelim',
     Number(calc?.clientPrice) || 0,
@@ -120,18 +135,47 @@ export function gateBypassSignature(c, calc, kind = 'quote') {
     stable(c?.scaleHint ?? ''), stable(c?.spaceType ?? ''),
     stable(c?.placeText ?? ''), stable(c?.source ?? ''),
     c?.smsStrength === false ? 'no-strength' : 'strength',
+    // 라운드763: OCR 원문(숨고 판정)·폐기물 차량·입금 기록·단가 스냅샷·
+    // 보관 여부·증거 사진·공정 게이트·실측·AI 분석이 바뀌어도 옛 사유가
+    // 그대로 붙던 미바인딩 칸을 마저 묶는다. updatedAt 같은 저장 시각은
+    // 자동 저장만으로 우회가 죽지 않게 일부러 묶지 않는다.
+    stable(c?.ocrRaw ?? ''), stable(c?.wasteVehicle ?? ''),
+    stable(c?.paidAmount ?? null), stable(c?.paymentsLog || []),
+    stable(c?.unitPriceSnapshot || {}), c?.archived === true ? 'archived' : 'active',
+    stable(c?.evidence || {}), stable(c?.gates || {}),
+    stable(c?.actuals || {}), stable(c?.aiAnalysis ?? null),
+    stable(c?.expertAudit ?? null), stable(c?.surveyPlan ?? null),
+    stable(c?.preview ?? null), stable(c?.titleAuto ?? null),
+    // 라운드763: 계산 요약문·자재 사양·차량 대수·공고 여부·줄 경고·시세
+    // 밴드·입금/잔금·공사일수·양중·인원 계획·원가 합계가 바뀌면 문서
+    // 내용이 달라지는데 서명은 그대로였다.
+    stable(calc?.clientSummary ?? ''), stable(calc?.targetSummary ?? ''),
+    stable(calc?.materialSet ?? null), stable(calc?.wasteTrucks ?? null),
+    calc?.isBid === true ? 'bid' : 'not-bid',
+    stable(calc?.lineEditSevereWarnings || []), stable(calc?.lineEditWarnings || []),
+    stable(calc?.marketBand ?? null), stable(calc?.sanity ?? null),
+    stable(calc?.paid ?? null), stable(calc?.remaining ?? null),
+    stable(calc?.workDays ?? null), stable(calc?.calendarDays ?? null),
+    stable(calc?.lifting ?? null), stable(calc?.crewPlan ?? null),
+    stable(calc?.bidPriceMan ?? null), stable(calc?.totalDirectCost ?? null),
+    stable(calc?.safeFloor ?? null), stable(calc?.appClientPrice ?? null),
+    stable(calc?.baseClientPrice ?? null), stable(calc?.adjustmentTotal ?? null),
+    stable(calc?.agreedExtraDelta ?? null),
     stable(Number(calc?.finalPrice) || 0), stable(Number(calc?.vatAmount) || 0),
     stable(calc?.payments || {}), stable(calc?.plan || {}),
     stable({ name: sup.name, owner: sup.owner, bizNo: sup.bizNo, phone: sup.phone, account: sup.account, address: sup.address }),
     stable(items.map((i) => [i?.id ?? '', i?.key ?? '', i?.amount ?? null, i?.engineAmount ?? null,
       i?.excluded === true, i?.conditional === true, i?.category ?? '', i?.axis ?? '', i?.name ?? '',
       i?.detail ?? '', i?.clientName ?? '', i?.isExtraLine === true, i?.agreed === true,
-      i?.clientDelta ?? null])),
+      i?.clientDelta ?? null,
+      // 라운드763: 줄 수량·단위·단가·사유·편집 여부가 바뀌어도 서명이 같았다.
+      i?.qty ?? null, i?.unit ?? '', i?.unitPrice ?? null, i?.reason ?? '',
+      i?.edited === true, i?.isAdjust === true])),
   ]);
 }
 
 export function makeGateBypass(c, calc, reason, at = new Date().toISOString(), kind = 'quote') {
-  return { reason, at, kind: normalizeKind(kind), signature: gateBypassSignature(c, calc, kind) };
+  return { reason, at, kind: normalizeKind(kind), signature: gateBypassSignature(c, calc, kind, { reason, at }) };
 }
 
 // 서명 없는 옛 우회는 무효다 — 다시 눌러 지금 금액 기준으로 남겨야 한다.
@@ -143,5 +187,5 @@ export function gateBypassValid(c, calc, kind = 'quote') {
   // 라운드753: 90일 넘은 우회는 그때 상태에 대한 기록이라 다시 남겨야 한다
   // (견적 유효기간 14일보다 넉넉히 잡는다).
   if (!Number.isFinite(at) || at > Date.now() + 24 * 3600e3 || at < Date.now() - 90 * 24 * 3600e3) return false;
-  return b.signature === gateBypassSignature(c, calc, kind);
+  return b.signature === gateBypassSignature(c, calc, kind, { reason: b.reason, at: b.at });
 }

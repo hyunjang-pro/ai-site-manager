@@ -24,9 +24,55 @@ const clamp = (v, min, max, fallback) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 const manwon = (v, max) => clamp(storedManwonOf(v), 0, max, 0); // 라운드742 원 단위 문자열 금액
-const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : ''); // 라운드742 불리언·배열·객체가 'true'·'[object Object]'로 남지 않게
+const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? [...String(v).normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()].slice(0, max).join('') : ''); // 라운드742 불리언·배열·객체가 'true'·'[object Object]'로 남지 않게
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
+// 라운드762: NFD·전각·제로폭 표기 id/종류가 같은 기록을 갈랐다.
+const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const canonStr = (v) => (typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : v);
+const canonRowInput = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, canonStr(v)]));
+const updatedAtOf = (v) => {
+  if (typeof v === 'string' && v) return v;
+  if (v instanceof Date && Number.isFinite(v.getTime())) return v.toISOString();
+  if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= 1e9) {
+    return new Date(Math.abs(v) >= 1e12 ? v : v * 1000).toISOString();
+  }
+  return '';
+};
+
+const canonDateOf = (v) => {
+  // 라운드762: Date·epoch·한국어 날짜·시간대 datetime이 날짜 칸에서 사라지거나 하루 밀렸다.
+  const kstDate = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? kstDate(v.getTime()) : '';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return canonDateOf(String(v));
+    if (Math.abs(v) >= 1e12) return kstDate(v);
+    if (Math.abs(v) >= 1e9) return kstDate(v * 1000);
+    return '';
+  }
+  if (typeof v !== 'string') return normalizeISODate(v);
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return kstDate(Number(s) * 1000);
+  if (/^\d{13}$/.test(s)) return kstDate(Number(s));
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? kstDate(t) : '';
+  }
+  return normalizeISODate(s);
+};
 // 라운드742: 기록 상한이 목록마다 100/200/300으로 갈리고, 상한을 넘으면
 // 뒤 기록(방금 적은 것 포함)이 무음으로 잘렸다. 상한을 300으로 맞추고,
 // 넘으면 날짜가 오래된 것부터 버리되 잘린 건수를 truncatedCount로 남긴다
@@ -39,8 +85,7 @@ function normalizeList(list, mapFn, sortKey = 'date') {
   const rows = Array.isArray(list) ? list
     : (list && typeof list === 'object'
       ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
-        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim()
-          : (typeof v.id === 'number' && Number.isFinite(v.id) ? String(v.id) : k.trim()) } : v))
+        ? { ...v, id: canonId(v.id) || canonId(k) } : v))
       : []);
   const byId = new Map();
   const out = [];
@@ -50,13 +95,15 @@ function normalizeList(list, mapFn, sortKey = 'date') {
     FLAG_FIELDS.forEach((f) => delete rest[f]);
     return JSON.stringify(rest);
   };
-  for (const x of rows) {
-    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+  for (const rawX of rows) {
+    if (!rawX || typeof rawX !== 'object' || Array.isArray(rawX)) continue;
+    const x = canonRowInput(rawX);
     const row = mapFn(x);
     if (!row) continue;
     // 라운드742: 수정 시각이 정규화에서 떨어지면 삭제 뒤 재기록 판정이 무너진다.
-    if (typeof x.updatedAt === 'string' && x.updatedAt && !row.updatedAt) row.updatedAt = x.updatedAt;
-    if (typeof row.id === 'number') row.id = String(row.id);
+    // 라운드762: epoch·Date 수정 시각도 ISO로 남긴다.
+    if (updatedAtOf(rawX.updatedAt) && !row.updatedAt) row.updatedAt = updatedAtOf(rawX.updatedAt);
+    row.id = canonId(row.id);
     const hasExplicitId = (typeof x.id === 'string' && x.id.trim() !== '')
       || (typeof x.id === 'number' && Number.isFinite(x.id));
     const prev = byId.get(row.id);
@@ -101,9 +148,9 @@ export function normalizeCompetitorQuotes(list) {
     const company = text(x.company, 60);
     const amountMan = manwon(x.amountMan, 100000);
     if (!company && !amountMan) return null;
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     return {
-      id: text(x.id, 120) || `cq-${date}-${company}-${amountMan}`,
+      id: text(x.id, 300) || `cq-${date}-${company}-${amountMan}`,
       date, company: company || '다른 업체', amountMan,
       scopeMemo: text(x.scopeMemo, 200),
       memo: text(x.memo, 200),
@@ -113,11 +160,11 @@ export function normalizeCompetitorQuotes(list) {
 export function addCompetitorQuote(list, { date, company, amountMan, scopeMemo, memo } = {}) {
   if (!text(company) && !(Number(amountMan) > 0)) return normalizeCompetitorQuotes(list);
   return normalizeCompetitorQuotes([...(Array.isArray(list) ? list : normalizeCompetitorQuotes(list)), {
-    id: newId('cq'), date: normalizeISODate(date), company, amountMan, scopeMemo, memo,
+    id: newId('cq'), date: canonDateOf(date), company, amountMan, scopeMemo, memo,
   }]);
 }
 export function removeCompetitorQuote(list, id) {
-  return normalizeCompetitorQuotes(list).filter((x) => x.id !== id);
+  return normalizeCompetitorQuotes(list).filter((x) => x.id !== canonId(id));
 }
 export function competitorSummary(list, ourMan = 0) {
   const rows = normalizeCompetitorQuotes(list).filter((x) => x.amountMan > 0);
@@ -137,16 +184,16 @@ export function competitorSummary(list, ourMan = 0) {
 export const VISIT_KINDS = ['답사', '상담', '현장 확인', '기타'];
 export function normalizeVisitLog(list) {
   return normalizeList(list, (x) => {
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     if (!date && !text(x.memo)) return null;
     const kind = VISIT_KINDS.includes(x.kind) ? x.kind : '답사';
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time || '')) ? x.time : '';
     return {
-      id: text(x.id, 120) || `vs-${date}-${kind}-${time}`,
+      id: text(x.id, 300) || `vs-${date}-${kind}-${time}`,
       date, time, kind,
       memo: text(x.memo, 200),
       done: x.done === true,
-      doneDate: normalizeISODate(x.doneDate),
+      doneDate: canonDateOf(x.doneDate),
     };
   });
 }
@@ -158,14 +205,14 @@ export function addVisitEntry(list, { date, time, kind, memo } = {}) {
 }
 export function toggleVisitDone(list, id, today = '') {
   return normalizeVisitLog(list).map((x) =>
-    x.id === id ? { ...x, done: !x.done, doneDate: !x.done ? normalizeISODate(today) : '' } : x);
+    x.id === canonId(id) ? { ...x, done: !x.done, doneDate: !x.done ? canonDateOf(today) : '' } : x);
 }
 export function removeVisitEntry(list, id) {
-  return normalizeVisitLog(list).filter((x) => x.id !== id);
+  return normalizeVisitLog(list).filter((x) => x.id !== canonId(id));
 }
 export function visitSummary(list, today = '') {
   const rows = normalizeVisitLog(list);
-  const t = normalizeISODate(today);
+  const t = canonDateOf(today);
   const open = rows.filter((x) => !x.done && x.date);
   const upcoming = t ? open.filter((x) => x.date >= t).sort((a, b) => a.date.localeCompare(b.date)) : open;
   return {
@@ -186,14 +233,14 @@ export function normalizeStockLog(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item);
     if (!item) return null;
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     return {
-      id: text(x.id, 120) || `st-${date}-${item}`,
+      id: text(x.id, 300) || `st-${date}-${item}`,
       date, item,
       qty: text(x.qty, 40),
       place: STOCK_PLACES.includes(x.place) ? x.place : '창고',
       used: x.used === true,
-      usedDate: normalizeISODate(x.usedDate),
+      usedDate: canonDateOf(x.usedDate),
       memo: text(x.memo),
     };
   });
@@ -201,15 +248,15 @@ export function normalizeStockLog(list) {
 export function addStockEntry(list, { date, item, qty, place, memo } = {}) {
   if (!text(item)) return normalizeStockLog(list);
   return normalizeStockLog([...(Array.isArray(list) ? list : normalizeStockLog(list)), {
-    id: newId('st'), date: normalizeISODate(date), item, qty, place, memo, used: false, usedDate: '',
+    id: newId('st'), date: canonDateOf(date), item, qty, place, memo, used: false, usedDate: '',
   }]);
 }
 export function toggleStockUsed(list, id, today = '') {
   return normalizeStockLog(list).map((x) =>
-    x.id === id ? { ...x, used: !x.used, usedDate: !x.used ? normalizeISODate(today) : '' } : x);
+    x.id === canonId(id) ? { ...x, used: !x.used, usedDate: !x.used ? canonDateOf(today) : '' } : x);
 }
 export function removeStockEntry(list, id) {
-  return normalizeStockLog(list).filter((x) => x.id !== id);
+  return normalizeStockLog(list).filter((x) => x.id !== canonId(id));
 }
 export function stockSummary(list) {
   const rows = normalizeStockLog(list);
@@ -226,12 +273,12 @@ export function stockSummary(list) {
 export const VEHICLE_KINDS = ['주유', '통행료', '수리·점검', '기타'];
 export function normalizeVehicleLog(list) {
   return normalizeList(list, (x) => {
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     const amountMan = manwon(x.amountMan, 10000);
     if (!date && !amountMan && !text(x.memo)) return null;
     const kind = VEHICLE_KINDS.includes(x.kind) ? x.kind : '주유';
     return {
-      id: text(x.id, 120) || `vh-${date}-${kind}-${amountMan}`,
+      id: text(x.id, 300) || `vh-${date}-${kind}-${amountMan}`,
       date, kind, amountMan,
       vehicle: text(x.vehicle, 40),
       memo: text(x.memo),
@@ -240,11 +287,11 @@ export function normalizeVehicleLog(list) {
 }
 export function addVehicleEntry(list, { date, kind, amountMan, vehicle, memo } = {}) {
   return normalizeVehicleLog([...(Array.isArray(list) ? list : normalizeVehicleLog(list)), {
-    id: newId('vh'), date: normalizeISODate(date), kind, amountMan, vehicle, memo,
+    id: newId('vh'), date: canonDateOf(date), kind, amountMan, vehicle, memo,
   }]);
 }
 export function removeVehicleEntry(list, id) {
-  return normalizeVehicleLog(list).filter((x) => x.id !== id);
+  return normalizeVehicleLog(list).filter((x) => x.id !== canonId(id));
 }
 export function vehicleSummary(list) {
   const rows = normalizeVehicleLog(list);

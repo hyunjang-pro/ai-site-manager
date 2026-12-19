@@ -15,7 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
-import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape } from './merge.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -332,6 +332,32 @@ const SEED_CASES = [
 // 배열은 '배열인지'만 보지 않고 원소까지 거른다 — extraLines:[null] 같은 깨진 백업이
 // 계산·판단 표시을 throw시켜 장부 전체가 흰 화면이 되던 경로를 여기서 끊는다.
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+// 라운드762: 표기 변형(NFD·제로폭) 키·범위값이 같은 항목을 갈랐다.
+const canonText = (v) => (typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : '');
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// 라운드762: 날짜 칸의 Date·epoch·한국어 날짜·시간대 datetime을 KST 날짜로 맞춘다.
+const canonDateOf = (v) => {
+  const kstDate = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? kstDate(v.getTime()) : '';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return canonDateOf(String(v));
+    const ts = tombTs(v);
+    return ts === null ? '' : kstDate(ts);
+  }
+  if (typeof v !== 'string') return normalizeISODate(v);
+  const t = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(t) || /^\d{13}$/.test(t)) return kstDate(tombTs(t));
+  const ymd = t.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = t.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(t)) {
+    const ts = Date.parse(t);
+    return Number.isFinite(ts) ? kstDate(ts) : '';
+  }
+  return normalizeISODate(t);
+};
 // 라운드732: 불리언·배열 숫자가 Number()로 읽혀(true→1, [24]→24) 없는
 // 규모·수량·금액이 생겼다 — 숫자·숫자 문자열만 숫자로 받는다.
 const plainNum = (v) => {
@@ -352,27 +378,35 @@ const clampNum = (v, min, max, fallback) => {
 // 라운드732: 깊은 중첩·순환 참조 저장본에서 정화가 RangeError로 죽었다.
 // 깊이 상한 너머는 생략 표시로 접고 순환은 끊어 복제한다.
 const safeClone = (value, depth = 0, path = new Set()) => {
+  // 라운드762: BigInt·Date·함수 값이 저장 JSON을 throw시키거나 {}로 사라졌고,
+  // NFD 문자열이 같은 글과 갈라졌으며 __proto__ 키가 가짜 금액을 만들었다.
+  if (typeof value === 'string') return value.normalize('NFC');
+  if (typeof value === 'bigint') return String(value);
+  if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
   if (!value || typeof value !== 'object') return value;
   if (depth > 60) return '[깊은 중첩 생략]';
   if (path.has(value)) return null;
   path.add(value);
   const out = Array.isArray(value)
     ? value.map((v) => safeClone(v, depth + 1, path))
-    : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, safeClone(v, depth + 1, path)]));
+    : Object.fromEntries(Object.entries(value)
+      .filter(([k]) => !DANGEROUS_KEYS.has(k))
+      .map(([k, v]) => [k.normalize('NFC'), safeClone(v, depth + 1, path)]));
   path.delete(value);
   return out;
 };
 // 라운드732: 범위 목록 객체맵({wallpaper:true})·객체 원소({id:'wallpaper'}) 복구
 const scopeListOf = (v) => {
   if (Array.isArray(v)) {
-    return [...new Set(v.map((x) => (typeof x === 'string' ? x.trim()
+    return [...new Set(v.map((x) => (typeof x === 'string' ? canonText(x)
       : (isObj(x) && x.on !== false && x.done !== false
-        ? (typeof x.id === 'string' ? x.id.trim() : (typeof x.name === 'string' ? x.name.trim() : '')) : ''))).filter(Boolean))];
+        ? (canonId(x.id) || canonText(x.name)) : ''))).filter(Boolean))];
   }
   if (isObj(v)) {
     return [...new Set(Object.entries(v).flatMap(([k, x]) => {
-      if (typeof x === 'string' && x.trim()) return [x.trim()];
-      if (x === true || (isObj(x) && x.on !== false && x.done !== false)) return [k.trim()];
+      if (typeof x === 'string' && canonText(x)) return [canonText(x)];
+      if (x === true || (isObj(x) && x.on !== false && x.done !== false)) return [canonText(k)];
       return [];
     }).filter(Boolean))];
   }
@@ -383,36 +417,42 @@ const checksMapOf = (v) => {
   if (Array.isArray(v)) {
     const out = {};
     for (const x of v) {
-      if (typeof x === 'string' && x.trim()) out[x.trim()] = { done: true, date: '' };
+      if (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))) out[canonText(x)] = { done: true, date: '' };
       else if (isObj(x)) {
-        const id = typeof x.id === 'string' ? x.id.trim() : '';
-        if (id) { if (x.done !== false) out[id] = { done: true, date: typeof x.date === 'string' ? x.date : '' }; }
+        const id = canonId(x.id);
+        if (id && !DANGEROUS_KEYS.has(id)) { if (x.done !== false) out[id] = { done: true, date: typeof x.date === 'string' ? x.date : '' }; }
         else Object.entries(x).forEach(([k, val]) => {
-          if (val === true) out[k] = { done: true, date: '' };
-          else if (isObj(val) && val.done === true) out[k] = { done: true, date: val.date || '' };
+          const key = canonText(k);
+          if (!key || DANGEROUS_KEYS.has(key)) return;
+          if (val === true) out[key] = { done: true, date: '' };
+          else if (isObj(val) && val.done === true) out[key] = { done: true, date: val.date || '' };
         });
       }
     }
     return out;
   }
-  return isObj(v) ? v : {};
+  return isObj(v) ? Object.fromEntries(Object.entries(v)
+    .filter(([k]) => !DANGEROUS_KEYS.has(canonText(k)))
+    .map(([k, val]) => [canonText(k), val])) : {};
 };
 // 라운드732: 게이트 배열형(['deposit']·[{id:'deposit'}]·[{lift:['notice']}])을 맵으로
 const gatesMapOf = (v) => {
   if (Array.isArray(v)) {
     const out = {};
     for (const x of v) {
-      if (typeof x === 'string' && x.trim()) out[x.trim()] = true;
+      if (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))) out[canonText(x)] = true;
       else if (isObj(x)) {
-        const id = typeof x.id === 'string' ? x.id.trim() : '';
-        if (id) out[id] = x.done !== false && x.value !== false;
-        else Object.entries(x).forEach(([k, val]) => { out[k] = val; });
+        const id = canonId(x.id);
+        if (id && !DANGEROUS_KEYS.has(id)) out[id] = x.done !== false && x.value !== false;
+        else Object.entries(x).forEach(([k, val]) => { const key = canonText(k); if (key && !DANGEROUS_KEYS.has(key)) out[key] = val; });
       }
     }
     return gatesMapOf(out);
   }
   if (!isObj(v)) return {};
-  const out = { ...v };
+  const out = Object.fromEntries(Object.entries(v)
+    .filter(([k]) => !DANGEROUS_KEYS.has(canonText(k)))
+    .map(([k, val]) => [canonText(k), val]));
   if (out.lift !== undefined) {
     const lift = gatesMapOf(out.lift);
     out.lift = Object.fromEntries(Object.entries(lift).map(([k, val]) => [k, val === true || val?.done === true]));
@@ -436,6 +476,10 @@ const manwonOf = (v) => storedManwonOf(v);
 // 라운드732: 같은 id·다른 내용은 병합 합집합에서 한 건이 사라졌다 — 뒤 건에
 // 결정적 접미사를 붙여 둘 다 남긴다. 깊은 중첩에서도 죽지 않게 깊이를 접는다.
 const stableKey = (v, depth = 0, path = new Set()) => {
+  if (typeof v === 'string') return JSON.stringify(v.normalize('NFC'));
+  if (typeof v === 'bigint') return JSON.stringify(`#bigint:${v}`);
+  if (typeof v === 'number' && !Number.isFinite(v)) return JSON.stringify(`#${v}`);
+  if (v instanceof Date) return JSON.stringify(Number.isNaN(v.getTime()) ? '#date:invalid' : v.toISOString());
   if (v && typeof v === 'object') {
     if (depth > 60) return '"#deep"';
     if (path.has(v)) return '"#cycle"';
@@ -454,8 +498,7 @@ const dedupeIdenticalById = (rows) => {
   const takenIds = new Set();
   const out = [];
   for (const x of rows) {
-    const id = typeof x?.id === 'string' ? x.id.trim()
-      : (typeof x?.id === 'number' && Number.isFinite(x.id) ? String(x.id) : '');
+    const id = canonId(x?.id);
     if (!id) { out.push(x); continue; }
     const key = `${id}|${stableKey({ ...x, id })}`;
     if (seen.has(key)) continue;
@@ -496,14 +539,14 @@ export function sanitizeStoredCase(c, rates) {
   ['surveyAmounts', 'lineEdits'].forEach((k) => {
     if (Array.isArray(merged[k])) {
       merged[k] = Object.fromEntries(merged[k].filter(isObj)
-        .map((x) => [typeof x.id === 'string' ? x.id.trim() : '', x]).filter(([id]) => id));
+        .map((x) => [canonId(x.id), x]).filter(([id]) => id && !DANGEROUS_KEYS.has(id)));
     }
   });
   ['survey', 'evidence'].forEach((k) => {
     if (Array.isArray(merged[k])) {
-      merged[k] = Object.fromEntries(merged[k].flatMap((x) => (typeof x === 'string' && x.trim()
-        ? [[x.trim(), true]]
-        : (isObj(x) && typeof x.id === 'string' ? [[x.id.trim(), x.value !== false && x.done !== false]] : []))));
+      merged[k] = Object.fromEntries(merged[k].flatMap((x) => (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))
+        ? [[canonText(x), true]]
+        : (isObj(x) && canonId(x.id) && !DANGEROUS_KEYS.has(canonId(x.id)) ? [[canonId(x.id), x.value !== false && x.done !== false]] : []))));
     }
   });
   ['waste', 'asbestos', 'lifting', 'design', 'customPlan', 'tileWork', 'plaster', 'dispatch', 'gates', 'subsidyApplicant', 'negotiation', 'paymentPlan', 'demolition', 'lineEdits', 'actuals', 'scheduleEdit'].forEach((k) => {
@@ -519,12 +562,12 @@ export function sanitizeStoredCase(c, rates) {
     // 병합 때 같은 기록이 둘로 갈라져 돈이 이중합산된다.
     const raw = Array.isArray(merged[k]) ? merged[k]
       : (isObj(merged[k]) ? Object.entries(merged[k]).map(([key, v]) => (isObj(v)
-        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : key.trim() } : v)) : []);
+        ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : []);
     merged[k] = raw.filter(isObj);
   });
   if (isObj(merged.paymentsLog)) {
     merged.paymentsLog = Object.entries(merged.paymentsLog).map(([key, v]) => (isObj(v)
-      ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : key.trim() } : v));
+      ? { ...v, id: canonId(v.id) || canonId(key) } : v));
   }
   // 문자열 배열 — 라운드732: 객체맵({wallpaper:true})으로 오면 통째로 사라졌다.
   ['subScopes', 'excludedScopes', 'excludedWorks', 'excludedItems'].forEach((k) => {
@@ -534,9 +577,11 @@ export function sanitizeStoredCase(c, rates) {
   merged.extraWorks = isObj(merged.extraWorks)
     && Object.values(merged.extraWorks).every((x) => typeof x === 'boolean' || typeof x === 'string')
     ? scopeListOf(merged.extraWorks)
-    : [...new Set((Array.isArray(merged.extraWorks) ? merged.extraWorks
-      : (isObj(merged.extraWorks) ? Object.entries(merged.extraWorks).map(([key, v]) => (isObj(v) ? { ...v, id: v.id || key } : v)) : []))
-      .filter((x) => typeof x === 'string' || isObj(x)))];
+    : [...new Map((Array.isArray(merged.extraWorks) ? merged.extraWorks
+      : (isObj(merged.extraWorks) ? Object.entries(merged.extraWorks).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : []))
+      .filter((x) => typeof x === 'string' || isObj(x))
+      .map((x) => [typeof x === 'string' ? `s:${canonText(x)}` : `o:${canonId(x.id) || canonText(x.label || x.name)}|${x.amount || ''}`,
+        typeof x === 'string' ? canonText(x) : x])).values()];
   // 중첩 객체가 깨진 경우까지 기본값으로 메운다 (gates.lift 등)
   merged.gates = { ...base.gates, ...merged.gates, lift: { ...base.gates.lift, ...(isObj(merged.gates.lift) ? merged.gates.lift : {}) },
     waterproof: { ...base.gates.waterproof, ...(isObj(merged.gates.waterproof) ? merged.gates.waterproof : {}),
@@ -544,19 +589,19 @@ export function sanitizeStoredCase(c, rates) {
   merged.dispatch = { ...base.dispatch, ...merged.dispatch };
   merged.design = { ...base.design, ...merged.design,
     details: (Array.isArray(merged.design.details) ? merged.design.details
-      : (isObj(merged.design.details) ? Object.entries(merged.design.details).map(([key, v]) => (isObj(v) ? { ...v, id: v.id || key } : v)) : [])).filter(isObj) };
+      : (isObj(merged.design.details) ? Object.entries(merged.design.details).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) } : v)) : [])).filter(isObj) };
   // 라운드732: 철거 항목이 객체맵({tile:{qty:5}})·문자열 목록으로 오면 사라졌다.
   const demoItemsRaw = Array.isArray(merged.demolition.items) ? merged.demolition.items
     : (isObj(merged.demolition.items)
-      ? Object.entries(merged.demolition.items).map(([key, v]) => (isObj(v) ? { ...v, id: v.id || key }
-        : (typeof v === 'number' ? { id: key, qty: v } : (v === true ? { id: key } : v))))
+      ? Object.entries(merged.demolition.items).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) }
+        : (typeof v === 'number' ? { id: canonId(key), qty: v } : (v === true ? { id: canonId(key) } : v))))
       : []);
   merged.demolition = { ...base.demolition, ...merged.demolition,
-    items: demoItemsRaw.map((x) => (typeof x === 'string' && x.trim() ? { id: x.trim() } : x)).filter(isObj) };
+    items: demoItemsRaw.map((x) => (typeof x === 'string' && canonText(x) ? { id: canonId(x) } : (isObj(x) && x.id ? { ...x, id: canonId(x.id) } : x))).filter(isObj) };
   const wasteScopesRaw = Array.isArray(merged.waste.scopes)
-    ? Object.fromEntries(merged.waste.scopes.flatMap((x) => (typeof x === 'string' && x.trim()
-      ? [[x.trim(), { on: true, area: '' }]]
-      : (isObj(x) && typeof x.id === 'string' ? [[x.id.trim(), { on: x.on !== false, area: x.area ?? '' }]] : []))))
+    ? Object.fromEntries(merged.waste.scopes.flatMap((x) => (typeof x === 'string' && canonText(x) && !DANGEROUS_KEYS.has(canonText(x))
+      ? [[canonText(x), { on: true, area: '' }]]
+      : (isObj(x) && canonId(x.id) && !DANGEROUS_KEYS.has(canonId(x.id)) ? [[canonId(x.id), { on: x.on !== false, area: x.area ?? '' }]] : []))))
     : merged.waste.scopes;
   merged.waste = { ...base.waste, ...merged.waste, scopes: isObj(wasteScopesRaw) ? wasteScopesRaw : base.waste.scopes };
   merged.bathroom = { ...base.bathroom, ...merged.bathroom };
@@ -727,9 +772,9 @@ export function sanitizeStoredCase(c, rates) {
     if (before > after) truncated.push({ list, dropped: before - after });
   };
   noteTruncation('extraLines', merged.extraLines.length, Math.min(merged.extraLines.length, 200));
-  merged.extraLines = merged.extraLines.slice(0, 200).map((x) => ({
+  merged.extraLines = merged.extraLines.slice(-200).map((x) => ({ // 라운드762 뒤에 붙은 다른 폰 합의줄이 먼저 잘렸다
     ...x,
-    ...(typeof x.id === 'string' ? { id: x.id.trim() } : {}),
+    ...(canonId(x.id) ? { id: canonId(x.id) } : {}),
     // 라운드621·622: 추가작업 수량형·노무형 칸이 '2개·10만원·2명·3일·22만원'
     // 문자열이면 pricing이 NaN으로 읽어 합의 추가금이 0원이 됐다.
     ...(x.qty !== undefined ? { qty: clampNum(unitNum(x.qty, '개|대|칸|㎡|m2|평|m|회|박스'), 0, 10000, 0) } : {}),
@@ -765,7 +810,7 @@ export function sanitizeStoredCase(c, rates) {
   }
   merged.changeLogs = merged.changeLogs.map((l) => ({
     ...l,
-    ...(typeof l.id === 'string' ? { id: l.id.trim() } : {}),
+    ...(canonId(l.id) ? { id: canonId(l.id) } : {}),
     // 부호는 type이 정한다 — amount에 음수가 들어오면 절댓값으로 읽고, 크기는 10억(10만만원)까지만
     type: l.type === 'decrease' ? 'decrease' : 'increase',
     amount: clampMan(Math.abs(manwonOf(l.amount) || 0), 0, 100000, 0),
@@ -783,10 +828,11 @@ export function sanitizeStoredCase(c, rates) {
   merged.quoteVersions = merged.quoteVersions.slice(-200).map((v) => {
     // 라운드732: 줄(lines)이 객체맵으로 오면 줄이 통째로 사라졌다.
     const rawLines = Array.isArray(v.lines) ? v.lines
-      : (isObj(v.lines) ? Object.entries(v.lines).map(([key, l]) => (isObj(l) ? { ...l, id: l.id || key } : l)) : []);
+      : (isObj(v.lines) ? Object.entries(v.lines).map(([key, l]) => (isObj(l) ? { ...l, id: canonId(l.id) || canonId(key) } : l)) : []);
     noteTruncation('quoteVersions.lines', rawLines.filter(isObj).length, Math.min(rawLines.filter(isObj).length, 300));
     return {
       ...v,
+      ...(canonId(v.id) ? { id: canonId(v.id) } : {}),
       // 라운드593: 보낸 견적판 금액이 문자열이면 0으로 지워져 비교 기준이 사라졌다.
       clientPrice: clampMan(v.clientPrice, 0, 1000000, 0),
       finalPrice: clampMan(v.finalPrice, 0, 1000000, 0),
@@ -864,10 +910,10 @@ export function sanitizeStoredCase(c, rates) {
   if (typeof merged.demolition.expectedDays === 'string' && /^\s*\d+(?:\.\d+)?\s*일\s*$/.test(merged.demolition.expectedDays)) merged.demolition.expectedDays = parseFloat(merged.demolition.expectedDays);
   merged.demolition.expectedDays = merged.demolition.expectedDays === '' || merged.demolition.expectedDays == null
     ? '' : clampNum(merged.demolition.expectedDays, 0, 30, '');
-  if (typeof merged.id === 'string') merged.id = merged.id.trim(); // 라운드723 ' c1 '→'c1'
+  if (typeof merged.id === 'string') merged.id = canonId(merged.id); // 라운드723·762 공백·표기 변형 id 통일
   // 라운드732: 숫자 id는 문자열 id와 같은 현장이다 — 해시로 바꾸면 병합에서 갈라진다.
-  if (typeof clean.id === 'number' && Number.isFinite(clean.id)) merged.id = String(clean.id);
-  else if (typeof clean.id !== 'string' || !clean.id.trim()) { // base 기본 id(랜덤)를 쓰면 매번 달라진다
+  if (typeof clean.id === 'number' && Number.isFinite(clean.id)) merged.id = canonId(clean.id);
+  else if (!canonId(clean.id)) { // base 기본 id(랜덤)를 쓰면 매번 달라진다
     // 라운드691: id 없는·숫자 id 현장은 정화할 때마다 새 id가 생겨 병합 시
     // 같은 현장이 둘로 갈라지고 입금이 이중합산됐다. 내용 해시로 고정한다.
     // 라운드723: 제목·위치가 같은 다른 손님 현장이 한 id로 뭉개져 입금이
@@ -880,7 +926,7 @@ export function sanitizeStoredCase(c, rates) {
   }
   if (!TRADES[merged.trade]) merged.trade = 'unclassified';
   if (!merged.title || typeof merged.title !== 'string') merged.title = '이름 없는 현장';
-  merged.title = merged.title.slice(0, 120); // 라운드307: 깨진 백업의 거대 제목이 목록을 밀어내지 않게
+  merged.title = [...merged.title].slice(0, 120).join(''); // 라운드307·762 거대 제목 상한, 이모지 절단 방지
   const validISODate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
   // 라운드612: 날짜가 '2026.12.20'·'2026/12/20' 표기면 지워져 일정·계약일이 사라졌다.
   const normDate = (v) => {
@@ -888,15 +934,15 @@ export function sanitizeStoredCase(c, rates) {
     return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : v;
   };
   // 라운드632: 만든 날·지급일·폐업일·방수 시작일도 점·슬래시 표기를 읽는다.
-  ['createdAt', 'updatedAt'].forEach((k) => { if (merged[k]) merged[k] = normalizeISODate(merged[k]) || merged[k]; });
-  if (merged.dispatch?.payDay) merged.dispatch.payDay = normalizeISODate(merged.dispatch.payDay) || merged.dispatch.payDay;
-  if (merged.subsidyApplicant?.closeDate) merged.subsidyApplicant.closeDate = normalizeISODate(merged.subsidyApplicant.closeDate) || merged.subsidyApplicant.closeDate;
-  if (merged.gates?.waterproof?.startedAt) merged.gates.waterproof.startedAt = normalizeISODate(merged.gates.waterproof.startedAt);
+  ['createdAt', 'updatedAt'].forEach((k) => { if (merged[k]) merged[k] = canonDateOf(merged[k]) || merged[k]; });
+  if (merged.dispatch?.payDay) merged.dispatch.payDay = canonDateOf(merged.dispatch.payDay) || merged.dispatch.payDay;
+  if (merged.subsidyApplicant?.closeDate) merged.subsidyApplicant.closeDate = canonDateOf(merged.subsidyApplicant.closeDate) || merged.subsidyApplicant.closeDate;
+  if (merged.gates?.waterproof?.startedAt) merged.gates.waterproof.startedAt = canonDateOf(merged.gates.waterproof.startedAt);
   ['startDate', 'contractDate', 'completedDate', 'quoteIssuedAt'].forEach((k) => {
-    if (merged[k]) merged[k] = normDate(merged[k]);
+    if (merged[k]) merged[k] = canonDateOf(merged[k]) || normDate(merged[k]);
     if (merged[k] && !validISODate(merged[k])) merged[k] = '';
   });
-  if (merged.dispatch?.date) merged.dispatch.date = normDate(merged.dispatch.date);
+  if (merged.dispatch?.date) merged.dispatch.date = canonDateOf(merged.dispatch.date) || normDate(merged.dispatch.date);
   if (merged.dispatch?.date && !validISODate(merged.dispatch.date)) merged.dispatch.date = '';
   // 라운드287: 깨진 출근·종료 시각이 저장본에 남아 인부 문자에 나가지 않게
   ['time', 'endTime'].forEach((k) => {
@@ -1038,16 +1084,14 @@ export function sanitizeStoredCase(c, rates) {
           count: isObj(id) ? (id.count ?? id.n) : undefined, keep: isObj(id) ? id.keep : undefined }))) : []);
     const tombMap = new Map();
     for (const x of tombRows) {
-      const rawAt = isObj(x) ? (x.at || x.deletedAt) : '';
-      const atText = typeof rawAt === 'string' ? rawAt.trim() : '';
-      const at = /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(atText) ? normalizeISODate(atText)
-        : (tombTs(atText) !== null ? atText : '');
+      const rawAt = isObj(x) ? (x.at ?? x.deletedAt) : '';
+      const at = normTombAt(rawAt); // 라운드762 epoch·한국어 날짜 삭제 시각 보존
       // 라운드752: count(지운 복사본 수)·keep(생존 예약)을 보존하고,
       // 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
       const row = typeof x === 'string'
-        ? { list: x.split(':')[0]?.trim(), id: x.split(':').slice(1).join(':').trim(), at: '', count: 1, keep: 0 }
-        : (isObj(x) ? { list: typeof (x.list || x.kind) === 'string' ? (x.list || x.kind).trim() : '',
-          id: typeof x.id === 'string' ? x.id.trim() : (typeof x.id === 'number' && Number.isFinite(x.id) ? String(x.id) : ''), at,
+        ? { list: canonId(x.split(':')[0]), id: canonId(x.split(':').slice(1).join(':')), at: '', count: 1, keep: 0 }
+        : (isObj(x) ? { list: canonId(x.list || x.kind),
+          id: canonId(x.id), at,
           count: tombCountOf(x.count ?? x.n), keep: tombKeepOf(x.keep) } : null);
       if (!row || !RECORD_LISTS.includes(row.list) || !row.id || row.count <= 0) continue;
       const k = `${row.list}:${row.id}`;
@@ -1073,6 +1117,29 @@ export function sanitizeStoredCase(c, rates) {
     const purged = purgeTombstoned(merged);
     if (purged !== merged) Object.assign(merged, purged);
   }
+  // 라운드762: 상한이 없던 목록(입금·변경·직접체크·인원계획·변경일지·
+  // 추가작업 문자열·사진·철거/디자인 항목)이 백업 하나로 저장 공간을 먹어
+  // 장부 전체 저장이 막혔다. 최신 기록을 남기고 절단을 표시한다.
+  const capAppendList = (rows, cap, listName) => {
+    if (!Array.isArray(rows) || rows.length <= cap) return rows;
+    truncated.push({ list: listName, dropped: rows.length - cap });
+    const dateOf = (x) => String(x?.date || x?.at || x?.sentAt || x?.expectedDate || x?.expiryDate || '');
+    const keepIdx = new Set(rows.map((x, i) => [x, i])
+      .sort((a, b) => dateOf(a[0]).localeCompare(dateOf(b[0])) || a[1] - b[1])
+      .slice(-cap).map(([, i]) => i));
+    return rows.filter((_, i) => keepIdx.has(i));
+  };
+  merged.paymentsLog = capAppendList(merged.paymentsLog, 1000, 'paymentsLog');
+  merged.changeLogs = capAppendList(merged.changeLogs, 300, 'changeLogs');
+  merged.customChecklist = capAppendList(merged.customChecklist, 300, 'customChecklist');
+  merged.crew = capAppendList(merged.crew, 300, 'crew');
+  merged.editJournal = capAppendList(merged.editJournal, 100, 'editJournal');
+  merged.extraWorks = capAppendList(merged.extraWorks, 300, 'extraWorks');
+  merged.photos = capAppendList(merged.photos, 300, 'photos');
+  if (merged.demolition) merged.demolition = { ...merged.demolition,
+    items: capAppendList(merged.demolition.items, 300, 'demolition.items') };
+  if (merged.design) merged.design = { ...merged.design,
+    details: capAppendList(merged.design.details, 300, 'design.details') };
   // 라운드742: 이전 절단 표시는 모양을 검증하고, 같은 절단이 병합·재정화로
   // 중복 누적되지 않게 접는다. 빈 표시는 지워 지문 충돌을 만들지 않는다.
   const prevTruncated = (Array.isArray(clean.truncatedRecords) ? clean.truncatedRecords : [])
@@ -1102,8 +1169,7 @@ export function dedupeCaseIds(cases) {
   const out = [];
   for (const raw of Array.isArray(cases) ? cases : []) {
     if (!raw || typeof raw !== 'object') { out.push(raw); continue; }
-    const id = typeof raw.id === 'string' ? raw.id.trim()
-      : (typeof raw.id === 'number' && Number.isFinite(raw.id) ? String(raw.id) : raw.id);
+    const id = canonId(raw.id) || raw.id;
     const c = raw.id === id ? raw : { ...raw, id };
     const { updatedAt, ...rest } = c;
     const meaningful = Object.keys(rest).some((k) => k !== 'id'
@@ -1134,7 +1200,7 @@ function parseStoredState(raw) {
     // 라운드732: 현장이 객체맵({c1:{...}})으로 저장된 본도 읽는다.
     const rawCases = Array.isArray(parsed?.cases) ? parsed.cases
       : (isObj(parsed?.cases)
-        ? Object.entries(parsed.cases).map(([key, v]) => (isObj(v) ? { ...v, id: v.id || key } : v))
+        ? Object.entries(parsed.cases).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) } : v))
         : null);
     if (!parsed || !rawCases) return null;
     const settings = { ...defaultState().settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
@@ -1150,19 +1216,18 @@ function parseStoredState(raw) {
         ? Object.entries(parsed.deletedCases).map(([key, v]) => ({ id: key, at: typeof v === 'string' ? v : v?.at }))
         : []);
     for (const x of rawDeleted) {
-      const id = typeof x === 'string' ? x.trim()
-        : (typeof x?.id === 'string' ? x.id.trim() : (typeof x?.id === 'number' ? String(x.id) : ''));
+      const id = canonId(typeof x === 'string' || typeof x === 'number' ? x : x?.id);
       if (!id) continue;
-      const at = typeof x?.at === 'string' ? normalizeISODate(x.at) : ''; // 라운드742 점 표기·없는 날짜 정리
+      const at = normTombAt(x?.at ?? x?.deletedAt); // 라운드742·762 점 표기·epoch·한국어 날짜 정리
       const prev = deletedById.get(id);
       if (!prev) deletedById.set(id, { id, at });
-      else if (at && at > prev.at) { deletedById.delete(id); deletedById.set(id, { id, at }); }
+      else if (at && (tombTs(at) ?? -Infinity) > (tombTs(prev.at) ?? -Infinity)) { deletedById.delete(id); deletedById.set(id, { id, at }); }
     }
     const deletedAll = [...deletedById.values()];
     const deletedCases = deletedAll.length <= 2000 ? deletedAll
       : deletedAll.filter((x) => new Set([...deletedAll]
         // 라운드742: 날짜 없는 삭제 표시는 먼저 버리지 않는다(되살아남 방지).
-        .sort((a, b) => String(a.at || '9999-12-31').localeCompare(String(b.at || '9999-12-31'))).slice(-2000)).has(x));
+        .sort((a, b) => (tombTs(a.at) ?? Infinity) - (tombTs(b.at) ?? Infinity)).slice(-2000)).has(x));
     // 라운드123: 현장을 전부 지운 빈 장부(cases:[])는 깨진 저장본이 아니다.
     // 예전엔 null로 떨어져 백업/예시 6건이 되살아났다. 원래 현장이 있었는데
     // 전부 깨져 걸러진 경우만 깨진 것으로 본다.
@@ -1211,11 +1276,12 @@ export const PHOTO_BUDGET_CHARS = 3_200_000;
 
 export function photoChars(state) {
   let total = 0;
-  (state?.cases || []).forEach((c) => {
-    (c.photos || []).forEach((p) => { total += String(p?.dataUrl || '').length; });
+  (Array.isArray(state?.cases) ? state.cases : []).forEach((c) => {
+    // 라운드762: photos가 객체맵이면 forEach가 throw해 저장이 막혔다.
+    (Array.isArray(c?.photos) ? c.photos : []).forEach((p) => { total += String(p?.dataUrl || '').length; });
     // 시공 후 미리보기 사진도 같은 저장 공간을 쓴다 (라운드66 P1-4)
-    total += String(c.preview?.before || '').length;
-    total += String(c.preview?.after || '').length;
+    total += String(c?.preview?.before || '').length;
+    total += String(c?.preview?.after || '').length;
   });
   return total;
 }
@@ -1226,41 +1292,43 @@ export function prunePhotosForStorage(state, budget = PHOTO_BUDGET_CHARS) {
   let over = total - budget;
   let stripped = 0;
   // 정산 끝난 현장 먼저, 그다음 오래된 순
-  const order = [...(state.cases || [])].sort((a, b) => {
+  const caseRows = Array.isArray(state.cases) ? state.cases : [];
+  const order = caseRows.map((c, idx) => ({ c, idx })).sort(({ c: a }, { c: b }) => {
     const closed = (x) => (x.stage === 'closed' || x.collection === 'settled' ? 0 : 1);
     return closed(a) - closed(b) || String(a.updatedAt || '').localeCompare(String(b.updatedAt || ''));
   });
   const stripIds = new Set();
   const stripPreview = new Set();
-  for (const c of order) {
+  // 라운드762: 같은 id 현장이 둘이면 id 키가 겹쳐 안 비워도 될 사진까지 비웠다.
+  for (const { c, idx } of order) {
     if (over <= 0) break;
-    (c.photos || []).forEach((p, i) => {
+    (Array.isArray(c?.photos) ? c.photos : []).forEach((p, i) => {
       if (over <= 0) return;
       const len = String(p?.dataUrl || '').length;
       if (!len) return;
-      stripIds.add(`${c.id}:${i}`);
+      stripIds.add(`${idx}:${String(c?.id ?? '')}:${i}`);
       over -= len;
       stripped += 1;
     });
     for (const key of ['after', 'before']) {
       if (over <= 0) break;
-      const len = String(c.preview?.[key] || '').length;
+      const len = String(c?.preview?.[key] || '').length;
       if (!len) continue;
-      stripPreview.add(`${c.id}:${key}`);
+      stripPreview.add(`${idx}:${String(c?.id ?? '')}:${key}`);
       over -= len;
       stripped += 1;
     }
   }
-  const cases = (state.cases || []).map((c) => ({
+  const cases = caseRows.map((c, idx) => ({
     ...c,
-    photos: (c.photos || []).map((p, i) => (stripIds.has(`${c.id}:${i}`)
+    photos: (Array.isArray(c?.photos) ? c.photos : []).map((p, i) => (stripIds.has(`${idx}:${String(c?.id ?? '')}:${i}`)
       ? { ...p, dataUrl: '', strippedForStorage: true }
       : p)),
-    preview: c.preview ? {
+    preview: c?.preview && typeof c.preview === 'object' ? {
       ...c.preview,
-      ...(stripPreview.has(`${c.id}:before`) ? { before: '', beforeStrippedForStorage: true } : {}),
-      ...(stripPreview.has(`${c.id}:after`) ? { after: '', afterStrippedForStorage: true } : {}),
-    } : c.preview,
+      ...(stripPreview.has(`${idx}:${String(c?.id ?? '')}:before`) ? { before: '', beforeStrippedForStorage: true } : {}),
+      ...(stripPreview.has(`${idx}:${String(c?.id ?? '')}:after`) ? { after: '', afterStrippedForStorage: true } : {}),
+    } : c?.preview,
   }));
   // 라운드146: 어떤 사진이 비워졌는지 키로 알려, 새 사진이 비워질 때 다시 안내한다.
   return { state: { ...state, cases }, stripped, strippedKeys: [...stripIds, ...stripPreview], total };

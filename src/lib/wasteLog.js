@@ -10,6 +10,52 @@ export const WASTE_VEHICLES = ['반차', '1톤', '2.5톤', '집게차', '기타'
 // 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
 const validISODate = (v) => normalizeISODate(v) !== '';
 
+// 라운드762: NFD·전각·제로폭 표기 id/종류가 같은 기록을 갈랐다.
+const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const canonStr = (v) => (typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : v);
+const canonRowInput = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, canonStr(v)]));
+const updatedAtOf = (v) => {
+  if (typeof v === 'string' && v) return v;
+  if (v instanceof Date && Number.isFinite(v.getTime())) return v.toISOString();
+  if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= 1e9) {
+    return new Date(Math.abs(v) >= 1e12 ? v : v * 1000).toISOString();
+  }
+  return '';
+};
+
+const canonDateOf = (v) => {
+  // 라운드762: Date·epoch·한국어 날짜·시간대 datetime이 날짜 칸에서 사라지거나 하루 밀렸다.
+  const kstDate = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? kstDate(v.getTime()) : '';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return canonDateOf(String(v));
+    if (Math.abs(v) >= 1e12) return kstDate(v);
+    if (Math.abs(v) >= 1e9) return kstDate(v * 1000);
+    return '';
+  }
+  if (typeof v !== 'string') return normalizeISODate(v);
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return kstDate(Number(s) * 1000);
+  if (/^\d{13}$/.test(s)) return kstDate(Number(s));
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? kstDate(t) : '';
+  }
+  return normalizeISODate(s);
+};
 // 라운드742: 상한 100에서 뒤 기록(방금 적은 것 포함)이 무음으로 잘렸다.
 // 상한 300 + 오래된 것부터 절단 + 잘린 건수(truncatedCount) 표시,
 // 객체맵 입력·id 없는 동일 기록 2건·같은 id 다른 내용을 지킨다.
@@ -17,12 +63,10 @@ const RECORD_CAP = 300;
 const rowsOf = (list) => (Array.isArray(list) ? list
   : (list && typeof list === 'object'
     ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
-      ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim()
-        : (typeof v.id === 'number' && Number.isFinite(v.id) ? String(v.id) : k.trim()) } : v))
+      ? { ...v, id: canonId(v.id) || canonId(k) } : v))
     : []));
-const textOf = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
-const explicitIdOf = (x) => (typeof x.id === 'string' && x.id.trim() ? x.id.trim().slice(0, 120)
-  : (typeof x.id === 'number' && Number.isFinite(x.id) ? String(x.id) : ''));
+const textOf = (v, max) => (typeof v === 'string' || typeof v === 'number' ? [...String(v).normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()].slice(0, max).join('') : '');
+const explicitIdOf = (x) => canonId(x.id);
 function finishRows(out) {
   let dropped = 0;
   let kept = out;
@@ -74,16 +118,16 @@ export function normalizeWasteLog(list) {
   const out = [];
   for (const x of rowsOf(list)) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
-    const date = normalizeISODate(x.date);
-    const vehicle = WASTE_VEHICLES.includes(x.vehicle) ? x.vehicle : '기타';
+    const date = canonDateOf(x.date);
+    const vehicle = WASTE_VEHICLES.includes(canonStr(x.vehicle)) ? canonStr(x.vehicle) : '기타';
     const trips = Math.round(clamp(x.trips, 1, 50, 1));
     const costMan = clamp(storedManwonOf(x.costMan), 0, 10000, 0); // 라운드742 원 단위 문자열
     const memo = textOf(x.memo, 120);
     if (!date && !costMan && !memo) continue;
     const explicit = explicitIdOf(x);
-    const row = { id: explicit || `wl-${date}-${vehicle}-${trips}-${costMan}`.slice(0, 120),
+    const row = { id: explicit || `wl-${date}-${vehicle}-${trips}-${costMan}`,
       date, vehicle, trips, costMan, memo,
-      ...(typeof x.updatedAt === 'string' && x.updatedAt ? { updatedAt: x.updatedAt } : {}) };
+      ...(updatedAtOf(x.updatedAt) ? { updatedAt: updatedAtOf(x.updatedAt) } : {}) };
     pushRow(byId, out, row, !!explicit);
   }
   return finishRows(out);
@@ -92,8 +136,8 @@ export function normalizeWasteLog(list) {
 export function addWasteEntry(list, { date, vehicle, trips, costMan, memo } = {}) {
   const entry = {
     id: `wl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    date: normalizeISODate(date),
-    vehicle: WASTE_VEHICLES.includes(vehicle) ? vehicle : '1톤',
+    date: canonDateOf(date),
+    vehicle: WASTE_VEHICLES.includes(canonStr(vehicle)) ? canonStr(vehicle) : '1톤',
     trips: Math.round(clamp(trips, 1, 50, 1)),
     costMan: clamp(storedManwonOf(costMan), 0, 10000, 0),
     memo: textOf(memo, 120),
@@ -102,7 +146,7 @@ export function addWasteEntry(list, { date, vehicle, trips, costMan, memo } = {}
 }
 
 export function removeWasteEntry(list, id) {
-  return normalizeWasteLog(list).filter((x) => x.id !== id);
+  return normalizeWasteLog(list).filter((x) => x.id !== canonId(id));
 }
 
 // 실제 반출 합계 — 견적 차량값과 비교할 때 쓴다. 실비를 안 적은 기록은

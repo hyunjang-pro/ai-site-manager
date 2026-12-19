@@ -19,10 +19,22 @@ const KIND_BY_MEMO = [
 ];
 
 export function kindOfMemo(memo) {
-  const m = String(memo || '');
+  const m = String(memo || '').normalize('NFC');
   for (const [re, kind] of KIND_BY_MEMO) if (re.test(m)) return kind;
   return 'etc';
 }
+// 라운드762: id 표기 변형(NFD·전각·제로폭)이 같은 입금을 둘로 갈랐다.
+const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const canonText = (v) => (typeof v === 'string' || typeof v === 'number'
+  ? String(v).normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : '');
 
 // 저장본·백업·병합으로 온 금액 문자열을 만원으로 읽는다 (라운드723).
 // 입력 칸 파서(parseManwonInput)는 '99999'에 확인을 요구하지만, 이미 저장된
@@ -75,7 +87,7 @@ export function normalizePaymentLog(log) {
   const rows = Array.isArray(log) ? log
     : (log && typeof log === 'object'
       ? Object.entries(log).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
-        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : k.trim() } : v))
+        ? { ...v, id: canonId(v.id) || canonId(k) } : v))
       : []);
   const out = [];
   const seenIds = new Set();
@@ -84,12 +96,25 @@ export function normalizePaymentLog(log) {
     const amount = finiteAmount(p.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
     // 라운드732: 숫자 id(123)와 문자열 id('123')가 갈라져 병합 때 이중합산됐다.
-    let id = typeof p.id === 'string' && p.id.trim() ? p.id.trim()
-      : (typeof p.id === 'number' && Number.isFinite(p.id) ? String(p.id) : `pay-${i}`);
+    let id = canonId(p.id) || `pay-${i}`;
     // 라운드667: 같은 id·금액·날짜·메모가 두 번 실린 백업은 같은 입금의
     // 복사본이라 한 번만 센다 (다른 내용이면 이름만 바꿔 둘 다 남긴다).
-    if (seenIds.has(id) && out.some((x) => x.id === id && x.amount === Math.round(Math.min(amount, 1e7) * 10) / 10
-      && x.date === normalizeISODate(p.date) && x.memo === (typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금'))) return;
+    // 라운드762: 복사본의 최신 수정 시각을 버리면 삭제 뒤 재기록이 죽었고,
+    // 단계(kind)만 다른 복사본이 조용히 사라졌다.
+    const memo = canonText(p.memo) || '입금';
+    const kind = ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(p.kind) ? p.kind : kindOfMemo(memo);
+    const amountRounded = Math.round(Math.min(amount, 1e7) * 10) / 10;
+    const dup = seenIds.has(id)
+      ? out.find((x) => x.id === id && x.amount === amountRounded
+        && x.date === paymentDateOf(p.date) && x.memo === memo && x.kind === kind)
+      : null;
+    if (dup) {
+      const nextTs = tombTs(p.updatedAt);
+      if (nextTs !== null && (tombTs(dup.updatedAt) === null || nextTs > tombTs(dup.updatedAt))) {
+        dup.updatedAt = new Date(nextTs).toISOString();
+      }
+      return;
+    }
     // 라운드752: 접미사를 다른 기록 모듈과 같은 발생 순서(-2,-3)로 맞춘다.
     // 옛 순번 접미사(p1-1) 삭제 표시는 아래에서 별칭으로 읽는다.
     if (seenIds.has(id)) {
@@ -98,16 +123,14 @@ export function normalizePaymentLog(log) {
       id = `${id}-${suffix}`;
     }
     seenIds.add(id);
-    const memo = typeof p.memo === 'string' && p.memo.trim() ? p.memo.trim() : '입금';
-    const kind = ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(p.kind) ? p.kind : kindOfMemo(memo);
     out.push({
       id,
-      date: normalizeISODate(p.date), // 라운드626 점·슬래시 입금일 소실 방지
-      amount: Math.round(Math.min(amount, 1e7) * 10) / 10,
+      date: paymentDateOf(p.date), // 라운드626 점·슬래시 입금일 소실 방지
+      amount: amountRounded,
       memo,
       kind,
       // 라운드732: 금액 정정·삭제 뒤 재기록 판정에 수정 시각이 필요하다.
-      ...(typeof p.updatedAt === 'string' && p.updatedAt ? { updatedAt: p.updatedAt } : {}),
+      ...(tombTs(p.updatedAt) !== null ? { updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : new Date(tombTs(p.updatedAt)).toISOString() } : {}),
     });
   });
   return out;
@@ -118,11 +141,46 @@ export function normalizePaymentLog(log) {
 // 되살아나 잔금을 덜 청구하던 경로 차단. 삭제 뒤 재기록(updatedAt가
 // 삭제 시각보다 늦음)은 살린다.
 const tombTs = (v) => {
+  // 라운드762: epoch·한국어 날짜·Date 객체 시각과 없는 날짜 datetime 처리.
+  if (v instanceof Date) { const t = v.getTime(); return Number.isFinite(t) ? t : null; }
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return tombTs(String(v));
+    if (Math.abs(v) >= 1e12) return v;
+    if (Math.abs(v) >= 1e9) return v * 1000;
+    return null;
+  }
   if (typeof v !== 'string' || !v.trim()) return null;
-  const s = v.trim();
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return Number(s) * 1000;
+  if (/^\d{13}$/.test(s)) return Number(s);
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) {
+    const d = normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+    return d ? Date.parse(`${d}T00:00:00+09:00`) : null;
+  }
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일(?:\s*(오전|오후)?\s*(\d{1,2})시(?:\s*(\d{1,2})분)?(?:\s*(\d{1,2})초)?)?$/);
+  if (kor) {
+    const d = normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+    if (!d) return null;
+    let h = Number(kor[5] || 0);
+    if (kor[4] === '오후' && h < 12) h += 12;
+    if (kor[4] === '오전' && h === 12) h = 0;
+    const min = Number(kor[6] || 0); const sec = Number(kor[7] || 0);
+    if (h > 23 || min > 59 || sec > 59) return null;
+    return Date.parse(`${d}T${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}+09:00`);
+  }
   const dateOnly = normalizeISODate(s);
   if (/^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s) || /^\d{4}-\d{2}-\d{2}$/.test(s)) {
     return dateOnly ? Date.parse(`${dateOnly}T00:00:00+09:00`) : null;
+  }
+  const dt = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (dt) {
+    if (!normalizeISODate(`${dt[1]}-${dt[2]}-${dt[3]}`)) return null;
+    if (Number(dt[4]) > 23 || Number(dt[5]) > 59 || Number(dt[6] || 0) > 59) return null;
+    if (dt[7] && dt[7].toUpperCase() !== 'Z') {
+      const off = dt[7].replace(':', '');
+      if (Number(off.slice(1, 3)) > 14 || Number(off.slice(3, 5)) > 59) return null;
+    }
   }
   const t = Date.parse(/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : `${s.replace(' ', 'T')}+09:00`);
   return Number.isFinite(t) ? t : null;
@@ -135,13 +193,12 @@ export function paymentTombstones(c) {
     return Number.isFinite(n) ? Math.min(100000, Math.floor(n)) : fallback;
   };
   const push = (list, id, at, count, keep) => {
-    const cleanId = typeof id === 'string' ? id.trim()
-      : (typeof id === 'number' && Number.isFinite(id) ? String(id) : '');
+    const cleanId = canonId(id);
     const n = numOf(count, 1);
-    if (String(list || '').trim() !== 'paymentsLog' || !cleanId || n <= 0) return;
+    if (canonId(list) !== 'paymentsLog' || !cleanId || n <= 0) return;
     const prev = out.get(cleanId);
     const ts = tombTs(at);
-    const row = { id: cleanId, at: typeof at === 'string' ? at : '', ts, count: n, keep: Math.max(0, numOf(keep, 0)) };
+    const row = { id: cleanId, at: typeof at === 'string' ? at : (ts !== null ? new Date(ts).toISOString() : ''), ts, count: n, keep: Math.max(0, numOf(keep, 0)) };
     if (!prev) { out.set(cleanId, row); return; }
     // 라운드752: 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
     const later = ts !== null && (prev.ts === null || ts > prev.ts) ? row : prev;
@@ -152,15 +209,17 @@ export function paymentTombstones(c) {
       if (typeof x === 'string') { const [list, ...rest] = x.split(':'); push(list, rest.join(':'), ''); }
       else if (x && typeof x === 'object') push(x.list || x.kind, x.id, x.at || x.deletedAt, x.count ?? x.n, x.keep);
     }
-  } else if (raw && typeof raw === 'object' && Array.isArray(raw.paymentsLog)) {
-    raw.paymentsLog.forEach((id) => push('paymentsLog', typeof id === 'object' ? id?.id : id,
+  } else if (raw && typeof raw === 'object' && raw.paymentsLog && typeof raw.paymentsLog === 'object') {
+    const rows = Array.isArray(raw.paymentsLog) ? raw.paymentsLog
+      : Object.entries(raw.paymentsLog).map(([k, v]) => (v && typeof v === 'object' ? { id: k, ...v } : k));
+    rows.forEach((id) => push('paymentsLog', typeof id === 'object' ? id?.id : id,
       id?.at || id?.deletedAt, typeof id === 'object' ? (id.count ?? id.n) : undefined,
       typeof id === 'object' ? id.keep : undefined));
   }
   return out;
 }
 export function isPaymentTombstoned(c, p) {
-  const t = paymentTombstones(c).get(typeof p?.id === 'string' ? p.id.trim() : String(p?.id ?? ''));
+  const t = paymentTombstones(c).get(canonId(p?.id));
   if (!t || t.keep >= t.count) return false;
   const recTs = tombTs(p?.updatedAt);
   return !(t.ts !== null && recTs !== null && recTs > t.ts);
@@ -187,7 +246,7 @@ export function livePayments(c, log = normalizePaymentLog(c?.paymentsLog)) {
       if (!mm || mm[1] !== prefix) return null;
       return isPayIndex ? Number(mm[2]) + 1 : Number(mm[2]);
     };
-    const hasExact = log.some((p) => !dead.has(p) && p.id === t.id);
+    const hasExact = log.some((p) => p.id === t.id); // 라운드762 이미 죽은 정확 id까지 별칭이 번지지 않게
     const candidates = log.filter((p) => {
       if (dead.has(p)) return false;
       if (p.id === t.id) return true;
@@ -214,6 +273,29 @@ export function livePayments(c, log = normalizePaymentLog(c?.paymentsLog)) {
 // 옛 paidAmount를 원장 항목으로 옮긴다. 이미 옮긴 항목(legacy)이 있으면 다시 넣지 않는다.
 // paidAmount와 원장이 둘 다 있던 저장본은 합계를 그대로 보존한다(돈이 사라지지 않게) —
 // 이중 기록이었다면 4단계 입금 기록에서 눈으로 보고 지울 수 있다.
+// 라운드762: 입금일이 Date·epoch·한국어 날짜·시간대 datetime이면 사라지거나 하루 밀렸다.
+const paymentDateOf = (v) => {
+  const kstDate = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? kstDate(v.getTime()) : '';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return paymentDateOf(String(v));
+    const ts = tombTs(v);
+    return ts === null ? '' : kstDate(ts);
+  }
+  if (typeof v !== 'string') return normalizeISODate(v);
+  const t = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(t) || /^\d{13}$/.test(t)) return kstDate(tombTs(t));
+  const ymd = t.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = t.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(t)) {
+    const ts = Date.parse(t);
+    return Number.isFinite(ts) ? kstDate(ts) : '';
+  }
+  return normalizeISODate(t);
+};
+
 export function migratePayments(c) {
   // 라운드742: 삭제 표시된 입금은 옮기지 않고, legacy 누적값도 되살리지 않는다.
   // 라운드752: 동일 복사본 중 지운 수(count)만 빼고 생존본은 옮긴다.
@@ -223,7 +305,7 @@ export function migratePayments(c) {
     && !isPaymentTombstoned(c, { id: 'legacy-paid' })) {
     log.unshift({
       id: 'legacy-paid',
-      date: normalizeISODate(c?.createdAt),
+      date: paymentDateOf(c?.createdAt),
       amount: Math.round(Math.min(legacyPaid, 1e7) * 10) / 10,
       memo: '기존 받은 돈',
       kind: 'legacy',
@@ -255,30 +337,35 @@ export function newPaymentId() {
 export function addPayment(log, { date = '', amount, memo = '입금', kind } = {}) {
   const amt = finiteAmount(amount);
   if (!Number.isFinite(amt) || amt <= 0) return normalizePaymentLog(log);
+  const cleanMemo = canonText(memo) || '입금';
   return [
     ...normalizePaymentLog(log),
-    { id: newPaymentId(), date, amount: Math.round(Math.min(amt, 1e7) * 10) / 10, memo: String(memo || '입금').trim() || '입금', kind: kind || kindOfMemo(memo) },
+    { id: newPaymentId(), date: paymentDateOf(date), amount: Math.round(Math.min(amt, 1e7) * 10) / 10,
+      memo: cleanMemo,
+      kind: ['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(kind) ? kind : kindOfMemo(cleanMemo) },
   ];
 }
 
 export function updatePayment(log, id, patch = {}) {
   return normalizePaymentLog(log).map((p) => {
-    if (p.id !== id) return p;
+    if (p.id !== canonId(id)) return p;
     const amt = patch.amount !== undefined ? finiteAmount(patch.amount) : p.amount;
     return {
       ...p,
-      date: patch.date !== undefined ? patch.date : p.date,
+      date: patch.date !== undefined ? normalizeISODate(patch.date) : p.date,
       amount: Number.isFinite(amt) && amt > 0 ? Math.round(Math.min(amt, 1e7) * 10) / 10 : p.amount,
-      memo: patch.memo !== undefined ? String(patch.memo || '').trim() || p.memo : p.memo,
-      kind: patch.kind !== undefined ? patch.kind : p.kind,
+      memo: patch.memo !== undefined ? canonText(patch.memo) || p.memo : p.memo,
+      kind: patch.kind !== undefined
+        ? (['deposit', 'mid', 'balance', 'etc', 'legacy', 'manual'].includes(patch.kind) ? patch.kind : p.kind)
+        : p.kind,
       // 라운드732: 정정 시각을 남겨 병합에서 최신 정정이 이기게 한다.
-      updatedAt: typeof patch.updatedAt === 'string' && patch.updatedAt ? patch.updatedAt : new Date().toISOString(),
+      updatedAt: tombTs(patch.updatedAt) !== null ? (typeof patch.updatedAt === 'string' ? patch.updatedAt : new Date(tombTs(patch.updatedAt)).toISOString()) : new Date().toISOString(),
     };
   });
 }
 
 export function removePayment(log, id) {
-  return normalizePaymentLog(log).filter((p) => p.id !== id);
+  return normalizePaymentLog(log).filter((p) => p.id !== canonId(id));
 }
 
 // 5단계 입금 확인 체크 — 같은 단계 입금을 두 번 넣지 않는다(멱등).
@@ -288,7 +375,7 @@ export function removePayment(log, id) {
 export function ensureStagePayment(log, { kind, amount, cumulative, date = '', memo } = {}) {
   const clean = normalizePaymentLog(log);
   const amt = finiteAmount(amount);
-  if (!kind || !Number.isFinite(amt) || amt <= 0) return clean;
+  if (!PAYMENT_KINDS.some((k) => k.id === kind) || !Number.isFinite(amt) || amt <= 0) return clean;
   const total = clean.reduce((s, p) => s + p.amount, 0);
   const target = finiteAmount(cumulative);
   if (Number.isFinite(target) && target > 0 && total >= target - 0.5) return clean;
@@ -301,9 +388,15 @@ export function ensureStagePayment(log, { kind, amount, cumulative, date = '', m
   const add = Number.isFinite(target) && target > total ? target - total : amt;
   if (!(add > 0)) return clean;
   const stageCount = clean.filter((p) => p.kind === kind).length;
+  // 라운드762: 앞 단계 기록을 지운 뒤 보충하면 같은 id가 다시 생겨
+  // 정규화에서 접미사로 갈라지고 삭제 표시가 엉뚱한 기록을 죽였다.
+  let stageId = stageCount ? `pay-stage-${kind}-${stageCount + 1}` : `pay-stage-${kind}`;
+  let suffix = stageCount + 2;
+  while (clean.some((p) => p.id === stageId)) { stageId = `pay-stage-${kind}-${suffix}`; suffix += 1; }
   return [
     ...clean,
-    { id: stageCount ? `pay-stage-${kind}-${stageCount + 1}` : `pay-stage-${kind}`, date, amount: Math.round(add * 10) / 10, memo: memo || PAYMENT_KINDS.find((k) => k.id === kind)?.label || '입금', kind },
+    { id: stageId, date: paymentDateOf(date), amount: Math.round(add * 10) / 10,
+      memo: canonText(memo) || PAYMENT_KINDS.find((k) => k.id === kind)?.label || '입금', kind },
   ];
 }
 
@@ -319,7 +412,7 @@ export function setPaidTotal(log, total, date = '') {
   const diff = Math.round((target - base) * 10) / 10;
   if (diff < 0) return null;
   if (diff === 0) return clean;
-  return [...clean, { id: 'pay-adjust', date, amount: diff, memo: '받은 돈 직접 입력', kind: 'manual' }];
+  return [...clean, { id: 'pay-adjust', date: paymentDateOf(date), amount: diff, memo: '받은 돈 직접 입력', kind: 'manual' }];
 }
 
 // 라운드296: 한글 숫자 금액('삼천만원'·'오백만원'·'일억'·'십만원')을 숫자

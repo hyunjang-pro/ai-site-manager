@@ -36,7 +36,7 @@ const mk = (text) => {
     { id: 'new', stage: 'prelim', updatedAt: '2026-12-01', photos: [{ dataUrl: 'y'.repeat(500) }] },
   ] };
   const pruned = prunePhotosForStorage(state, 600);
-  ok(pruned.stripped === 1 && pruned.strippedKeys.join() === 'old:0',
+  ok(pruned.stripped === 1 && pruned.strippedKeys.join() === '0:old:0',
     '146 비워진 사진 키 반환 (새 비움 재알림용)');
   ok(prunePhotosForStorage(state, 5000).strippedKeys.length === 0, '146 예산 안이면 비움 없음');
   const app = src('../src/App.jsx');

@@ -23,10 +23,56 @@ const clamp = (v, min, max, fallback) => {
   const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
+const canonDateOf = (v) => {
+  // 라운드762: Date·epoch·한국어 날짜·시간대 datetime이 날짜 칸에서 사라지거나 하루 밀렸다.
+  const kstDate = (ts) => new Date(ts + 9 * 3600000).toISOString().slice(0, 10);
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? kstDate(v.getTime()) : '';
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    if (/^\d{8}$/.test(String(v))) return canonDateOf(String(v));
+    if (Math.abs(v) >= 1e12) return kstDate(v);
+    if (Math.abs(v) >= 1e9) return kstDate(v * 1000);
+    return '';
+  }
+  if (typeof v !== 'string') return normalizeISODate(v);
+  const s = v.trim().normalize('NFKC');
+  if (/^\d{10}$/.test(s)) return kstDate(Number(s) * 1000);
+  if (/^\d{13}$/.test(s)) return kstDate(Number(s));
+  const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
+  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const t = Date.parse(s);
+    return Number.isFinite(t) ? kstDate(t) : '';
+  }
+  return normalizeISODate(s);
+};
 // 라운드742: 금액 칸의 원 단위 문자열('220000')이 상한에 걸려 오염되지 않게 만원으로 먼저 읽는다.
 const manwon = (v, max) => clamp(storedManwonOf(v), 0, max, 0);
-const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
+const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? [...String(v).normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()].slice(0, max).join('') : '');
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+// 라운드762: NFD·전각·제로폭 표기 id/종류가 같은 기록을 갈랐다.
+const canonId = (v) => {
+  const raw = typeof v === 'string' ? v
+    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const chars = [...t];
+  if (chars.length <= 300) return t;
+  const suffix = t.match(/-(\d{1,6})$/);
+  return suffix ? chars.slice(0, 300 - suffix[0].length).join('') + suffix[0] : chars.slice(0, 300).join('');
+};
+const canonStr = (v) => (typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : v);
+const canonRowInput = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, canonStr(v)]));
+const updatedAtOf = (v) => {
+  if (typeof v === 'string' && v) return v;
+  if (v instanceof Date && Number.isFinite(v.getTime())) return v.toISOString();
+  if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= 1e9) {
+    return new Date(Math.abs(v) >= 1e12 ? v : v * 1000).toISOString();
+  }
+  return '';
+};
 
 // 라운드742: 기록 상한이 목록마다 100/200/300으로 갈리고, 상한을 넘으면
 // 뒤 기록(방금 적은 것 포함)이 무음으로 잘렸다. 상한을 300으로 맞추고,
@@ -40,8 +86,7 @@ function normalizeList(list, mapFn, sortKey = 'date') {
   const rows = Array.isArray(list) ? list
     : (list && typeof list === 'object'
       ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
-        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim()
-          : (typeof v.id === 'number' && Number.isFinite(v.id) ? String(v.id) : k.trim()) } : v))
+        ? { ...v, id: canonId(v.id) || canonId(k) } : v))
       : []);
   const byId = new Map();
   const out = [];
@@ -51,13 +96,15 @@ function normalizeList(list, mapFn, sortKey = 'date') {
     FLAG_FIELDS.forEach((f) => delete rest[f]);
     return JSON.stringify(rest);
   };
-  for (const x of rows) {
-    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+  for (const rawX of rows) {
+    if (!rawX || typeof rawX !== 'object' || Array.isArray(rawX)) continue;
+    const x = canonRowInput(rawX);
     const row = mapFn(x);
     if (!row) continue;
     // 라운드742: 수정 시각이 정규화에서 떨어지면 삭제 뒤 재기록 판정이 무너진다.
-    if (typeof x.updatedAt === 'string' && x.updatedAt && !row.updatedAt) row.updatedAt = x.updatedAt;
-    if (typeof row.id === 'number') row.id = String(row.id);
+    // 라운드762: epoch·Date 수정 시각도 ISO로 남긴다.
+    if (updatedAtOf(rawX.updatedAt) && !row.updatedAt) row.updatedAt = updatedAtOf(rawX.updatedAt);
+    row.id = canonId(row.id);
     const hasExplicitId = (typeof x.id === 'string' && x.id.trim() !== '')
       || (typeof x.id === 'number' && Number.isFinite(x.id));
     const prev = byId.get(row.id);
@@ -99,15 +146,15 @@ export function normalizeMaterialReturns(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item);
     if (!item) return null;
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     const kind = RETURN_KINDS.includes(x.kind) ? x.kind : '반품';
     return {
-      id: text(x.id, 120) || `mr-${date}-${kind}-${item}`,
+      id: text(x.id, 300) || `mr-${date}-${kind}-${item}`,
       date, kind, item,
       qty: text(x.qty, 40),
       amountMan: manwon(x.amountMan, 10000), // 환급액/차액, 0=미기록
       done: x.done === true,
-      doneDate: normalizeISODate(x.doneDate),
+      doneDate: canonDateOf(x.doneDate),
       memo: text(x.memo),
     };
   });
@@ -115,15 +162,15 @@ export function normalizeMaterialReturns(list) {
 export function addMaterialReturn(list, { date, kind, item, qty, amountMan, memo } = {}) {
   if (!text(item)) return normalizeMaterialReturns(list);
   return normalizeMaterialReturns([...(Array.isArray(list) ? list : normalizeMaterialReturns(list)), {
-    id: newId('mr'), date: normalizeISODate(date), kind, item, qty, amountMan, memo, done: false, doneDate: '',
+    id: newId('mr'), date: canonDateOf(date), kind, item, qty, amountMan, memo, done: false, doneDate: '',
   }]);
 }
 export function toggleMaterialReturn(list, id, today = '') {
   return normalizeMaterialReturns(list).map((x) =>
-    x.id === id ? { ...x, done: !x.done, doneDate: !x.done ? normalizeISODate(today) : '' } : x);
+    x.id === canonId(id) ? { ...x, done: !x.done, doneDate: !x.done ? canonDateOf(today) : '' } : x);
 }
 export function removeMaterialReturn(list, id) {
-  return normalizeMaterialReturns(list).filter((x) => x.id !== id);
+  return normalizeMaterialReturns(list).filter((x) => x.id !== canonId(id));
 }
 export function materialReturnSummary(list) {
   const rows = normalizeMaterialReturns(list);
@@ -139,31 +186,31 @@ export function materialReturnSummary(list) {
 // ── 172 인부 출역·일당 정산 ──
 export function normalizeCrewLog(list) {
   return normalizeList(list, (x) => {
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     const role = text(x.role, 40) || '인부';
     const count = Math.round(clamp(x.count, 1, 50, 1));
     const wageMan = manwon(x.wageMan, 200); // 1인 일당(만원), 0=미기록
     if (!date && !wageMan && !text(x.memo)) return null;
     return {
-      id: text(x.id, 120) || `cw-${date}-${role}-${count}-${wageMan}`,
+      id: text(x.id, 300) || `cw-${date}-${role}-${count}-${wageMan}`,
       date, role, count, wageMan,
       paid: x.paid === true,
-      paidDate: normalizeISODate(x.paidDate),
+      paidDate: canonDateOf(x.paidDate),
       memo: text(x.memo),
     };
   });
 }
 export function addCrewEntry(list, { date, role, count, wageMan, memo } = {}) {
   return normalizeCrewLog([...(Array.isArray(list) ? list : normalizeCrewLog(list)), {
-    id: newId('cw'), date: normalizeISODate(date), role, count, wageMan, memo, paid: false, paidDate: '',
+    id: newId('cw'), date: canonDateOf(date), role, count, wageMan, memo, paid: false, paidDate: '',
   }]);
 }
 export function toggleCrewPaid(list, id, today = '') {
   return normalizeCrewLog(list).map((x) =>
-    x.id === id ? { ...x, paid: !x.paid, paidDate: !x.paid ? normalizeISODate(today) : '' } : x);
+    x.id === canonId(id) ? { ...x, paid: !x.paid, paidDate: !x.paid ? canonDateOf(today) : '' } : x);
 }
 export function removeCrewEntry(list, id) {
-  return normalizeCrewLog(list).filter((x) => x.id !== id);
+  return normalizeCrewLog(list).filter((x) => x.id !== canonId(id));
 }
 export function crewLogSummary(list) {
   const rows = normalizeCrewLog(list);
@@ -184,14 +231,14 @@ export function normalizeEquipmentLog(list) {
   return normalizeList(list, (x) => {
     const item = text(x.item);
     if (!item) return null;
-    const rentDate = normalizeISODate(x.rentDate);
+    const rentDate = canonDateOf(x.rentDate);
     return {
-      id: text(x.id, 120) || `eq-${rentDate}-${item}`,
+      id: text(x.id, 300) || `eq-${rentDate}-${item}`,
       item, rentDate,
-      dueDate: normalizeISODate(x.dueDate),
+      dueDate: canonDateOf(x.dueDate),
       costMan: manwon(x.costMan, 10000),
       returned: x.returned === true,
-      returnedDate: normalizeISODate(x.returnedDate),
+      returnedDate: canonDateOf(x.returnedDate),
       memo: text(x.memo),
     };
   }, 'rentDate');
@@ -199,20 +246,20 @@ export function normalizeEquipmentLog(list) {
 export function addEquipmentEntry(list, { item, rentDate, dueDate, costMan, memo } = {}) {
   if (!text(item)) return normalizeEquipmentLog(list);
   return normalizeEquipmentLog([...(Array.isArray(list) ? list : normalizeEquipmentLog(list)), {
-    id: newId('eq'), item, rentDate: normalizeISODate(rentDate),
-    dueDate: normalizeISODate(dueDate), costMan, memo, returned: false, returnedDate: '',
+    id: newId('eq'), item, rentDate: canonDateOf(rentDate),
+    dueDate: canonDateOf(dueDate), costMan, memo, returned: false, returnedDate: '',
   }]);
 }
 export function toggleEquipmentReturned(list, id, today = '') {
   return normalizeEquipmentLog(list).map((x) =>
-    x.id === id ? { ...x, returned: !x.returned, returnedDate: !x.returned ? normalizeISODate(today) : '' } : x);
+    x.id === canonId(id) ? { ...x, returned: !x.returned, returnedDate: !x.returned ? canonDateOf(today) : '' } : x);
 }
 export function removeEquipmentEntry(list, id) {
-  return normalizeEquipmentLog(list).filter((x) => x.id !== id);
+  return normalizeEquipmentLog(list).filter((x) => x.id !== canonId(id));
 }
 export function equipmentSummary(list, today = '') {
   const rows = normalizeEquipmentLog(list);
-  const t = normalizeISODate(today);
+  const t = canonDateOf(today);
   return {
     count: rows.length,
     out: rows.filter((x) => !x.returned).length,
@@ -229,8 +276,8 @@ export function normalizeSatisfaction(v) {
   const score = Math.round(clamp(x.score, 0, 5, 0));
   return {
     score, // 0=아직 안 물어봄, 1~5
-    askedDate: normalizeISODate(x.askedDate),
-    reviewAskedDate: normalizeISODate(x.reviewAskedDate),
+    askedDate: canonDateOf(x.askedDate),
+    reviewAskedDate: canonDateOf(x.reviewAskedDate),
     reviewDone: x.reviewDone === true,
     memo: text(x.memo, 200),
   };
@@ -255,11 +302,11 @@ export const REFERRAL_KINDS = ['재방문', '소개받음', '소개해줌'];
 export function normalizeReferralLog(list) {
   return normalizeList(list, (x) => {
     const memo = text(x.memo, 200);
-    const date = normalizeISODate(x.date);
+    const date = canonDateOf(x.date);
     if (!memo && !date) return null;
     const kind = REFERRAL_KINDS.includes(x.kind) ? x.kind : '재방문';
     return {
-      id: text(x.id, 120) || `rf-${date}-${kind}-${memo}`,
+      id: text(x.id, 300) || `rf-${date}-${kind}-${memo}`,
       date, kind, memo,
       converted: x.converted === true, // 실제 계약으로 이어졌는지
     };
@@ -268,14 +315,14 @@ export function normalizeReferralLog(list) {
 export function addReferralEntry(list, { date, kind, memo } = {}) {
   if (!text(memo)) return normalizeReferralLog(list);
   return normalizeReferralLog([...(Array.isArray(list) ? list : normalizeReferralLog(list)), {
-    id: newId('rf'), date: normalizeISODate(date), kind, memo, converted: false,
+    id: newId('rf'), date: canonDateOf(date), kind, memo, converted: false,
   }]);
 }
 export function toggleReferralConverted(list, id) {
-  return normalizeReferralLog(list).map((x) => (x.id === id ? { ...x, converted: !x.converted } : x));
+  return normalizeReferralLog(list).map((x) => (x.id === canonId(id) ? { ...x, converted: !x.converted } : x));
 }
 export function removeReferralEntry(list, id) {
-  return normalizeReferralLog(list).filter((x) => x.id !== id);
+  return normalizeReferralLog(list).filter((x) => x.id !== canonId(id));
 }
 export function referralSummary(list) {
   const rows = normalizeReferralLog(list);
