@@ -698,7 +698,7 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
                 cases: mergedCases,
                 deletedCases: [...(prev.deletedCases || []), ...(parsed.deletedCases || [])]
                   .filter((x, i, arr) => x?.id && !alive.has(x.id) && arr.findIndex((y) => y.id === x.id) === i)
-                  .slice(-200),
+                  .slice(-2000),
               }));
               setPendingImport(null);
               showToast?.('두 폰 장부를 합쳤습니다');

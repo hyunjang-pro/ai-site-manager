@@ -49,9 +49,9 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 // ── 292 84타입·제곱 규모 ──
 {
   const r = classifyRequest('84타입 아파트 전체 도배 장판');
-  ok(r.trade === 'wallpaper' && r.patch.sizeValue === '84' && r.patch.sizeUnit === '㎡', '292 84타입 전용 ㎡');
-  ok(classifyRequest('59타입 도배').patch.sizeValue === '59', '292 59타입');
-  ok(classifyRequest('84A타입 도배 장판').patch.sizeValue === '84', '292 84A타입');
+  ok(r.trade === 'wallpaper' && r.patch.sizeValue === '34' && r.patch.sizeUnit === '평', '292 84타입 34평형 환산');
+  ok(classifyRequest('59타입 도배').patch.sizeValue === '24', '292 59타입');
+  ok(classifyRequest('84A타입 도배 장판').patch.sizeValue === '34', '292 84A타입');
   ok(classifyRequest('84제곱 도배').patch.sizeValue === '84', '292 84제곱');
   ok(classifyRequest('폐기물 1타입 처리').trade === 'waste', '292 1타입은 면적 아님');
 }

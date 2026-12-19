@@ -83,6 +83,10 @@ export function normalizeNumerals(text = '') {
   // 초반 +2 · 중반 +5 · 후반 +8로 읽는다. '20평대'만이면 기존대로 20평이다.
   out = out.replace(/(\d+)\s*평대\s*(초반|중반|후반)/g, (m, n, part) =>
     `${Number(n) + (part === '초반' ? 2 : part === '중반' ? 5 : 8)}평`);
+  // 라운드731: '20평 후반'처럼 대를 뺀 표기도 같은 뜻이다 — 20평으로 읽혀
+  // 도배·장판이 192만(20평)으로 열리던 과소. 십 단위 평수에만 적용한다.
+  out = out.replace(/(\d+)\s*평\s*(초반|중반|후반)/g, (m, n, part) =>
+    Number(n) % 10 === 0 ? `${Number(n) + (part === '초반' ? 2 : part === '중반' ? 5 : 8)}평` : m);
   out = out.replace(
     new RegExp(`(${SINO_METER_SRC})\\s*점\\s*(${Object.keys(SINO_ONES).join('|')})\\s*미터(?=$|만|씩|짜리|로|에|[^가-힣])`, 'g'),
     (m, a, b) => `${SINO_METER[a]}.${SINO_ONES[b]}미터`
@@ -178,7 +182,11 @@ const UNIT_PATTERNS = [
   { key: 'sqm', re: /(\d+(?:\.\d+)?)\s*(?:㎡|m2|m²|제곱미터|제곱)/g, unit: '㎡' },
   // 라운드292: '84타입·84A타입'은 전용면적(㎡) 표기다. 규모를 못 읽어 도배가
   // 미분류·가정 규모로 열리던 것을 전용 ㎡로 읽는다 (아래 값 범위 필터와 한 쌍).
-  { key: 'sqm', re: /(\d+(?:\.\d+)?)\s*[A-Za-z]?\s*타입/g, unit: '㎡' },
+  // 라운드731: 전용 ㎡를 그대로 규모로 쓰면 84타입 도배·장판이 223만(84㎡)으로
+  // 열려 34평형 시세(307만)보다 싸다 — 타입은 평형으로 환산한다
+  // (59타입=24평형 · 84타입=34평형, 전용÷2.47). '84형'도 같은 표기다.
+  { key: 'pyung', re: /(\d+(?:\.\d+)?)\s*[A-Za-z]?\s*타입/g, unit: '평' },
+  { key: 'pyung', re: /(\d+(?:\.\d+)?)\s*형(?![가-힣])/g, unit: '평' },
   { key: 'meter', re: /(\d+(?:\.\d+)?)\s*(?:m|미터)(?!\s*[2²])/g, unit: 'm' },
   { key: 'kan', re: /(\d+)\s*칸/g, unit: '칸' },
   { key: 'count', re: /(\d+(?:\.\d+)?)\s*(?:개소|군데|곳|개)(?![가-힣])/g, unit: '개' },
@@ -200,9 +208,15 @@ export function findQuantities(text = '') {
     const rx = new RegExp(re.source, 'g');
     let m;
     while ((m = rx.exec(t))) {
-      const value = parseFloat(m[1]);
+      let value = parseFloat(m[1]);
       // '1타입·2타입'(폐기물·차량 종류)은 면적이 아니다 — 아파트 타입 범위만 받는다
       if (/타입/.test(m[0]) && !(value >= 30 && value <= 300)) continue;
+      // '34형'처럼 평형 자체일 수 있는 작은 수는 환산하지 않는다 — 40 이상만
+      // 전용면적 표기(49형·59형·84형)로 보고 평형으로 바꾼다 (라운드731).
+      // '24평형'은 이미 평수라 건드리지 않는다.
+      const isHyeong = /형$/.test(m[0].trim()) && !/평/.test(m[0]);
+      if (isHyeong && !(value >= 40 && value <= 300)) continue;
+      if (/타입/.test(m[0]) || isHyeong) value = Math.round(value / 2.47);
       out.push({ key, unit, value, start: m.index, end: m.index + m[0].length });
     }
   }
@@ -695,7 +709,15 @@ export function stripNegatedScope(raw = '') {
 
 // 평수+전체 공종 선언의 평수 — 범위 우선순위 가드·제목-가격 정합 게이트가 공유한다 (라운드28)
 export function wholeScopeDeclaration(raw = '') {
-  const m = WHOLE_DECL_RE.exec(normalizeNumerals(String(raw || '')));
+  const t = normalizeNumerals(String(raw || ''));
+  // 라운드731: '84타입 철거'도 전체 선언이다 — 평형(34평)으로 환산해 돌려준다.
+  const typeM = /(\d+(?:\.\d+)?)\s*[A-Za-z]?\s*타입(?:\s*(?:아파트|상가|주택|빌라|오피스텔))?\s*(?:전체|전부|올)?\s*(?:철거|해체)/.exec(t)
+    || /(?:전체|전부|올)?\s*(?:철거|해체)\s*(\d+(?:\.\d+)?)\s*[A-Za-z]?\s*타입/.exec(t);
+  if (typeM) {
+    const v = parseFloat(typeM[1]) || 0;
+    if (v >= 30 && v <= 300) return Math.round(v / 2.47);
+  }
+  const m = WHOLE_DECL_RE.exec(t);
   if (!m) return 0;
   const value = parseFloat(m[1] || m[3]) || 0;
   const unit = m[2] || m[4] || '평';
@@ -779,7 +801,7 @@ const WHOLE_NO_SIZE_RE = new RegExp(
 );
 export function wholeNoSizeAdditive(raw = '') {
   const t = normalizeNumerals(String(raw || ''));
-  if (/\d+(?:\.\d+)?\s*(?:평|㎡|m2|제곱미터)/.test(t)) return false; // 규모가 있으면 기존 전체 선언 경로
+  if (/\d+(?:\.\d+)?\s*(?:평|㎡|m2|제곱미터|타입)/.test(t)) return false; // 규모가 있으면 기존 전체 선언 경로
   const m = WHOLE_NO_SIZE_RE.exec(t);
   if (!m) return false;
   const after = m[1];

@@ -11,7 +11,7 @@ import { expertAudit } from '../../lib/expertAudit.js';
 import { useExpertAudit } from '../../lib/useExpertAudit.js';
 import { verifyEstimate } from '../../lib/verify.js';
 import { subsidyInfo, SUBSIDY_CHECKS, SUBSIDY_DOCS, SUBSIDY_AGENCY, subsidyLimitText } from '../../lib/subsidy.js';
-import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate, coherenceIssues, coherenceSignature, restoreAckSignature } from '../../lib/docs.js';
+import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, clientHonorific, docGate, materialSpecText, coherenceIssues, coherenceSignature, restoreAckSignature } from '../../lib/docs.js';
 import { computeEstimate } from '../../lib/pricing.js';
 import { identifyGate } from '../../lib/place.js';
 import {pickActiveQuestion, clampExpectedDaysInput } from '../../lib/identifyFlow.js';
@@ -539,12 +539,14 @@ export default function EstimateTab({ c, update, calc, design, showToast, comple
             {design.gradeRate > 0 ? <p className="mt-2 text-xs leading-5 text-ink-3">{design.gradeNote}</p> : null}
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <SmallButton
-                onClick={() =>
+                onClick={() => {
+                  const gate = docGate(c, calc, 'material');
+                  if (!gate.ok) { showToast(gate.missing[0] || '자재 규격을 복사할 수 없습니다'); return; }
                   copyVendorText(
-                    `${mset ? mset.label : design.preset.label} (${scopeMode ? '집 전체' : info.short})\n${(selectedSpec && selectedSpec.length ? selectedSpec : mset ? mset.spec : design.combo).join('\n')}`,
+                    materialSpecText(c, calc, `${mset ? mset.label : design.preset.label} (${scopeMode ? '집 전체' : info.short})`, (selectedSpec && selectedSpec.length ? selectedSpec : mset ? mset.spec : design.combo)),
                     showToast
-                  )
-                }
+                  );
+                }}
               >
                 <Copy className="h-4 w-4" /> 자재 복사
               </SmallButton>

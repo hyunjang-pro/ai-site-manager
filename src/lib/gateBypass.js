@@ -28,6 +28,12 @@ export function gateBypassSignature(c, calc, kind = 'quote') {
     `${plan.deposit ?? ''}/${plan.mid ?? ''}/${plan.balance ?? ''}`,
     Array.isArray(c?.excludedScopes) ? c.excludedScopes.join('+') : '',
     Array.isArray(c?.excludedItems) ? c.excludedItems.join('+') : '',
+    // 라운드733: 범위 확인 질문이 새로 생기거나 규모 추정·예비비·단계가 바뀌면
+    // 옛 우회 사유를 재사용할 수 없다.
+    c?.scopeCheck?.question || '',
+    c?.sizeEstimated === true ? 'size-est' : 'size-known',
+    c?.bufferRate === undefined || c?.bufferRate === null ? '' : String(c.bufferRate),
+    c?.stage || '',
   ].join('|');
 }
 

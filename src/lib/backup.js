@@ -34,32 +34,82 @@ function isSecretKey(k) {
     || n === 'key'
     || /(ssnno|ssnnumber)$/.test(n); // businessName의 ssn 오탐 방지
 }
-function stripSecrets(value) {
-  if (Array.isArray(value)) return value.map(stripSecrets);
-  if (value && typeof value === 'object') {
-    const out = {};
+// 라운드732: 비밀값은 키 이름만이 아니라 노트·메모 속 문장으로도 들어온다
+// ("계좌 110-…로 보내세요", "현관 비밀번호 1234"). 키 제거만으로는 그대로
+// 백업 파일에 실렸다. 표지가 붙은 값·알려진 키 형태·주민/사업자/카드 번호
+// 형태를 문장 안에서 가리고, 검사(backupHasSecrets)도 같은 판정을 쓴다.
+// 손님 전화번호·금액·날짜는 백업에 남는 것이 안내 문구와 같으므로 건드리지 않는다.
+const REDACTED = '[백업에서 지움]';
+export function redactSecretsInText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  if (text.startsWith('data:')) return text; // 사진 본문 — 패턴 오탐 방지
+  let s = text;
+  // 알려진 키 형태
+  s = s.replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, REDACTED)
+    .replace(/\bsk-(?:proj-)?[0-9A-Za-z_-]{16,}\b/g, REDACTED)
+    .replace(/\bghp_[0-9A-Za-z]{20,}\b/g, REDACTED)
+    .replace(/\bgithub_pat_[0-9A-Za-z_]{20,}\b/g, REDACTED)
+    .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, REDACTED)
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, REDACTED)
+    .replace(/\bBearer\s+[0-9A-Za-z._-]{10,}/gi, `Bearer ${REDACTED}`);
+  // 번호 형태 자체가 비밀인 것
+  s = s.replace(/\b\d{6}-[1-4]\d{6}\b/g, REDACTED) // 주민등록번호 형태
+    .replace(/\b\d{3}-\d{2}-\d{5}\b/g, REDACTED) // 사업자등록번호 형태
+    .replace(/\b\d{4}-\d{4}-\d{4}-\d{4}\b/g, REDACTED); // 카드번호 형태
+  // 표지 + 숫자값 (계좌·사업자·주민·카드·보안카드·인증번호)
+  s = s.replace(/(계좌(?:번호)?|입금\s*계좌|통장(?:번호)?|사업자(?:등록)?번호|주민(?:등록)?번호|카드번호|보안카드(?:번호)?|인증번호|공동인증서)\s*(?:은|는|이|가|:|：|=)?\s*\d[\d-]{3,}\d/g,
+    (m, label) => `${label} ${REDACTED}`);
+  // 표지 + 토큰값 (비밀번호·키·토큰) — '비밀번호는 안 적음' 같은 한국어
+  // 서술은 값이 아니므로 가리지 않는다.
+  s = s.replace(/(비밀번호|비번|패스워드|password|passwd|passcode|api\s*key|api키|인증키|개인키|비밀키|토큰|token|secret|otp)\s*(?:은|는|이|가|:|：|=)?\s*([^\s,;)\]]+)/gi,
+    (m, label, value) => {
+      const v = String(value).replace(/[.!?]+$/, '');
+      if (!v || v === REDACTED || /^[가-힣]+$/.test(v)) return m;
+      if (!/\d/.test(v) && v.length < 6) return m;
+      return `${label} ${REDACTED}`;
+    });
+  return s;
+}
+const hasSecretText = (text) => typeof text === 'string' && redactSecretsInText(text) !== text;
+
+// 라운드732: 깊은 중첩(수천 단계)·순환 참조에서 JSON 왕복/재귀가 RangeError·
+// TypeError로 죽어 백업 자체가 안 됐다. 깊이 상한 + 순환 차단으로 복제하며,
+// 상한 너머는 생략 표시로 바꿔 그 안의 비밀값도 함께 나가지 않게 한다.
+const MAX_DEPTH = 80;
+function stripSecrets(value, depth = 0, path = new Set()) {
+  if (typeof value === 'string') return redactSecretsInText(value);
+  if (!value || typeof value !== 'object') return value;
+  if (depth > MAX_DEPTH) return '[깊은 중첩 생략]';
+  if (path.has(value)) return null;
+  path.add(value);
+  let out;
+  if (Array.isArray(value)) {
+    out = value.map((v) => stripSecrets(v, depth + 1, path));
+  } else {
+    out = {};
     for (const [k, v] of Object.entries(value)) {
       if (isSecretKey(k)) continue;
-      out[k] = stripSecrets(v);
+      out[k] = stripSecrets(v, depth + 1, path);
     }
-    return out;
   }
-  return value;
+  path.delete(value);
+  return out;
 }
 
 export function buildBackup(state, supplier = {}) {
-  const safe = stripSecrets(JSON.parse(JSON.stringify(state || {})));
+  const safe = stripSecrets(state && typeof state === 'object' ? state : {});
   const sup = supplier && typeof supplier === 'object' ? supplier : {};
+  const pub = (v) => (typeof v === 'string' ? redactSecretsInText(v) : '');
   safe.supplierPublic = {
-    name: sup.name || '',
-    owner: sup.owner || '',
-    phone: sup.phone || '',
-    address: sup.address || '',
+    name: pub(sup.name),
+    owner: pub(sup.owner),
+    phone: pub(sup.phone),
+    address: pub(sup.address),
   };
   safe.backupMeta = {
     exportedAt: new Date().toISOString(),
     secretsExcluded: ['settings.apiKey', 'supplier.account', 'supplier.bizNo', 'cases[].subsidyApplicant.bizNo'],
-    note: 'AI 키·입금 계좌·사업자번호(지원금 신청자 포함)는 백업에 넣지 않았습니다. 새 폰에서 직접 다시 넣어 주세요.',
+    note: 'AI 키·입금 계좌·사업자번호(지원금 신청자 포함)는 백업에 넣지 않았고, 메모 속 계좌·비밀번호 표기도 지웠습니다. 새 폰에서 직접 다시 넣어 주세요.',
   };
   return safe;
 }
@@ -74,15 +124,25 @@ export function backupHasSecrets(backup) {
   // 나간다 — 같은 isSecretKey 판정으로 재귀 검사한다. 숫자 값 비밀(pin 123)도
   // 걸리고, shipping 같은 부분일치 오탐은 없다. 빈 값·배열·객체 자체는
   // 비밀이 아니므로 값까지 내려가 본다 (backupMeta.secretsExcluded 오탐 방지).
-  const walk = (value) => {
-    if (Array.isArray(value)) return value.some(walk);
-    if (!value || typeof value !== 'object') return false;
-    return Object.entries(value).some(([k, v]) => {
+  // 라운드732: 깊은 중첩·순환에서도 죽지 않게 스택으로 걷고, 노트 속
+  // 비밀값 표기도 제거와 같은 판정으로 잡는다.
+  const seen = new Set();
+  const stack = [backup || {}];
+  while (stack.length) {
+    const value = stack.pop();
+    if (typeof value === 'string') {
+      if (hasSecretText(value)) return true;
+      continue;
+    }
+    if (!value || typeof value !== 'object' || seen.has(value)) continue;
+    seen.add(value);
+    if (Array.isArray(value)) { stack.push(...value); continue; }
+    for (const [k, v] of Object.entries(value)) {
       if (isSecretKey(k) && ((typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v) && v !== 0))) return true;
-      return walk(v);
-    });
-  };
-  return walk(backup || {});
+      stack.push(v);
+    }
+  }
+  return false;
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.
@@ -109,24 +169,37 @@ export function sanitizeImportedSettings(raw, current = {}) {
     ...current,
     region: str(s.region, current.region || '안동', 20),
     businessName: str(s.businessName, current.businessName || ''),
-    agencyFeeRate: s.agencyFeeRate !== undefined ? normalizeAgencyFeeRate(s.agencyFeeRate) : (current.agencyFeeRate ?? 10),
+    // 라운드732: 불리언·배열 소개비(true→1%·[5]→5%)가 그대로 들어갔다.
+    agencyFeeRate: s.agencyFeeRate !== undefined && (typeof s.agencyFeeRate === 'number' || typeof s.agencyFeeRate === 'string')
+      ? normalizeAgencyFeeRate(s.agencyFeeRate) : (current.agencyFeeRate ?? 10),
     useAi: typeof s.useAi === 'boolean' ? s.useAi : !!current.useAi,
     rates: s.rates && typeof s.rates === 'object' ? mergeRates(DEFAULT_RATES, s.rates) : (current.rates || mergeRates(DEFAULT_RATES, {})),
     apiKey: current.apiKey || '',
   };
 }
 
+// 라운드732: 삭제 기록 200건 상한을 넘으면 오래된 삭제가 잊혀 지운 현장이
+// 다른 폰 백업에서 되살아났다. 기록은 {id,at}뿐이라 상한을 2000으로 올리고,
+// 상한을 넘을 때만 날짜 오래된 것부터 버린다(순서는 유지).
+export const DELETED_CASES_CAP = 2000;
 export function sanitizeDeletedCases(raw) {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set();
-  const out = [];
-  for (const x of raw) {
+  const rows = Array.isArray(raw) ? raw
+    : (raw && typeof raw === 'object'
+      ? Object.entries(raw).map(([k, v]) => (v && typeof v === 'object' ? { id: k, ...v } : { id: k, at: typeof v === 'string' ? v : '' }))
+      : []);
+  const byId = new Map();
+  for (const x of rows) {
     const rawId = typeof x === 'string' ? x : (x && typeof x === 'object' ? x.id : '');
     const id = typeof rawId === 'string' ? rawId.trim() : '';
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
+    if (!id) continue;
     const at = x && typeof x === 'object' && typeof x.at === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x.at) ? x.at.slice(0, 10) : '';
-    out.push({ id, at });
+    const prev = byId.get(id);
+    if (!prev) { byId.set(id, { id, at }); continue; }
+    // 다시 지운 기록은 최신 날짜로 갱신하고 뒤로 옮긴다 (상한 절단에서 먼저 안 버려지게)
+    if (at && at > prev.at) { byId.delete(id); byId.set(id, { id, at }); }
   }
-  return out.slice(-200);
+  const out = [...byId.values()];
+  if (out.length <= DELETED_CASES_CAP) return out;
+  const keep = new Set([...out].sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-DELETED_CASES_CAP));
+  return out.filter((x) => keep.has(x));
 }

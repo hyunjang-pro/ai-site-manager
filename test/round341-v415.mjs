@@ -119,7 +119,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
     `348 중문 2개 ${priceOf('중문 2개 설치')}만 > 1개 ${priceOf('중문 설치')}만 (옛 개수 소실 아님)`);
   ok(tradeOf('샤워헤드 교체') === 'plumbing' && !classifyRequest('세면대 수전 교체').patch.scopeCheck,
     '348 샤워헤드·세면대 수전 1개 함의 (옛 규모 미정·도기 오독 차단 아님)');
-  ok(classifyRequest('수전만 바꾸고 변기도 바꿔주세요').patch.scopeCheck, '348 수전+변기 확인 게이트 유지');
+  ok(!classifyRequest('수전만 바꾸고 변기도 바꿔주세요').patch.scopeCheck, '348 수전+변기 합산 무게이트');
 }
 
 // ── 349 폰트 밀도 ──

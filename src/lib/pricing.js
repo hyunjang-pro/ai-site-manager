@@ -2204,6 +2204,14 @@ export function computeEstimate(c, opts = {}) {
     mid: planRatio(planInput.mid, 40),
     balance: planRatio(planInput.balance, 30),
   };
+  // 라운드733: 60/60/-20처럼 음수·100% 초과 비율로 합계만 100으로 위장하면
+  // planSum 검사를 통과했다. 원본 비율이 범위를 벗어나면 planInvalid로 표시해
+  // 문서 게이트가 막는다 (금액 자체는 위 클램프로 이미 안전하게 계산된다).
+  const planInvalid = ['deposit', 'mid', 'balance'].some((key) => {
+    if (planInput[key] === undefined || planInput[key] === null || planInput[key] === '') return false;
+    const n = Number(planInput[key]);
+    return !Number.isFinite(n) || n < 0 || n > 100;
+  });
   // 계약금+중도금이 100%를 넘으면 비율대로 줄인다 — 지급합이 최종가를 넘는 문서 방지
   if (plan.deposit + plan.mid > 100) {
     const scale = 100 / (plan.deposit + plan.mid);
@@ -2484,6 +2492,7 @@ export function computeEstimate(c, opts = {}) {
     minJob,
     plan,
     planSum,
+    planInvalid,
     payments,
     paid,
     remaining,

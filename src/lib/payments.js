@@ -62,9 +62,9 @@ export function storedManwonOf(v) {
 const finiteAmount = (v) => {
   // 라운드527: 백업·병합으로 온 입금 금액이 '100만원'·'삼백만원' 문자열이면
   // NaN으로 버려져 받은 돈이 사라졌다. 금액 표기는 파서로 읽는다.
-  if (typeof v === 'string') return storedManwonOf(v);
-  const n = Number(v);
-  return Number.isFinite(n) ? n : NaN;
+  // 라운드732: 불리언·배열 금액(true→1만, [100]→100만)이 Number()로 읽혀
+  // 없는 입금이 생겼다 — 숫자·문자열만 금액으로 받는다.
+  return storedManwonOf(v);
 };
 
 // 깨진 백업·저장본의 원장 항목 정규화 — null·문자열·NaN·음수 금액은 버린다.
@@ -83,7 +83,9 @@ export function normalizePaymentLog(log) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) return;
     const amount = finiteAmount(p.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
-    let id = typeof p.id === 'string' && p.id.trim() ? p.id.trim() : `pay-${i}`;
+    // 라운드732: 숫자 id(123)와 문자열 id('123')가 갈라져 병합 때 이중합산됐다.
+    let id = typeof p.id === 'string' && p.id.trim() ? p.id.trim()
+      : (typeof p.id === 'number' && Number.isFinite(p.id) ? String(p.id) : `pay-${i}`);
     // 라운드667: 같은 id·금액·날짜·메모가 두 번 실린 백업은 같은 입금의
     // 복사본이라 한 번만 센다 (다른 내용이면 이름만 바꿔 둘 다 남긴다).
     if (seenIds.has(id) && out.some((x) => x.id === id && x.amount === Math.round(Math.min(amount, 1e7) * 10) / 10
@@ -98,6 +100,8 @@ export function normalizePaymentLog(log) {
       amount: Math.round(Math.min(amount, 1e7) * 10) / 10,
       memo,
       kind,
+      // 라운드732: 금액 정정·삭제 뒤 재기록 판정에 수정 시각이 필요하다.
+      ...(typeof p.updatedAt === 'string' && p.updatedAt ? { updatedAt: p.updatedAt } : {}),
     });
   });
   return out;
@@ -159,6 +163,8 @@ export function updatePayment(log, id, patch = {}) {
       amount: Number.isFinite(amt) && amt > 0 ? Math.round(Math.min(amt, 1e7) * 10) / 10 : p.amount,
       memo: patch.memo !== undefined ? String(patch.memo || '').trim() || p.memo : p.memo,
       kind: patch.kind !== undefined ? patch.kind : p.kind,
+      // 라운드732: 정정 시각을 남겨 병합에서 최신 정정이 이기게 한다.
+      updatedAt: typeof patch.updatedAt === 'string' && patch.updatedAt ? patch.updatedAt : new Date().toISOString(),
     };
   });
 }
@@ -246,6 +252,8 @@ export function normalizeKorAmountText(text = '') {
 // 라운드106: 부모님이 실제로 적는 "1억2천"·"120만5천원"·"2천만원"·전각 숫자·
 // "100 만원"·₩ 표기도 읽는다. 단위 없는 숫자는 기존 규칙(만원, 5자리 이상 확인 요구) 유지.
 export function parseManwonInput(raw) {
+  // 라운드732: 배열([100]→'100')·불리언이 금액으로 읽히지 않게 막는다.
+  if (typeof raw !== 'string' && typeof raw !== 'number') return { ok: false, reason: '금액을 적어주세요.' };
   const s = normalizeKorAmountText(String(raw ?? '').normalize('NFKC'))
     .replace(/[₩,\s]/g, '')
     .trim();

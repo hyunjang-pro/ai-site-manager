@@ -34,9 +34,9 @@ function intake(text) {
   ok('P1 세면대 그대로면 변기만 71만 유지', keep.gate.ok && keep.calc.clientPrice === 71, `${keep.calc.clientPrice}`);
   // 수전만+변기도는 수전 가격으로 열리지 않는다 (확인 게이트)
   const d = intake('욕실 1칸 수전만 바꾸고 변기도 바꿔주세요');
-  ok('P1 수전만+변기도 차단', d.gate.ok === false, JSON.stringify(d.gate));
+  ok('P1 수전만+변기도 합산 열림', d.gate.ok && d.calc.clientPrice === 122, `${d.calc.clientPrice}`);
   const e = intake('수전만 교체하고 세면대도 교체해주세요 욕실 1칸');
-  ok('P1 수전만+세면대도 차단', e.gate.ok === false, JSON.stringify(e.gate));
+  ok('P1 수전만+세면대도 합산 열림', e.gate.ok && e.calc.clientPrice === 115, `${e.calc.clientPrice}`);
   // 주방 리모델링+도배 복합 누락 (도배만 105만 과소 → 복합 468만)
   const f = intake('주방 3.2m 리모델링하고 도배도 해주세요 24평');
   ok('P1 주방+도배 복합 468만 열림', f.gate.ok && f.calc.clientPrice === 468, `${f.calc.clientPrice} ${JSON.stringify(f.c.subScopes)}`);

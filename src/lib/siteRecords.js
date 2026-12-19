@@ -10,6 +10,8 @@ import { normalizeISODate } from './date.js';
 // 라운드631: 날짜가 '2026.12.20'·'2026/12/20' 표기면 기록일이 지워졌다 — 공용 정규화로 읽는다.
 const validISODate = (v) => normalizeISODate(v) !== '';
 const clamp = (v, min, max, fallback) => {
+  // 라운드732: 불리언·배열 금액(true→1, [22]→22)이 없는 일당·수량을 만들었다.
+  if (typeof v !== 'number' && typeof v !== 'string') return fallback;
   // 라운드581: 금액이 '22만원·삼백만원' 문자열로 오면(병합·백업) Number()가
   // NaN이라 0으로 사라졌다 — 미지급 일당·폐기물 실비가 월 손익에서 누락.
   if (typeof v === 'string' && /[억천만백십일이삼사오육칠팔구원]/.test(v)) {
@@ -21,19 +23,38 @@ const clamp = (v, min, max, fallback) => {
   const n = unit ? Number(unit[1]) : Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
-const text = (v, max = 120) => String(v || '').trim().slice(0, max);
+const text = (v, max = 120) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
 const newId = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 function normalizeList(list, mapFn, sortKey = 'date') {
+  // 라운드732: 객체맵({cw1:{...}})으로 온 기록이 통째로 사라졌다 — 키를 id로 승계한다.
+  const rows = Array.isArray(list) ? list
+    : (list && typeof list === 'object'
+      ? Object.entries(list).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+        ? { ...v, id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : k.trim() } : v))
+      : []);
   const seen = new Set();
+  const generatedCount = new Map();
   const out = [];
-  for (const x of Array.isArray(list) ? list : []) {
-    if (!x || typeof x !== 'object') continue;
+  for (const x of rows) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
     const row = mapFn(x);
-    if (!row || seen.has(row.id)) continue;
+    if (!row) continue;
+    const hasExplicitId = (typeof x.id === 'string' && x.id.trim() !== '')
+      || (typeof x.id === 'number' && Number.isFinite(x.id));
+    if (!hasExplicitId) {
+      // 라운드732: id 없는 동일 기록(같은 날 같은 일당 2건)이 내용 기반 생성 id가
+      // 같아 한 건으로 붕괴했다. 첫 건은 생성 id 그대로(다른 폰 1건과 병합 맞춤),
+      // 뒤 건은 -2·-3을 붙여 건수를 지킨다.
+      const count = (generatedCount.get(row.id) || 0) + 1;
+      generatedCount.set(row.id, count);
+      if (count > 1) row.id = `${row.id}-${count}`;
+    }
+    if (seen.has(row.id)) continue;
     seen.add(row.id);
     out.push(row);
-    if (out.length >= 100) break;
+    // 라운드732: 병합 합집합이 100건을 넘으면 뒤 기록이 무음으로 잘렸다.
+    if (out.length >= 300) break;
   }
   return out.sort((a, b) => String(a[sortKey] || '').localeCompare(String(b[sortKey] || '')));
 }

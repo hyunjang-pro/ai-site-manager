@@ -275,7 +275,7 @@ export default function App() {
         ...prev,
         cases: prev.cases.filter((c) => c.id !== id),
         // 삭제 기록 — 다른 폰 백업을 합칠 때 지운 현장이 되살아나지 않게 (라운드76)
-        deletedCases: [...(prev.deletedCases || []).filter((x) => x.id !== id), { id, at: kstToday() }].slice(-200),
+        deletedCases: [...(prev.deletedCases || []).filter((x) => x.id !== id), { id, at: kstToday() }].slice(-2000),
       }));
       if (id === activeId) {
         setScreen('home');
@@ -475,7 +475,7 @@ export default function App() {
                     cases: mergedCases,
                     deletedCases: [...(prev.deletedCases || []), ...(externalState.deletedCases || [])]
                       .filter((x, i, arr) => x?.id && !alive.has(x.id) && arr.findIndex((y) => y.id === x.id) === i)
-                      .slice(-200),
+                      .slice(-2000),
                   }));
                   setExternalState(null);
                   showToast('두 화면 장부를 합쳤습니다');

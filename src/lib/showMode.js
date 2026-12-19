@@ -20,6 +20,10 @@ export const SHOW_MODE_FORBIDDEN = [
   '최소선', '최저금액', '안전금액', '바닥금액', '방어'+'선', '남길 금액', '챙길 돈',
   '떼는 금액', '도급단가', '하도급', '구매단가', '실행예산', '직접비', '변동비',
   '투입비', '내부금액', 'BEP', 'kickback', 'cost',
+  // 라운드733: copyGuard·docs와 동기화
+  '방어금액', '바닥선', '최저한도', '간접비', '일반관리비', '공과잡비',
+  '하청가', '하청금액', '하청단가', '도급금액', '외주단가', '페이백', '뒷거래',
+  'contingency', 'overhead', '下限', '安全線', '最低線', '利潤',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다
@@ -51,14 +55,27 @@ export function buildShowModel(c, calc, design, waste) {
     subtotal: Number(doc.subtotal) || 0,
     vat: Number(doc.vat) || 0,
     supplierName: safeField(doc.supplier?.name || '', ''),
-    supplierPhone: doc.supplier?.phone || '',
+    supplierPhone: safeField(doc.supplier?.phone || '', ''),
     // 게이트 (라운드66 P0-4): 단계와 무관하게 식별 미완·규모 미정·하한 아래면
     // 가견적으로 표시한다. 확정 합계처럼 캡처되는 경로를 막는다.
+    // 라운드733: 범위 확인 질문·유효기간 만료·지급 비율 불일치·줄 0원 severe가
+    // 남아 있어도 확정처럼 캡처되던 경로를 가견적 표시로 막는다.
     isPrelim: c?.stage === 'prelim' || calc?.identifyComplete === false
-      || calc?.sizeUnknown === true || calc?.belowFloor === true,
+      || calc?.sizeUnknown === true || calc?.belowFloor === true
+      || !!c?.scopeCheck?.question
+      || (!!doc.validUntil && doc.validUntil < new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10))
+      || (calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05)
+      || calc?.planInvalid === true
+      || !!(calc?.lineEditSevereWarnings?.length
+        || (calc?.lineEditWarnings || []).some((w) => /0원으로|음수|극단적으로/.test(w))),
     prelimReasons: [
       ...(calc?.identifyComplete === false ? ['현장 확인이 아직 끝나지 않았어요'] : []),
       ...(calc?.sizeUnknown === true ? ['공사 규모가 아직 정해지지 않았어요'] : []),
+      ...(c?.scopeCheck?.question ? ['공사 범위 확인이 아직 끝나지 않았어요'] : []),
+      ...(doc.validUntil && doc.validUntil < new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
+        ? [`견적 유효기간(${doc.validUntil})이 지났어요`] : []),
+      ...((calc?.planSum !== undefined && Math.abs(calc.planSum - 100) > 0.05) || calc?.planInvalid === true
+        ? ['지급 비율 확인이 필요해요'] : []),
     ],
   };
 }

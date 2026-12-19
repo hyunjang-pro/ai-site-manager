@@ -39,7 +39,7 @@ const trades = [
   ['주방 상판만 교체', 'kitchen'],
   ['욕실 1칸 타일만 교체', 'bathroom'],
   ['욕실 타일 20㎡', 'tilewaterproof'],
-  ['문짝 도장', 'repair'],
+  ['문짝 도장', 'film'],
   ['아파트 34평 샷시 문짝 싱크대 필름 리폼', 'film'],
   ['싱크대 수전 배관 교체', 'plumbing'],
   ['공실 사무실 15평 원상복구', 'demolition'],
