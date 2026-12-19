@@ -42,6 +42,15 @@ function isSecretKey(k) {
   // 출입구·보안점검 같은 정상 칸은 통과).
   // 라운드822: 암호(암호화는 제외)·핀번호·보안/접근/마스터/복구/백업/서명/
   // 세션키·택배함 번호 칸도 비밀값이다 (암호화여부·접근성·마스터플랜은 통과).
+  // 라운드862: 회원·보험·연금·신분증·생체·열쇠·잠금·승인·쿠폰 번호/코드/키와
+  // 스마트키도 개인·가치 식별값이다 (계약·주문·송장·예약 번호 같은 업무
+  // 기록 번호는 그대로 둔다).
+  if (/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|음성|정맥|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|차키)(번호|코드|키)|스마트키/.test(n)) return true;
+  // 라운드862: 장소·가전 이름을 일일이 나열하면 새 *코드(도서관코드·
+  // 카메라코드)가 빠져나간다 — *코드는 기본 비밀값으로 보고 분류 코드
+  // (상태·상품·지역·우편 등)만 통과시킨다 (*Key 일반화와 같은 규칙).
+  if (/코드$/.test(n) && n.length > 2
+    && !/^(상태|분류|상품|품목|색상|사이즈|종류|지역|국가|우편|페이지|오류|에러|결과|그룹|단위|통화|언어|정렬|검색|필터|은행|지점|공항|역|바|유니)코드$/.test(n)) return true;
   if (/(계좌|사업자|주민|비밀번호|비번|인증키|인증코드|비밀키|개인키|보안카드|보안코드|보안번호|인증번호|공동인증서|공인인증서|금융인증서|간편인증번호|api키|여권|운전면허|면허번호|도어락|공동현관|현관비번|현관코드|출입번호|출입코드|키패드|통장|카드번호|신용카드|체크카드|법인번호|법인등록|금고번호|건강보험번호|암호화키|암호(?!화)|핀번호|핀코드|보안키|접근키|액세스키|마스터키|복구키|백업키|서명키|세션키|택배함번호|택배함코드|택배함암호|(?:금고|사물함|우편함|창고|사무실|주차장|엘리베이터|경비실|현관문|로비|옥상|계단실|인터폰|공동현관|지하실|복도|화장실|다용도실|보일러실|세탁실|베란다|대문|쪽문|뒷문|앞문|출입문|안방|주방|욕실|침실|서재|옷방|차고|마당|테라스|거실|카드|다락|헛간|발코니|옥탑|기계실|전기실|펌프실|관리실|경비|상가|점포|학원|병원|학교|교회|보일러|에어컨|냉장고|세탁기|건조기|식기세척기|인덕션|오븐|전자레인지|청소기|공기청정기|가습기|제습기|선풍기|히터|온수기|정수기|비데|샤워|변기|싱크대|가스레인지|후드|식당|카페|약국|시장|호텔|모텔|펜션|민박|콘도|리조트|수영장|헬스장|사우나|미용실|이발소)(?:코드|번호|암호|비번)|(?:지문|얼굴|생체|홍채|음성|정맥)(?:정보|데이터|인증|코드)|외국인등록번호|(?:국민연금|고용보험|의료보험|산재보험)번호)/.test(n)) return true;
   const tokens = String(k).normalize('NFKC')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -143,6 +152,29 @@ function isSecretKey(k) {
     'hot', 'shortcut', 'local']);
   if (last === 'key' && tokens.length > 1
     && !tokens.slice(0, -1).every((t) => BENIGN_KEY_PREFIX.has(t))) return true;
+  // 라운드862: 장소·역할·기기 이름을 나열하면 guestCode·cameraCode·
+  // tenantCode 같은 새 *Code가 빠져나간다 — *Code도 기본 비밀값으로 보고
+  // 분류 코드(status·zip·product 등)와 공개 은행 코드(branch·bic)만
+  // 통과시킨다. unitCode(세대 코드)는 기존대로 비밀이다.
+  const BENIGN_CODE_PREFIX = new Set(['status', 'page', 'zip', 'postal', 'area',
+    'country', 'product', 'item', 'color', 'size', 'type', 'group', 'category',
+    'region', 'language', 'currency', 'sort', 'filter', 'search', 'error',
+    'result', 'response', 'http', 'branch', 'bic', 'bsb', 'ifsc', 'airport',
+    'station', 'bar', 'class', 'grade', 'level', 'version', 'format', 'mode']);
+  if (last === 'code' && tokens.length > 1
+    && !tokens.slice(0, -1).every((t) => BENIGN_CODE_PREFIX.has(t))) return true;
+  // 라운드862: dbPass·wifiPass만 보던 pass 칸도 serverPass·appPass·
+  // routerPass로 빠져나갔다 — *Pass는 기본 비밀번호로 보고 bypass·
+  // hallPass 같은 통행권 이름만 통과시킨다.
+  const BENIGN_PASS_PREFIX = new Set(['by', 'hall', 'bus', 'season', 'day',
+    'free', 'boarding', 'press', 'mountain', 'ski', 'lift']);
+  if (last === 'pass' && tokens.length > 1
+    && !tokens.slice(0, -1).every((t) => BENIGN_PASS_PREFIX.has(t))) return true;
+  // 라운드862: 개인 데이터·생체 식별자(personalData·faceId·fingerprintId)도
+  // 개인 식별값이다 (userId·clientId 같은 업무 식별자는 그대로 둔다).
+  if (has('personal') && has('data', 'id', 'info', 'information')) return true;
+  if (has('face', 'fingerprint', 'biometric', 'iris', 'voice', 'retina')
+    && has('id', 'data', 'code', 'template')) return true;
   if (has('key') && has('link', 'url', 'file', 'path')) return true;
   // 라운드812: 인증서 파일·시드 단어·접근 값 칸도 비밀값이다.
   if (has('cert', 'certificate') && has('file', 'path')) return true;
@@ -416,8 +448,22 @@ function redactInner(text, depth = 0) {
     });
   // 라운드852: 영문 장소·보안 표지(attic code·vault pin·wifi password)도
   // 같은 출입 비밀이다 (status code·zip code 같은 분류 코드는 목록에 없어 통과).
-  s = s.replace(/\b(attic|cellar|shed|porch|deck|studio|shop|store|clinic|school|church|hall|lounge|barn|cabin|villa|motel|hotel|restaurant|cafe|pharmacy|market|mall|spa|salon|fridge|refrigerator|washer|dryer|dishwasher|oven|microwave|aircon|heater|bidet|purifier|vault|safe|alarm|gate|lock|door|garage|basement|lobby|office|storage|locker|mailbox|elevator|parking|rooftop|corridor|toilet|kitchen|bedroom|balcony|terrace|garden|yard|closet|pantry|laundry|boiler|utility|restroom|pool|gym|sauna|warehouse|container|fence|driveway|stair|wifi|router|admin|db|database|login|account|bank|card)\s+(code|pin|password|passcode)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
-    (m, place, kind) => `${place} ${kind} ${REDACTED}`);
+  // 라운드862: 장소 이름을 나열하면 guest code·camera code·sim pin 같은
+  // 새 표지가 빠져나간다 — 어떤 단어든 code/pin/password 표지 뒤 값은
+  // 비밀로 보고 분류 표지(status·zip·error 등)만 통과시킨다.
+  s = s.replace(/\b([A-Za-z][A-Za-z0-9_-]*)\s+(code|pin|password|passcode)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
+    (m, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress)$/i.test(place)
+      ? m : `${place} ${kind} ${REDACTED}`));
+  // 라운드862: 한글 *코드 숫자값(도서관 코드 1234)과 회원·보험·신분증·
+  // 생체·열쇠·승인·쿠폰 번호, 스마트키·차키 값도 같은 비밀이다
+  // (상태·상품·지역 코드와 계약·주문 번호 같은 업무 기록은 남긴다).
+  s = s.replace(/([가-힣]{2,10})\s*코드["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
+    (m, place) => (/^(상태|분류|상품|품목|색상|사이즈|종류|지역|국가|우편|페이지|오류|에러|결과|그룹|단위|통화|언어|정렬|검색|필터|은행|지점|공항|역|바|유니)$/.test(place)
+      ? m : `${place}코드 ${REDACTED}`));
+  s = s.replace(/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지)\s*(번호|코드|키)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
+    (m, label, kind) => `${label}${kind} ${REDACTED}`);
+  s = s.replace(/(스마트키|차키)(?:\s*번호)?["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
+    (m, label) => `${label} ${REDACTED}`);
   // 라운드792: 인코딩 토큰(base64·hex) 안에 비밀 문장이 있으면 토큰째 가린다.
   if (depth < 2) {
     s = s.replace(/\b[0-9A-Za-z+/=_-]{24,4096}\b/g, (token) => (

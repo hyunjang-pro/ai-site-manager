@@ -1269,13 +1269,17 @@ function docGateInner(c, calc, kind, text = '') {
   // 배차·지원금 서류도 깨진 번호('abc')·내부말 번호가 그대로 실리면
   // 받는 사람이 연락할 수 없는데 게이트만 통과했다.
   const badPhone = (v) => {
-    const s = String(v || '').trim();
+    // 라운드863: 전각 숫자(０１０-…)는 NFKC로 모아 같은 판정을 받고,
+    // 내선 x2·#2 표기도 내선으로 본다. 반대로 010-1234-56789처럼
+    // 휴대폰 자릿수가 넘친 번호는 국제번호 상한(15자리)에 숨어 통과했다.
+    const s = String(v || '').normalize('NFKC').trim();
     if (!s) return false;
     // 라운드843: phone.js는 대표번호(1588·1544 등 8자리)와 내선 표기를
     // 전화 링크로 인정하는데 문서 게이트만 깨진 번호로 막았다 — 같은 판정.
-    const main = s.split(/내선|ext\.?/i)[0];
+    const main = s.split(/내선(?:번호)?|ext\.?|[x#]\s*\d+\s*$/i)[0];
     const digits = main.replace(/\D/g, '');
     if (/^1[568]\d{6}$/.test(digits) && !/[A-Za-z가-힣]/.test(main)) return false;
+    if (/^01[016789]/.test(digits) && digits.length > 11) return true;
     return /[A-Za-z가-힣]/.test(main) || digits.length < 9 || digits.length > 15;
   };
   // 라운드833: 업체 연락처·사업자번호·입금 계좌가 실제로 찍히는 문서
@@ -1291,7 +1295,10 @@ function docGateInner(c, calc, kind, text = '') {
     // 국내 계좌번호가 아니라 오타로 본다.
     // 라운드853: '상담 후 안내'·'계약 시 안내'·'계약서에 적어드립니다'도
     // 일부러 적은 안내 메모다 — 숫자 없는 안내 문구는 깨진 계좌가 아니다.
-    if (!/\d/.test(s) && /(계좌\s*)?없(음|습니다|어요)|현금만|카드만|안내|상담|확인|적어|기재|계약서|추후|별도/.test(s)) return false;
+    // 라운드863: '계좌는 문자로 보내드립니다'·'전화로 알려드립니다'·
+    // '입금은 현금으로 부탁드립니다'·'카드 결제만 가능합니다'도 일부러
+    // 적은 안내 메모다 — 숫자 없는 안내 문구는 깨진 계좌가 아니다.
+    if (!/\d/.test(s) && /(계좌\s*)?없(음|습니다|어요)|현금|카드\s*결제|안내|상담|확인|적어|기재|계약서|추후|별도|알려|보내|문자|전화|현장|부탁|따로/.test(s)) return false;
     const digits = s.replace(/\D/g, '').length;
     return digits < 8 || digits > 16;
   };
@@ -1575,17 +1582,26 @@ function docGateInner(c, calc, kind, text = '') {
       // increase·additional은 어간에 걸리지 않는다).
       // 라운드853: 양보·절감·경감·반환·상계·내려준/깎아준/줄여준/빼준·
       // 덜받는, rebate·concession·down-adjustment 같은 표기도 빼는 변동이다.
-      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|downward|rebate|concession|감소|차감|감액|인하|삭감|공제|환불|취소|마이너스|빼기|빼는|뺀|줄이기|줄임|줄어|줄인|깎은|내린|할인|감면|면제|제외|아래로|양보|절감|경감|반환|상계|내려준|깎아준|줄여준|빼준|덜받는|적게받는/;
+      // 라운드863: 환급·되돌려줌·돌려주는/깎아주는/내려주는/줄여주는/
+      // 빼주는 금액, markdown·giveback·payback·offset 표기도 빼는 변동이다.
+      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|downward|rebate|concession|markdown|giveback|payback|offset|감소|차감|감액|인하|삭감|공제|환불|환급|취소|마이너스|빼기|빼는|뺀|줄이기|줄임|줄어|줄인|깎은|내린|할인|감면|면제|제외|아래로|양보|절감|경감|반환|상계|내려준|깎아준|줄여준|빼준|덜받는|적게받는|되돌려|돌려주|깎아주|내려주|줄여주|빼주/;
       const isDecreaseType = (v) => {
         const t = String(v ?? '').trim().toLowerCase();
         return t === '-' || t === 'down' || t === '아래' || /(^|[-_\s])down($|[-_\s])/.test(t) || decreaseStem.test(t);
       };
       // 라운드853: adjustment·diff·changeAmount·variance·amountDelta·
       // deltaAmount 칸 음수도 빼는 변동이다 (sign·delta만 보던 구멍).
+      // 라운드863: kind·category·mode·flag 칸에 적힌 감소 표기와
+      // netChange·priceChange·change·signedAmount·diffAmount·variation·
+      // movement 칸 음수, '-30만원'처럼 단위가 붙은 음수 문자열도 빼는
+      // 변동이다 (type·sign·delta만 보던 구멍).
       const signNegative = [l.sign, l.delta, l.direction, l.adjustment, l.diff,
-        l.changeAmount, l.variance, l.amountDelta, l.deltaAmount].some((v) => v !== undefined && v !== null
-        && (Number(v) < 0 || isDecreaseType(v)));
-      if (isDecreaseType(l.type) || signNegative) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
+        l.changeAmount, l.variance, l.amountDelta, l.deltaAmount,
+        l.netChange, l.priceChange, l.change, l.signedAmount, l.diffAmount,
+        l.variation, l.movement].some((v) => v !== undefined && v !== null
+        && (Number(v) < 0 || /^\s*-\s*\d/.test(String(v)) || isDecreaseType(v)));
+      if ([l.type, l.kind, l.category, l.mode, l.flag].some((v) => isDecreaseType(v)
+        || /^\s*-\s*\d/.test(String(v ?? ''))) || signNegative) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
       // 라운드763: '0x10'·[30]·true 같은 깨진 타입이 Number()로 금액·기간이 됐다.
       const amt = qtyNum(l.amount);
       const dys = qtyNum(l.days);

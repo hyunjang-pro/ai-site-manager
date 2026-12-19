@@ -258,6 +258,11 @@ const RECORD_LIST_ALIASES = (() => {
     직접체크: 'customChecklist', 변경일지: 'editJournal', 중단: 'delayLog',
     철거항목: 'demolition.items', 디자인상세: 'design.details',
     인부: 'crewLog', 인건비: 'crewLog', 출역: 'crewLog', 임금: 'crewLog',
+    // 라운드862: 현금·이체·송금·정산은 입금, 견적은 보낸 견적판,
+    // 작업·공사·시공은 추가작업 기록이다 — 못 읽으면 지운 돈이 되살아났다.
+    현금: 'paymentsLog', 이체: 'paymentsLog', 송금: 'paymentsLog', 정산: 'paymentsLog',
+    견적: 'quoteVersions', quote: 'quoteVersions', 작업: 'extraWorks', 공사: 'extraWorks', 시공: 'extraWorks',
+    demolition: 'demolition.items', design: 'design.details',
     // 라운드842: 수금·잔금·추가금·노임·반출·하자보수 같은 현장말 목록명도
     // 같은 기록이다 — 못 읽으면 지운 입금·인부가 되살아났다.
     수금: 'paymentsLog', 잔금: 'paymentsLog', 계약금: 'paymentsLog', 중도금: 'paymentsLog',
@@ -286,7 +291,7 @@ export const canonRecordList = (list) => {
   for (let i = 0; i < 4; i += 1) {
     const hit = RECORD_LIST_ALIASES.get(k);
     if (hit) return hit;
-    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|records|record|logs|log|list|history|lines|entries)$/, '');
+    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|records|record|logs|log|list|history|lines|entries|rows|row|items|item)$/, ''); // 라운드862 paymentRows·견적항목 같은 접미사도 같은 목록
     if (stripped !== k && stripped) {
       for (const cand of [`${stripped}log`, stripped, `${stripped}s`, `${stripped}lines`]) {
         const candHit = RECORD_LIST_ALIASES.get(cand);
@@ -877,6 +882,12 @@ export function caseMoneySummary(c) {
           || c.dispatch.safetyEdu === false)) ? 1 : 0)
       + (actualsMan > 0 ? 1 : 0)
       + (num(c?.calledPrice) > 0 || num(c?.customClientPrice) > 0 ? 1 : 0)
+      // 라운드862: 전문가 감사·답사 계획·분류 되돌리기·확인 표시만
+      // 있는 현장도 빈 껍데기가 아니다 — 삭제 전파로 사라졌다.
+      // (규모만 있는 본은 기본 껍데기와 구분이 안 돼 기존대로 센다.)
+      + (['expertAudit', 'surveyPlan', 'classifyUndo'].some((k) => c?.[k]
+        && typeof c[k] === 'object' && Object.keys(c[k]).length > 0) ? 1 : 0)
+      + (c?.coherenceAck === true || c?.needsCheck === true || c?.smsStrength === false ? 1 : 0)
 ,
     updatedAt: c?.updatedAt || '',
   };
@@ -1776,7 +1787,10 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       && other.trade && other.trade !== 'unclassified') {
       filledScalars.trade = other.trade;
     }
-    if (isEmptyVal(chosen.sizeValue) && !isEmptyVal(other.sizeValue)) {
+    // 라운드862: 규모 0(정화 기본값)도 빈칸이다 — 오래된 본의 0이 다른
+    // 폰의 규모를 덮어 견적이 통째로 사라졌다.
+    if ((isEmptyVal(chosen.sizeValue) || !(num(chosen.sizeValue) > 0))
+      && num(other.sizeValue) > 0) {
       filledScalars.sizeValue = other.sizeValue;
       if (other.sizeUnit) filledScalars.sizeUnit = other.sizeUnit;
       filledScalars.sizeUnknown = false;
