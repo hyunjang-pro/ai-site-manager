@@ -15,7 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
-import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt, isSingleRecord, canonRecordList, TOMBSTONE_CONTAINERS } from './merge.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt, isSingleRecord, canonRecordList, TOMBSTONE_CONTAINERS, tombstoneContainersOf, tombFieldsOf, asRecordList } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -356,7 +356,12 @@ const canonDateOf = (v) => {
     const ts = Date.parse(t);
     return Number.isFinite(ts) ? kstDate(ts) : '';
   }
-  return normalizeISODate(t);
+  // 라운드902: '2026. 12. 1.' 띄어 쓴 점 날짜와 시간대 없는
+  // '2026-12-01 09:00'이 빈 날짜로 떨어져 입금일이 사라졌다.
+  const compact = t.replace(/\s*([.\/-])\s*/g, '$1').replace(/\.$/, '');
+  const dt = compact.match(/^(\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2})[T ]\d{1,2}:\d{2}/);
+  if (dt) return normalizeISODate(dt[1]);
+  return normalizeISODate(compact) || normalizeISODate(t);
 };
 // 라운드732: 불리언·배열 숫자가 Number()로 읽혀(true→1, [24]→24) 없는
 // 규모·수량·금액이 생겼다 — 숫자·숫자 문자열만 숫자로 받는다.
@@ -417,6 +422,9 @@ const boolStringValue = (v) => {
   // 참/긍정/승낙/허락/가능도 완료 표기다.
   if (['확정', '날인', '수취', '영수', '납부', '납입', '이체', '반환',
     '정산', '서명', '처리', '참', '긍정', '승낙', '허락', '가능', '●', 'v',
+    // 라운드902: 체크·☑·■·있음·해당 단독 표기도 완료다 (미체크·없음·
+    // 해당없음은 위 부정 규칙이 먼저 거짓으로 읽는다).
+    '체크', '☑', '■', '있음', '해당',
     '응', '응응', '네네', 'ok', 'okay', 'yep', 'yeah', 'verified', 'done', 'paid', 'agreed', 'completed', 'complete',
     'checked', 'finished', 'finish', 't', 'o',
     // 라운드882: 영문 과거형 완료 표기(settled·received·approved 등)도
@@ -653,10 +661,8 @@ export function sanitizeStoredCase(c, rates) {
     if (!isObj(merged[k])) merged[k] = base[k];
   });
   // 라운드792: 기록 한 건이 객체 하나로 오면 객체맵으로 펴져 사라졌다.
-  const recordRowsOf = (v) => (Array.isArray(v) ? v
-    : isSingleRecord(v) ? [v]
-      : (isObj(v) ? Object.entries(v).map(([key, x]) => (isObj(x)
-        ? { ...x, id: canonId(x.id) || canonId(key) } : x)) : []));
+  // 라운드902: 겹친 배열·{items:[...]} 감싼 기록도 병합과 같은 규칙으로 편다.
+  const recordRowsOf = (v) => asRecordList(v);
   // 객체 배열 — null·문자열·숫자 원소는 버린다
   ['customChecklist', 'changeLogs', 'crew', 'extraLines', 'quoteVersions', 'editJournal', 'photos', 'contactLog', 'defectLog', 'wasteLog', 'materialReturns', 'crewLog', 'equipmentLog', 'referralLog', 'competitorQuotes', 'visitLog', 'stockLog', 'vehicleLog', 'diaryLog', 'optionLog', 'materialSpecLog', 'delayLog', 'keyLog', 'docLog', 'complaintLog', 'partnerLog', 'accessLog', 'deliveryLog'].forEach((k) => {
     // 라운드711: 객체맵 형태로 저장된 기록이 전량 소실됐다 — 값 배열로 복구한다.
@@ -664,7 +670,9 @@ export function sanitizeStoredCase(c, rates) {
     // 병합 때 같은 기록이 둘로 갈라져 돈이 이중합산된다.
     merged[k] = recordRowsOf(merged[k]).filter(isObj);
   });
-  if (isObj(merged.paymentsLog)) merged.paymentsLog = recordRowsOf(merged.paymentsLog);
+  if (isObj(merged.paymentsLog) || Array.isArray(merged.paymentsLog)) {
+    merged.paymentsLog = recordRowsOf(merged.paymentsLog);
+  }
   if (typeof merged.paymentsLog === 'number'
     || (typeof merged.paymentsLog === 'string' && Number.isFinite(manwonOf(merged.paymentsLog)))) {
     merged.paymentsLog = [{ amount: merged.paymentsLog }];
@@ -993,6 +1001,12 @@ export function sanitizeStoredCase(c, rates) {
         .map((l) => ({ ...l, amount: clampMan(l.amount, -100000, 100000, 0) })),
     };
   });
+  // 라운드902: '2026. 12. 1.' 입금일은 원장 정규화가 못 읽어 빈 날짜가 됐다 —
+  // 정화 날짜 규칙으로 먼저 맞춘다 (못 읽는 날짜는 그대로 둔다).
+  if (Array.isArray(merged.paymentsLog)) {
+    merged.paymentsLog = merged.paymentsLog.map((x) => (isObj(x) && x.date
+      ? { ...x, date: canonDateOf(x.date) || x.date } : x));
+  }
   // 입금 단일 원장 — 옛 paidAmount를 원장 항목으로 옮기고 비운다(이중 합산 차단)
   merged.paymentsLog = migratePayments(merged);
   merged.paidAmount = 0;
@@ -1419,32 +1433,28 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드892: 컨테이너·칸 이름 변형(tombstones·category·itemId·
   // timestamp·qty·kept 등)도 병합과 같은 규칙으로 읽는다 — 못 읽으면
   // 정화에서 지운 입금이 되살아났다.
-  const rawTombContainers = TOMBSTONE_CONTAINERS.map((k) => clean[k])
-    .filter((v) => Array.isArray(v) || isObj(v));
+  // 라운드902: 컨테이너·칸 이름 변형도 병합과 같은 추출로 읽는다
+  // (deleted_records·trash·휴지통·name/대상·entryId·deleted_at 등).
+  const tombContainerKeys = tombstoneContainersOf(clean);
+  const rawTombContainers = tombContainerKeys.map((k) => clean[k]);
   if (rawTombContainers.length) {
     const tombRows = rawTombContainers.flatMap((rawTombs) => (Array.isArray(rawTombs) ? rawTombs
-      : Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) ? ids : [ids])
-        .map((id) => ({ list, id: isObj(id) ? (id.id ?? id.recordId ?? id.key ?? id.ref ?? id.record_id
-          ?? id.itemId ?? id.rowId ?? id.targetId ?? id.uid ?? id.uuid ?? id.아이디) : id,
-          at: isObj(id) ? (id.at || id.deletedAt || id.removedAt || id.time || id.timestamp || id.date
-            || id.deleted_date || id.removed_date || id.ts || id.삭제일) : '',
-          count: isObj(id) ? (id.count ?? id.n ?? id.qty ?? id.copies ?? id.deletedCount) : undefined,
-          keep: isObj(id) ? (id.keep ?? id.kept ?? id.remaining ?? id.survivors) : undefined })))));
+      : Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) || isObj(ids) ? asRecordList(ids) : [ids])
+        .map((id) => {
+          const f = isObj(id) ? tombFieldsOf(id) : null;
+          return { list, id: f ? f.id : id, at: f ? f.at : '',
+            count: f ? f.count : undefined, keep: f ? f.keep : undefined };
+        }))));
     const tombMap = new Map();
     for (const x of tombRows) {
-      const rawAt = isObj(x) ? (x.at ?? x.deletedAt ?? x.removedAt ?? x.time ?? x.timestamp
-        ?? x.date ?? x.deleted_date ?? x.removed_date ?? x.ts ?? x.삭제일) : '';
-      const at = normTombAt(rawAt); // 라운드762 epoch·한국어 날짜 삭제 시각 보존
+      const f = isObj(x) ? tombFieldsOf(x) : null;
+      const at = normTombAt(f ? f.at : ''); // 라운드762 epoch·한국어 날짜 삭제 시각 보존
       // 라운드752: count(지운 복사본 수)·keep(생존 예약)을 보존하고,
       // 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
       const row = typeof x === 'string'
         ? { list: canonRecordList(x.split(':')[0]), id: canonId(x.split(':').slice(1).join(':')), at: '', count: 1, keep: 0 } // 라운드812 목록명 별칭
-        : (isObj(x) ? { list: canonRecordList(x.list || x.kind || x.type || x.category || x.group
-            || x.table || x.collection || x.target || x.recordType || x.listName || x.recordList || x.목록 || x.종류),
-          id: canonId(x.id ?? x.recordId ?? x.key ?? x.ref ?? x.record_id ?? x.itemId ?? x.rowId
-            ?? x.targetId ?? x.uid ?? x.uuid ?? x.아이디), at,
-          count: tombCountOf(x.count ?? x.n ?? x.qty ?? x.copies ?? x.deletedCount),
-          keep: tombKeepOf(x.keep ?? x.kept ?? x.remaining ?? x.survivors) } : null);
+        : (isObj(x) ? { list: canonRecordList(f.list), id: canonId(f.id), at,
+          count: tombCountOf(f.count), keep: tombKeepOf(f.keep) } : null);
       if (!row || !RECORD_LISTS.includes(row.list) || !row.id || row.count <= 0) continue;
       const k = `${row.list}:${row.id}`;
       const prev = tombMap.get(k);
@@ -1476,7 +1486,11 @@ export function sanitizeStoredCase(c, rates) {
     if (tombs.length) merged.deletedRecords = tombs.map(tombShape);
     else delete merged.deletedRecords;
     // 라운드892: 흡수한 변형 컨테이너는 지워 중복·낡은 표시가 남지 않게 한다.
-    for (const k of TOMBSTONE_CONTAINERS) if (k !== 'deletedRecords') delete merged[k];
+    // 라운드902: 동적 발견 컨테이너는 실제 표시를 흡수했을 때만 지운다 —
+    // 삭제 뜻만 든 다른 정보(deletedInfo 등)를 통째로 버리지 않는다.
+    for (const k of tombContainerKeys) {
+      if (k !== 'deletedRecords' && (tombs.length || TOMBSTONE_CONTAINERS.includes(k))) delete merged[k];
+    }
     const purged = purgeTombstoned(merged);
     if (purged !== merged) Object.assign(merged, purged);
   }

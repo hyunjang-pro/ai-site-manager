@@ -1294,10 +1294,15 @@ function docGateInner(c, calc, kind, text = '') {
     // (+82-010-1234-56789)는 국제번호 상한에 숨어 통과하던 것을 막고,
     // 0082 뒤 0을 붙인 휴대폰 표기(0082-010-…)는 82 표기와 같은 판정.
     const badOnePhone = (part) => {
+      // 라운드903: '010-… 오전/오후/평일'·'010-…로 전화 주세요' 끝 설명도
+      // 정상 연락처다. 반대로 '내선 abc'처럼 내선 뒤가 숫자가 아니면 깨진
+      // 번호다 (내선 표기를 통째로 걷어내며 통과하던 구멍).
+      if (/(?:내선번호\s*[A-Za-z가-힣]|내선(?!\s*번호)\s*[A-Za-z가-힣]|ext\.?\s*[A-Za-z가-힣])/i.test(String(part || ''))) return true;
       const s = String(part || '').normalize('NFKC').trim()
         .replace(/\([^)]*[A-Za-z가-힣][^)]*\)/g, ' ')
         .replace(/^(?:대표전화|대표번호|문의전화|문의처|상담전화|연락번호|전화문의|전화번호|고객센터|휴대폰번호|핸드폰번호|담당전화|담당자|직통번호|직통|사무실전화|본사전화|현장전화|휴대전화|전화|연락처|휴대폰|핸드폰|모바일|문의|상담|사무실|본사|현장|대표|담당|h\.p|hp|tel|phone|t)\.?\s*[:：]?\s*/i, '')
-        .replace(/\s*(?:현장담당|담당자|사장님|대표님|사무실|본사|대표|현장|상담|담당)\s*$/, '');
+        .replace(/\s*(?:으로|로)?\s*(?:전화|연락)\s*(?:주세요|부탁드립니다|부탁해요)\s*$/, '')
+        .replace(/\s*(?:현장담당|담당자|사장님|대표님|사무실|본사|대표|현장|상담|담당|오전|오후|평일|주말|연중무휴)\s*$/, '');
       if (!s) return false;
       // 라운드843: phone.js는 대표번호(1588·1544 등 8자리)와 내선 표기를
       // 전화 링크로 인정하는데 문서 게이트만 깨진 번호로 막았다 — 같은 판정.
@@ -1355,6 +1360,13 @@ function docGateInner(c, calc, kind, text = '') {
   };
   if (['quote', 'estimate', 'contract', 'change'].includes(kind) && badPhone(sup.phone)) {
     missing.push('우리 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
+  }
+  // 라운드903: 연락처·계좌 칸에 내부말이 섞이면 본문 정화로 칸이 조용히
+  // 비어 연락처 없는 견적서가 통과했다 — 계약서 당사자 칸과 같은 판정으로
+  // 칸 자체를 고치게 막는다.
+  if (['quote', 'estimate', 'contract', 'change'].includes(kind)
+    && [sup.phone, sup.account].some((v) => v && internalNameHit(v))) {
+    missing.push('우리 연락처·입금 계좌 칸에 내부 말이 들어 있습니다. 설정에서 실제 연락처·계좌로 고친 뒤 만들어 주세요.');
   }
   if (kind === 'quote' && String(sup.bizNo || '').trim() && !bizNoChecksumOk(sup.bizNo)) {
     missing.push('우리 업체 사업자등록번호가 맞지 않는 것 같아요 — 설정에서 다시 확인해 주세요.');
@@ -1645,18 +1657,22 @@ function docGateInner(c, calc, kind, text = '') {
       // 무상·공짜·서비스(금액 문자와 모순), decrement·abatement·
       // diminish·trimmed·knockoff·waiver·forgiven·reversed·negation·
       // complimentary·freebie 표기도 빼는 변동이다.
-      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|downward|downadjust|rebate|concession|markdown|giveback|payback|offset|writeoff|writedown|allowance|pricecut|slash|cutback|rollback|takeback|clawback|netting|decrement|abate|diminish|shrink|trimmed|trimming|knockoff|waiv|forgiv|reversed|negation|complimentary|freebie|감소|차감|감액|인하|삭감|공제|환불|환급|취소|마이너스|빼기|빼는|뺀|줄이기|줄임|줄어|줄인|깎은|내린|할인|감면|면제|제외|아래로|양보|절감|경감|반환|상계|내려준|깎아준|줄여준|빼준|덜받는|적게받는|되돌려|돌려주|깎아주|내려주|줄여주|빼주|네고|반품|하향|낮춘|낮춰|덜어|덜받|적게받|빼낸|빼냄|깎아낸|상쇄|에누리|깎기|깎음|줄여줌|내려줌|빼줌|돌려줌|반납|감가|절하|감축|축소|줄여|깎아|내려|빼|덜|적게|낮추|낮아진|떨어짐|내려간|깎인|무상|공짜|서비스/;
+      // 라운드903: 무료·덤·삭여·음수, forgave·removal·cut price 표기도
+      // 빼는 변동이다. 조정·원복·복원처럼 방향이 정해지지 않은 말은
+      // 추가 작업일 수도 있어 막지 않는다.
+      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|removal|downward|downadjust|rebate|concession|markdown|giveback|payback|offset|writeoff|writedown|allowance|pricecut|cutprice|slash|cutback|rollback|takeback|clawback|netting|decrement|abate|diminish|shrink|trimmed|trimming|knockoff|waiv|forgiv|forgav|reversed|negation|complimentary|freebie|감소|차감|감액|인하|삭감|삭여|공제|환불|환급|취소|마이너스|음수|빼기|빼는|뺀|줄이기|줄임|줄어|줄인|깎은|내린|할인|감면|면제|제외|아래로|양보|절감|경감|반환|상계|내려준|깎아준|줄여준|빼준|덜받는|적게받는|되돌려|돌려주|깎아주|내려주|줄여주|빼주|네고|반품|하향|낮춘|낮춰|덜어|덜받|적게받|빼낸|빼냄|깎아낸|상쇄|에누리|깎기|깎음|줄여줌|내려줌|빼줌|돌려줌|반납|감가|절하|감축|축소|줄여|깎아|내려|빼|덜|적게|낮추|낮아진|떨어짐|내려간|깎인|무상|무료|공짜|서비스|덤으로/;
       const isDecreaseType = (v) => {
         const raw = String(v ?? '').trim().toLowerCase();
         const t = raw.replace(/[\s\-_]+/g, '');
-        return raw === '-' || raw === '−' || t === 'down' || t === 'cut' || t === '아래'
-          || /(^|[-_\s])down($|[-_\s])/.test(raw) || decreaseStem.test(t);
+        return raw === '-' || raw === '−' || t === 'down' || t === 'cut' || t === '아래' || t === '덤'
+          || /(^|[-_\s])down($|[-_\s])/.test(raw) || /부호\s*[-−–—]/.test(raw) || decreaseStem.test(t);
       };
       // 라운드893: 유니코드 마이너스(−30)·회계 괄호 음수((30))·뒤 마이너스
       // (30-) 표기도 음수 변동이다.
+      // 라운드903: 단위가 괄호 안((30만원))·마이너스 앞(30만원-)에 있어도 같다.
       const isNegStr = (v) => /^\s*[-−–—]\s*\d/.test(String(v))
-        || /^\s*\(\s*\d[\d,.]*\s*\)\s*(?:만원|만|원)?\s*$/.test(String(v))
-        || /^\s*\d[\d,.]*\s*[-−–—]\s*(?:만원|만|원)?\s*$/.test(String(v));
+        || /^\s*\(\s*\d[\d,.]*(?:만원|만|원)?\s*\)\s*(?:만원|만|원)?\s*$/.test(String(v))
+        || /^\s*\d[\d,.]*(?:만원|만|원)?\s*[-−–—]\s*(?:만원|만|원)?\s*$/.test(String(v));
       // 라운드853: adjustment·diff·changeAmount·variance·amountDelta·
       // deltaAmount 칸 음수도 빼는 변동이다 (sign·delta만 보던 구멍).
       // 라운드863: kind·category·mode·flag 칸에 적힌 감소 표기와
@@ -1686,10 +1702,12 @@ function docGateInner(c, calc, kind, text = '') {
       const decreaseRecord = Object.entries(l).some(([key, v]) => {
         if (v === undefined || v === null || typeof v === 'object') return false;
         const keyNorm = key.toLowerCase().replace(/[\s\-_]+/g, '');
+        // 라운드903: isFree·isGratis·isComplimentary·isCancelled 플래그와
+        // 무상여부·공짜여부·서비스여부·무료여부 칸도 같은 규칙으로 본다.
         if (/(discount|decrease|negative|deduct|rebate|markdown|writeoff|writedown|concession|allowance|refund)(?!able)/.test(keyNorm)
           || /(reduc|minus|lower|waiv)/.test(keyNorm)
-          || /(?:^|is|has)loss/.test(keyNorm)
-          || /(할인|차감|감소|환불|공제|네고|에누리|감액|인하|삭감|면제|감면)/.test(keyNorm)) {
+          || /(?:^|is|has)(?:loss|free|gratis|complimentary|cancel)/.test(keyNorm)
+          || /(할인|차감|감소|환불|공제|네고|에누리|감액|인하|삭감|면제|감면|무상|공짜|서비스|무료)/.test(keyNorm)) {
           if (v === true || v === 1
             || ['true', 'yes', 'y', 'on', '예', '네', '참', '적용', '있음', '맞음'].includes(String(v).trim().toLowerCase())) return true;
           if (typeof v === 'number' && v !== 0) return true;
@@ -1698,7 +1716,9 @@ function docGateInner(c, calc, kind, text = '') {
         if (/(type|kind|category|mode|flag|code|class|nature|effect|action|operation|direction|sign|group|label|tag|status|state|method|bucket|marker|division|variant|option|choice|selection)/i.test(key)) {
           return isDecreaseType(v) || isNegStr(v);
         }
-        if (/(delta|change|diff|variation|movement|net|signed|adjustment|variance|balance|increment|shift|swing|gain|offset|rebate|refund|discount|credit|deduction|fluctuation|deviation|displacement|drift)/i.test(key)) {
+        // 라운드903: adjust·modification·revision·correction·settlement·
+        // profit·margin 변동량 칸 음수도 빼는 변동이다 (양수는 통과).
+        if (/(delta|change|diff|variation|movement|net|signed|adjust|modif|revision|correction|settlement|variance|balance|increment|shift|swing|gain|profit|margin|offset|rebate|refund|discount|credit|deduction|fluctuation|deviation|displacement|drift)/i.test(key)) {
           return Number(v) < 0 || isNegStr(v) || isDecreaseType(v);
         }
         return false;

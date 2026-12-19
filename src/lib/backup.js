@@ -53,7 +53,11 @@ function isSecretKey(k) {
   // 이름/위치 칸은 위 메타데이터 규칙으로 통과).
   if (['핀', '열쇠', '자물쇠', '신분증', '보험증', '등록증', '면허', '금고',
     '사물함', '택배함', '우편함', '인터폰', '차키',
-    '인증서', '간편인증', '생년월일', '차량번호', '번호판', '외국인번호'].includes(n)) return true;
+    '인증서', '간편인증', '생년월일', '차량번호', '번호판', '외국인번호',
+    // 라운드902: 토큰·인증앱 단독 칸과 토큰값·인증값·비밀값·카드값처럼
+    // 값/문자열이 붙은 칸도 값 자체다.
+    '토큰', '인증앱'].includes(n)) return true;
+  if (/(토큰|인증|비밀|카드|면허|주민|사업자|여권|보안|핀|암호|계좌|비밀번호|비번)(값|문자열)$/.test(n)) return true;
   if (/(생년월일|차량번호|번호판)$/.test(n)) return true;
   // 라운드872: 사원·직원·환자·진료·처방·손바닥 번호와 학번, 장소+열쇠
   // (현관열쇠·금고열쇠) 칸도 개인·출입 식별값이다 (고객·계약 번호는 업무 기록).
@@ -87,7 +91,9 @@ function isSecretKey(k) {
   // 라운드892: birthDate는 날짜 메타데이터가 아니라 생년월일 값이다.
   if (has('birth') && has('date', 'day')) return true;
   if (tokens.length > 1 && ['count', 'counts', 'date', 'at', 'enabled', 'consent',
-    'memo', 'note', 'type', 'status', 'provider', 'name'].includes(last)) return false;
+    'memo', 'note', 'type', 'status', 'provider', 'name',
+    // 라운드902: passwordStringLength 같은 길이·크기 메타데이터는 값이 아니다.
+    'length', 'size', 'len'].includes(last)) return false;
   // 토큰 자체가 비밀인 이름 (secretary·accountant 같은 다른 토큰은 통과)
   if (has('pin', 'pwd', 'pw', 'jwt', 'rrn', 'otp', 'totp', 'authenticator', 'dsn', 'ssn', 'session', 'private', 'encryption', 'decryption', 'decrypt',
     'refresh', 'credential', 'credentials', 'password', 'passwd', 'passcode', 'passphrase',
@@ -99,6 +105,39 @@ function isSecretKey(k) {
   // 라운드892: 표지 자체가 칸 이름인 영문 금고류(vault·keypad·keybox)도
   // 그 값은 출입 코드다 (vaultName 같은 이름 칸은 메타데이터 규칙으로 통과).
   if (tokens.length === 1 && ['vault', 'safe', 'keypad', 'keybox', 'lockbox', 'safebox'].includes(tokens[0])) return true;
+  // 라운드902: 표지 자체가 칸 이름인 signature·cert·license·serial·wallet·
+  // seed·recovery·mfa·biometric·fingerprint·webhook·hmac도 그 값은
+  // 서명·인증서·라이선스·지갑·시드 값이다 (signatureName·serialNumber·
+  // walletName 같은 이름/업무 번호 칸은 메타데이터·기존 규칙으로 통과).
+  if (tokens.length === 1 && ['signature', 'sig', 'hmac', 'webhook', 'cert',
+    'certificate', 'license', 'serial', 'activation', 'wallet', 'seed',
+    'recovery', 'mfa', 'biometric', 'fingerprint', 'voiceprint', 'faceprint'].includes(tokens[0])) return true;
+  if (tokens.length === 2 && tokens[0] === 'two' && tokens[1] === 'factor') return true;
+  // 라운드902: 비밀 표지 뒤 string/val/num/no가 붙은 칸(tokenString·
+  // authString·keyVal·codeNum·walletString)도 값 자체다. 분류 코드·
+  // 공개 키 접두(statusCodeString·publicKeyString 등)는 통과시킨다.
+  if (tokens.length > 1 && ['string', 'val', 'num', 'no'].includes(last)) {
+    const STEMS = ['token', 'auth', 'code', 'key', 'cred', 'creds', 'pass', 'pin',
+      'secret', 'session', 'cookie', 'bearer', 'private', 'encryption', 'signing',
+      'verification', 'reset', 'share', 'invite', 'login', 'access', 'refresh',
+      'otp', 'totp', 'jwt', 'account', 'bank', 'card', 'biz', 'passport',
+      'license', 'wallet', 'seed', 'recovery', 'mnemonic', 'keystore', 'cert',
+      'certificate', 'signature', 'hmac', 'webhook', 'password', 'passwd'];
+    const stemIdx = tokens.findIndex((t) => STEMS.includes(t));
+    if (stemIdx >= 0) {
+      const benign = stemIdx > 0 && tokens.slice(0, stemIdx).every((t) => [
+        'public', 'sort', 'region', 'content', 'trade', 'rate', 'month', 'photo',
+        'version', 'category', 'cache', 'primary', 'foreign', 'unique', 'row',
+        'item', 'map', 'group', 'index', 'search', 'filter', 'storage', 'theme',
+        'locale', 'language', 'currency', 'type', 'status', 'base', 'cell',
+        'memo', 'draft', 'open', 'list', 'page', 'zip', 'postal', 'area',
+        'country', 'product', 'color', 'size', 'group', 'error', 'result',
+        'response', 'http', 'branch', 'bic', 'airport', 'station', 'bar',
+        'class', 'grade', 'level', 'format', 'mode', 'model', 'device',
+        'order', 'customer', 'contract', 'ticket', 'invoice'].includes(t));
+      if (!benign) return true;
+    }
+  }
   // 라운드892: tokenText·authData·codeValue·keyHash처럼 비밀 표지 뒤에
   // value/text/data/info/hash가 붙은 칸도 값 자체다 (publicKeyData 같은
   // 공개·분류 키는 접두가 전부 정상 접두일 때 통과).
@@ -219,7 +258,7 @@ function isSecretKey(k) {
   // 개인 식별값이다 (userId·clientId 같은 업무 식별자는 그대로 둔다).
   if (has('personal') && has('data', 'id', 'info', 'information')) return true;
   if (has('face', 'fingerprint', 'biometric', 'iris', 'voice', 'retina', 'palm', 'vein', 'finger')
-    && has('id', 'data', 'code', 'template', 'print')) return true;
+    && has('id', 'data', 'code', 'template', 'print', 'scan')) return true; // 라운드902 retinaScan 등
   // 라운드872: 사원·학생·환자·쿠폰·상품권·포인트류 번호/식별자도 개인·가치
   // 식별값이다 (주문·티켓·고객 번호 같은 업무 기록 번호는 그대로 둔다).
   if (has('employee', 'student', 'patient', 'coupon', 'voucher', 'loyalty',
@@ -231,7 +270,13 @@ function isSecretKey(k) {
   if (has('key') && has('link', 'url', 'file', 'path')) return true;
   // 라운드812: 인증서 파일·시드 단어·접근 값 칸도 비밀값이다.
   if (has('cert', 'certificate') && has('file', 'path')) return true;
-  if (has('seed') && has('word', 'words')) return true;
+  if (has('seed', 'recovery', 'mnemonic', 'backup') && has('word', 'words')) return true; // 라운드902 recoveryWords
+  if (has('wallet') && has('value', 'string', 'val')) return true; // 라운드902 walletValue
+  // 라운드902: redis/mongo/amqp/smtp 같은 연결 URL·URI도 자격증명이 든 값이다
+  // (databaseName·redisName 같은 이름 칸은 메타데이터 규칙으로 통과).
+  if (has('redis', 'mongo', 'mongodb', 'amqp', 'smtp', 'mysql', 'postgres',
+    'postgresql', 'mariadb', 'kafka', 'rabbit', 'rabbitmq', 'ftp', 'sftp',
+    'ldap', 'database', 'db', 'webhook') && has('url', 'uri')) return true;
   if (has('access', 'auth', 'session', 'refresh', 'bearer') && has('value')) return true;
   if (has('access') && has('key')) return true; // access_key_id
   if (has('door') && has('code', 'password', 'pin')) return true;
@@ -499,6 +544,9 @@ function redactInner(text, depth = 0) {
           ? `${cleanLabel(label)} ${REDACTED}` : m;
       }
       if (!/\d/.test(v) && v.length < 6) return m;
+      // 라운드902: token economy·secret recipe 같은 일반 서술은 값이 아니다 —
+      // 토큰/시크릿 표지는 숫자·기호가 있거나 긴 값일 때만 가린다.
+      if (/^(token|secret|otp|pin)$/i.test(label) && /^[A-Za-z]+$/.test(v) && v.length < 10) return m;
       return `${cleanLabel(label)} ${REDACTED}`;
     });
   // 라운드852: 영문 장소·보안 표지(attic code·vault pin·wifi password)도
@@ -576,6 +624,28 @@ function redactInner(text, depth = 0) {
   // 출입 코드다 (1234호·1234만원 같은 위치·금액 표기는 건드리지 않는다).
   s = s.replace(/(금고|사물함|택배함|우편함|인터폰)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}(?!\d)(?![만천백십원개층호동지])/g,
     (m, label) => `${label} ${REDACTED}`);
+  // 라운드902: code is·pin no·wifi pw/pass·secret token·2fa code·
+  // wallet address·database/redis/webhook url·connection string 표지도
+  // 같은 비밀값이다 (status code is 200·hall pass 같은 분류·통행권은 통과).
+  s = s.replace(/(^|[,;:]\s*|[가-힣]\s+)code\s+is\s+["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
+    (m, pre) => `${pre}code ${REDACTED}`);
+  s = s.replace(/\bpin\s+(?:number|no\.?|num)\b\s*(?:is|:|=)?\s*["']?\s*\d{3,8}\b/gi,
+    () => `pin ${REDACTED}`);
+  s = s.replace(/\b([A-Za-z][A-Za-z0-9_-]*)\s+(pw|pass)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
+    (m, place, kind) => (/^(hall|boarding|bus|season|day|free|press|mountain|ski|lift|by)$/i.test(place)
+      ? m : `${place} ${kind} ${REDACTED}`));
+  s = s.replace(/\b(access|refresh|auth|bearer|session|api|secret|private|login|share|reset|verification|invite|jwt|id|csrf|xsrf)\s+token\b\s*(?:is|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{3,}/gi,
+    (m, stem) => `${stem} token ${REDACTED}`);
+  s = s.replace(/\b(2fa|mfa|totp)\s+code\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
+    (m, stem) => `${stem} code ${REDACTED}`);
+  s = s.replace(/\b(wallet\s+address|crypto\s+wallet|database\s+(?:url|uri)|redis\s+(?:url|uri)|mongo\s+(?:url|uri)|webhook\s+(?:url|uri)|connection\s+string)\b\s*(?:is|:|=)?\s*["']?\s*(?=\S*(?:\d|:\/\/))\S+/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  // 라운드902: 시드 문구는 단어 여럿이 값이라 첫 단어만 가리면 나머지가 남는다.
+  s = s.replace(/\b(seed|recovery|mnemonic)\s+phrase\b\s*(?:is|:|=)?\s*(?:[A-Za-z]{2,}\s+){1,11}[A-Za-z]{2,}/gi,
+    (m, stem) => `${stem} phrase ${REDACTED}`);
+  // 앞선 단독 표지 규칙이 첫 단어만 가린 경우 나머지 단어도 함께 지운다.
+  s = s.replace(new RegExp(`\\b(seed|recovery|mnemonic)\\s+phrase\\s+\\[백업에서 지움\\](?:\\s+[A-Za-z]{2,})+`, 'gi'),
+    (m, stem) => `${stem} phrase ${REDACTED}`);
   // 라운드792: 인코딩 토큰(base64·hex) 안에 비밀 문장이 있으면 토큰째 가린다.
   if (depth < 2) {
     s = s.replace(/\b[0-9A-Za-z+/=_-]{24,4096}\b/g, (token) => (
@@ -715,7 +785,16 @@ export function parseBackupText(txt) {
     for (let i = 0; i < 4 && typeof parsed === 'string'; i += 1) {
       parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
     }
-  } catch { return null; }
+  } catch {
+    // 라운드902: 한 줄에 현장 하나씩 적은 NDJSON 백업이 통째로 거절됐다.
+    const lines = txt.replace(/^\uFEFF/, '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (lines.length < 2) return null;
+    try {
+      const rows = lines.map((x) => JSON.parse(x));
+      if (!rows.every((x) => x && typeof x === 'object' && !Array.isArray(x))) return null;
+      parsed = { cases: rows };
+    } catch { return null; }
+  }
   if (Array.isArray(parsed)) parsed = { cases: parsed };
   if (!parsed || typeof parsed !== 'object') return null;
   // 라운드812: 감싼 모양({data:{cases}}·{state:{cases}})과 현장 한 건만 있는
@@ -835,8 +914,9 @@ const deletedAtOf = (v) => {
   if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
   const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
   if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
-  const iso = normalizeISODate(s);
-  if (iso && /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(s)) return iso;
+  const compact = s.replace(/\s*([.\/-])\s*/g, '$1').replace(/\.$/, '');
+  const iso = normalizeISODate(compact);
+  if (iso && /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(compact)) return iso;
   const t = Date.parse(s);
   return Number.isFinite(t) && /T|:/.test(s) ? new Date(t).toISOString() : iso;
 };
@@ -853,15 +933,25 @@ export function sanitizeDeletedCases(raw) {
       : []);
   const byId = new Map();
   for (const x of rows) {
-    const rawId = typeof x === 'string' || typeof x === 'number' ? x
-      : (x && typeof x === 'object' ? (x.id ?? x.caseId) : ''); // 라운드892 caseId 칸 변형
+    // 라운드902: case_id/key/ref/uid/아이디 칸과 'c1:2026-12-10' 문자열
+    // 표기도 같은 삭제 기록이다 — 못 읽으면 지운 현장이 되살아났다.
+    let stringAt = '';
+    let rawId = typeof x === 'string' || typeof x === 'number' ? x
+      : (x && typeof x === 'object'
+        ? (x.id ?? x.caseId ?? x.case_id ?? x.key ?? x.ref ?? x.uid ?? x.uuid
+          ?? x.아이디 ?? x.현장id) : '');
+    if (typeof rawId === 'string') {
+      const m = rawId.match(/^(.+?)[:|](.+)$/);
+      if (m && deletedAtOf(m[2].trim())) { stringAt = m[2].trim(); rawId = m[1]; }
+    }
     // 라운드742·762: 숫자·표기 변형 id 삭제 기록이 버려져 지운 현장이 되살아났다.
     const id = canonId(rawId);
     if (!id) continue;
     // 라운드892: removedAt·date·time 칸의 삭제일도 읽는다 — 날짜를 잃으면
     // 상한 절단·재생성 판정에서 지운 현장이 되살아났다.
-    const rawAt = x && typeof x === 'object'
-      ? (x.at ?? x.deletedAt ?? x.removedAt ?? x.date ?? x.time ?? x.timestamp ?? x.ts) : '';
+    const rawAt = stringAt || (x && typeof x === 'object'
+      ? (x.at ?? x.deletedAt ?? x.removedAt ?? x.date ?? x.time ?? x.timestamp ?? x.ts
+        ?? x.deleted_at ?? x.removed_at ?? x.when ?? x.deletedOn ?? x.삭제일 ?? x.삭제시각) : '');
     const at = deletedAtOf(rawAt); // 점 표기·없는 날짜·epoch 정리
     const prev = byId.get(id);
     if (!prev) { byId.set(id, { id, at }); continue; }
