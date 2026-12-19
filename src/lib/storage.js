@@ -383,6 +383,53 @@ export function sanitizeStoredCase(c, rates) {
   merged.bathroom = { ...base.bathroom, ...merged.bathroom };
   merged.kitchen = { ...base.kitchen, ...merged.kitchen };
   merged.wallpaper = { ...base.wallpaper, ...merged.wallpaper };
+  // 라운드651~654: 불리언이 'false'/'true' 문자열로 저장되면 참 오독(게이트
+  // 열림·미장 난방 184만 과대·합의금 소실)이 됐다. 전 모듈 플래그를 실제
+  // 불리언으로 맞춘다 — 기록 정규화(=== true)보다 먼저 해야 한다.
+  const boolStr = (v) => v === true || v === 'true' || v === 1;
+  const coerceFlags = (obj, keys) => { if (isObj(obj)) keys.forEach((k) => { if (k in obj) obj[k] = boolStr(obj[k]); }); };
+  coerceFlags(merged, ['archived', 'finalQuote', 'taxInvoice', 'titleAuto', 'coherenceAck', 'sizeEstimated', 'sizeUnconfirmed', 'needsCheck']);
+  coerceFlags(merged.dispatch, ['safetyEdu']);
+  coerceFlags(merged.plaster, ['heating', 'tile']);
+  coerceFlags(merged.bathroom, ['partialWaterproof', 'methodAnswered', 'includeAnswered', 'lengthAnswered']);
+  coerceFlags(merged.kitchen, ['lengthAnswered']);
+  coerceFlags(merged.wallpaper, ['baseTierAnswered', 'moldRemoval']);
+  if (isObj(merged.survey)) Object.keys(merged.survey).forEach((k) => {
+    if (typeof merged.survey[k] === 'string' && ['true', 'false'].includes(merged.survey[k])) merged.survey[k] = merged.survey[k] === 'true';
+  });
+  if (isObj(merged.evidence)) Object.keys(merged.evidence).forEach((k) => {
+    if (typeof merged.evidence[k] === 'string' && ['true', 'false'].includes(merged.evidence[k])) merged.evidence[k] = merged.evidence[k] === 'true';
+  });
+  if (isObj(merged.gates)) {
+    Object.keys(merged.gates).forEach((k) => {
+      if (typeof merged.gates[k] === 'string' && ['true', 'false'].includes(merged.gates[k])) merged.gates[k] = merged.gates[k] === 'true';
+    });
+    coerceFlags(merged.gates.lift, ['notice', 'protect', 'neighbor', 'ladder']);
+    if (isObj(merged.gates.waterproof)) {
+      coerceFlags(merged.gates.waterproof, ['belowOk']);
+      if (isObj(merged.gates.waterproof.checks)) Object.keys(merged.gates.waterproof.checks).forEach((k) => {
+        const v = merged.gates.waterproof.checks[k];
+        if (typeof v === 'string' && ['true', 'false'].includes(v)) merged.gates.waterproof.checks[k] = v === 'true';
+      });
+    }
+  }
+  Object.values(merged.orderChecks || {}).forEach((v) => coerceFlags(v, ['done']));
+  ['extraLines', 'changeLogs'].forEach((k) => (merged[k] || []).forEach((x) => coerceFlags(x, ['agreed'])));
+  if (isObj(merged.waste?.scopes)) Object.values(merged.waste.scopes).forEach((v) => {
+    coerceFlags(v, ['on']);
+    if (isObj(v) && typeof v.area === 'string') { const m = v.area.trim().match(/^(\d+(?:\.\d+)?)\s*(?:㎡|m2|평)?$/i); if (m) v.area = Number(m[1]); }
+  });
+  // 기록 완료·지급·반납 표시 'true' 문자열 소실 방지 (라운드658)
+  ['defectLog', 'materialReturns', 'competitorQuotes', 'visitLog', 'vehicleLog', 'diaryLog', 'optionLog', 'materialSpecLog', 'docLog', 'complaintLog', 'partnerLog', 'accessLog'].forEach((k) => (merged[k] || []).forEach((x) => coerceFlags(x, ['done'])));
+  (merged.crewLog || []).forEach((x) => coerceFlags(x, ['paid']));
+  (merged.equipmentLog || []).forEach((x) => coerceFlags(x, ['returned']));
+  (merged.keyLog || []).forEach((x) => coerceFlags(x, ['returned']));
+  (merged.deliveryLog || []).forEach((x) => coerceFlags(x, ['received']));
+  (merged.delayLog || []).forEach((x) => coerceFlags(x, ['resumed']));
+  (merged.referralLog || []).forEach((x) => coerceFlags(x, ['converted']));
+  (merged.stockLog || []).forEach((x) => coerceFlags(x, ['used']));
+  if (isObj(merged.satisfaction)) coerceFlags(merged.satisfaction, ['reviewDone']);
+  (merged.quoteVersions || []).forEach((x) => coerceFlags(x, ['finalQuote']));
   // 시공 식별 답 정규화 (라운드34 교차검수) — 깨진 값은 기본값으로 되돌리고,
   // 도기만 모드에 남은 프리미엄처럼 죽은 상태는 저장 단계에서 정리한다.
   if (!['', 'fixtureOnly', 'tileOnly', 'singleFixture'].includes(merged.bathroom.mode)) merged.bathroom.mode = '';

@@ -70,6 +70,8 @@ export function classifyRequest(rawText = '', opts = {}) {
   workText = workText
     .replace(/(\d+)\s*(칸|개|평|짝)\s*중\s*(?:에\s*)?(\d+)\s*\2\s*만/g, '$3$2만')
     .replace(/(한|두|세|네|다섯|여섯)\s*(칸|개)\s*중\s*(?:에\s*)?(한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b]}${u}만`)
+    // 라운드657: '욕실 2칸인데 한 칸만'이 2칸 전체(778만)로 열렸다.
+    .replace(/(\d+|한|두|세|네|다섯|여섯)\s*(칸|개)\s*(?:인데|이지만|중에서|중에)\s*(?:그중\s*)?(\d+|한|두|세|네)\s*\2\s*만/g, (m, a, u, b) => `${KOR_NUM[b] || b}${u}만`)
     .replace(/(\d+(?:\.\d+)?)\s*cm/gi, (m, n) => (Number(n) >= 100 ? `${Math.round(Number(n)) / 100}m` : m))
     // 라운드293: '싱크대 3200mm'가 3200m로 읽혀 규모가 폭발했다. mm·센치도
     // cm와 같은 기준으로 m로 바꾼다 (타일 600mm처럼 작은 규격은 그대로 둔다).
@@ -475,6 +477,10 @@ export function classifyRequest(rawText = '', opts = {}) {
   if (trade === 'demolition' && !survey.wasteIncluded && !survey.wasteExcluded
     && !/폐기물(?:값|비용|비)?(?:은|는|을|를)?\s*따로\s*(?:계산|청구)/.test(text)
     && (/(?:폐기물|쓰레기|잔재)(?:은|는|을|를)?\s*따로(?:요|예요|이에요|입니다|로\s*(?:해요|합니다|할게요|처리|부탁))(?![가-힣])/.test(text)
+      // 라운드656: '폐기물 포함 아니에요 별도입니다'·'폐기물비는 따로입니다'가
+      // 포함 가격으로 열렸다.
+      || /(?:폐기물|쓰레기|잔재)(?:\s*(?:처리|반출))?\s*포함\s*(?:아니|안\s*(?:됩니다|돼요|되요|해요))/.test(text)
+      || /(?:폐기물|쓰레기|잔재)(?:값|비용|비)(?:은|는)?\s*(?:따로|별도)(?:요|예요|이에요|입니다)?(?![가-힣])/.test(text)
       || /(?:폐기물|쓰레기|잔재)(?:\s*(?:처리|반출|수거))?(?:은|는)?\s*(?:건물|관리실|관리사무소|임대인|집주인|건물주)(?:\s*쪽)?(?:에서|이|가)?\s*(?:처리|합니다|해요|맡|치워|가져)/.test(text))) {
     survey.wasteExcluded = true;
     survey.wasteBasis = 'excluded';
@@ -485,6 +491,7 @@ export function classifyRequest(rawText = '', opts = {}) {
     const wasteClauses = String(text || '').split(/[,.;\n]/).filter((cl) => /폐기물|쓰레기|잔재|마대|반출/.test(cl));
     const wasteRequested = wasteClauses.some((cl) =>
       !/걱정|얼마|가능한가요|가능한지|가능할까요|되나요|인가요|인지|어떻게|누가|궁금/.test(cl)
+      && !/포함\s*(?:아니|안\s*(?:됩니다|돼요|되요))/.test(cl)
       && (/(?:폐기물|쓰레기|잔재|마대|반출)[^,.]{0,16}?(?:포함|까지\s*(?:맡|해|치워|처리|반출|부탁)|(?:같이|함께)\s*(?:치워|처리|반출|가져|실어)|(?:치워|처리|반출|가져가|실어가|맡아)\s*(?:주세요|줘|부탁|해요|합니다|드려|줄))/.test(cl)
         || /(?:반출|처리)\s*포함/.test(cl)));
     if (wasteRequested) {
