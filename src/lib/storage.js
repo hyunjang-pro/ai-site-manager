@@ -15,7 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
-import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt, isSingleRecord, canonRecordList } from './merge.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt, isSingleRecord, canonRecordList, TOMBSTONE_CONTAINERS } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -394,6 +394,12 @@ const boolStringValue = (v) => {
   if (!t) return null;
   if (BOOL_TRUE.has(t)) return true;
   if (BOOL_FALSE.has(t)) return false;
+  // 라운드892: 취소됨·반려됨·해야함은 됨/함 접미사보다 부정·미완료
+  // 뜻이 먼저다 — 참으로 읽히면 취소한 합의가 살아났다.
+  if (/^(취소|반려|거절|실패|오류)/.test(t) || /(해야함|해야됨|해야|할것|필요함|필요)$/.test(t)) return false;
+  // 라운드892: 숫자 표기 01·+1·1.0도 참, 00·0.0도 거짓이다.
+  if (/^\+?0*1(\.0+)?$/.test(t)) return true;
+  if (/^0+(\.0+)?$/.test(t)) return false;
   if (/^(미|불|비)/.test(t) || /(안함|못함|않음|아님|없음|전|중|예정|대기|보류|검토|미정)$/.test(t)) return false;
   // 라운드862: 안받음·못받음·아직안받음은 받음 접미사보다 부정 접두가
   // 먼저다 — 참으로 읽히면 안 받은 돈이 받은 것으로 굳었다.
@@ -407,8 +413,11 @@ const boolStringValue = (v) => {
   if (/(완료|완납|확인|체결|끝남|종결|받음|받았음|했음|하였음|됐음|되었음|냈음|쳤음|종료|마무리|함|됨)$/.test(t)) return true;
   if (/(았어요|했어요|됐어요|받았어요|냈어요|쳤어요|났어요)$/.test(t)) return true; // 라운드882 끝냈어요·마쳤어요·끝났어요도 완료 표기
   if (/^ㅇ+$/.test(String(v).trim())) return true; // NFKC에서 자모가 바뀌어 목록 비교가 안 된다
+  // 라운드892: 정산·서명·처리 단독 표기와 yep/yeah/okay/verified·●·v·
+  // 참/긍정/승낙/허락/가능도 완료 표기다.
   if (['확정', '날인', '수취', '영수', '납부', '납입', '이체', '반환',
-    '응', '응응', '네네', 'ok', 'done', 'paid', 'agreed', 'completed', 'complete',
+    '정산', '서명', '처리', '참', '긍정', '승낙', '허락', '가능', '●', 'v',
+    '응', '응응', '네네', 'ok', 'okay', 'yep', 'yeah', 'verified', 'done', 'paid', 'agreed', 'completed', 'complete',
     'checked', 'finished', 'finish', 't', 'o',
     // 라운드882: 영문 과거형 완료 표기(settled·received·approved 등)도
     // 완료다 — 거짓으로 읽히면 합의·지급 기록이 사라졌다.
@@ -1407,25 +1416,35 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드742: 모르는 목록·공백 낀 목록명·deletedAt 별칭·점 표기 날짜를
   // 정리하고, 상한 500 무음 절단을 2000 + 절단 표시로 바꾸며, 표시와 함께
   // 남은 기록은 정화 단계에서 바로 지운다(돈 되살아남 방지).
-  const rawTombs = clean.deletedRecords ?? clean.recordTombstones;
-  if (rawTombs !== undefined) {
-    const tombRows = Array.isArray(rawTombs) ? rawTombs
-      : (isObj(rawTombs) ? Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) ? ids : [ids])
-        // 라운드822: 삭제 표시 칸 이름 변형(recordId/key/ref/removedAt)도 읽는다.
-        .map((id) => ({ list, id: isObj(id) ? (id.id ?? id.recordId ?? id.key ?? id.ref) : id,
-          at: isObj(id) ? (id.at || id.deletedAt || id.removedAt) : '',
-          count: isObj(id) ? (id.count ?? id.n) : undefined, keep: isObj(id) ? id.keep : undefined }))) : []);
+  // 라운드892: 컨테이너·칸 이름 변형(tombstones·category·itemId·
+  // timestamp·qty·kept 등)도 병합과 같은 규칙으로 읽는다 — 못 읽으면
+  // 정화에서 지운 입금이 되살아났다.
+  const rawTombContainers = TOMBSTONE_CONTAINERS.map((k) => clean[k])
+    .filter((v) => Array.isArray(v) || isObj(v));
+  if (rawTombContainers.length) {
+    const tombRows = rawTombContainers.flatMap((rawTombs) => (Array.isArray(rawTombs) ? rawTombs
+      : Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) ? ids : [ids])
+        .map((id) => ({ list, id: isObj(id) ? (id.id ?? id.recordId ?? id.key ?? id.ref ?? id.record_id
+          ?? id.itemId ?? id.rowId ?? id.targetId ?? id.uid ?? id.uuid ?? id.아이디) : id,
+          at: isObj(id) ? (id.at || id.deletedAt || id.removedAt || id.time || id.timestamp || id.date
+            || id.deleted_date || id.removed_date || id.ts || id.삭제일) : '',
+          count: isObj(id) ? (id.count ?? id.n ?? id.qty ?? id.copies ?? id.deletedCount) : undefined,
+          keep: isObj(id) ? (id.keep ?? id.kept ?? id.remaining ?? id.survivors) : undefined })))));
     const tombMap = new Map();
     for (const x of tombRows) {
-      const rawAt = isObj(x) ? (x.at ?? x.deletedAt ?? x.removedAt) : '';
+      const rawAt = isObj(x) ? (x.at ?? x.deletedAt ?? x.removedAt ?? x.time ?? x.timestamp
+        ?? x.date ?? x.deleted_date ?? x.removed_date ?? x.ts ?? x.삭제일) : '';
       const at = normTombAt(rawAt); // 라운드762 epoch·한국어 날짜 삭제 시각 보존
       // 라운드752: count(지운 복사본 수)·keep(생존 예약)을 보존하고,
       // 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
       const row = typeof x === 'string'
         ? { list: canonRecordList(x.split(':')[0]), id: canonId(x.split(':').slice(1).join(':')), at: '', count: 1, keep: 0 } // 라운드812 목록명 별칭
-        : (isObj(x) ? { list: canonRecordList(x.list || x.kind || x.type),
-          id: canonId(x.id ?? x.recordId ?? x.key ?? x.ref), at,
-          count: tombCountOf(x.count ?? x.n), keep: tombKeepOf(x.keep) } : null);
+        : (isObj(x) ? { list: canonRecordList(x.list || x.kind || x.type || x.category || x.group
+            || x.table || x.collection || x.target || x.recordType || x.listName || x.recordList || x.목록 || x.종류),
+          id: canonId(x.id ?? x.recordId ?? x.key ?? x.ref ?? x.record_id ?? x.itemId ?? x.rowId
+            ?? x.targetId ?? x.uid ?? x.uuid ?? x.아이디), at,
+          count: tombCountOf(x.count ?? x.n ?? x.qty ?? x.copies ?? x.deletedCount),
+          keep: tombKeepOf(x.keep ?? x.kept ?? x.remaining ?? x.survivors) } : null);
       if (!row || !RECORD_LISTS.includes(row.list) || !row.id || row.count <= 0) continue;
       const k = `${row.list}:${row.id}`;
       const prev = tombMap.get(k);
@@ -1456,7 +1475,8 @@ export function sanitizeStoredCase(c, rates) {
     }
     if (tombs.length) merged.deletedRecords = tombs.map(tombShape);
     else delete merged.deletedRecords;
-    delete merged.recordTombstones;
+    // 라운드892: 흡수한 변형 컨테이너는 지워 중복·낡은 표시가 남지 않게 한다.
+    for (const k of TOMBSTONE_CONTAINERS) if (k !== 'deletedRecords') delete merged[k];
     const purged = purgeTombstoned(merged);
     if (purged !== merged) Object.assign(merged, purged);
   }
