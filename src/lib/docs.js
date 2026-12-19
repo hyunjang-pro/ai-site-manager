@@ -39,7 +39,7 @@ function shortMemo(text, max = 44) {
 // 내부금액·BEP·kickback·原가·원價 포함. '바닥 공사'·'최저가'는 막지 않는다.
 // 라운드763: copyGuard 새 내부말(납품금액·사내단가·예정가격 등) 동기화 +
 // 안전선반·손해보험·로스앤젤레스·신호등 앞·양중기·본전시장·Costco 오탐 예외.
-const INTERNAL_NAME = /원가(?!(?:식당|병원|초등학교|중학교|고등학교|학교|역|네|시장|약국|상사|건설|종합건설|인테리어|부동산|산업|기업|동|로|길|마을|아파트|빌딩|타워|센터|마트|상가|주택|오피스텔|리))|마진(?!(?:네|시장|약국|상사|건설|인테리어|동|리))|손익|본전(?!시장)|마지노|바닥가|바닥금액|최저선|최저금액|최소선|안전금액|방어(?:선)|위험선|순익|순이익|이익(?!훈(?:님|씨|고객|대표|사장|원장|선생|가|는|도|와|의|현장|$))|수익(?!재(?:님|씨|고객|대표|사장|원장|선생|가|는|도|와|의|현장|$))|이윤(?!아(?:님|씨|고객|대표|사장|원장|선생|가|는|도|와|의|현장|$))|업체몫|우리몫|내몫|남는돈|남은돈|남길금액|챙길돈|떼는금액|예비비|예비(?!자재|부품)|식비|연인원|내부(?!철거|공사|인테리어|벽|공간|마감|구조|설비|배선|배관)|교통비(?:는|은|이|가)?(?=\d)|(?<!카드)수수료|소개료|소개비|알선|리베이트|커미션|일당(?!백)|양중(?!기|장비|작업)|하한(?!(?:식당|병원|초등학교|중학교|고등학교|학교|역|네|시장|약국|상사|건설|동|리))|안전선(?!반|네)|버퍼|목표가(?!방|게)|목표금액|최소금액|적자|손해(?!보험|배상|사정)|손실(?!장(?:님|대표|사장|원장|선생|고객|씨|현장|$))|신호등(?!앞|사거리|건너|에서|교차로|옆|뒤편|뒤|근처|맞은편|아래|지나|쪽)|남는금액|안전빵|미분류|로스(?!앤젤레스|쿨|트|구이|팅)|차익|뒷돈|꿀꺽|착복|도급가|도급단가|매입가|매입단가|하도급|구매단가|실행가|실행예산|직접비|변동비|투입비|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|킥백|(?<![a-z])margins?(?![a-z])|(?<![a-z])profits?(?![a-z])|costprice|cost(?![a-z])|bep|kickback|breakeven|原價|原価|原가|원價|損益|투입금액|실행금액|실행비|외주비|외주금액|업체단가|협력사단가|거래처단가|납품단가|매입금액|매입비|구매금액|최저단가|최소단가|바닥단가|방어단가|안전가격|위험금액|최소한도|양보선|협상선|절대선|남을금액|챙길금액|사장몫|회사몫|순수입|순소득|흑자|결손|채산|판관비|제경비|직접노무비|직접재료비|간접노무비|간접재료비|순공사비|floorprice|targetprice|minimumprice|ebitda|cogs|costing|buffer|成本|利润|收益|底价|毛利|도매가|납품가|공급단가|출고가|공장도가|대리점가|외주가격|하청가격|도급가격|업체금액|업체가격|업체비용|협력사금액|협력업체금액|거래처금액|구매비용|구매가격|매입가격|투입단가|투입가격|내부기준|내부가격|내부비용|네고선|네고한도|할인선|할인한도|할인가능금액(?:은|는|이|가)?(?=\d)|양보금액|양보한도|타협선|타협금액|사수선|사수금액|한계선|한계가격|레드라인|redline|이득금|잉여금|잉여금액|뒷장부|이중계약|다운계약|업계약|현금가|현금가격|costbasis|costbreakdown|unitcost|totalcost|pnl|原价|批发价|进价|仕入|卸値|납품금액|도매금액|도매단가|출고금액|출고단가|공장도금액|대리점금액|대리점단가|수입가(?!전)|수입금액|수입단가|구매액|출하가|출하금액|본사가격|본사금액|본사단가|총판가|총판금액|총판단가|내부할인|사내단가|사내가격|사내금액|사내비용|사내기준|사내할인|회사단가|회사비용|최소가격|위험가격|한계금액|남을돈|떨어지는돈|소개금액|수수금액|중개료|중개비|비자금|이중장부|예정가격|기초금액|투찰가|투찰금액|투찰가격|wholesale|bottomline|commission|rebate|referralfee|purchaseprice|supplierprice|vendorprice|subcontractprice|subcontractorprice|internalprice|minprice|safefloor|safetyfloor|defenseprice|costofgoods|进货价|采购价|供货价|出厂价|内部价|納入価格|下請価格|元請価格|차액(?:은|는|이|가)?(?=\d)|밑지는선|내정가|낙찰가|수주가|고정비(?:는|은|이|가)?(?=\d)|직접공사비|원청가|회사가격|회사금액|금액선|똔똔|남는비율|벌어야|챙겨야|자기몫|네고가능금액(?:은|는|이|가)?(?=\d)|양보가능선|여유분(?:으로|은|는)?(?=\d+(?:\.\d+)?(?:만원|원))|쿠션(?:금액|을넣|넣어놨|넣어둔)|잡비(?:를|로)?넣|현장관리비|떡값|사례금|인센티브|캐시백|중개금액|영업비|숨은가격|비밀가|매출잡|식대(?:는|은|이|가)?(?=\d)|차비(?:는|은|이|가)?(?=\d)|기공단가|인력단가|품삯|노임|품값|earnings|cashback|ourcut|wonga|majin|コスト|マージン|粗利|赤字|予備費|手数料|安全线|最低线|目标价|差价|回扣|佣金|亏损/i;
+const INTERNAL_NAME = /원가(?!(?:식당|병원|초등학교|중학교|고등학교|학교|역|네|시장|약국|상사|건설|종합건설|인테리어|부동산|산업|기업|동|로|길|마을|아파트|빌딩|타워|센터|마트|상가|주택|오피스텔|리))|마진(?!(?:네|시장|약국|상사|건설|인테리어|동|리))|손익|본전(?!시장)|마지노|바닥가|바닥금액|최저선|최저금액|최소선|안전금액|방어(?:선)|위험선|순익|순이익|이익(?!(?:훈(?:님|씨|고객|대표|사장|원장|선생|가|는|도|와|의|현장|$)|(?:현|정|희|수|아|지|서|민|준)(?:님|씨|고객|대표|사장|원장|선생|현장)))|수익(?!(?:재(?:님|씨|고객|대표|사장|원장|선생|가|는|도|와|의|현장|$)|(?:현|정|희|수|아|지|서|민|준)(?:님|씨|고객|대표|사장|원장|선생|현장)))|이윤(?!(?:아(?:님|씨|고객|대표|사장|원장|선생|가|는|도|와|의|현장|$)|(?:현|정|희|수|지|서|민|준)(?:님|씨|고객|대표|사장|원장|선생|현장)))|업체몫|우리몫|내몫|남는돈|남은돈|남길금액|챙길돈|떼는금액|예비비|예비(?!자재|부품)|식비|연인원|내부(?!철거|공사|인테리어|벽|공간|마감|구조|설비|배선|배관|단열|방수|타일|도배|장판|미장|목공|전기)|교통비(?:는|은|이|가)?(?=\d+(?:\.\d+)?(?:만원|만|원))|(?<!카드|송금|이체)수수료(?!(?:은|는|이|가)?(?:없|받지않|안받|무료))|소개료(?!(?:은|는|이|가)?(?:없|받지않|안받|무료))|소개비(?!(?:은|는|이|가)?(?:없|받지않|안받|무료))|알선(?!(?:료|(?:은|는|이|가)?(?:없|받지않|안받|무료)))|리베이트(?!(?:은|는|이|가)?(?:없|받지않|안받|무료))|커미션(?!(?:은|는|이|가)?(?:없|받지않|안받|무료))|일당(?!백)|양중(?!기|장비|작업|공사)|하한(?!(?:식당|병원|초등학교|중학교|고등학교|학교|역|네|시장|약국|상사|건설|동|리))|안전선(?!반|네)|버퍼|목표가(?!방|게)|목표금액|최소금액|적자|손해(?!보험|배상|사정|방지|예방)|손실(?!장(?:님|대표|사장|원장|선생|고객|씨|현장|$)|(?:현|정|희|수|아|지|서|민|준)(?:님|씨|고객|대표|사장|원장|선생|현장))|신호등(?!앞|사거리|건너|에서|교차로|옆|뒤편|뒤|근처|맞은편|아래|지나|쪽|교체|철거|설치|수리|공사|작업)|남는금액|안전빵|미분류|로스(?!앤젤레스|쿨|트|구이|팅)|차익|뒷돈|꿀꺽|착복|도급가|도급단가|매입가|매입단가|하도급|구매단가|실행가|실행예산|직접비|변동비|투입비|우리단가|돈남기기|챙기는돈|남겨먹|떼먹|킥백|(?<![a-z])margins?(?![a-z])|(?<![a-z])profits?(?![a-z])|costprice|cost(?![a-z])|bep|kickback|breakeven|原價|原価|原가|원價|損益|투입금액|실행금액|실행비|외주비|외주금액|업체단가|협력사단가|거래처단가|납품단가|매입금액|매입비|구매금액|최저단가|최소단가|바닥단가|방어단가|안전가격|위험금액|최소한도|양보선|협상선|절대선|남을금액|챙길금액|사장몫|회사몫|순수입|순소득|흑자|결손|채산|판관비|제경비|직접노무비|직접재료비|간접노무비|간접재료비|순공사비|floorprice|targetprice|minimumprice|ebitda|cogs|costing|buffer|成本|利润|收益|底价|毛利|도매가|납품가|공급단가|출고가|공장도가|대리점가|외주가격|하청가격|도급가격|업체금액|업체가격|업체비용|협력사금액|협력업체금액|거래처금액|구매비용|구매가격|매입가격|투입단가|투입가격|내부기준|내부가격|내부비용|네고선|네고한도|할인선|할인한도|할인가능금액(?:은|는|이|가)?(?=\d)|양보금액|양보한도|타협선|타협금액|사수선|사수금액|한계선|한계가격|레드라인|redline|이득금|잉여금|잉여금액|뒷장부|이중계약|다운계약|업계약|현금가|현금가격|costbasis|costbreakdown|unitcost|totalcost|pnl|原价|批发价|进价|仕入|卸値|납품금액|도매금액|도매단가|출고금액|출고단가|공장도금액|대리점금액|대리점단가|수입가(?!전)|수입금액|수입단가|구매액|출하가|출하금액|본사가격|본사금액|본사단가|총판가|총판금액|총판단가|내부할인|사내단가|사내가격|사내금액|사내비용|사내기준|사내할인|회사단가|회사비용|최소가격|위험가격|한계금액|남을돈|떨어지는돈|소개금액|수수금액|중개료|중개비|비자금|이중장부|예정가격|기초금액|투찰가|투찰금액|투찰가격|wholesale|bottomline|commission|rebate|referralfee|purchaseprice|supplierprice|vendorprice|subcontractprice|subcontractorprice|internalprice|minprice|safefloor|safetyfloor|defenseprice|costofgoods|进货价|采购价|供货价|出厂价|内部价|納入価格|下請価格|元請価格|차액(?:은|는|이|가)?(?=\d)(?!\d[\d,.]*만원(?:은|는|을|를)?(?:정산|돌려|환불|지급))|밑지는선|내정가|낙찰가|수주가|고정비(?:는|은|이|가)?(?=\d)|직접공사비|원청가|회사가격|회사금액|금액선|똔똔|남는비율|벌어야|챙겨야|자기몫|네고가능금액(?:은|는|이|가)?(?=\d)|양보가능선|여유분(?:으로|은|는)?(?=\d+(?:\.\d+)?(?:만원|원))|쿠션(?:금액|을넣|넣어놨|넣어둔)|잡비(?:를|로)?넣|현장관리비|떡값|사례금|인센티브|캐시백|중개금액|영업비|숨은가격|비밀가|매출잡|식대(?:는|은|이|가)?(?=\d)|차비(?:는|은|이|가)?(?=\d)|기공단가|인력단가|품삯|노임|품값|earnings|cashback|ourcut|wonga|majin|コスト|マージン|粗利|赤字|予備費|手数料|安全线|最低线|目标价|差价|回扣|佣金|亏损/i;
 // 라운드701: '원12가'·'원ㄱ가'처럼 숫자·자모·구두점을 끼운 이름도 내부말로 본다.
 // 라운드722: 'mar1gin' 숫자 끼우기(숫자 제거로 margin)·키릴 동형문자(mаrgin)도 본다.
 const CYRILLIC_NAME = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'м': 'm', 'А': 'A', 'Е': 'E', 'О': 'O', 'Р': 'P', 'С': 'C', 'Х': 'X', 'У': 'Y', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S', 'М': 'M' };
@@ -60,6 +60,19 @@ const internalNameHit = (v) => {
 const safeText = (v, fallback = '') => {
   const t = String(v || '').trim();
   return t && !internalNameHit(t) ? t : fallback;
+};
+// 라운드803: 줄을 쪼개면 내부말이 되는 조합(자재 사양 '김원' 다음 줄
+// '가나다 타일')은 칸별 검사로는 안 잡혀 복사 게이트에서 막다른 길이 됐다.
+// 화면 순서대로 이어 붙여 검사하고, 이어 붙였을 때만 금지어가 되는 뒤
+// 줄은 뺀다 (보여주기 모드와 같은 규칙).
+const dropSplitLines = (list) => {
+  let acc = '';
+  return (Array.isArray(list) ? list : []).filter((x) => {
+    const t = String(x || '');
+    if (t && acc && internalNameHit(acc + t)) return false;
+    acc += t;
+    return true;
+  });
 };
 const bizNameOf = (c, fallback = '') => {
   const sup = getSupplier();
@@ -145,8 +158,11 @@ const amountMismatch = (c, calc) => {
   // 어긋난다. 만원 단위 정수로 맞춘 뒤 보내게 한다.
   if (!Number.isInteger(price) || !Number.isInteger(final) || !Number.isInteger(vat)) return true;
   const expectedVat = flagTrue(c?.includeVat) ? Math.round(price * 0.1) : 0;
-  if (Math.abs(vat - expectedVat) > 1) return true;
-  if (Math.abs(final - (price + vat)) > 1) return true;
+  // 라운드803: 허용오차가 쌓이면 공급가 300+부가세 31≠합계 332, 지급합
+  // 333인 문서가 게이트를 통과했다. 정상 계산(pricing)은 부가세 반올림·
+  // 합계·지급합이 정확히 맞으므로 정수 금액은 정확히 맞아야 한다.
+  if (vat !== expectedVat) return true;
+  if (final !== price + vat) return true;
   const planSum = numStrict(calc?.planSum);
   if (planSum === null || Math.abs(planSum - 100) > 0.05) return true;
   if (flagOn(calc?.planInvalid)) return true;
@@ -165,12 +181,17 @@ const amountMismatch = (c, calc) => {
     if (ratio === null || amount === null) return true;
     if (!Number.isInteger(amount)) return true;
     if (ratio < 0 || ratio > 100 || amount < 0) return true;
-    if (Math.abs(amount - (final * ratio) / 100) > 2) return true;
+    // 비율은 입력·계산 모두 소수 첫째 자리까지다 — 33.333% 같은 표기가
+    // 지급 조건에 그대로 찍히지 않게 한다.
+    if (Math.abs(ratio * 10 - Math.round(ratio * 10)) > 1e-9) return true;
+    // 단계 금액은 반올림·잔금 나머지로 최대 1만원까지만 어긋날 수 있다.
+    // 비율 0인데 금액 2만원인 단계가 지급 조건에서 사라지던 구멍도 막는다.
+    if (Math.abs(amount - (final * ratio) / 100) > 1) return true;
     ratioSum += ratio;
     amountSum += amount;
   }
   if (Math.abs(ratioSum - 100) > 0.1) return true;
-  if (Math.abs(amountSum - final) > 1) return true;
+  if (amountSum !== final) return true;
   return false;
 };
 // 노무·폐기물 핵심 항목 제외 판정 — 인건비·인력비·운반비·처리비 동의어와
@@ -371,7 +392,9 @@ export function allocateClientLines(trade, calc, c) {
   for (let k = 0; k < rest; k += 1) amounts[order[k % order.length].i] += 1;
 
   // 폐기물 차량 대수는 실제로 계산한 대수를 쓴다 (c.waste.trucks가 비어 있어도 1대처럼 보이지 않게)
-  const trucks = Math.max(1, Number(calc?.wasteTrucks) || Math.round(Number(c?.waste?.trucks) || 1));
+  // 라운드803: 차량 대수 오타(9999대·2.7대)가 견적서 수량·단가로 그대로
+  // 나갔다 — pricing 차량 상한(100대)과 같은 기준으로 정수 대수만 쓴다.
+  const trucks = Math.min(100, Math.max(1, Math.ceil(Number(calc?.wasteTrucks) || Number(c?.waste?.trucks) || 1)));
   const baseIncluded = baseIncludedFromCalc(calc, c);
   const hasBaseIncluded = !!baseIncluded;
   const descOf = (key) => {
@@ -554,6 +577,21 @@ function finalQuoteReadyInner(c, calc) {
   // 비어 있어도 최종 확정하지 않는다.
   if (sizeBlocked(c, calc) || sizeEmpty(c)) blockers.push('공사 규모가 아직 정해지지 않았어요');
   if (c?.scopeCheck?.question) blockers.push('공사 범위 확인이 아직 끝나지 않았어요');
+  // 라운드803: docGate만 막고 확정 판정은 통과하던 상태(부른 금액 깨짐·
+  // 장소/폐기물/지원금/원복 기준선 식별 게이트·원복 부분 힌트)에서도
+  // 최종 견적서 제목·확정 문구·보여주기 확정 표시가 나갔다 — 같은 판정을 쓴다.
+  const calledSet = c?.calledPrice !== null && c?.calledPrice !== undefined && String(c.calledPrice).trim() !== '';
+  if (calledSet && !(Number(c.calledPrice) >= 1)) blockers.push('금액 확인이 아직 끝나지 않았어요');
+  const idGateFinal = identifyGate(c, trade, calc);
+  if (idGateFinal.placeGate || idGateFinal.wasteGate || idGateFinal.subsidyGate || idGateFinal.baselineGate) {
+    blockers.push('현장 확인이 아직 끝나지 않았어요');
+  }
+  if (trade === 'demolition'
+    && /원상복구|원복/.test(`${c?.notes || ''} ${c?.rawInput || ''}`)
+    && /가벽|텍스|샷시/.test(`${c?.notes || ''} ${c?.rawInput || ''}`)
+    && c?.demolition?.scopeConfirmed !== true && c?.demolition?.restoreScopeChecked !== true) {
+    blockers.push('공사 범위 확인이 아직 끝나지 않았어요');
+  }
   // 라운드753: 범위 미확인(needsCheck)인데 최종 제목·확정 특약이 나가고
   // 안내 문자에만 '범위 확인 후 다시 말씀'이 붙던 모순을 막는다.
   if (flagOn(c?.needsCheck)) blockers.push('공사 범위 확인이 아직 끝나지 않았어요');
@@ -629,10 +667,10 @@ export function buildQuote(c, calc, design, waste) {
     ? t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m|박스|병|줄)/g, '').replace(/\s{2,}/g, ' ').trim()
     : t);
   const materialSpecs = hasMaterials
-    ? (scopeSpecs.length ? scopeSpecs : calc?.materialSet?.spec?.length ? calc.materialSet.spec : design?.combo || [])
+    ? dropSplitLines((scopeSpecs.length ? scopeSpecs : calc?.materialSet?.spec?.length ? calc.materialSet.spec : design?.combo || [])
       .map((x) => stripSpecQty(String(x || '').trim()))
       .filter((x) => x && !internalNameHit(x))
-      .slice(0, 14)
+      .slice(0, 14))
     : [];
 
   // 라운드733·743: 확정 특약·최종 제목은 finalQuoteReady 단일 판정을 본다.
@@ -698,7 +736,7 @@ export function buildQuote(c, calc, design, waste) {
   const notes = [];
   if (c?.survey?.loadBearingWall) notes.push('내력벽 철거는 구조검토 없이 착공할 수 없습니다. 착공 전 구조기술사 검토가 필요합니다.');
   if (design?.detailRows?.length) {
-    const labels = design.detailRows.map((d) => safeText(d?.label, '')).filter(Boolean);
+    const labels = dropSplitLines(design.detailRows.map((d) => safeText(d?.label, '')).filter(Boolean));
     const dDays = Number(design.days);
     if (labels.length) notes.push(`선택 마감(${labels.join(', ')}) 포함${Number.isFinite(dDays) && dDays > 0 && dDays <= 365 ? ` — 공사 기간 ${dDays}일이 추가됩니다` : ''}.`);
   }
@@ -1383,6 +1421,9 @@ function docGateInner(c, calc, kind, text = '') {
     const sizeValS = parseFloat(c?.sizeValue) || 0;
     const caseSqm = sizeValS > 0 ? (c?.sizeUnit === '평' ? sizeValS * 3.3 : c?.sizeUnit === '㎡' ? sizeValS : 0) : 0;
     const apSqm = Number(ap.areaSqm) || 0;
+    // 라운드803: 내역서 면적 상한(3300㎡)을 넘는 전용면적은 잘린 값으로
+    // 제출되지 않게 게이트에서 막는다.
+    if (apSqm > 3300) missing.push('전용면적(㎡)이 3,300㎡를 넘습니다. 건축물대장 전용면적을 다시 확인해 주세요.');
     if (caseSqm > 0 && apSqm > 0 && Math.abs(apSqm - caseSqm) > Math.max(10, caseSqm * 0.2)) {
       missing.push(`전용면적(${apSqm}㎡)이 현장 규모(약 ${Math.round(caseSqm)}㎡)와 크게 다릅니다. 건축물대장 전용면적으로 다시 확인해 주세요.`);
     }
@@ -1519,7 +1560,12 @@ export function dispatchMessage(c, calc) {
       ? '엘리베이터 없음(계단 운반)'
       : '엘리베이터 확인 필요';
   const crew = sanitizeCrew(c?.crew).length ? sanitizeCrew(c?.crew) : sanitizeCrew(defaultCrew(calc?.trade, c, calc));
-  const people = crew.map((p) => (p.unit === '대' ? `${p.role} ${p.count}대` : `${p.role} ${p.count}명`)).join(', ');
+  // 라운드803: 인원 역할 칸 원문(원가 담당)이 배차 문자 미리보기에 그대로
+  // 떴다 — 내부말 역할은 일반 문구로 바꾼다.
+  const people = crew.map((p) => {
+    const role = safeText(p.role, '작업 인원');
+    return p.unit === '대' ? `${role} ${p.count}대` : `${role} ${p.count}명`;
+  }).join(', ');
 
   const workLine = {
     demolition: '철거·해체 후 마대 상차',
@@ -2124,17 +2170,26 @@ export function orderMessage(c, calc, design) {
   if (sizeUnknown) lines.push('규모 확인 전이라 수량은 아직 정하지 않았습니다. 품목만 먼저 확인해 주세요.');
   // 라운드722: 제외한 자재·합의 전(conditional) 추가 자재는 발주 문자에 넣지 않는다.
   const materialItems = (Array.isArray(calc?.items) ? calc.items : []).filter((i) => i && i.category === '자재' && Number(i.amount) > 0 && !flagOn(i.excluded) && !flagTrue(i.conditional));
+  // 라운드803: 품명 '김원' + 규격 '가나다'처럼 칸을 쪼개면 내부말이 되는
+  // 조합은 복사 게이트에서 막다른 길이 됐다 — 이어 붙여 검사해 일반
+  // 문구로 바꾼다.
+  let orderAcc = lines.join('');
+  const pushOrderLine = (line) => {
+    const out = internalNameHit(orderAcc + line) ? '· 자재 항목' : line;
+    lines.push(out);
+    orderAcc += out;
+  };
   materialItems.forEach((it) => {
     if (sizeUnknown) {
       // 가정 규모로 계산한 수량(롤·평수)이 발주 문자로 나가지 않게 품명만 남긴다
-      lines.push(`· ${String(internalNameHit(it.name) ? '자재 항목' : it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m)/g, '').trim()}`);
+      pushOrderLine(`· ${String(internalNameHit(it.name) ? '자재 항목' : it.name || '').replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m)/g, '').trim()}`);
       return;
     }
     // 라운드783: 품명만 보고 detail 원문(최소 받아야 등)을 실으면 발주
     // 문자에 내부말이 남는다 — 원문 판정을 병행한다.
     const detail = internalNameHit(it.detail) ? '' : orderSafeDetail(it.detail);
     const safeName = internalNameHit(it.name) ? '자재 항목' : it.name;
-    lines.push(detail ? `· ${safeName} — ${detail}` : `· ${safeName}`);
+    pushOrderLine(detail ? `· ${safeName} — ${detail}` : `· ${safeName}`);
   });
   // 선택 사양은 인테리어·마감 현장만 — 철거·정지에 '합지·타일'이 붙으면 안 된다
   if (combo.length && hasInteriorStyle(c)) {
@@ -2144,7 +2199,7 @@ export function orderMessage(c, calc, design) {
       // 단가 제거 뒤에는 내부말 판정을 피하는 줄도 원문으로 먼저 거른다.
       let t = orderSafeDetail(x);
       if (sizeUnknown) t = t.replace(/\d+(?:\.\d+)?\s*(?:평|㎡|롤|개소|개|장|포|통|세트|칸|톤|명|m|박스|병|줄)/g, '').replace(/\s{2,}/g, ' ').trim();
-      if (t && !internalNameHit(x) && !internalNameHit(t)) lines.push(`· ${t}`);
+      if (t && !internalNameHit(x) && !internalNameHit(t)) pushOrderLine(`· ${t}`);
     });
   }
   const unload = c?.lifting?.elevator === 'no' ? '계단 운반(사다리차)' : c?.lifting?.elevator === 'yes' ? '엘리베이터 사용' : '하차 방법은 전화로 확인해 주세요';
@@ -2172,6 +2227,10 @@ export function materialSpecText(c, calc, label, specLines) {
     const t = stripQty(orderSafeDetail(x));
     if (t && !internalNameHit(x) && !internalNameHit(t)) lines.push(t); // 라운드763: 원문 판정 병행
   });
+  // 라운드803: 제목 '김원' + 사양 '가나다 타일' 칸 쪼개기는 뒤 줄을 뺀다.
+  const splitSafe = dropSplitLines(lines);
+  lines.length = 0;
+  lines.push(...splitSafe);
   return sanitizeVendorText(lines.join('\n'));
 }
 
@@ -2363,8 +2422,13 @@ export function buildSubsidySheet(c, calc) {
   const unit = c?.sizeUnit || '평';
   // 라운드274: 지원금 내역서 수량은 pricing 상한(1000평)을 안 거쳐
   // 9999평·999999㎡ 오타가 제출 서류 수량으로 그대로 나갔다.
+  // 라운드803: 행 수량 면적은 석면 면적이 아니라 신청인 전용면적을
+  // 우선한다. 상한(1000평·3300㎡) 넘는 전용면적은 게이트가 막아, 제출
+  // 서류 면적이 잘린 값으로 복사되지 않게 한다.
   const pyung = Math.min(1000, unit === '평' ? sizeVal : unit === '㎡' ? sizeVal / 3.3 : sizeVal * 1.8 || 15);
-  const areaSqm = Math.min(3300, Math.max(0, Number(c?.asbestos?.areaSqm) || Math.round(pyung * 3.3)));
+  const applicantAreaSqm = Math.min(3300, Math.max(0, Number(c?.subsidyApplicant?.areaSqm) || 0));
+  const areaSqm = applicantAreaSqm > 0 ? applicantAreaSqm
+    : Math.min(3300, Math.max(0, Number(c?.asbestos?.areaSqm) || Math.round(pyung * 3.3)));
   const tons = Math.min(500, unit === '톤' && sizeVal > 0 ? sizeVal : Math.max(0.5, +(pyung * 0.09).toFixed(1)));
 
   const qtyFor = (line) => {
@@ -2413,7 +2477,7 @@ export function buildSubsidySheet(c, calc) {
       bizNo: safeText(c?.subsidyApplicant?.bizNo, ''),
       closeDate: safeText(c?.subsidyApplicant?.closeDate, ''),
       address: safeText(c?.subsidyApplicant?.address, '') || safeText(c?.location, ''),
-      areaSqm: Math.min(3300, Math.max(0, Number(c?.subsidyApplicant?.areaSqm) || areaSqm)), // 라운드274
+      areaSqm: applicantAreaSqm > 0 ? applicantAreaSqm : areaSqm,
     },
     supplier: (() => {
       const saved = getSupplier();

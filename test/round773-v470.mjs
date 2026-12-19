@@ -25,6 +25,9 @@ const mk = (txt = '안동 24평 상가 전체 철거 견적 부탁드립니다. 
   const r = classifyRequest(txt);
   const c = composeCase({ trade: r.trade, patch: { ...r.patch, title: r.title } });
   c.calibrationVersion = 3; c.stage = 'survey';
+  // 라운드803: 확정 판정이 식별 게이트(폐기물·지원금 답)까지 보게 되어
+  // 정상 확정 케이스는 답이 채워진 상태로 만든다.
+  c.survey = { ...c.survey, subsidyBasis: 'none', wasteIncluded: true };
   return c;
 };
 const fullCalc = (c) => ({

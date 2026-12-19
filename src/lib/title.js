@@ -2,7 +2,7 @@
 // 않도록 제목 헬퍼만 분리했다 (라운드23 초기청크 축소). classify.js가 재수출한다.
 import { TRADES } from './constants.js';
 import { partialOf, PARTIAL_ITEMS } from './partial.js';
-import { stripNegatedScope } from './engine/text.js';
+import { stripNegatedScope, normalizeTypos } from './engine/text.js';
 
 export const PARTIAL_LABEL = Object.fromEntries(Object.entries(PARTIAL_ITEMS).map(([id, def]) => [id, def.label]));
 
@@ -54,7 +54,7 @@ export function partialTitle(items = [], { region = '', pyung = 0 } = {}) {
 
 // 도배 단독 제목 (라운드23 P2) — 도배만인데 '도배·장판'으로 뜨면 범위 오해가 생긴다
 export function wallpaperLabel(raw = '') {
-  const t = stripNegatedScope(String(raw || '')).text;
+  const t = stripNegatedScope(normalizeTypos(String(raw || ''))).text; // 라운드801: 장반·도베 오타 제목-가격 불일치
   const wall = /도배|벽지|실크|합지/.test(t);
   const floor = /장판|마루|데코타일/.test(t);
   if (wall && !floor) return '도배';

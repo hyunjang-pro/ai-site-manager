@@ -8,7 +8,7 @@ import { GEMINI_KEY_URL, getGeminiKey, setGeminiKey, testGeminiKey } from '../li
 import { getSupplier, saveSupplier, validateSupplier } from '../lib/supplier.js';
 import { buildSharePayload, buildShareUrl, encodeShare, normalizeAgencyFeeRate } from '../lib/share.js';
 import { buildKeyUrl } from '../lib/keyShare.js';
-import { buildBackup, supplierFromBackup, sanitizeImportedSettings, sanitizeDeletedCases, mergeDeletedCases, parseBackupText, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
+import { buildBackup, supplierFromBackup, sanitizeImportedSettings, mergeDeletedCases, parseBackupText, BACKUP_PLAINTEXT_WARNING } from '../lib/backup.js'; // 라운드277
 import qrcode from '../lib/vendor/qrcode.js';
 import { copyText } from '../lib/clipboard.js';
 import { rateGuideStatus, confirmRateDefaults, markChangedRatesConfirmed, splitRateGuidePending, RATE_SAMPLE_CASES, RATE_GUIDE_SNOOZE_MS } from '../lib/rateGuide.js';
@@ -716,7 +716,9 @@ export default function SettingsModal({ open, onClose, state, setState, showToas
               downloadPreImportBackup();
               const restoredSupplier = supplierFromBackup(parsed, getSupplier());
               if (restoredSupplier) { saveSupplier(restoredSupplier); setSupplier(restoredSupplier); }
-              setState((prev) => ({ ...prev, cases: cleanCases, deletedCases: sanitizeDeletedCases(parsed.deletedCases), settings: sanitizeImportedSettings(parsed.settings, prev.settings) }));
+              // 라운드802: 통째 교체에서도 이 폰 삭제 기록은 남긴다 — 안 그러면
+              // 지웠던 현장이 다음 병합에서 되살아난다 (현장 자체는 파일 것으로 교체).
+              setState((prev) => ({ ...prev, cases: cleanCases, deletedCases: mergeDeletedCases(prev.deletedCases, parsed.deletedCases, new Set(cleanCases.map((c) => c.id))), settings: sanitizeImportedSettings(parsed.settings, prev.settings) }));
               setPendingImport(null);
               showToast?.('파일 내용으로 장부를 바꿨습니다');
             }}>

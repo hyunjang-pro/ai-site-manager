@@ -649,6 +649,11 @@ export function sanitizeStoredCase(c, rates) {
   if (isObj(merged.waste?.scopes)) Object.values(merged.waste.scopes).forEach((v) => {
     coerceFlags(v, ['on']);
     if (isObj(v) && typeof v.area === 'string') { const m = v.area.trim().match(/^(\d+(?:\.\d+)?)\s*(?:㎡|m2|평)?$/i); if (m) v.area = Number(m[1]); }
+    // 라운드802: 범위 면적 극단값이 폐기물량을 폭발시켰다.
+    if (isObj(v) && v.area !== '' && v.area != null) {
+      const a = plainNum(v.area);
+      v.area = Number.isFinite(a) ? Math.max(0, Math.min(100000, a)) : '';
+    }
   });
   // 기록 완료·지급·반납 표시 'true' 문자열 소실 방지 (라운드658)
   ['defectLog', 'materialReturns', 'competitorQuotes', 'visitLog', 'vehicleLog', 'diaryLog', 'optionLog', 'materialSpecLog', 'docLog', 'complaintLog', 'partnerLog', 'accessLog'].forEach((k) => (merged[k] || []).forEach((x) => coerceFlags(x, ['done'])));
@@ -1162,6 +1167,49 @@ export function sanitizeStoredCase(c, rates) {
   merged.protectSpots = Math.max(0, Math.min(30, Math.round(plainNum(merged.protectSpots) || 0)));
   if (typeof merged.lifting.carryDistance === 'string') { const m = merged.lifting.carryDistance.trim().match(/^(\d+(?:\.\d+)?)\s*(?:m|미터)?$/i); if (m) merged.lifting.carryDistance = Number(m[1]); }
   if (typeof merged.waste.trucks === 'string') { const m = merged.waste.trucks.trim().match(/^(\d+(?:\.\d+)?)\s*(?:대|회|차)?$/); if (m) merged.waste.trucks = Number(m[1]); }
+  // 라운드802: 층수·반출거리·폐기물 대수·이동거리 극단값(999층·9999대)이
+  // 그대로 남아 양중·폐기물·출장비가 폭발했다 — 넉넉한 상한으로 자른다.
+  if (typeof merged.lifting.floor === 'string') {
+    const under = merged.lifting.floor.trim().match(/^지하\s*(\d+)\s*층?$/);
+    if (under) merged.lifting.floor = -Number(under[1]);
+  }
+  if (merged.lifting.floor !== '' && merged.lifting.floor != null) {
+    const f = plainNum(merged.lifting.floor);
+    merged.lifting.floor = Number.isFinite(f) ? Math.max(-10, Math.min(200, Math.round(f))) : '';
+  }
+  if (merged.lifting.carryDistance !== '' && merged.lifting.carryDistance != null) {
+    const d = plainNum(merged.lifting.carryDistance);
+    merged.lifting.carryDistance = Number.isFinite(d) ? Math.max(0, Math.min(2000, d)) : '';
+  }
+  if (merged.waste.trucks !== '' && merged.waste.trucks != null) {
+    const t = plainNum(merged.waste.trucks);
+    merged.waste.trucks = Number.isFinite(t) ? Math.max(0, Math.min(100, t)) : '';
+  }
+  if (merged.distanceKm !== '' && merged.distanceKm != null && merged.distanceKm !== undefined) {
+    const km = plainNum(merged.distanceKm);
+    merged.distanceKm = Number.isFinite(km) ? Math.max(0, Math.min(2000, km)) : '';
+  }
+  // 라운드802: 사진 본문·미리보기 칸에 객체·숫자가 들어가면 화면·용량
+  // 계산이 깨졌다 — 문자열이 아니면 비운다 (이름·종류는 남긴다).
+  merged.photos = (merged.photos || []).map((p) => (isObj(p) && typeof p.dataUrl !== 'string'
+    ? { ...p, dataUrl: '' } : p));
+  if (isObj(merged.preview)) {
+    merged.preview = { ...merged.preview,
+      ...(merged.preview.before !== undefined && typeof merged.preview.before !== 'string' ? { before: '' } : {}),
+      ...(merged.preview.after !== undefined && typeof merged.preview.after !== 'string' ? { after: '' } : {}) };
+  }
+  // 라운드802: 인원 계획 수량 문자열('4명'·'3일')과 극단값 정리.
+  merged.crew = (merged.crew || []).map((x) => {
+    if (!isObj(x)) return x;
+    const out = { ...x };
+    if (out.people !== undefined && out.people !== '') {
+      out.people = clampNum(unitNum(out.people, '명'), 0, 500, 0);
+    }
+    if (out.days !== undefined && out.days !== '') {
+      out.days = clampNum(unitNum(out.days, '일'), 0, 365, 0);
+    }
+    return out;
+  });
   Object.values(merged.orderChecks || {}).forEach((v) => { if (isObj(v) && v.date) v.date = normalizeISODate(v.date) || v.date; });
   // 라운드732: 불리언·배열이 숫자 칸에 그대로 남지 않게 비운다.
   if (typeof merged.dispatch.dayPay !== 'string' && typeof merged.dispatch.dayPay !== 'number') merged.dispatch.dayPay = '';
@@ -1292,8 +1340,13 @@ export function sanitizeStoredCase(c, rates) {
 // 있는 경우)은 한 건으로 접고, 다른 내용이면 내용 해시로 결정적 id를 준다.
 export function dedupeCaseIds(cases) {
   const seenIds = new Set();
-  const seenContent = new Set();
+  const seenContent = new Map(); // 내용키 → out 인덱스
   const out = [];
+  // 라운드802: 삭제·절단 표시 같은 메타만 붙은 복사본이 별도 현장이 돼
+  // 입금이 이중합산됐다. 메타를 뺀 내용이 같으면 한 건으로 접고, 삭제
+  // 표시가 있는 쪽(더 최신 메타)을 남긴다.
+  const META_KEYS = ['deletedRecords', 'recordTombstones', 'truncatedRecords', 'needsCheck'];
+  const metaScore = (c) => META_KEYS.reduce((s, k) => s + (Array.isArray(c?.[k]) ? c[k].length : (c?.[k] ? 1 : 0)), 0);
   for (const raw of Array.isArray(cases) ? cases : []) {
     if (!raw || typeof raw !== 'object') { out.push(raw); continue; }
     // 라운드792: id 없는 현장이 null/undefined id로 남아 병합에서 사라지고
@@ -1308,14 +1361,24 @@ export function dedupeCaseIds(cases) {
     }
     const c = raw.id === id ? raw : { ...raw, id };
     const { updatedAt, ...rest } = c;
-    const meaningful = Object.keys(rest).some((k) => k !== 'id'
+    const meaningful = Object.keys(rest).some((k) => k !== 'id' && !META_KEYS.includes(k)
       && rest[k] !== '' && rest[k] !== null && rest[k] !== undefined
       && !(Array.isArray(rest[k]) && !rest[k].length)
       && !(isObj(rest[k]) && !Object.keys(rest[k]).length));
-    const contentKey = meaningful ? stableKey(rest) : '';
-    if (contentKey && seenContent.has(contentKey)) continue;
-    if (contentKey) seenContent.add(contentKey);
-    if (!seenIds.has(c.id)) { seenIds.add(c.id); out.push(c); continue; }
+    const contentRest = { ...rest };
+    META_KEYS.forEach((k) => delete contentRest[k]);
+    const contentKey = meaningful ? stableKey(contentRest) : '';
+    if (contentKey && seenContent.has(contentKey)) {
+      const prevIdx = seenContent.get(contentKey);
+      if (metaScore(c) > metaScore(out[prevIdx])) out[prevIdx] = c;
+      continue;
+    }
+    if (!seenIds.has(c.id)) {
+      seenIds.add(c.id);
+      if (contentKey) seenContent.set(contentKey, out.length);
+      out.push(c);
+      continue;
+    }
     let h = 0x811c9dc5;
     const seed = stableKey(rest);
     for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 0x01000193); }
@@ -1323,6 +1386,7 @@ export function dedupeCaseIds(cases) {
     let suffix = 2;
     while (seenIds.has(nextId)) { nextId = `${c.id}-dup-${(h >>> 0).toString(36)}-${suffix}`; suffix += 1; }
     seenIds.add(nextId);
+    if (contentKey) seenContent.set(contentKey, out.length);
     out.push({ ...c, id: nextId });
   }
   return out;
@@ -1335,7 +1399,9 @@ function parseStoredState(raw) {
     // 라운드792: BOM·이중 인코딩·현장 배열만 있는 저장본이 깨진 것으로
     // 떨어져 예시 장부가 되살아났다.
     let parsed = JSON.parse(String(raw).replace(/^\uFEFF/, '').trim());
-    if (typeof parsed === 'string') parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    for (let i = 0; i < 4 && typeof parsed === 'string'; i += 1) {
+      parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    }
     if (Array.isArray(parsed)) parsed = { cases: parsed };
     // 라운드732: 현장이 객체맵({c1:{...}})으로 저장된 본도 읽는다.
     const rawCases = Array.isArray(parsed?.cases) ? parsed.cases
@@ -1390,7 +1456,11 @@ function parseStoredState(raw) {
     // 예전엔 null로 떨어져 백업/예시 6건이 되살아났다. 원래 현장이 있었는데
     // 전부 깨져 걸러진 경우만 깨진 것으로 본다.
     if (!cases.length && rawCases.length) return null;
-    return { ...defaultState(), ...parsed, settings, cases, deletedCases };
+    // 라운드802: 살아 있는 현장의 삭제 기록이 함께 남으면 다음 병합에서
+    // 그 현장이 삭제 후보로 다시 떴다 — 살아 있으면 삭제 기록에서 뺀다.
+    const aliveIds = new Set(cases.map((c) => c.id));
+    const liveDeletedCases = deletedCases.filter((x) => !aliveIds.has(x.id));
+    return { ...defaultState(), ...parsed, settings, cases, deletedCases: liveDeletedCases };
   } catch (e) {
     return null;
   }
@@ -1617,6 +1687,11 @@ export function resetState() {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(BACKUP_STORAGE_KEY);
+    // 라운드802: 깨진 장부 사본(corrupt-*)이 초기화 뒤에도 남아 손님
+    // 정보가 그대로 있었다 — 장부 사본은 함께 지운다.
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith(`${STORAGE_KEY}.corrupt-`))
+      .forEach((k) => localStorage.removeItem(k));
   } catch (e) {
     // ignore
   }

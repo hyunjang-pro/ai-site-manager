@@ -32,22 +32,41 @@ function isSecretKey(k) {
   // routingNumber·swiftCode·driverLicense·private·encryption·refresh·
   // cardExpiry는 빠져나갔다 — camelCase 토큰 단위로 판정한다.
   const n = String(k).normalize('NFKC').toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
-  if (/(계좌|사업자|주민|비밀번호|인증키|비밀키|개인키|보안카드|인증번호|공동인증서|api키|여권|운전면허|면허번호|도어락|공동현관|출입번호|키패드)/.test(n)) return true;
+  // 라운드802: 인증코드·보안코드·통장번호·현관비번·비번 칸이 빠져나갔다.
+  if (/(계좌|사업자|주민|비밀번호|비번|인증키|인증코드|비밀키|개인키|보안카드|보안코드|인증번호|공동인증서|api키|여권|운전면허|면허번호|도어락|공동현관|현관비번|출입번호|키패드|통장)/.test(n)) return true;
   const tokens = String(k).normalize('NFKC')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const has = (...ts) => ts.some((t) => tokens.includes(t));
+  // 라운드802: 카드 유효기간(cardExpiryDate)은 날짜 메타데이터가 아니라 카드 값이다.
+  // (서류 만료일 expiryDate는 정상 기록이라 그대로 둔다.)
+  if (has('card') && has('expiry', 'exp', 'cvc', 'cvv')) return true;
   // 라운드792: 개수·날짜·켜짐 같은 메타데이터 칸(passwordChangedAt·pinCount·
   // sessionCount·cookieConsent·privateMemo)은 값이 아니라 백업에서 지우지 않는다.
   const last = tokens[tokens.length - 1];
   if (tokens.length > 1 && ['count', 'counts', 'date', 'at', 'enabled', 'consent',
     'memo', 'note', 'type', 'status', 'provider'].includes(last)) return false;
   // 토큰 자체가 비밀인 이름 (secretary·accountant 같은 다른 토큰은 통과)
-  if (has('pin', 'pwd', 'jwt', 'rrn', 'otp', 'ssn', 'session', 'private', 'encryption',
+  if (has('pin', 'pwd', 'jwt', 'rrn', 'otp', 'totp', 'authenticator', 'dsn', 'ssn', 'session', 'private', 'encryption',
     'refresh', 'credential', 'credentials', 'password', 'passwd', 'passcode', 'passphrase',
     'cvv', 'cvc', 'iban', 'passport', 'account', 'acct', 'secret', 'cookie', 'bearer',
     'jumin', 'authorization', 'mnemonic', 'keystore', 'swift', 'routing')) return true;
+  // 라운드802: 주민/개인 식별번호·2차 인증 코드·보안 질문 답·출입 코드·
+  // 라이선스 키·지갑 주소·연결 문자열·웹훅 URL이 이름 변형으로 빠져나갔다.
+  // (clientName·licensePlate·walletName·gateCode2 같은 정상 이름은 통과)
+  if (has('resident', 'national', 'personal') && has('id', 'no', 'number', 'num')) return true;
+  if (has('id') && has('number', 'num')) return true;
+  if (has('factor', '2fa', 'mfa') && has('code', 'token', 'secret', 'key')) return true;
+  if (has('security') && has('answer', 'question')) return true;
+  if (has('lock', 'gate', 'entry', 'access', 'admin', 'master') && has('code', 'pin', 'password', 'passcode')) return true;
+  if (has('license', 'product', 'activation', 'serial') && has('key', 'code')) return true;
+  if (has('crypto') && has('wallet')) return true;
+  if (has('wallet') && has('address', 'seed', 'key')) return true;
+  if (has('webhook', 'database', 'db') && has('url', 'uri')) return true;
+  if (has('connection') && has('string')) return true;
+  if (has('signing') && has('cert', 'certificate')) return true;
+  if (n === 'salt' || n === 'hash') return true;
   // 라운드792: *Token으로 끝나는 이름(verificationToken·resetToken·shareToken)은
   // 토큰 값이다. tokenCount 같은 개수 칸은 위 메타데이터 규칙으로 통과한다.
   if (last === 'token') return true;
@@ -59,14 +78,15 @@ function isSecretKey(k) {
   if (last === 'key' && has('ssh', 'signing', 'service', 'role', 'anon', 'publishable',
     'firebase', 'supabase', 'gcp', 'aws', 'azure', 'openai', 'gemini', 'api', 'access',
     'private', 'encryption', 'master', 'auth', 'client', 'server', 'webhook', 'session',
-    'jwt', 'oauth', 'bearer', 'credential', 'wallet', 'keystore', 'secret')) return true;
+    'jwt', 'oauth', 'bearer', 'credential', 'wallet', 'keystore', 'secret',
+    'gpg', 'pgp', 'license', 'product', 'activation', 'serial', 'crypto')) return true;
   if (has('key') && has('link', 'url')) return true;
   if (has('access') && has('key')) return true; // access_key_id
   if (has('door') && has('code', 'password', 'pin')) return true;
   if (has('seed', 'recovery', 'backup') && has('phrase', 'code', 'codes')) return true;
   if (n === 'key' || n === 'auth') return true;
   // 붙여 쓴 복합 이름
-  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|privatekey|encryptionkey|masterkey|accesskey|authkey|authcode|pincode|pinnumber|accountnumber|accountno|bankbook|bankno|acctnumber|acctno|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|jumin|verificationcode|smscode|otpcode|cardnumber|cardno|creditcard|cardexpiry|cardexp|securitycode|routingnumber|swiftcode|driverlicense|licensenumber|licenseno|passportno|ssnno|ssnnumber|passphrase|keylink|doorcode)$/.test(n)
+  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|privatekey|encryptionkey|masterkey|accesskey|authkey|authcode|pincode|pinnumber|accountnumber|accountno|bankbook|bankno|acctnumber|acctno|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|residentid|nationalid|personalid|idnumber|jumin|verificationcode|smscode|otpcode|twofactorcode|securityanswer|lockcode|gatecode|entrycode|accesscode|admincode|mastercode|licensekey|productkey|activationkey|webhookurl|databaseurl|connectionstring|cardnumber|cardno|creditcard|cardexpiry|cardexpirydate|cardexp|securitycode|routingnumber|swiftcode|driverlicense|licensenumber|licenseno|passportno|ssnno|ssnnumber|passphrase|keylink|doorcode)$/.test(n)
     || /(apikey|privatekey|encryptionkey|cardnumber|creditcard|businessreg|bizreg|corpreg|password|passwd|passcode|passphrase|bankbook|authorization)/.test(n);
 }
 // 라운드732: 비밀값은 키 이름만이 아니라 노트·메모 속 문장으로도 들어온다
@@ -140,13 +160,22 @@ function redactInner(text, depth = 0) {
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, REDACTED)
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, REDACTED)
     .replace(/\bhf_[0-9A-Za-z]{20,}\b/g, REDACTED)
+    // 라운드802: 결제·배포 서비스 키 접두사(sk_live_·whsec_·glpat-·npm_·
+    // shpat_·SG.)가 메모에 적히면 그대로 백업에 실렸다.
+    .replace(/\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}\b/g, REDACTED)
+    .replace(/\bwhsec_[0-9A-Za-z]{16,}\b/g, REDACTED)
+    .replace(/\bglpat-[0-9A-Za-z_-]{16,}\b/g, REDACTED)
+    .replace(/\bnpm_[0-9A-Za-z]{20,}\b/g, REDACTED)
+    .replace(/\bshp(?:at|ca|pa|ss)_[0-9A-Za-z]{16,}\b/g, REDACTED)
+    .replace(/\bSG\.[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{16,}\b/g, REDACTED)
+    .replace(/\bdop_v1_[0-9a-f]{32,}\b/g, REDACTED)
     .replace(/\beyJ[0-9A-Za-z_-]{8,}\.eyJ[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}\b/g, REDACTED)
     .replace(/\bBearer\s+[0-9A-Za-z._-]{10,}/gi, `Bearer ${REDACTED}`)
     // 라운드792: URL 사용자정보(https://user:pass@host)와 Authorization 스킴 값
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:)[^\s/@]+(@)/gi, `$1${REDACTED}$2`)
     .replace(/(\bauthorization\s*[:=]\s*(?:basic|digest|token|bearer)\s+)[^\s,;]+/gi, `$1${REDACTED}`)
     // 라운드772·782: URL 쿼리·프래그먼트(?pwd=·#access_token=·client_secret=)
-    .replace(/([?&#;](?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|token|secret|password|passwd|pwd|pass|auth|key)=)[^\s&#]+/gi,
+    .replace(/([?&#;](?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?id|sessionid|sid|jwt|otp|pin|code|token|secret|password|passwd|pwd|pass|auth|key)=)[^\s&#]+/gi,
       `$1${REDACTED}`);
   // 번호 형태 자체가 비밀인 것 — 구분자는 - . 공백 / _ – — 전부
   // (라운드782: 슬래시·언더스코어·en-dash 구분이 빠져나갔다)
@@ -172,6 +201,18 @@ function redactInner(text, depth = 0) {
     if (digits < 11 || /^01[016789]$/.test(a)) return m;
     return REDACTED;
   });
+  // 라운드802: 띄어 쓴 계좌 형태(110 123 456789)도 가린다. 전화번호
+  // (010 1234 5678)·날짜·짧은 금액 그룹은 총 자릿수·앞자리로 제외한다.
+  s = s.replace(/\b(\d{3,6}) (\d{2,6}) (\d{4,7})\b/g, (m, a, b, c) => {
+    const digits = a.length + b.length + c.length;
+    if (digits < 12 || /^01[016789]$/.test(a) || /^(19|20)\d{2}$/.test(a)) return m;
+    return REDACTED;
+  });
+  // 라운드802: 카드 CVC·유효기간 표지 뒤 값도 가린다 (카드 표지가
+  // '유효기간' 글자를 값으로 먹어 날짜가 남던 경로 포함).
+  s = s.replace(/\b(cvc|cvv)\s*(?:은|는|이|가|:|=)?\s*\d{3,4}\b/gi, (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/(유\s*효\s*기\s*간)\s*(?:은|는|이|가|:|=)?\s*\d{2}\s*[/.]\s*\d{2,4}\b/g,
+    (m, label) => `${label.replace(/[\s.·]+/g, '')} ${REDACTED}`);
   // 라운드792: 송금·입금 표지 뒤 구분자 계좌 형태만 가린다 (입금 금액은 남긴다).
   s = s.replace(/(송금|입금)\s*(?:은|는|이|가|:|=)?\s*(?:[가-힣]{2,10}(?:은행|뱅크)?\s*)?(\d{2,6}[-.]\d{2,6}(?:[-.]\d{2,6}){0,2})/g,
     (m, label, num) => {
@@ -208,6 +249,11 @@ function redactInner(text, depth = 0) {
       // 띄어 쓴 숫자 그룹은 합쳐 4자리 이상일 때만 비밀번호로 본다
       if (/^[\d\s-]+$/.test(v) && v.replace(/\D/g, '').length < 4) return m;
       if (!v || v === REDACTED) return m;
+      // 라운드802: 숫자 없는 짧은 영문 비밀번호(비밀번호는 abc)도 값이다.
+      if (/^(비\s*밀\s*번\s*호|비번|패스워드|pass\s*word|passwd|passcode|passphrase)$/i.test(label)
+        && /^[A-Za-z0-9!@#$%^&*._-]{3,}$/.test(v)) {
+        return `${cleanLabel(label)} ${REDACTED}`;
+      }
       if (/^[가-힣]+$/.test(v)) {
         return /^[일이삼사오육칠팔구십백천만영공]{2,}$/.test(v)
           ? `${cleanLabel(label)} ${REDACTED}` : m;
@@ -350,7 +396,10 @@ export function parseBackupText(txt) {
   let parsed;
   try {
     parsed = JSON.parse(txt.replace(/^\uFEFF/, '').trim());
-    if (typeof parsed === 'string') parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    // 라운드802: 여러 번 감싼 JSON 문자열도 푼다 (이중 인코딩에서 한 번 더).
+    for (let i = 0; i < 4 && typeof parsed === 'string'; i += 1) {
+      parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    }
   } catch { return null; }
   if (Array.isArray(parsed)) parsed = { cases: parsed };
   if (!parsed || typeof parsed !== 'object') return null;

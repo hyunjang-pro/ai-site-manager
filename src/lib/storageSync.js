@@ -1,6 +1,7 @@
 // 다기기·다탭 동시편집 충돌 감지 (라운드68)
 // 서버가 없어 자동 병합은 못 한다. 대신 다른 화면이 장부를 바꿨으면
 // 조용히 덮어쓰지 않고, 어느 쪽을 쓸지 사람이 고르게 한다.
+import { sanitizeImportedSettings } from './backup.js';
 
 // 라운드772: 키 순서만 다른 같은 장부가 충돌로 떴고, cases가 객체맵
 // ({c1:{...}})으로 오면 통째로 무시돼 자동저장이 다른 화면 본을 덮었다.
@@ -55,6 +56,25 @@ export function stateFingerprint(state) {
   };
   rest.cases = sortById(rest.cases);
   rest.deletedCases = sortById(rest.deletedCases);
+  // 라운드802: 현장 안 기록 순서만 다른 같은 장부가 다른 화면 충돌로 떴다.
+  const RECORD_LISTS = ['paymentsLog', 'extraLines', 'changeLogs', 'extraWorks', 'crewLog',
+    'wasteLog', 'equipmentLog', 'materialReturns', 'vehicleLog', 'optionLog', 'competitorQuotes',
+    'contactLog', 'photos', 'quoteVersions', 'defectLog', 'diaryLog', 'docLog', 'partnerLog',
+    'stockLog', 'deliveryLog', 'keyLog', 'complaintLog', 'visitLog', 'referralLog',
+    'materialSpecLog', 'customChecklist', 'crew', 'editJournal', 'delayLog', 'accessLog',
+    'deletedRecords', 'recordTombstones', 'truncatedRecords'];
+  if (Array.isArray(rest.cases)) {
+    rest.cases = rest.cases.map((c) => {
+      if (!c || typeof c !== 'object') return c;
+      const out = { ...c };
+      for (const k of RECORD_LISTS) {
+        if (Array.isArray(out[k]) && out[k].length > 1) {
+          out[k] = [...out[k]].sort((a, b) => stableText(a).localeCompare(stableText(b)));
+        }
+      }
+      return out;
+    });
+  }
   const text = stableText(rest);
   let hash = 0;
   for (let i = 0; i < text.length; i += 1) {
@@ -71,7 +91,9 @@ export function detectExternalChange(rawValue, currentState) {
   try {
     // 라운드792: BOM·이중 인코딩·현장 배열만 있는 다른 화면 본도 읽는다.
     parsed = JSON.parse(String(rawValue).replace(/^\uFEFF/, '').trim());
-    if (typeof parsed === 'string') parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    for (let i = 0; i < 4 && typeof parsed === 'string'; i += 1) {
+      parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
+    }
     if (Array.isArray(parsed)) parsed = { cases: parsed };
   } catch (e) { return null; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
@@ -101,4 +123,21 @@ export function storageUsage(state, limitChars = 5_000_000) {
     pct: Math.min(100, Math.round((chars / limitChars) * 100)),
     nearLimit: chars > limitChars * 0.8,
   };
+}
+
+// 라운드802: 다른 화면에서 단가표·설정만 바꿔도 병합은 현장만 합쳐서
+// 그 설정이 다음 자동저장에 조용히 덮였다. 충돌이 뜬 뒤 이 화면 설정을
+// 건드리지 않았을 때만 다른 화면 설정을 채택한다 (건드렸으면 이 화면 유지).
+export function adoptExternalSettings(externalSettings, currentSettings, baselineSettings) {
+  if (!externalSettings || typeof externalSettings !== 'object' || Array.isArray(externalSettings)) return null;
+  const current = currentSettings && typeof currentSettings === 'object' ? currentSettings : {};
+  if (baselineSettings !== undefined
+    && stableText(current) !== stableText(baselineSettings || {})) return null;
+  if (stableText(externalSettings) === stableText(current)) return null;
+  const adopted = sanitizeImportedSettings(externalSettings, current);
+  // 같은 기기의 다른 화면 본이라 AI 키도 그쪽 최신값을 따른다 (빈 키로는 안 덮는다).
+  if (typeof externalSettings.apiKey === 'string' && externalSettings.apiKey.trim()) {
+    adopted.apiKey = externalSettings.apiKey;
+  }
+  return adopted;
 }

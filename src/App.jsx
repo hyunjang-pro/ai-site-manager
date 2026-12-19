@@ -14,7 +14,7 @@ import { isUnlocked, setUnlocked } from './lib/auth.js';
 import { applyBigText, getBigText, setBigText } from './lib/bigText.js';
 import { Toast, cx } from './components/ui.jsx';
 import { loadState, saveState, saveStateDetailed, newCase, composeCase, mergeCasePatch, duplicateCase, sanitizeStoredCase, dedupeCaseIds } from './lib/storage.js';
-import { detectExternalChange, storageUsage } from './lib/storageSync.js';
+import { adoptExternalSettings, detectExternalChange, storageUsage } from './lib/storageSync.js';
 import { mergeDeletedCases } from './lib/backup.js';
 import { STORAGE_KEY } from './lib/constants.js';
 import { setGeminiKey } from './lib/geminiKey.js';
@@ -90,6 +90,7 @@ export default function App() {
   const [externalState, setExternalState] = useState(null); // 다른 화면이 바꾼 장부 (충돌 후보)
   const externalStateRef = useRef(null);
   externalStateRef.current = externalState;
+  const externalBaselineSettingsRef = useRef(null); // 라운드802 충돌 시점 이 화면 설정
   const [saveFailed, setSaveFailed] = useState(false);
   const strippedKeysRef = useRef(new Set()); // 라운드146: 이미 알린 사진 비움 키
   // 부모님·가족 폰에 보낸 #share= 링크 — 잠금을 풀 때 자동 적용한다
@@ -148,6 +149,9 @@ export default function App() {
       // 라운드792: 다른 화면 본도 불러오기 파일처럼 정화해서 합친다 —
       // 옛 버전·깨진 모양의 기록이 정화 없이 병합에 들어가던 경로 차단.
       if (external) {
+        if (!externalStateRef.current) {
+          externalBaselineSettingsRef.current = stateRef.current.settings;
+        }
         setExternalState({
           ...external,
           cases: dedupeCaseIds((external.cases || [])
@@ -486,6 +490,11 @@ export default function App() {
                     ...prev,
                     cases: mergedCases,
                     deletedCases: mergeDeletedCases(prev.deletedCases, externalState.deletedCases, alive),
+                    // 라운드802: 다른 화면 설정 변경이 자동저장에 덮이지 않게,
+                    // 이 화면 설정을 건드리지 않았으면 그쪽 설정을 채택한다.
+                    settings: adoptExternalSettings(
+                      externalState.settings, prev.settings,
+                      externalBaselineSettingsRef.current) || prev.settings,
                   }));
                   setExternalState(null);
                   showToast('두 화면 장부를 합쳤습니다');

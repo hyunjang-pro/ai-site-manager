@@ -195,7 +195,7 @@ function includedConcepts({ trade, workText, subScopes = [], wasteExcluded, part
 
 // 'X만'으로 좁혀도 가격이 그 범위대로 나오는 조합 (모델링된 제한)
 const MODELED_ONLY = {
-  wallpaper: ['wallpaper', 'floor', 'wood', 'living', 'master'], // 거실만·안방만 도배는 방 규모로 모델링된다 (라운드751 과차단)
+  wallpaper: ['wallpaper', 'floor', 'wood', 'living', 'master', 'bedroom'], // 거실만·안방만 도배는 방 규모로 모델링된다 (라운드751 과차단) · 라운드801: 작은방·큰방·침실만도 같은 방 규모 모델이라 게이트 면제
   demolition: ['demolition', 'waste', 'furniture', 'fixtureonly', 'aircon', 'sign', 'builtin', 'sink', 'window', 'door', 'partition', 'floor', 'wallpaper', 'wood', 'tile', 'bathtub', 'showerbooth'],
   bathroom: ['tile', 'overlay', 'bathroom', 'fixtures', 'toilet', 'basin', 'bathtub', 'showerbooth'], // 변기만·세면대만·욕조만 단독 모델 (라운드37·761)
   kitchen: ['sink', 'counter', 'kitchen'],
@@ -323,6 +323,8 @@ function splitSignalClauses(text) {
 
 // 원문 신호와 포함 범위를 대조한다. 반환: { unresolved: [{kind, concept, question}], signals: [...] }
 export function analyzeScopeSignals({ text = '', workText = '', negated = [], trade = '', subScopes = [], wasteExcluded = false, partialOn = false, partialItems = [] } = {}) {
+  // 라운드801 전수28차: 'X만 말고 Y도'는 제외가 아니라 X+Y 둘 다다 — 부정 신호로 읽지 않는다.
+  text = String(text || '').replace(/([가-힣]{2,})만\s*말고\s*([가-힣]{2,})도(?=\s|$|해|교체|설치|시공)/g, '$1이랑 $2 ');
   const unresolved = [];
   const signals = [];
   const seen = new Set();
@@ -354,7 +356,10 @@ export function analyzeScopeSignals({ text = '', workText = '', negated = [], tr
   const universe = universeOf(trade, subScopes);
   // 모델링된 제한(X만·수량만)이 있으면 그 밖 대상의 유지·제외는 모순이 아니다.
   // 단 제한 범위 안의 부위(도배만인데 천장 그대로)는 모순이라 차단한다.
-  const allowedOnly = allowedOnlyIds(trade, subScopes);
+  // 라운드801: 침실·작은방·큰방만 도배는 평수를 안 말했을 때만 방 규모로
+  // 모델링된다 — 집 평수(24평)를 말하면 전체 규모 가격과 어긋나 게이트 유지.
+  const allowedOnly = allowedOnlyIds(trade, subScopes)
+    .filter((id) => id !== 'bedroom' || !/\d+(?:\.\d+)?\s*(?:평|㎡)/.test(t));
   // 도기만은 풀세트, 변기만·세면대만·변기+세면대만은 단독 모델로 각각 모델링된다 (라운드37).
   const fixtureOnlyPhrase = (/도기\s*만/.test(t)
     || (/(?:양변기|변기|세면대|세면기)[^,.]{0,14}만/.test(t) && /교체|설치|갈아|바꾸|새로/.test(t)))

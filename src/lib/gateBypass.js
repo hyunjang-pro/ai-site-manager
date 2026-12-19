@@ -36,7 +36,9 @@ const stable = (v, seen = new Set(), depth = 0) => {
   if (typeof v === 'object') {
     if (seen.has(v)) return ['cycle'];
     // 라운드773: 깊이 상한 32 아래(40단 중첩) 안쪽 변경이 서명에 안 묶였다.
-    if (depth > 256) return ['deep'];
+    // 라운드803: 300단 중첩 안쪽 변경도 옛 우회와 같은 서명이었다 — 상한을
+    // 스택이 버티는 1024로 올린다.
+    if (depth > 1024) return ['deep'];
     seen.add(v);
     let out;
     try {
@@ -50,9 +52,16 @@ const stable = (v, seen = new Set(), depth = 0) => {
       else if (v instanceof RegExp) out = ['re', String(v)];
       else out = Array.isArray(v)
         ? ['a', v.map((x) => { try { return stable(x, seen, depth + 1); } catch { return ['err']; } })]
-        : ['o', Object.keys(v).sort().map((k) => {
-          try { return [k, stable(v[k], seen, depth + 1)]; } catch { return [k, ['err']]; }
-        })];
+        // 라운드803: 열거 불가 속성으로 숨긴 값(survey.wasteExcluded 등)은
+        // 문서는 읽는데 서명만 못 봐 옛 우회가 붙었다 — 심볼 키까지 묶는다.
+        : ['o', [
+          ...Object.getOwnPropertyNames(v).sort().map((k) => {
+            try { return [k, stable(v[k], seen, depth + 1)]; } catch { return [k, ['err']]; }
+          }),
+          ...Object.getOwnPropertySymbols(v).map((k) => {
+            try { return [String(k), stable(v[k], seen, depth + 1)]; } catch { return [String(k), ['err']]; }
+          }),
+        ]];
     } catch {
       out = ['err'];
     }
