@@ -374,10 +374,17 @@ const BOOL_TRUE = new Set(['true', 'yes', 'y', '예', '네', 'on', '1',
   '합의', '합의함', '완료', '지급완료', '지급', '받음', '○', '✓', '✔', '발행', '포함',
   // 라운드832: 승인·동의·입금완료·발행완료·부가세포함 표기도 참이다.
   '승인', '승인함', '동의', '동의함', '확인', '확인완료', '처리완료', '입금완료',
-  '발행완료', '부가세포함', '세금포함', '완납']);
+  '발행완료', '부가세포함', '세금포함', '완납',
+  // 라운드842: 수령·입금됨·정산완료·체결·반납 같은 완료 표기도 참이다 —
+  // 거짓으로 읽히면 합의금·지급·반납 기록이 사라졌다.
+  '수령', '수령완료', '수령함', '받았음', '입금', '입금됨', '송금완료', '지급됨',
+  '정산완료', '계약완료', '서명완료', '동의완료', '승인됨', '완료됨', '처리됨',
+  '반납완료', '반납', '확인됨', '체결', '체결완료', '허가', '허가완료']);
 const BOOL_FALSE = new Set(['false', 'no', 'n', '아니오', 'off', '0',
   '미합의', '미지급', '미완료', '제외', '×', '✗', '미발행', '불포함',
-  '미승인', '미동의', '미확인', '입금전', '발행전', '부가세별도', '미납']);
+  '미승인', '미동의', '미확인', '입금전', '발행전', '부가세별도', '미납',
+  '미수령', '미입금', '미송금', '미정산', '미체결', '미서명', '미반납',
+  '반납전', '수령전', '정산전', '계약전']);
 const boolValueOf = (v) => (v === true || v === 1
   || (typeof v === 'string' && BOOL_TRUE.has(v.normalize('NFKC').trim().toLowerCase())));
 const isBoolString = (v) => typeof v === 'string'
@@ -552,12 +559,18 @@ export function sanitizeStoredCase(c, rates) {
   if (!TRADES[clean.trade]) {
     // 라운드822: 철거공사·욕실공사처럼 공사/작업이 붙은 공종명과 인테리어/
     // 리모델링 같은 통칭도 표준 공종으로 맞춘다.
-    const tradeKey = enumKey(clean.trade).replace(/(공사|작업|공종)$/, '');
+    const tradeKey = enumKey(clean.trade).replace(/(공사|작업|공종)$/, '').replace(/(리모델링|인테리어)$/, (m, suf, off, whole) => (whole.length > suf.length ? '' : m));
     const tradeAliases = { 인테리어: 'combined', 리모델링: 'combined', 올수리: 'combined',
-      철거인테리어: 'combined', 인테리어철거: 'combined' }; // 라운드832
+      철거인테리어: 'combined', 인테리어철거: 'combined',
+      // 라운드842: 원상복구·상가철거는 철거, 아파트/전체/부분 인테리어는 통합이다.
+      원상복구: 'demolition', 상가철거: 'demolition', 주택철거: 'demolition',
+      아파트철거: 'demolition', 아파트: 'combined', 전체: 'combined', 부분: 'combined' };
     const hit = Object.values(TRADES).find((t) => [t.id, t.label, t.short]
       .some((x) => enumKey(x) === tradeKey || enumKey(x).replace(/(공사|작업|공종)$/, '') === tradeKey));
-    if (hit) clean.trade = hit.id;
+    // 라운드842: 철거인테리어처럼 접미사를 떼면 다른 공종이 되는 이름은
+    // 원래 이름 별칭을 먼저 본다.
+    if (tradeAliases[enumKey(clean.trade)]) clean.trade = tradeAliases[enumKey(clean.trade)];
+    else if (hit) clean.trade = hit.id;
     else if (tradeAliases[tradeKey]) clean.trade = tradeAliases[tradeKey];
   }
   const base = baseCase({ trade: TRADES[clean.trade] ? clean.trade : 'demolition' });
@@ -935,12 +948,19 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드812: 한국어 단계·수금 이름도 표준 키로 맞춘다.
   // 라운드822: 공사중·작업중·착공 같은 단계 통칭도 표준 단계로 맞춘다.
   const stageAliases = { 공사중: 'working', 작업중: 'working', 착공: 'working', 마감: 'closed', 종료: 'closed',
-    완공: 'closed', 준공: 'closed', 공사완료: 'closed', 작업완료: 'closed', 시공완료: 'closed' }; // 라운드832
+    완공: 'closed', 준공: 'closed', 공사완료: 'closed', 작업완료: 'closed', 시공완료: 'closed',
+    // 라운드842: 진행중·시공·마무리·정산중·답사완료 같은 단계 통칭도 읽는다.
+    진행중: 'working', 시공: 'working', 공사: 'working', 마무리: 'working',
+    정산중: 'balance', 잔금대기중: 'balance', 종료됨: 'closed', 완료됨: 'closed',
+    마감됨: 'closed', 답사완료: 'survey', 답사중: 'survey', 견적중: 'prelim', 상담중: 'prelim' };
   const stageHit = STAGES.find((s) => s.id === stageAliases[enumKey(merged.stage)]
     || [s.id, s.label, s.short].some((x) => enumKey(x) === enumKey(merged.stage)));
   merged.stage = stageHit ? stageHit.id : 'prelim';
   const collectionAliases = { 계약금받음: 'deposit_paid', 중도금받음: 'mid_paid', 잔금받음: 'settled', 완납: 'settled',
-    계약금입금완료: 'deposit_paid', 중도금입금: 'mid_paid', 잔금입금: 'settled', 정산끝: 'settled' };
+    계약금입금완료: 'deposit_paid', 중도금입금: 'mid_paid', 잔금입금: 'settled', 정산끝: 'settled',
+    // 라운드842: 수령·완납·수금완료 표기도 같은 수금 상태다.
+    계약금수령: 'deposit_paid', 중도금수령: 'mid_paid', 잔금수령: 'settled',
+    잔금완납: 'settled', 수금완료: 'settled', 정산완료: 'settled', 미수금: 'balance_wait' };
   const collectionHit = COLLECTION_STAGES.find((s) => s.id === collectionAliases[enumKey(merged.collection)]
     || [s.id, s.label].some((x) => enumKey(x) === enumKey(merged.collection)));
   merged.collection = collectionHit ? collectionHit.id : 'deposit_wait';
@@ -998,7 +1018,11 @@ export function sanitizeStoredCase(c, rates) {
   if (merged.survey) {
     // 라운드822: 폐기물 기준이 한국어(포함/제외/별도/모름)로 저장돼도 읽는다.
     const wasteBasisAliases = { 포함: 'included', 제외: 'excluded', 별도: 'excluded', 모름: 'unknown',
-      폐기물포함: 'included', 폐기물제외: 'excluded', 폐기물별도: 'excluded', 폐기물모름: 'unknown' }; // 라운드832
+      폐기물포함: 'included', 폐기물제외: 'excluded', 폐기물별도: 'excluded', 폐기물모름: 'unknown',
+      // 라운드842: 포함됨·미포함·따로·모르겠음 같은 답도 같은 기준이다.
+      포함됨: 'included', 포함임: 'included', 미포함: 'excluded', 포함안됨: 'excluded',
+      별도임: 'excluded', 따로: 'excluded', 따로임: 'excluded', 해당없음: 'excluded',
+      모르겠음: 'unknown', 확인필요: 'unknown', 미확인: 'unknown' };
     if (wasteBasisAliases[merged.survey.wasteBasis]) {
       merged.survey.wasteBasis = wasteBasisAliases[merged.survey.wasteBasis];
     }

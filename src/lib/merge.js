@@ -257,7 +257,14 @@ const RECORD_LIST_ALIASES = (() => {
     예약: 'accessLog', 납품: 'deliveryLog', 소개: 'referralLog', 자재사양: 'materialSpecLog',
     직접체크: 'customChecklist', 변경일지: 'editJournal', 중단: 'delayLog',
     철거항목: 'demolition.items', 디자인상세: 'design.details',
-    인부: 'crewLog', 인건비: 'crewLog', 출역: 'crewLog', 임금: 'crewLog' };
+    인부: 'crewLog', 인건비: 'crewLog', 출역: 'crewLog', 임금: 'crewLog',
+    // 라운드842: 수금·잔금·추가금·노임·반출·하자보수 같은 현장말 목록명도
+    // 같은 기록이다 — 못 읽으면 지운 입금·인부가 되살아났다.
+    수금: 'paymentsLog', 잔금: 'paymentsLog', 계약금: 'paymentsLog', 중도금: 'paymentsLog',
+    추가금: 'extraLines', 추가공사: 'extraLines', 노임: 'crewLog', 일당: 'crewLog',
+    출역부: 'crewLog', 반출: 'wasteLog', 폐기물반출: 'wasteLog', 하자보수: 'defectLog',
+    장비대여: 'equipmentLog', 자재반품: 'materialReturns', worker: 'crewLog',
+    labor: 'crewLog', deposit: 'paymentsLog', extrawork: 'extraLines', change: 'changeLogs' };
   for (const [k, v] of Object.entries(korean)) map.set(norm(k), v);
   map.set('payment', 'paymentsLog'); map.set('payments', 'paymentsLog');
   map.set('paymentlog', 'paymentsLog');
@@ -274,7 +281,7 @@ export const canonRecordList = (list) => {
   for (let i = 0; i < 3; i += 1) {
     const hit = RECORD_LIST_ALIASES.get(k);
     if (hit) return hit;
-    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|줄|records|record|logs|log|list)$/, '');
+    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|records|record|logs|log|list|history|lines|entries)$/, '');
     if (stripped === k || !stripped) break;
     k = stripped;
   }
@@ -827,7 +834,23 @@ export function caseMoneySummary(c) {
           || c.demolition.bathIncluded === true || c.demolition.mode || c.demolition.scopeKind)) ? 1 : 0)
       + ((c?.asbestos && typeof c.asbestos === 'object'
         && (num(c.asbestos.areaSqm) > 0 || num(c.asbestos.builtYear) > 0
-          || (c.asbestos.insulation && c.asbestos.insulation !== 'no'))) ? 1 : 0),
+          || (c.asbestos.insulation && c.asbestos.insulation !== 'no'))) ? 1 : 0)
+      // 라운드842: 양중 답·제외 답(포함 안 함)·철거 접근/기간 답·디자인
+      // 프리셋·만족 메모·장소 답만 있는 현장도 빈 껍데기가 아니다.
+      + ((c?.lifting && typeof c.lifting === 'object'
+        && (num(c.lifting.floor) !== 0 || num(c.lifting.carryDistance) > 0 || c.lifting.mode
+          || (c.lifting.elevator && c.lifting.elevator !== 'unknown')
+          || (c.lifting.ladderAllowed && c.lifting.ladderAllowed !== 'unknown'))) ? 1 : 0)
+      + ((c?.bathroom?.includeDemolition === false || c?.bathroom?.includeWaterproof === false
+        || c?.bathroom?.includeWaste === false || c?.kitchen?.includeDemolition === false) ? 1 : 0)
+      + ((c?.demolition && typeof c.demolition === 'object'
+        && (c.demolition.access || c.demolition.durationKind || c.demolition.restoreBaseline
+          || (c.demolition.breaking && c.demolition.breaking !== 'unknown'))) ? 1 : 0)
+      + ((c?.design && typeof c.design === 'object' && (c.design.preset || c.design.keywords)) ? 1 : 0)
+      + ((typeof c?.satisfaction?.memo === 'string' && c.satisfaction.memo.trim() !== '') ? 1 : 0)
+      + ((c?.place === 'commercial' || c?.place === 'residential'
+        || c?.placeAnswer === 'commercial' || c?.placeAnswer === 'residential') ? 1 : 0)
+,
     updatedAt: c?.updatedAt || '',
   };
 }
@@ -1442,7 +1465,13 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     }
     for (const [k, v] of Object.entries(mapOf(other.lineEdits))) {
       const amount = (x) => num(x && typeof x === 'object' ? (x.amount ?? x.clientDelta) : x);
-      if (!(amount(lineEdits[k]) > 0) && amount(v) > 0) lineEdits[k] = v;
+      // 라운드842: 음수 줄수정(감액)과 종류가 감소인 0원 수정은 기본값이
+      // 아니다 — 다른 폰 양수값으로 덮으면 감액이 사라져 견적이 올랐다.
+      // 반대로 고른 쪽 0 기본값은 다른 폰 감액 수정으로도 채운다.
+      const chosenEdit = lineEdits[k];
+      const chosenIsDecrease = amount(chosenEdit) < 0
+        || (chosenEdit && typeof chosenEdit === 'object' && chosenEdit.kind === 'decrease');
+      if (!chosenIsDecrease && amount(chosenEdit) === 0 && amount(v) !== 0) lineEdits[k] = v;
     }
   }
   const chosenEvidence = mapOfEvidence(chosen.evidence);
@@ -1757,6 +1786,40 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       && other.asbestos?.insulation && other.asbestos.insulation !== 'no') {
       mergedAsbestos.insulation = other.asbestos.insulation;
     }
+    // 라운드842: 폐기물 범위 기본값({on:false,area:''} 맵)과 답사·증거·
+    // 지원금·발주 체크의 false 기본값이 다른 폰의 켠 범위·체크를 덮어
+    // 폐기물량과 체크 기록이 사라졌다 — 고른 쪽이 오래된 본일 때만 채운다.
+    if (filledWaste && other.waste?.scopes && typeof other.waste.scopes === 'object') {
+      const scopes = { ...(filledWaste.scopes || {}) };
+      for (const [k, v] of Object.entries(other.waste.scopes)) {
+        if (!v || typeof v !== 'object') continue;
+        const curScope = scopes[k];
+        if (v.on === true && !(curScope && curScope.on === true)) {
+          scopes[k] = { ...(curScope || {}), ...v };
+        } else if (curScope && num(v.area) > 0 && !(num(curScope.area) > 0)) {
+          scopes[k] = { ...curScope, area: v.area };
+        }
+      }
+      filledWaste.scopes = scopes;
+    }
+    const fillTrueFlags = (target, otherObj, skip = []) => {
+      if (!target || !otherObj || typeof otherObj !== 'object') return target;
+      const out = { ...target };
+      for (const [k, v] of Object.entries(otherObj)) {
+        if (skip.includes(k)) continue;
+        if (v === true && out[k] !== true) out[k] = true;
+        else if (v && typeof v === 'object' && v.done === true
+          && !(out[k] && typeof out[k] === 'object' && out[k].done === true)) out[k] = v;
+      }
+      return out;
+    };
+    if (mergedSurvey) {
+      mergedSurvey = fillTrueFlags(mergedSurvey, other.survey, ['wasteIncluded', 'wasteExcluded']);
+      if (!mergedSurvey.wasteBasis && other.survey?.wasteIncluded === true) mergedSurvey.wasteBasis = 'included';
+      if (!mergedSurvey.wasteBasis && other.survey?.wasteExcluded === true) mergedSurvey.wasteBasis = 'excluded';
+      if (mergedSurvey.wasteBasis === 'included') { mergedSurvey.wasteIncluded = true; mergedSurvey.wasteExcluded = false; }
+      if (mergedSurvey.wasteBasis === 'excluded') { mergedSurvey.wasteExcluded = true; mergedSurvey.wasteIncluded = false; }
+    }
     if (filledDispatch) {
       if ((!chosen.dispatch?.time || chosen.dispatch.time === '08:00')
         && other.dispatch?.time && other.dispatch.time !== '08:00') filledDispatch.time = other.dispatch.time;
@@ -1800,6 +1863,12 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       filledScalars.subsidyCheck = { ...other.subsidyCheck,
         ...(chosen.subsidyCheck && typeof chosen.subsidyCheck === 'object' ? chosen.subsidyCheck : {}) };
     }
+    // 라운드842: 증거·지원금·발주 체크 false 기본값도 같은 규칙으로 채운다.
+    filledScalars.evidence = fillTrueFlags(evidence, other.evidence);
+    if (other.subsidyCheck && typeof other.subsidyCheck === 'object') {
+      filledScalars.subsidyCheck = fillTrueFlags(filledScalars.subsidyCheck || {}, other.subsidyCheck);
+    }
+    filledScalars.orderChecks = fillTrueFlags(orderChecks, otherOrder);
     const isEmptyObj = (v) => !v || (typeof v === 'object' && !Array.isArray(v)
       && !Object.keys(v).length);
     for (const k of ['bid', 'gateBypass', 'aiAnalysis', 'expertAudit', 'surveyPlan', 'classifyUndo']) {
