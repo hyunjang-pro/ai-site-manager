@@ -203,7 +203,9 @@ const amountMismatch = (c, calc) => {
   let extraSum = 0;
   for (const i of agreedExtras) {
     const d = numStrict(i.clientDelta);
-    if (d === null || d < 0) return true;
+    // 라운드833: 소수 합의금(30.5만)은 내역 줄(31만 반올림)과 합의금이
+    // 어긋나고, pricing 상한(1억원)을 넘는 합의금은 계산 오염이다.
+    if (d === null || d < 0 || !Number.isInteger(d) || d > 10000) return true;
     extraSum += d;
   }
   if (extraSum > price) return true;
@@ -1272,6 +1274,24 @@ function docGateInner(c, calc, kind, text = '') {
     const digits = s.replace(/\D/g, '');
     return /[A-Za-z가-힣]/.test(s) || digits.length < 9 || digits.length > 15;
   };
+  // 라운드833: 업체 연락처·사업자번호·입금 계좌가 실제로 찍히는 문서
+  // (견적서·안내 문자·계약서·추가 작업 문자)도 같은 사용 가능 검사를
+  // 받는다 — 깨진 번호('abc')·체크섬 어긋난 사업자번호·숫자 없는 계좌가
+  // 견적서 업체 정보 칸에 그대로 실리는데 게이트만 통과했다. 업체 정보가
+  // 안 찍히는 발주·자재 복사는 막지 않는다 (오탐 방지).
+  const badAccount = (v) => {
+    const s = String(v || '').trim();
+    return !!s && s.replace(/\D/g, '').length < 8;
+  };
+  if (['quote', 'estimate', 'contract', 'change'].includes(kind) && badPhone(sup.phone)) {
+    missing.push('우리 연락처가 전화번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
+  }
+  if (kind === 'quote' && String(sup.bizNo || '').trim() && !bizNoChecksumOk(sup.bizNo)) {
+    missing.push('우리 업체 사업자등록번호가 맞지 않는 것 같아요 — 설정에서 다시 확인해 주세요.');
+  }
+  if (['quote', 'estimate', 'contract', 'change'].includes(kind) && badAccount(sup.account)) {
+    missing.push('입금 계좌가 계좌번호 모양이 아닙니다. 설정에서 다시 확인해 주세요.');
+  }
   if (kind === 'cert') {
     // 라운드813: 수신인 이름이 없는 내용증명은 누구에게 보내는 문서인지
     // 알 수 없는데 게이트를 통과했다 — 초안에도 수신인을 적는다.
@@ -1538,11 +1558,17 @@ function docGateInner(c, calc, kind, text = '') {
       // 라운드823: minus·차감·감액 같은 표기와 부호 칸(sign·delta)이
       // 음수인 기록도 빼는 변동이다 — 저장 정규화를 거치지 않은 복원본이
       // 추가 작업 문자로 새지 않게 한다.
-      const decreaseTypes = ['decrease', 'minus', 'deduction', 'deduct', 'remove', 'negative', 'down', '-',
-        '감소', '차감', '감액', '빼기', '줄이기', '줄어듦', '인하'];
+      // 라운드833: 표기 목록만으로는 subtraction·refund·감액됨·마이너스·
+      // 공제 같은 동의어가 빠져나갔다 — 어간으로 본다 ('추가'·'증가'·
+      // increase·additional은 어간에 걸리지 않는다).
+      const decreaseStem = /decrease|minus|deduct|subtract|reduc|refund|cancel|credit|reversal|lower|less|discount|void|drop|negative|remove|감소|차감|감액|인하|삭감|공제|환불|취소|마이너스|빼기|빼는|줄이기|줄임|줄어|제외/;
+      const isDecreaseType = (v) => {
+        const t = String(v ?? '').trim().toLowerCase();
+        return t === '-' || t === 'down' || decreaseStem.test(t);
+      };
       const signNegative = [l.sign, l.delta, l.direction].some((v) => v !== undefined && v !== null
-        && (Number(v) < 0 || decreaseTypes.includes(String(v).trim().toLowerCase())));
-      if (decreaseTypes.includes(String(l.type || '').trim().toLowerCase()) || signNegative) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
+        && (Number(v) < 0 || isDecreaseType(v)));
+      if (isDecreaseType(l.type) || signNegative) missing.push('빼는(감소) 변동은 추가 작업 문자로 보낼 수 없습니다. 견적서 변동 내역으로 안내해 주세요.');
       // 라운드763: '0x10'·[30]·true 같은 깨진 타입이 Number()로 금액·기간이 됐다.
       const amt = qtyNum(l.amount);
       const dys = qtyNum(l.days);

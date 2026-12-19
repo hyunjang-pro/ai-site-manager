@@ -85,6 +85,12 @@ export const SHOW_MODE_FORBIDDEN = [
   'costtous', 'supplierquote', 'dealerprice', 'tradeprice',
   'bestandfinal', 'bufferamount', 'hiddencharge', 'secretfee',
   'nettake', 'ourearnings', 'wepocket',
+  // 라운드833: copyGuard·docs와 동기화
+  '실투입액', '투입총액', '실지출', '총지출', '우리쪽몫', '이쪽몫',
+  '떼어먹는금액', '할인여지없', '최선가격', '최선금액',
+  '여유를넣어둔', '안전하게넣어둔', '중개한분몫', '거래처견적', '업체에서받은금액',
+  '인건비합계', '노무비합계', '자재비합계', '남는게별로', '밑지고하',
+  'secretcharge', 'internalfee',
 ];
 
 // 손님 문서에서 보여줄 것만 추린다. supplier 계좌·사업자번호도 화면에서는 뺀다

@@ -371,9 +371,13 @@ const plainNum = (v) => {
 // 라운드822: 합의·완료·지급완료·받음·○·발행·포함 같은 한국어 완료 표기도
 // 참이다 — 거짓으로 읽히면 합의금·지급 기록·세금 약속이 사라졌다.
 const BOOL_TRUE = new Set(['true', 'yes', 'y', '예', '네', 'on', '1',
-  '합의', '합의함', '완료', '지급완료', '지급', '받음', '○', '✓', '✔', '발행', '포함']);
+  '합의', '합의함', '완료', '지급완료', '지급', '받음', '○', '✓', '✔', '발행', '포함',
+  // 라운드832: 승인·동의·입금완료·발행완료·부가세포함 표기도 참이다.
+  '승인', '승인함', '동의', '동의함', '확인', '확인완료', '처리완료', '입금완료',
+  '발행완료', '부가세포함', '세금포함', '완납']);
 const BOOL_FALSE = new Set(['false', 'no', 'n', '아니오', 'off', '0',
-  '미합의', '미지급', '미완료', '제외', '×', '✗', '미발행', '불포함']);
+  '미합의', '미지급', '미완료', '제외', '×', '✗', '미발행', '불포함',
+  '미승인', '미동의', '미확인', '입금전', '발행전', '부가세별도', '미납']);
 const boolValueOf = (v) => (v === true || v === 1
   || (typeof v === 'string' && BOOL_TRUE.has(v.normalize('NFKC').trim().toLowerCase())));
 const isBoolString = (v) => typeof v === 'string'
@@ -549,7 +553,8 @@ export function sanitizeStoredCase(c, rates) {
     // 라운드822: 철거공사·욕실공사처럼 공사/작업이 붙은 공종명과 인테리어/
     // 리모델링 같은 통칭도 표준 공종으로 맞춘다.
     const tradeKey = enumKey(clean.trade).replace(/(공사|작업|공종)$/, '');
-    const tradeAliases = { 인테리어: 'combined', 리모델링: 'combined', 올수리: 'combined' };
+    const tradeAliases = { 인테리어: 'combined', 리모델링: 'combined', 올수리: 'combined',
+      철거인테리어: 'combined', 인테리어철거: 'combined' }; // 라운드832
     const hit = Object.values(TRADES).find((t) => [t.id, t.label, t.short]
       .some((x) => enumKey(x) === tradeKey || enumKey(x).replace(/(공사|작업|공종)$/, '') === tradeKey));
     if (hit) clean.trade = hit.id;
@@ -737,9 +742,9 @@ export function sanitizeStoredCase(c, rates) {
     const m = v.normalize('NFKC').trim().replace(/²/g, '2').match(new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*(?:${units})$`));
     return m ? Number(m[1]) : v;
   };
-  merged.marginRate = clampNum(unitNum(merged.marginRate, '%'), 0, 90, base.marginRate);
-  merged.bufferRate = merged.bufferRate !== undefined ? unitNum(merged.bufferRate, '%') : merged.bufferRate;
-  merged.agencyFeeRate = unitNum(merged.agencyFeeRate, '%');
+  merged.marginRate = clampNum(unitNum(merged.marginRate, '%|퍼센트|프로'), 0, 90, base.marginRate);
+  merged.bufferRate = merged.bufferRate !== undefined ? unitNum(merged.bufferRate, '%|퍼센트|프로') : merged.bufferRate;
+  merged.agencyFeeRate = unitNum(merged.agencyFeeRate, '%|퍼센트|프로');
   merged.laborDays = unitNum(merged.laborDays, '일');
   merged.distanceKm = unitNum(merged.distanceKm, 'km|킬로미터|킬로'); // 라운드673 '30킬로' 소실 방지
   if (merged.kitchen) merged.kitchen.lengthM = unitNum(merged.kitchen.lengthM, 'm|미터');
@@ -929,7 +934,8 @@ export function sanitizeStoredCase(c, rates) {
   // 단계·수금 상태가 깨진 값이면 기본값으로
   // 라운드812: 한국어 단계·수금 이름도 표준 키로 맞춘다.
   // 라운드822: 공사중·작업중·착공 같은 단계 통칭도 표준 단계로 맞춘다.
-  const stageAliases = { 공사중: 'working', 작업중: 'working', 착공: 'working', 마감: 'closed', 종료: 'closed' };
+  const stageAliases = { 공사중: 'working', 작업중: 'working', 착공: 'working', 마감: 'closed', 종료: 'closed',
+    완공: 'closed', 준공: 'closed', 공사완료: 'closed', 작업완료: 'closed', 시공완료: 'closed' }; // 라운드832
   const stageHit = STAGES.find((s) => s.id === stageAliases[enumKey(merged.stage)]
     || [s.id, s.label, s.short].some((x) => enumKey(x) === enumKey(merged.stage)));
   merged.stage = stageHit ? stageHit.id : 'prelim';
@@ -991,7 +997,8 @@ export function sanitizeStoredCase(c, rates) {
   // 폐기물 축 단일 값 동기화 (라운드33): wasteBasis가 정본, 불리언 쌍은 계산용 거울
   if (merged.survey) {
     // 라운드822: 폐기물 기준이 한국어(포함/제외/별도/모름)로 저장돼도 읽는다.
-    const wasteBasisAliases = { 포함: 'included', 제외: 'excluded', 별도: 'excluded', 모름: 'unknown' };
+    const wasteBasisAliases = { 포함: 'included', 제외: 'excluded', 별도: 'excluded', 모름: 'unknown',
+      폐기물포함: 'included', 폐기물제외: 'excluded', 폐기물별도: 'excluded', 폐기물모름: 'unknown' }; // 라운드832
     if (wasteBasisAliases[merged.survey.wasteBasis]) {
       merged.survey.wasteBasis = wasteBasisAliases[merged.survey.wasteBasis];
     }

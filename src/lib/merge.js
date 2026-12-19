@@ -17,6 +17,7 @@ import { normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog } from './fieldRecords.js';
 import { normalizeISODate } from './date.js';
 import { TRADES } from './constants.js';
+import { DEFAULT_RATES } from './rates.js'; // 라운드832 기본 단가표 스냅샷 판정
 
 // 사진 본문(dataUrl)은 수백 KB라 지문에 그대로 넣으면 병합 비교가 무겁다.
 // 길이+전체 해시(FNV-1a)로 대신한다 — 본문이 다르면 지문도 달라진다.
@@ -255,7 +256,8 @@ const RECORD_LIST_ALIASES = (() => {
     서류: 'docLog', 열쇠: 'keyLog', 민원: 'complaintLog', 협력업체: 'partnerLog',
     예약: 'accessLog', 납품: 'deliveryLog', 소개: 'referralLog', 자재사양: 'materialSpecLog',
     직접체크: 'customChecklist', 변경일지: 'editJournal', 중단: 'delayLog',
-    철거항목: 'demolition.items', 디자인상세: 'design.details' };
+    철거항목: 'demolition.items', 디자인상세: 'design.details',
+    인부: 'crewLog', 인건비: 'crewLog', 출역: 'crewLog', 임금: 'crewLog' };
   for (const [k, v] of Object.entries(korean)) map.set(norm(k), v);
   map.set('payment', 'paymentsLog'); map.set('payments', 'paymentsLog');
   map.set('paymentlog', 'paymentsLog');
@@ -266,8 +268,17 @@ export const canonRecordList = (list) => {
   const key = list.normalize('NFKC').toLowerCase().replace(/[\s._-]/g, '');
   // 라운드822: 입금내역·추가작업내역·사진목록처럼 내역/목록/기록이 붙은
   // 목록명도 같은 목록이다 — 접미사를 떼고 다시 찾는다.
-  return RECORD_LIST_ALIASES.get(key)
-    || RECORD_LIST_ALIASES.get(key.replace(/(내역|목록|기록|리스트)$/, '')) || '';
+  // 라운드832: 입금내역서·입금기록부·추가작업줄·paymentRecords처럼 접미사가
+  // 겹쳐 붙은 목록명도 같은 목록이다 — 접미사를 반복해 떼고 찾는다.
+  let k = key;
+  for (let i = 0; i < 3; i += 1) {
+    const hit = RECORD_LIST_ALIASES.get(k);
+    if (hit) return hit;
+    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|줄|records|record|logs|log|list)$/, '');
+    if (stripped === k || !stripped) break;
+    k = stripped;
+  }
+  return RECORD_LIST_ALIASES.get(k) || '';
 };
 // 라운드742: 삭제·수정 시각 비교를 문자열이 아니라 실제 시각으로 한다.
 // 점 표기 날짜('2026.12.19')·시간대 오프셋·깨진 시각('zzz')이 문자열 비교에서
@@ -805,7 +816,18 @@ export function caseMoneySummary(c) {
       // 라운드822: 공종 기본값과 다른 마진율은 사람이 정한 값이다.
       + (TRADES[c?.trade]?.defaultMargin !== undefined
         && num(c?.marginRate) > 0 && num(c?.marginRate) !== TRADES[c.trade].defaultMargin ? 1 : 0)
-      + (c?.fullInterior === true ? 1 : 0),
+      + (c?.fullInterior === true ? 1 : 0)
+      // 라운드832: 기본 지역(안동)이 아닌 지역·기본 예비비가 아닌 비율·
+      // 철거 식별 표시·석면 면적만 있는 현장도 빈 껍데기가 아니다.
+      + ((typeof c?.region === 'string' && c.region.trim() !== '' && c.region.trim() !== '안동') ? 1 : 0)
+      + ((c?.bufferRate !== undefined && c?.bufferRate !== null && c?.bufferRate !== ''
+        && num(c.bufferRate) !== DEFAULT_RATES.buffer) ? 1 : 0)
+      + ((c?.demolition && typeof c.demolition === 'object'
+        && (c.demolition.exterior === true || c.demolition.scopeConfirmed === true
+          || c.demolition.bathIncluded === true || c.demolition.mode || c.demolition.scopeKind)) ? 1 : 0)
+      + ((c?.asbestos && typeof c.asbestos === 'object'
+        && (num(c.asbestos.areaSqm) > 0 || num(c.asbestos.builtYear) > 0
+          || (c.asbestos.insulation && c.asbestos.insulation !== 'no'))) ? 1 : 0),
     updatedAt: c?.updatedAt || '',
   };
 }
@@ -1647,9 +1669,29 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       && other.agencyFeeRate !== undefined && other.agencyFeeRate !== null && other.agencyFeeRate !== '') {
       filledScalars.agencyFeeRate = other.agencyFeeRate;
     }
-    if ((chosen.bufferRate === undefined || chosen.bufferRate === null || chosen.bufferRate === '')
-      && num(other.bufferRate) > 0) {
+    // 라운드832: 기본 예비비(6%)로 채워진 오래된 본이 다른 폰의 예비비를 덮었다.
+    if ((chosen.bufferRate === undefined || chosen.bufferRate === null || chosen.bufferRate === ''
+      || num(chosen.bufferRate) === DEFAULT_RATES.buffer)
+      && other.bufferRate !== undefined && other.bufferRate !== null && other.bufferRate !== ''
+      && num(other.bufferRate) !== DEFAULT_RATES.buffer) {
       filledScalars.bufferRate = other.bufferRate;
+    }
+    // 라운드832: 기본 지역(안동)·기본 규모단위·기본 단가표 스냅샷이 다른 폰의
+    // 지역·단위(평↔㎡)·맞춤 단가를 덮어 견적이 통째로 되돌아갔다.
+    if ((isEmptyVal(chosen.region) || String(chosen.region).trim() === '안동')
+      && !isEmptyVal(other.region) && String(other.region).trim() !== '안동') {
+      filledScalars.region = other.region;
+    }
+    const defaultUnit = TRADES[chosen.trade || other.trade]?.defaultUnit;
+    if (defaultUnit && chosen.sizeUnit === defaultUnit && other.sizeUnit
+      && other.sizeUnit !== defaultUnit && filledScalars.sizeUnit === undefined
+      && (num(chosen.sizeValue) > 0 || num(other.sizeValue) > 0)) {
+      filledScalars.sizeUnit = other.sizeUnit;
+    }
+    if (other.unitPriceSnapshot && typeof other.unitPriceSnapshot === 'object'
+      && stable(other.unitPriceSnapshot) !== stable(DEFAULT_RATES)
+      && (!chosen.unitPriceSnapshot || stable(chosen.unitPriceSnapshot) === stable(DEFAULT_RATES))) {
+      filledScalars.unitPriceSnapshot = other.unitPriceSnapshot;
     }
     if (['', '새 현장', '이름 없는 현장'].includes(String(chosen.title || '').trim())
       && other.title && !['새 현장', '이름 없는 현장'].includes(String(other.title).trim())) {
@@ -1695,6 +1737,37 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     filledWaste = { ...fillEmptyObj(chosen.waste, other.waste), actualCost: waste.actualCost,
       ...(waste.applyActual !== undefined ? { applyActual: waste.applyActual } : {}) };
     filledDispatch = { ...fillEmptyObj(chosen.dispatch, other.dispatch), dayPay: dispatch.dayPay };
+    // 라운드832: 중첩 기본값(false 표시·분리 배정·단열 없음·08:00·1톤 포터·
+    // 안전교육 켬)이 다른 폰의 채워진 답을 덮었다 — 고른 쪽이 오래된 본일 때만 채운다.
+    if (filledWaste && !chosen.waste?.heavy && other.waste?.heavy === true) filledWaste.heavy = true;
+    if (filledWaste && (!chosen.waste?.assignMode || chosen.waste.assignMode === 'separated')
+      && other.waste?.assignMode && other.waste.assignMode !== 'separated') {
+      filledWaste.assignMode = other.waste.assignMode;
+    }
+    if (filledDemolition) {
+      for (const k of ['exterior', 'scopeConfirmed', 'bathIncluded']) {
+        if (!chosen.demolition?.[k] && other.demolition?.[k] === true) filledDemolition[k] = true;
+      }
+    }
+    if (mergedBathroom && !chosen.bathroom?.partialWaterproof
+      && other.bathroom?.partialWaterproof === true) mergedBathroom.partialWaterproof = true;
+    if (mergedWallpaper && !chosen.wallpaper?.moldRemoval
+      && other.wallpaper?.moldRemoval === true) mergedWallpaper.moldRemoval = true;
+    if (mergedAsbestos && (!chosen.asbestos?.insulation || chosen.asbestos.insulation === 'no')
+      && other.asbestos?.insulation && other.asbestos.insulation !== 'no') {
+      mergedAsbestos.insulation = other.asbestos.insulation;
+    }
+    if (filledDispatch) {
+      if ((!chosen.dispatch?.time || chosen.dispatch.time === '08:00')
+        && other.dispatch?.time && other.dispatch.time !== '08:00') filledDispatch.time = other.dispatch.time;
+      if ((!chosen.dispatch?.vehicle || chosen.dispatch.vehicle === '1톤 포터')
+        && other.dispatch?.vehicle && other.dispatch.vehicle !== '1톤 포터') {
+        filledDispatch.vehicle = other.dispatch.vehicle;
+      }
+      if (chosen.dispatch?.safetyEdu !== false && other.dispatch?.safetyEdu === false) {
+        filledDispatch.safetyEdu = false;
+      }
+    }
     // 라운드812: 정화 기본값(false·0·1·빈 객체)이 다른 폰의 세금 약속·부가세·
     // 올수리·최종 표시·보양 곳수·인력 일수·미장/타일 답·일정 조정·입찰·
     // 게이트 우회·분석 기록을 덮었다. 고른 쪽이 비움을 명시한 경우가 아니면

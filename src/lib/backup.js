@@ -38,7 +38,7 @@ function isSecretKey(k) {
   // 출입구·보안점검 같은 정상 칸은 통과).
   // 라운드822: 암호(암호화는 제외)·핀번호·보안/접근/마스터/복구/백업/서명/
   // 세션키·택배함 번호 칸도 비밀값이다 (암호화여부·접근성·마스터플랜은 통과).
-  if (/(계좌|사업자|주민|비밀번호|비번|인증키|인증코드|비밀키|개인키|보안카드|보안코드|보안번호|인증번호|공동인증서|공인인증서|금융인증서|간편인증번호|api키|여권|운전면허|면허번호|도어락|공동현관|현관비번|현관코드|출입번호|출입코드|키패드|통장|카드번호|신용카드|체크카드|법인번호|법인등록|금고번호|건강보험번호|암호화키|암호(?!화)|핀번호|핀코드|보안키|접근키|액세스키|마스터키|복구키|백업키|서명키|세션키|택배함번호|택배함코드|택배함암호)/.test(n)) return true;
+  if (/(계좌|사업자|주민|비밀번호|비번|인증키|인증코드|비밀키|개인키|보안카드|보안코드|보안번호|인증번호|공동인증서|공인인증서|금융인증서|간편인증번호|api키|여권|운전면허|면허번호|도어락|공동현관|현관비번|현관코드|출입번호|출입코드|키패드|통장|카드번호|신용카드|체크카드|법인번호|법인등록|금고번호|건강보험번호|암호화키|암호(?!화)|핀번호|핀코드|보안키|접근키|액세스키|마스터키|복구키|백업키|서명키|세션키|택배함번호|택배함코드|택배함암호|(?:금고|사물함|우편함|창고|사무실|주차장|엘리베이터|경비실|현관문|로비|옥상|계단실|인터폰|공동현관)(?:코드|번호|암호|비번)|(?:지문|얼굴|생체)(?:정보|데이터|인증))/.test(n)) return true;
   const tokens = String(k).normalize('NFKC')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
@@ -59,7 +59,7 @@ function isSecretKey(k) {
   if (has('pin', 'pwd', 'pw', 'jwt', 'rrn', 'otp', 'totp', 'authenticator', 'dsn', 'ssn', 'session', 'private', 'encryption', 'decryption', 'decrypt',
     'refresh', 'credential', 'credentials', 'password', 'passwd', 'passcode', 'passphrase',
     'cvv', 'cvc', 'iban', 'passport', 'account', 'acct', 'secret', 'cookie', 'bearer',
-    'jumin', 'authorization', 'mnemonic', 'keystore', 'swift', 'routing')) return true;
+    'jumin', 'authorization', 'mnemonic', 'keystore', 'swift', 'routing', 'csrf', 'xsrf')) return true;
   // 라운드802: 주민/개인 식별번호·2차 인증 코드·보안 질문 답·출입 코드·
   // 라이선스 키·지갑 주소·연결 문자열·웹훅 URL이 이름 변형으로 빠져나갔다.
   // (clientName·licensePlate·walletName·gateCode2 같은 정상 이름은 통과)
@@ -70,8 +70,17 @@ function isSecretKey(k) {
   if (has('lock', 'gate', 'entry', 'access', 'admin', 'master', 'entrance', 'building',
     'room', 'safe', 'vault', 'alarm', 'keypad', 'door',
     // 라운드822: 와이파이·사무실·창고·사물함·우편함·엘베·택배함 코드도 출입 비밀이다.
-    'wifi', 'office', 'storage', 'locker', 'mailbox', 'elevator', 'parcel')
+    'wifi', 'office', 'storage', 'locker', 'mailbox', 'elevator', 'parcel',
+    // 라운드832: 주차장·지하·로비·인터폰·세대·층·옥상·열쇠함 코드와
+    // 로그인/휴대폰/재설정/공유/초대 코드도 같은 출입·인증 비밀이다.
+    'garage', 'basement', 'lobby', 'intercom', 'apartment', 'complex', 'unit',
+    'floor', 'parking', 'rooftop', 'stairwell', 'hallway', 'keybox', 'lockbox',
+    'safebox', 'doorlock', 'login', 'signin', 'phone', 'mobile', 'reset',
+    'share', 'invite', 'card', 'atm', 'bank', 'sign')
     && has('code', 'pin', 'password', 'passcode')) return true;
+  if (has('key', 'lock', 'safe') && has('box') && has('code', 'pin', 'password', 'passcode')) return true;
+  if (has('salt', 'hash') && has('value')) return true;
+  if (n === 'csrf' || n === 'nonce') return true;
   // 라운드822: 인증/메일/확인/일회용 코드와 dbPass·userPass식 pass 칸.
   if (has('verification', 'auth', 'email', 'confirm') && has('code')) return true;
   if (has('one') && has('time') && has('code')) return true;
@@ -103,7 +112,7 @@ function isSecretKey(k) {
     'jwt', 'oauth', 'bearer', 'credential', 'wallet', 'keystore', 'secret',
     'gpg', 'pgp', 'license', 'product', 'activation', 'serial', 'crypto',
     // 라운드812: 복호화·HMAC·SSL/TLS 키도 자격증명이다 (publicKey는 통과).
-    'decrypt', 'decryption', 'hmac', 'ssl', 'tls')) return true;
+    'decrypt', 'decryption', 'hmac', 'ssl', 'tls', 'stripe', 'sendgrid', 'twilio', 'mailgun', 'resend', 'service')) return true;
   if (has('key') && has('link', 'url', 'file', 'path')) return true;
   // 라운드812: 인증서 파일·시드 단어·접근 값 칸도 비밀값이다.
   if (has('cert', 'certificate') && has('file', 'path')) return true;
@@ -114,7 +123,7 @@ function isSecretKey(k) {
   if (has('seed', 'recovery', 'backup') && has('phrase', 'code', 'codes')) return true;
   if (n === 'key' || n === 'auth') return true;
   // 붙여 쓴 복합 이름
-  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|privatekey|encryptionkey|masterkey|accesskey|authkey|authcode|pincode|pinnumber|accountnumber|accountno|bankbook|bankno|acctnumber|acctno|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|residentid|nationalid|personalid|idnumber|jumin|verificationcode|smscode|otpcode|twofactorcode|securityanswer|lockcode|gatecode|entrycode|accesscode|admincode|mastercode|licensekey|productkey|activationkey|webhookurl|databaseurl|connectionstring|cardnumber|cardno|creditcard|cardexpiry|cardexpirydate|cardexp|securitycode|routingnumber|swiftcode|driverlicense|licensenumber|licenseno|passportno|ssnno|ssnnumber|passphrase|keylink|doorcode|entrancecode|buildingcode|roomcode|safecode|vaultcode|alarmcode|keypadcode|verificationnumber|authpin|authnumber|businessid|bizid|corpid|vatid|vatnumber|decryptkey|decryptionkey|hmackey|sslkey|tlskey|keyfile|keypath|certfile|seedwords|accessvalue|healthinsurancenumber)$/.test(n)
+  return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|privatekey|encryptionkey|masterkey|accesskey|authkey|authcode|pincode|pinnumber|accountnumber|accountno|bankbook|bankno|acctnumber|acctno|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|residentid|nationalid|personalid|idnumber|jumin|verificationcode|smscode|otpcode|twofactorcode|securityanswer|lockcode|gatecode|entrycode|accesscode|admincode|mastercode|licensekey|productkey|activationkey|webhookurl|databaseurl|connectionstring|cardnumber|cardno|creditcard|cardexpiry|cardexpirydate|cardexp|securitycode|routingnumber|swiftcode|driverlicense|licensenumber|licenseno|passportno|ssnno|ssnnumber|passphrase|keylink|doorcode|entrancecode|buildingcode|roomcode|safecode|vaultcode|alarmcode|keypadcode|verificationnumber|authpin|authnumber|businessid|bizid|corpid|vatid|vatnumber|decryptkey|decryptionkey|hmackey|sslkey|tlskey|keyfile|keypath|certfile|seedwords|accessvalue|healthinsurancenumber|garagecode|basementcode|lobbycode|intercomcode|apartmentcode|complexcode|unitcode|floorcode|parkingcode|rooftopcode|keyboxcode|lockboxcode|safeboxcode|doorlockcode|logincode|signincode|phonecode|mobilecode|resetcode|sharecode|invitecode|cardcode|atmcode|stripekey|servicekey|saltvalue|hashvalue)$/.test(n)
     || /(apikey|privatekey|encryptionkey|cardnumber|creditcard|businessreg|bizreg|corpreg|password|passwd|passcode|passphrase|bankbook|authorization)/.test(n);
 }
 // 라운드732: 비밀값은 키 이름만이 아니라 노트·메모 속 문장으로도 들어온다
@@ -204,6 +213,13 @@ function redactInner(text, depth = 0) {
     .replace(/\bshp(?:at|ca|pa|ss)_[0-9A-Za-z]{16,}\b/g, REDACTED)
     .replace(/\bSG\.[0-9A-Za-z_-]{16,}\.[0-9A-Za-z_-]{16,}\b/g, REDACTED)
     .replace(/\bdop_v1_[0-9a-f]{32,}\b/g, REDACTED)
+    // 라운드832: Resend·Netlify·Render·Tavily·age 비밀키·이더리움 개인키 형태.
+    .replace(/\bre_[0-9A-Za-z]{16,}\b/g, REDACTED)
+    .replace(/\bnfp_[0-9A-Za-z]{20,}\b/g, REDACTED)
+    .replace(/\brnd_[0-9A-Za-z]{16,}\b/g, REDACTED)
+    .replace(/\btvly-[0-9A-Za-z]{16,}\b/g, REDACTED)
+    .replace(/\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b/g, REDACTED)
+    .replace(/\b0x[0-9a-fA-F]{64}\b/g, REDACTED)
     // 라운드812: 그 밖의 서비스 키 접두사·텔레그램 봇 토큰·웹훅 URL·쿠키 헤더.
     .replace(/\bgsk_[0-9A-Za-z]{20,}\b/g, REDACTED)
     .replace(/\bxai-[0-9A-Za-z_-]{20,}\b/g, REDACTED)
@@ -226,7 +242,7 @@ function redactInner(text, depth = 0) {
     // 라운드822: 서명 URL(X-Amz-Signature·X-Goog-Signature)과 이름 끝에
     // token/code/key/secret/signature가 붙은 파라미터(authCode·shareKey·
     // resetToken)도 값이다. 개수·날짜·이름 같은 메타데이터 파라미터는 남긴다.
-    .replace(/([?&#;]([A-Za-z0-9_-]*(?:token|code|key|secret|signature|sig|password|passwd|pwd|auth|session|otp|pin|credential)|session[_-]?id|sid|jwt)\d*=)([^\s&#]+)/gi,
+    .replace(/([?&#;]([A-Za-z0-9_-]*(?:token|code|key|secret|signature|sig|password|passwd|pwd|auth|session|otp|pin|credential)|session[_-]?id|sid|jwt|pass|csrf|xsrf|sign|ssn|rrn|bizno|account|cardno)\d*=)([^\s&#]+)/gi,
       (m, head, name, value) => (value.startsWith('[백업')
         || /(count|counts|date|at|enabled|consent|memo|note|type|status|provider|name)$/i.test(name)
         ? m : `${head}${REDACTED}`));
@@ -246,6 +262,11 @@ function redactInner(text, depth = 0) {
   s = s.replace(/([A-Za-z0-9_-]*[_-](?:pass|pwd)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;)\]]+)/gi,
     (m, head, value) => (String(value).includes(REDACTED) || String(value).startsWith('[백업')
       ? m : `${head}${REDACTED}`));
+  // 라운드832: STRIPE_KEY=·"clientKey": 처럼 구분자/카멜 경계 뒤 Key로 끝나는
+  // 대입은 제공자 이름을 몰라도 키 값이다 (monkey=·keyboard=는 경계가 없어 통과).
+  s = s.replace(/([A-Za-z0-9_-]*(?:[_-](?:key|KEY)|[a-z0-9]Key)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;)\]]+)/g,
+    (m, head, value) => (String(value).includes(REDACTED) || String(value).startsWith('[백업')
+      || /(count|date|at|enabled|name)["']?\s*[:=]/i.test(head) ? m : `${head}${REDACTED}`));
   // 번호 형태 자체가 비밀인 것 — 구분자는 - . 공백 / _ – — 전부
   // (라운드782: 슬래시·언더스코어·en-dash 구분이 빠져나갔다)
   const SEP = '[-. /_\\u2013\\u2014]';
@@ -326,7 +347,7 @@ function redactInner(text, depth = 0) {
   // 라운드792: 보안·인증 코드는 3자리여도 값이다.
   // 라운드812: 현관/출입 코드·금고/보안/카드 번호의 짧은 숫자도 값이다.
   // 라운드822: 핀번호·택배함 번호/코드·일회용/인증 앱 코드의 짧은 숫자도 값이다.
-  s = s.replace(/(보\s*안\s*코\s*드|인\s*증\s*코\s*드|현\s*관\s*코\s*드|출\s*입\s*코\s*드|금\s*고\s*번\s*호|보\s*안\s*번\s*호|신\s*용\s*카\s*드\s*번\s*호|카\s*드\s*번\s*호|핀\s*번\s*호|핀\s*코\s*드|택\s*배\s*함\s*(?:번\s*호|코\s*드|암\s*호)|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
+  s = s.replace(/(보\s*안\s*코\s*드|인\s*증\s*코\s*드|현\s*관\s*코\s*드|출\s*입\s*코\s*드|금\s*고\s*번\s*호|보\s*안\s*번\s*호|신\s*용\s*카\s*드\s*번\s*호|카\s*드\s*번\s*호|핀\s*번\s*호|핀\s*코\s*드|택\s*배\s*함\s*(?:번\s*호|코\s*드|암\s*호)|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|(?:주\s*차\s*장|엘\s*리\s*베\s*이\s*터|사\s*물\s*함|우\s*편\s*함|창\s*고|사\s*무\s*실|경\s*비\s*실|공\s*동\s*현\s*관|금\s*고|현\s*관\s*문|로\s*비|인\s*터\s*폰)\s*(?:코\s*드|번\s*호|암\s*호|비\s*번)|(?:로\s*그\s*인|휴\s*대\s*폰|재\s*설\s*정|공\s*유|초\s*대)\s*코\s*드)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
     (m, label) => `${cleanLabel(label)} ${REDACTED}`);
   // 여권번호 영숫자 값 (M12345678)
   s = s.replace(new RegExp(`(여${J}권${J}(?:번${J}호)?)\\s*(?:은|는|이|가|:|=)?\\s*[A-Za-z]\\d{7,9}\\b`, 'g'),
@@ -339,14 +360,14 @@ function redactInner(text, depth = 0) {
   // 라운드812: 보안 답변·접근/액세스 키 표지와 따옴표 JSON식 값도 가린다.
   // 라운드822: 암호(암호화 제외)·핀번호·보안/마스터/백업/복구/서명/세션키·
   // 복구/백업/일회용 코드 표지도 같은 값이다 (암호화 완료·복구 계획은 통과).
-  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|암\s*호(?!\s*화)|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|도\s*어\s*락(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|공\s*동\s*현\s*관(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|키\s*패\s*드(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|현\s*관\s*문\s*(?:비\s*밀\s*번\s*호|비번|암\s*호)|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word(?![a-z])|passwd(?![a-z])|passcode(?![a-z])|passphrase(?![a-z])|api[\s._-]*key(?![a-z])|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|토큰|token(?![a-z])|secret(?![a-z])|otp(?![a-z]))["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*((?:\d{1,4}[\s-])+\d{1,4}\*?#?|[^\s,;)\]]+)/gi,
+  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|암\s*호(?!\s*화)|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|도\s*어\s*락(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|공\s*동\s*현\s*관(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|키\s*패\s*드(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|현\s*관\s*문\s*(?:비\s*밀\s*번\s*호|비번|암\s*호)|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word(?![a-z])|passwd(?![a-z])|passcode(?![a-z])|passphrase(?![a-z])|api[\s._-]*key(?![a-z])|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|토큰|token(?![a-z])|secret(?![a-z])|otp(?![a-z]))["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*((?:\d{1,4}[\s-])+\d{1,4}\*?#?|[^\s,;)\]]+)/gi,
     (m, label, value) => {
       const v = String(value).replace(/[.!?]+$/, '').replace(/^["']|["']$/g, '');
       // 띄어 쓴 숫자 그룹은 합쳐 4자리 이상일 때만 비밀번호로 본다
       if (/^[\d\s-]+$/.test(v) && v.replace(/\D/g, '').length < 4) return m;
       if (!v || v === REDACTED) return m;
       // 라운드802: 숫자 없는 짧은 영문 비밀번호(비밀번호는 abc)도 값이다.
-      if (/^(비\s*밀\s*번\s*호|비번|패스워드|암\s*호|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word|passwd|passcode|passphrase)$/i.test(label)
+      if (/^(비\s*밀\s*번\s*호|비번|패스워드|암\s*호|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word|passwd|passcode|passphrase)$/i.test(label)
         && /^[A-Za-z0-9!@#$%^&*._-]{3,}$/.test(v)) {
         return `${cleanLabel(label)} ${REDACTED}`;
       }
@@ -509,6 +530,16 @@ export function parseBackupText(txt) {
     parsed = Array.isArray(inner) ? { cases: inner } : inner;
   }
   if (!parsed || typeof parsed !== 'object') return null;
+  // 라운드832: {items:[현장…]}·{현장목록:[…]}·{records:[…]} 감싼 배열도
+  // 원소가 현장 모양이면 장부다 — 통째로 거절돼 입금이 사라졌다.
+  if (!Array.isArray(parsed.cases) && !(parsed.cases && typeof parsed.cases === 'object')) {
+    const caseLike = (x) => x && typeof x === 'object' && !Array.isArray(x)
+      && (x.id !== undefined || Array.isArray(x.paymentsLog))
+      && ['title', 'trade', 'paymentsLog', 'clientName', 'sizeValue'].some((k) => k in x);
+    const wrapped = ['items', 'records', '현장목록', '현장들', 'casesList', 'list']
+      .map((k) => parsed[k]).find((v) => Array.isArray(v) && v.length > 0 && v.every(caseLike));
+    if (wrapped) parsed = { ...parsed, cases: wrapped };
+  }
   const looksLikeCase = (parsed.id !== undefined
     && ['title', 'trade', 'paymentsLog', 'clientName', 'sizeValue'].some((k) => k in parsed))
     || Array.isArray(parsed.paymentsLog);
