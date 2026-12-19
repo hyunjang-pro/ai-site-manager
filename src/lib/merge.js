@@ -262,6 +262,11 @@ const RECORD_LIST_ALIASES = (() => {
     // 작업·공사·시공은 추가작업 기록이다 — 못 읽으면 지운 돈이 되살아났다.
     현금: 'paymentsLog', 이체: 'paymentsLog', 송금: 'paymentsLog', 정산: 'paymentsLog',
     견적: 'quoteVersions', quote: 'quoteVersions', 작업: 'extraWorks', 공사: 'extraWorks', 시공: 'extraWorks',
+    // 라운드872: 급여는 인부 임금, 자재(재고)는 재고, 영문 wage/salary/
+    // payroll·money/cash/transfer·work 목록명도 같은 기록이다.
+    급여: 'crewLog', 자재: 'stockLog', 자재재고: 'stockLog',
+    wage: 'crewLog', salary: 'crewLog', payroll: 'crewLog',
+    money: 'paymentsLog', cash: 'paymentsLog', transfer: 'paymentsLog', work: 'extraWorks',
     demolition: 'demolition.items', design: 'design.details',
     // 라운드842: 수금·잔금·추가금·노임·반출·하자보수 같은 현장말 목록명도
     // 같은 기록이다 — 못 읽으면 지운 입금·인부가 되살아났다.
@@ -291,7 +296,11 @@ export const canonRecordList = (list) => {
   for (let i = 0; i < 4; i += 1) {
     const hit = RECORD_LIST_ALIASES.get(k);
     if (hit) return hit;
-    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|records|record|logs|log|list|history|lines|entries|rows|row|items|item)$/, ''); // 라운드862 paymentRows·견적항목 같은 접미사도 같은 목록
+    // 라운드872: 추가입금은 금 접미사를 떼면 추가입이 돼 닿지 않는다 —
+    // 접두를 뗀 이름이 정확히 별칭이면 먼저 본다.
+    const prefixHit = RECORD_LIST_ALIASES.get(k.replace(/^(현장|손님|고객|추가)/, ''));
+    if (prefixHit && /^(현장|손님|고객|추가)/.test(k)) return prefixHit;
+    const stripped = k.replace(/(내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|서|표|부|철|파일|처|접수|예약|records|record|logs|log|list|history|lines|entries|rows|row|items|item)$/, ''); // 라운드862 paymentRows·견적항목, 라운드872 입금표·견적서·연락처·민원접수·방문예약 같은 접미사도 같은 목록
     if (stripped !== k && stripped) {
       for (const cand of [`${stripped}log`, stripped, `${stripped}s`, `${stripped}lines`]) {
         const candHit = RECORD_LIST_ALIASES.get(cand);
@@ -305,6 +314,15 @@ export const canonRecordList = (list) => {
       const candHit = RECORD_LIST_ALIASES.get(moneyStripped);
       if (candHit) return candHit;
       k = moneyStripped;
+      continue;
+    }
+    // 라운드872: 현장사진·손님연락·추가입금처럼 현장/손님/고객/추가 접두가
+    // 붙은 목록명도 같은 목록이다 (추가작업·추가금 같은 정확 별칭이 먼저다).
+    const prefixStripped = k.replace(/^(현장|손님|고객|추가)/, '');
+    if (prefixStripped !== k && prefixStripped) {
+      const candHit = RECORD_LIST_ALIASES.get(prefixStripped);
+      if (candHit) return candHit;
+      k = prefixStripped;
       continue;
     }
     break;
@@ -888,6 +906,25 @@ export function caseMoneySummary(c) {
       + (['expertAudit', 'surveyPlan', 'classifyUndo'].some((k) => c?.[k]
         && typeof c[k] === 'object' && Object.keys(c[k]).length > 0) ? 1 : 0)
       + (c?.coherenceAck === true || c?.needsCheck === true || c?.smsStrength === false ? 1 : 0)
+      // 라운드872: 기본값과 다른 입금 비율·소개비율·맞춤 단가표, 폐기물
+      // 실비 적용 표시, 철거 예상일수, 석면 용도 답, 지원금 면적, 만족도
+      // 문의일만 있는 현장도 빈 껍데기가 아니다 — 삭제 전파로 사라졌다.
+      + ((c?.paymentPlan && typeof c.paymentPlan === 'object'
+        && (num(c.paymentPlan.deposit) !== 30 || num(c.paymentPlan.mid) !== 40
+          || num(c.paymentPlan.balance) !== 30)
+        && [c.paymentPlan.deposit, c.paymentPlan.mid, c.paymentPlan.balance]
+          .some((v) => v !== undefined && v !== null && v !== '')) ? 1 : 0)
+      + ((c?.agencyFeeRate !== undefined && c?.agencyFeeRate !== null && c?.agencyFeeRate !== ''
+        && num(c.agencyFeeRate) !== 10) ? 1 : 0)
+      + ((c?.unitPriceSnapshot && typeof c.unitPriceSnapshot === 'object'
+        && stable(c.unitPriceSnapshot) !== stable(DEFAULT_RATES)) ? 1 : 0)
+      + (c?.waste?.applyActual === true ? 1 : 0)
+      + (num(c?.demolition?.expectedDays) > 0 ? 1 : 0)
+      + ((c?.asbestos && typeof c.asbestos === 'object'
+        && ['usage', 'ceiling', 'roof'].some((k) => typeof c.asbestos[k] === 'string'
+          && c.asbestos[k].trim() !== '' && c.asbestos[k] !== 'unknown')) ? 1 : 0)
+      + (num(c?.subsidyApplicant?.areaSqm) > 0 ? 1 : 0)
+      + (c?.satisfaction?.askedDate ? 1 : 0)
 ,
     updatedAt: c?.updatedAt || '',
   };
@@ -1578,11 +1615,22 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
   // 경우(점수 0·후기 해제 + 최신/명시 선택)는 지움을 존중한다(라운드782).
   const satOf = (c) => (c?.satisfaction && typeof c.satisfaction === 'object' ? c.satisfaction : {});
   const satScore = (v) => ((typeof v.score === 'number' || typeof v.score === 'string') && Number(v.score) > 0 ? 2 : 0) + (v.reviewDone ? 1 : 0) + (v.reviewAskedDate ? 1 : 0);
-  const satisfaction = chosenNewer && chosen.satisfaction && typeof chosen.satisfaction === 'object'
+  let satisfaction = chosenNewer && chosen.satisfaction && typeof chosen.satisfaction === 'object'
     && 'score' in chosen.satisfaction && !(Number(chosen.satisfaction.score) > 0)
     && !chosen.satisfaction.reviewDone
     ? satOf(chosen)
     : (satScore(satOf(other)) > satScore(satOf(chosen)) ? satOf(other) : satOf(chosen));
+  // 라운드872: 점수·후기 표시가 같으면 고른 쪽 빈 메모·문의일이 다른 폰의
+  // 만족 메모·문의일을 덮어 사라졌다 — 비움을 명시한 경우가 아니면 빈 칸만 채운다.
+  if (!chosenClears) {
+    const otherSat = satOf(other);
+    const filledSat = { ...satisfaction };
+    for (const k of ['memo', 'askedDate', 'reviewAskedDate']) {
+      if (!(typeof filledSat[k] === 'string' && filledSat[k].trim() !== '')
+        && typeof otherSat[k] === 'string' && otherSat[k].trim() !== '') filledSat[k] = otherSat[k];
+    }
+    satisfaction = filledSat;
+  }
   // 라운드167: 안전 점검은 한쪽 체크가 사라지지 않게 합친다.
   // 라운드772: 단, 고른 쪽이 전부 해제(빈 맵)거나 명시 해제({done:false})면
   // 되살리지 않는다 — 거짓 안전 기록이 체크 소실보다 위험하다.
@@ -1736,7 +1784,7 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     for (const k of ['clientName', 'clientPhone', 'location', 'notes', 'supplement',
       'rawInput', 'ocrRaw', 'region', 'tradeName', 'materialSet', 'workDays',
       'distanceKm', 'startDate', 'contractDate', 'completedDate', 'quoteIssuedAt',
-      'placeAnswer', 'place', 'createdAt', 'wasteVehicle']) {
+      'placeAnswer', 'place', 'placeInferred', 'createdAt', 'wasteVehicle']) { // 라운드872 추론 장소도 빈칸이면 채운다
       if (isEmptyVal(chosen[k]) && !isEmptyVal(other[k])) filledScalars[k] = other[k];
     }
     // 라운드822: 작업일수·이동거리 0과 기본 비율(공종 기본 마진·소개비 10%·
@@ -1835,6 +1883,10 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     mergedLifting = fillEmptyObj(chosen.lifting, other.lifting, ['elevator', 'ladderAllowed']);
     mergedSubsidyApplicant = fillEmptyObj(chosen.subsidyApplicant, other.subsidyApplicant);
     mergedCustomPlan = fillEmptyObj(chosen.customPlan, other.customPlan);
+    // 라운드872: 직접계획 금액은 채워졌는데 enabled 기본값(false)이 남아
+    // 계획이 꺼진 채로 굳었다 — 다른 폰에서 켠 계획은 켠 채로 가져온다.
+    if (mergedCustomPlan && mergedCustomPlan.enabled !== true
+      && other.customPlan?.enabled === true) mergedCustomPlan.enabled = true;
     if (demolition) filledDemolition = { ...fillEmptyObj(chosen.demolition, other.demolition), items: demolition.items };
     if (design) filledDesign = { ...fillEmptyObj(chosen.design, other.design), details: design.details };
     filledWaste = { ...fillEmptyObj(chosen.waste, other.waste), actualCost: waste.actualCost,

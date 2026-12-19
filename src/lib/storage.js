@@ -399,8 +399,17 @@ const boolStringValue = (v) => {
   // 먼저다 — 참으로 읽히면 안 받은 돈이 받은 것으로 굳었다.
   if (/^(아직)?(안|못)/.test(t) && /(받음|받았음|했음|하였음|됐음|되었음|함|됨|완료|확인|체결|끝남|종결)$/.test(t)) return false;
   if (t === '끝' || t === '마침') return true; // 라운드862 끝·마침도 완료 표기
-  if (/(완료|완납|확인|체결|끝남|종결|받음|받았음|했음|하였음|됐음|되었음|함|됨)$/.test(t)) return true;
-  if (['확정', '날인', '수취', '영수', '납부', '납입', '이체', '반환'].includes(t)) return true;
+  // 라운드872: 끝냈음·마쳤음·받았어요·완료했어요·종료·마무리와 영문
+  // ok/done/paid/agreed/completed, 응·ㅇㅇ도 완료 표기다 — 거짓으로
+  // 읽히면 합의금·지급 기록이 사라졌다. 아직·안돼요·pending·unpaid·x는
+  // 명시 거짓으로 읽어 체크 맵에서도 문자열로 남지 않게 한다.
+  if (['아직', '안돼요', '못돼요', '안되요', 'pending', 'unpaid', 'notyet', 'nope', 'x'].includes(t)) return false;
+  if (/(완료|완납|확인|체결|끝남|종결|받음|받았음|했음|하였음|됐음|되었음|냈음|쳤음|종료|마무리|함|됨)$/.test(t)) return true;
+  if (/(았어요|했어요|됐어요|받았어요)$/.test(t)) return true;
+  if (/^ㅇ+$/.test(String(v).trim())) return true; // NFKC에서 자모가 바뀌어 목록 비교가 안 된다
+  if (['확정', '날인', '수취', '영수', '납부', '납입', '이체', '반환',
+    '응', 'ok', 'done', 'paid', 'agreed', 'completed', 'complete',
+    'checked', 'finished', 'finish'].includes(t)) return true;
   return null;
 };
 const boolValueOf = (v) => (v === true || v === 1 || boolStringValue(v) === true);
@@ -579,7 +588,9 @@ export function sanitizeStoredCase(c, rates) {
       철거인테리어: 'combined', 인테리어철거: 'combined',
       // 라운드842: 원상복구·상가철거는 철거, 아파트/전체/부분 인테리어는 통합이다.
       원상복구: 'demolition', 상가철거: 'demolition', 주택철거: 'demolition',
-      아파트철거: 'demolition', 아파트: 'combined', 전체: 'combined', 부분: 'combined' };
+      아파트철거: 'demolition', 아파트: 'combined', 전체: 'combined', 부분: 'combined',
+      // 라운드872: 장판·싱크대·타일·방수 단독 공종명도 표준 공종이다.
+      장판: 'wallpaper', 싱크대: 'kitchen', 타일: 'tilewaterproof', 방수: 'tilewaterproof' };
     const hit = Object.values(TRADES).find((t) => [t.id, t.label, t.short]
       .some((x) => enumKey(x) === tradeKey || enumKey(x).replace(/(공사|작업|공종)$/, '') === tradeKey));
     // 라운드842: 철거인테리어처럼 접미사를 떼면 다른 공종이 되는 이름은
@@ -591,7 +602,8 @@ export function sanitizeStoredCase(c, rates) {
     // 장소+인테리어는 통합이다 — 접미사로 일반화한다.
     // 라운드862: 상가인테리어공사처럼 공사 접미사가 겹치면 접미사 판정이
     // 닿지 않아 미분류로 떨어졌다 — 공사/작업/공종을 떼고 다시 본다.
-    else if (/철거$/.test(enumKey(clean.trade).replace(/(공사|작업|공종)+$/, ''))) clean.trade = 'demolition';
+    // 라운드872: 상가원상복구·카페원상복구작업처럼 장소+원상복구도 철거다.
+    else if (/(철거|원상복구)$/.test(enumKey(clean.trade).replace(/(공사|작업|공종)+$/, ''))) clean.trade = 'demolition';
     else if (/(인테리어|리모델링)$/.test(enumKey(clean.trade).replace(/(공사|작업|공종)+$/, ''))) clean.trade = 'combined';
   }
   const base = baseCase({ trade: TRADES[clean.trade] ? clean.trade : 'demolition' });
@@ -973,12 +985,15 @@ export function sanitizeStoredCase(c, rates) {
     // 라운드842: 진행중·시공·마무리·정산중·답사완료 같은 단계 통칭도 읽는다.
     진행중: 'working', 시공: 'working', 공사: 'working', 마무리: 'working',
     정산중: 'balance', 잔금대기중: 'balance', 종료됨: 'closed', 완료됨: 'closed',
-    마감됨: 'closed', 답사완료: 'survey', 답사중: 'survey', 견적중: 'prelim', 상담중: 'prelim' };
+    마감됨: 'closed', 답사완료: 'survey', 답사중: 'survey', 견적중: 'prelim', 상담중: 'prelim',
+    인수인계: 'closed' }; // 라운드872 인수인계까지 끝난 현장은 마감이다
   // 라운드852: 공사시작·철거중·마감완료·정산대기 같은 단계 표기도
   // 키워드 패턴으로 읽는다 (견적/상담/답사 완료는 앞 단계로 먼저 본다).
   const stageKey = enumKey(merged.stage);
-  const stagePattern = /^(견적|상담|답사)/.test(stageKey) && /(완료|중|끝)$/.test(stageKey)
-    ? (stageKey.startsWith('답사') || stageKey.startsWith('견적') ? 'survey' : 'prelim')
+  // 라운드872: 실측완료·방문완료가 완료 접미사만 보고 마감(closed)으로
+  // 굳었다 — 앞 단계(실측·방문·답사·견적·상담) 표기는 먼저 본다.
+  const stagePattern = /^(견적|상담|답사|실측|방문)/.test(stageKey) && /(완료|중|끝|예정|예약|발송|보냄)$/.test(stageKey)
+    ? (/^(답사|실측|방문|견적)/.test(stageKey) ? 'survey' : 'prelim')
     : /^입주(완료|함|했음)?$/.test(stageKey) ? 'closed' // 라운드862 입주만 적혀도 마감이다
       : /(정산|잔금|수금)(중|대기|대기중)$/.test(stageKey) ? 'balance'
       : /(마감완료|준공완료|입주완료|공사완료|작업완료|시공완료|종결|완료|끝)$/.test(stageKey) ? 'closed'
@@ -997,6 +1012,10 @@ export function sanitizeStoredCase(c, rates) {
   const collectionKey = enumKey(merged.collection);
   const collectionPattern = /연체/.test(collectionKey) ? 'balance_wait' // 라운드862 연체는 잔금 대기로 떨어지지 않는다
     : /^전액(수령|입금|완납|받음)$/.test(collectionKey) ? 'settled'
+    // 라운드872: 중도금미납·잔금예정·전액미납·완납예정이 계약금 대기로
+    // 떨어져 받을 돈 단계가 사라졌다 — 미납·대기·예정은 잔금 대기로 본다.
+    : /^(중도금|잔금|전액)(미수|미납|대기|대기중|예정)$/.test(collectionKey) ? 'balance_wait'
+    : /^완납예정$/.test(collectionKey) ? 'balance_wait'
     : /^잔금(미수|미납|대기|대기중)$/.test(collectionKey) ? 'balance_wait'
       : /^잔금(입금|입금완료|완납|수령|받음)$/.test(collectionKey) ? 'settled'
         : /^중도금(입금|입금완료|완납|수령|받음)$/.test(collectionKey) ? 'mid_paid'

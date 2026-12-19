@@ -46,6 +46,11 @@ function isSecretKey(k) {
   // 스마트키도 개인·가치 식별값이다 (계약·주문·송장·예약 번호 같은 업무
   // 기록 번호는 그대로 둔다).
   if (/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|음성|정맥|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|차키)(번호|코드|키)|스마트키/.test(n)) return true;
+  // 라운드872: 사원·직원·환자·진료·처방·손바닥 번호와 학번, 장소+열쇠
+  // (현관열쇠·금고열쇠) 칸도 개인·출입 식별값이다 (고객·계약 번호는 업무 기록).
+  if (/(사원|직원|환자|진료|처방|손바닥)(번호|코드|키)/.test(n) || n === '학번'
+    || (/열쇠$/.test(n) && n.length > 2)) return true;
+  if (n === 'pass' || n === 'code') return true; // 라운드872 이름 자체가 pass/code인 칸
   // 라운드862: 장소·가전 이름을 일일이 나열하면 새 *코드(도서관코드·
   // 카메라코드)가 빠져나간다 — *코드는 기본 비밀값으로 보고 분류 코드
   // (상태·상품·지역·우편 등)만 통과시킨다 (*Key 일반화와 같은 규칙).
@@ -173,8 +178,13 @@ function isSecretKey(k) {
   // 라운드862: 개인 데이터·생체 식별자(personalData·faceId·fingerprintId)도
   // 개인 식별값이다 (userId·clientId 같은 업무 식별자는 그대로 둔다).
   if (has('personal') && has('data', 'id', 'info', 'information')) return true;
-  if (has('face', 'fingerprint', 'biometric', 'iris', 'voice', 'retina')
-    && has('id', 'data', 'code', 'template')) return true;
+  if (has('face', 'fingerprint', 'biometric', 'iris', 'voice', 'retina', 'palm', 'vein', 'finger')
+    && has('id', 'data', 'code', 'template', 'print')) return true;
+  // 라운드872: 사원·학생·환자·쿠폰·상품권·포인트류 번호/식별자도 개인·가치
+  // 식별값이다 (주문·티켓·고객 번호 같은 업무 기록 번호는 그대로 둔다).
+  if (has('employee', 'student', 'patient', 'coupon', 'voucher', 'loyalty',
+    'points', 'mileage', 'staff', 'worker')
+    && has('number', 'no', 'num', 'id')) return true;
   if (has('key') && has('link', 'url', 'file', 'path')) return true;
   // 라운드812: 인증서 파일·시드 단어·접근 값 칸도 비밀값이다.
   if (has('cert', 'certificate') && has('file', 'path')) return true;
@@ -428,11 +438,13 @@ function redactInner(text, depth = 0) {
   // 라운드812: 보안 답변·접근/액세스 키 표지와 따옴표 JSON식 값도 가린다.
   // 라운드822: 암호(암호화 제외)·핀번호·보안/마스터/백업/복구/서명/세션키·
   // 복구/백업/일회용 코드 표지도 같은 값이다 (암호화 완료·복구 계획은 통과).
-  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|암\s*호(?!\s*화)|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|도\s*어\s*락(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|공\s*동\s*현\s*관(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|키\s*패\s*드(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|현\s*관\s*문\s*(?:비\s*밀\s*번\s*호|비번|암\s*호)|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word(?![a-z])|passwd(?![a-z])|passcode(?![a-z])|passphrase(?![a-z])|api[\s._-]*key(?![a-z])|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|토큰|token(?![a-z])|secret(?![a-z])|otp(?![a-z]))["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*((?:\d{1,4}[\s-])+\d{1,4}\*?#?|[^\s,;)\]]+)/gi,
+  // 라운드872: 영문 표지 뒤 is/was를 값으로 먹어 실제 값(password is 1234)이
+  // 남았고 pin 단독 표지도 없었다 — is/was를 건너뛰고 pin을 표지에 넣는다.
+  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|암\s*호(?!\s*화)|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|도\s*어\s*락(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|공\s*동\s*현\s*관(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|키\s*패\s*드(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|현\s*관\s*문\s*(?:비\s*밀\s*번\s*호|비번|암\s*호)|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word(?![a-z])|passwd(?![a-z])|passcode(?![a-z])|passphrase(?![a-z])|api[\s._-]*key(?![a-z])|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|토큰|token(?![a-z])|secret(?![a-z])|otp(?![a-z])|pin(?![a-z]))["']?\s*(?:은|는|이|가|:|=|\bis\b|\bwas\b)?\s*["']?\s*((?:\d{1,4}[\s-])+\d{1,4}\*?#?|[^\s,;)\]]+)/gi,
     (m, label, value) => {
       const v = String(value).replace(/[.!?]+$/, '').replace(/^["']|["']$/g, '');
       // 띄어 쓴 숫자 그룹은 합쳐 4자리 이상일 때만 비밀번호로 본다
-      if (/^[\d\s-]+$/.test(v) && v.replace(/\D/g, '').length < 4) return m;
+      if (/^[\d\s-]+$/.test(v) && v.replace(/\D/g, '').length < (/^pin$/i.test(label) ? 3 : 4)) return m;
       if (!v || v === REDACTED) return m;
       // 라운드802: 숫자 없는 짧은 영문 비밀번호(비밀번호는 abc)도 값이다.
       if (/^(비\s*밀\s*번\s*호|비번|패스워드|암\s*호|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word|passwd|passcode|passphrase)$/i.test(label)
@@ -451,19 +463,34 @@ function redactInner(text, depth = 0) {
   // 라운드862: 장소 이름을 나열하면 guest code·camera code·sim pin 같은
   // 새 표지가 빠져나간다 — 어떤 단어든 code/pin/password 표지 뒤 값은
   // 비밀로 보고 분류 표지(status·zip·error 등)만 통과시킨다.
-  s = s.replace(/\b([A-Za-z][A-Za-z0-9_-]*)\s+(code|pin|password|passcode)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
-    (m, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress)$/i.test(place)
+  // 라운드872: wifi key·door key·guest key처럼 key 표지도 같은 비밀이다
+  // (public/primary/sort key 같은 분류·공개 키는 통과).
+  s = s.replace(/\b([A-Za-z][A-Za-z0-9_-]*)\s+(code|pin|password|passcode|key)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
+    (m, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress|public|primary|foreign|unique|shortcut|hot|local|storage|cache|row|map|index|theme|locale|base|cell|memo|draft|open|list|enum|stable|pending|guide|gate|unit|color)$/i.test(place)
       ? m : `${place} ${kind} ${REDACTED}`));
+  // 라운드872: 단독 code 표지(code: 1234)와 사원·환자류 영문 번호 표지도
+  // 값이다 (status code: 200 같은 분류 코드는 앞 단어로 구분해 남긴다).
+  s = s.replace(/(^|[\s,;])(?:([A-Za-z][A-Za-z0-9_-]*)\s+)?(code)\s*[:=]\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
+    (m, pre, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress)$/i.test(place || '')
+      ? m : `${pre}${place ? `${place} ` : ''}${kind} ${REDACTED}`));
+  s = s.replace(/\b(employee|student|patient|coupon|voucher|loyalty|staff|worker|points|mileage|gift\s+card)\s+(number|no\.?|id)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
+    (m, label, kind) => `${label} ${kind} ${REDACTED}`);
   // 라운드862: 한글 *코드 숫자값(도서관 코드 1234)과 회원·보험·신분증·
   // 생체·열쇠·승인·쿠폰 번호, 스마트키·차키 값도 같은 비밀이다
   // (상태·상품·지역 코드와 계약·주문 번호 같은 업무 기록은 남긴다).
   s = s.replace(/([가-힣]{2,10})\s*코드["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
     (m, place) => (/^(상태|분류|상품|품목|색상|사이즈|종류|지역|국가|우편|페이지|오류|에러|결과|그룹|단위|통화|언어|정렬|검색|필터|은행|지점|공항|역|바|유니)$/.test(place)
       ? m : `${place}코드 ${REDACTED}`));
-  s = s.replace(/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지)\s*(번호|코드|키)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
+  s = s.replace(/(회원|보험|연금|신분증|학생증|사원증|출입증|지문|얼굴|생체|홍채|열쇠|자물쇠|잠금|해제|개방|입장|승인|쿠폰|상품권|포인트|마일리지|사원|직원|환자|진료|처방|손바닥)\s*(번호|코드|키)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
     (m, label, kind) => `${label}${kind} ${REDACTED}`);
   s = s.replace(/(스마트키|차키)(?:\s*번호)?["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
     (m, label) => `${label} ${REDACTED}`);
+  // 라운드872: 학번·장소+열쇠(현관열쇠)·와이파이 키처럼 키/열쇠 표지 값도
+  // 같은 비밀이다 (단축키 F5 같은 짧은 표기는 값 길이가 모자라 통과).
+  s = s.replace(/(학번|[가-힣]{2,10}열쇠|열쇠)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/([가-힣]{2,10})\s+키["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{3,}\b/g,
+    (m, place) => `${place} 키 ${REDACTED}`);
   // 라운드792: 인코딩 토큰(base64·hex) 안에 비밀 문장이 있으면 토큰째 가린다.
   if (depth < 2) {
     s = s.replace(/\b[0-9A-Za-z+/=_-]{24,4096}\b/g, (token) => (
