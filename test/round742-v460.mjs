@@ -17,7 +17,7 @@ import { normalizeComplaintLog, normalizePartnerLog } from '../src/lib/fieldReco
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n += 1; };
 const base = (o = {}) => sanitizeStoredCase({
-  id: 'c1', title: '현장', trade: 'demolition', sizeValue: 20, sizeUnit: '평', calibrationVersion: 3, ...o,
+  id: 'c1', title: '현장', trade: 'demolition', sizeValue: 20, sizeUnit: '평', calibrationVersion: 3, createdAt: '2026-12-01', ...o,
 });
 const day = (i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
 const rows = (count, fn) => Array.from({ length: count }, (_, i) => fn(i));

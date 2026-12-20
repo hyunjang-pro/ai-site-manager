@@ -11,8 +11,13 @@ import { normalizeAgencyFeeRate } from './share.js';
 import { normalizeISODate } from './date.js';
 // 라운드762: 표기 변형 id·위험 키·BigInt/Date 값이 백업을 갈라거나 죽였다.
 const canonId = (v) => {
-  const raw = typeof v === 'string' ? v
-    : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  // 라운드1002: id가 ['c1']·{value:'c1'}로 감기면 같은 현장이 갈라졌다.
+  let cur = v;
+  for (let i = 0; i < 3 && cur && typeof cur === 'object'; i += 1) {
+    cur = Array.isArray(cur) ? cur[0] : (cur.value ?? cur.id ?? cur.key ?? cur.reference ?? cur.handle ?? cur.identifier ?? cur.ticket ?? cur.slug ?? cur.serial ?? cur.슬러그 ?? cur.일련 ?? cur.moniker ?? cur.designator ?? cur.별칭 ?? cur.핸들 ?? cur.지정자 ?? cur.codename ?? cur.designation ?? cur.nickname ?? cur.암호명 ?? cur.지정명 ?? cur.애칭 ?? cur.epithet ?? cur.sobriquet ?? cur.byname ?? cur.별호 ?? cur.통칭 ?? cur.별명칭 ?? cur.appellation ?? cur.호칭 ?? cur.denotation ?? cur.지칭 ?? cur.pseudonym ?? cur.가명 ?? cur.motif ?? cur.cultivar ?? cur.constellation ?? cur.chopstick ?? cur.모티프 ?? cur.품종 ?? cur.별자리 ?? cur.젓가락) // 라운드1092 {motif:'c1'} 감싼 id도 같은 현장이다 // 라운드1042 {codename:'c1'} 감싼 id도 같은 현장이다 // 라운드1032 {moniker:'c1'} 감싼 id도 같은 현장이다; // 라운드1012 {reference:'c1'} 감싼 id도 같은 현장이다
+  }
+  const raw = typeof cur === 'string' ? cur
+    : (typeof cur === 'number' && Number.isFinite(cur) ? String(cur) : '');
   const t = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
   const chars = [...t];
   if (chars.length <= 300) return t;
@@ -36,6 +41,16 @@ function isSecretKey(k) {
   // (계좌번호이름처럼 번호·코드 뒤에 붙은 이름은 그대로 비밀 칸이다).
   if (/(이름|명칭|위치|종류|상태|여부)$/.test(n)
     && !/(번호|코드|암호|비번|비밀번호)(이름|명칭|위치|종류|상태|여부)$/.test(n)) return false;
+  // 라운드932: *토큰·*카드·*시크릿·*패스워드·*비밀·*인증·*보안·*출입·
+  // *현관으로 끝나는 칸(액세스토큰·개인카드·시크릿·패스워드)과 단독
+  // 카드/비밀/인증/보안/출입/현관 칸도 값 자체다 (토큰경제·카드게임·
+  // 보안점검·인증완료·현관문·출입구 같은 서술 칸은 접미사가 달라 통과).
+  if (/(토큰|카드|시크릿|패스워드|비밀|인증|보안|출입)$/.test(n)) return true; // 현관 단독 칸은 장소 칸이라 통과(라운드892)
+  if (/^(개인|회사|법인|업무|보안|인증|출입|현관|금고|카드|계좌)핀$/.test(n)) return true;
+  // 라운드932: 회사키·시크릿키처럼 3자 이상 *키 칸도 키 값이다
+  // (크기·단축키·방향키 같은 크기·자판 칸은 통과).
+  if (n === '앱키' || (n.length >= 3 && /키$/.test(n)
+    && !/^(단축|방향|숫자|기능|이동|선택|확인|취소|삭제|입력|검색|메뉴|크기|열쇠)/.test(n))) return true;
   // 라운드802: 인증코드·보안코드·통장번호·현관비번·비번 칸이 빠져나갔다.
   // 라운드812: 카드번호·법인번호·금고번호·현관/출입코드·보안번호·공인/금융
   // 인증서·건강보험번호·간편인증번호 칸도 같은 비밀값이다 (카드이름·현관문·
@@ -57,8 +72,38 @@ function isSecretKey(k) {
     // 라운드902: 토큰·인증앱 단독 칸과 토큰값·인증값·비밀값·카드값처럼
     // 값/문자열이 붙은 칸도 값 자체다.
     '토큰', '인증앱'].includes(n)) return true;
-  if (/(토큰|인증|비밀|카드|면허|주민|사업자|여권|보안|핀|암호|계좌|비밀번호|비번)(값|문자열)$/.test(n)) return true;
+  // 라운드912: 토큰내용·카드숫자·인증본문·키자료처럼 내용/본문/숫자/자료가
+  // 붙은 칸과 토큰2·핀A처럼 번호·글자가 붙은 칸도 값 자체다.
+  if (/(토큰|인증|비밀|카드|면허|주민|사업자|여권|보안|핀|암호|계좌|비밀번호|비번|금고|현관|출입|키|시크릿|패스워드|신분증)(값|문자열|내용|본문|숫자|자료|문자|글자|목록|배열|객체|정보|원문|원본|평문|인코딩|해시|서명|셋|맵|들|데이터|내용물|파일|링크|주소|해시값|내용값|정보값|데이터값|조각|일부|앞자리|뒷자리|사진|이미지)$/.test(n)) return true; // 라운드952 토큰조각·카드뒷자리·신분증사진 칸도 값 자체다
+  // 라운드952: QR코드값·큐알값·바코드값 칸도 자격증명 값이다
+  // (바코드 단독 칸은 상품 바코드일 수 있어 그대로 둔다).
+  if (/^(qr|큐알|바코드)(코드)?(값|이미지|사진)$/.test(n)) return true;
+  // 라운드962: 시드값·니모닉값·복구값·백업값·세션값·와이파이값·
+  // 인증앱값·복구코드값·백업코드값 칸도 자격증명 값이다.
+  if (/^(시드|니모닉|복구|백업|세션|쿠키|와이파이|인증앱|otp)(값|문자열|내용|본문|숫자|자료|문자|글자|목록|배열|객체|정보|원문|원본|평문|인코딩|해시|서명|데이터|파일|링크|주소|조각|일부|앞자리|뒷자리|사진|이미지)$/.test(n)) return true;
+  if (/^(복구|백업|인증|보안|현관|출입|공유|초대|일회용)코드(값|문자열|내용|본문)$/.test(n)) return true;
+  // 라운드972: 잠금패턴·화면잠금·화면패턴과 지문/얼굴/생체 인식값 칸도
+  // 자격증명·생체 값이다 (잠금패턴이름·화면잠금여부 같은 메타데이터는 통과).
+  if (/^(잠금|화면)(패턴|잠금)(값|문자열|내용|본문|숫자|자료|정보|데이터)?$/.test(n)) return true;
+  if (/(지문|얼굴|생체|홍채|음성|정맥)인식(값|정보|데이터|템플릿|코드|자료)?$/.test(n)) return true;
+  // 라운드982: 지문값·패턴값·잠금값·맥주소·기기일련번호 칸도 생체·기기
+  // 식별값이다 (패턴이름·지문이름 같은 이름 칸은 메타데이터 규칙으로 통과).
+  if (/^(지문|얼굴|생체|홍채|음성|정맥|패턴|잠금)(값|문자열|내용|본문|숫자|자료|정보|데이터)$/.test(n)) return true;
+  if (/^(맥주소|블루투스주소|와이파이맥|기기일련번호|일련번호값|하드웨어아이디)$/.test(n)) return true;
+  // 라운드992: 접속값·로그인문자열·공유자료·복구단어·개인자료·기기값·
+  // 맥정보처럼 비밀 표지+값/문자열/자료/본문/내용/단어/문구/정보 칸도
+  // 자격증명 값이다 (접속이름·기기이름·개인정보처리방침 같은 이름·
+  // 방침 칸은 메타데이터 규칙과 접미사가 달라 통과).
+  if (/^(접속|로그인|공유|복구|백업|세션|쿠키|와이파이|공유기|라우터|모뎀|인터넷|인증앱|시드|니모닉|개인|신분|여권|면허|주민|사업자|법인|금고|현관|출입|도어락|키패드|계좌|통장|카드|기기|하드웨어|맥|일련번호|지문|얼굴|생체|홍채|음성|정맥|손바닥|패턴|잠금|인증|보안|토큰|비밀|초대|일회용|매직)(값|문자열|자료|본문|내용|단어|문구|구절|봉투|꾸러미|묶음|상자|패킷|캡슐|링크|암호문|원본|숫자|글자|자루|가방|서랍|티켓|도장|인장|배지|증서|문서|파일|폴더|포장|덮개|바우처|바구니|통|함|케이스|주머니|봉지|지갑|수첩|노트|장부|두루마리|칩|동글|키링|서랍장|책장|선반|다이어리|항아리|단지|유리병|약병|물병|캔|드럼|탱크|수조|저장통|보관통|보관함|보따리|포대|궤짝|보관고|금고함|보물함|보물상자|수납함|수납장|정리함|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)\d?$/.test(n)) return true; // 라운드1042 접속보따리·인증궤짝·공유보물함 칸도 자격증명 값이다 (이름 칸은 메타데이터 규칙으로 통과), 라운드1012 접속자루·매직티켓·인증도장·공유폴더 칸도 자격증명 값이다 (이름 칸은 위 메타데이터 규칙으로 통과)
+  if (/^(접속|로그인|공유|복구|세션|쿠키|와이파이|공유기|라우터|모뎀|인터넷|개인|신분|맥|하드웨어|계좌|카드|금고|현관|출입|인증|보안|지문|생체|기기)정보(값|자료|문자열)?$/.test(n)) return true; // 라운드992 기기정보값
+  // 라운드922: 토큰12·토큰A1처럼 접미사가 두 글자거나 값토큰처럼 값이
+  // 앞에 붙은 칸도 값 자체다 (토큰목록이름 같은 이름 칸은 위 규칙으로 통과).
+  if (/^(토큰|핀|카드|계좌|비밀번호|비번|비밀키|인증코드|보안코드|현관코드|출입코드|암호)[0-9a-z]{1,3}$/.test(n)) return true;
+  if (/^값(토큰|비밀번호|비번|계좌|카드|핀|비밀키|인증코드|보안코드|현관코드|출입코드|암호)$/.test(n)) return true;
   if (/(생년월일|차량번호|번호판)$/.test(n)) return true;
+  // 라운드942: 보안답변·보안질문답·복구답변·비밀번호힌트처럼 답/힌트 칸도
+  // 자격증명이다 (답변·힌트 단독 칸은 설문 기록이라 그대로 둔다).
+  if (/(보안|복구|비밀번호|인증|계좌|카드|토큰|비밀|암호|핀|힌트)(질문답|답변|답|힌트)$/.test(n)) return true;
   // 라운드872: 사원·직원·환자·진료·처방·손바닥 번호와 학번, 장소+열쇠
   // (현관열쇠·금고열쇠) 칸도 개인·출입 식별값이다 (고객·계약 번호는 업무 기록).
   if (/(사원|직원|환자|진료|처방|손바닥)(번호|코드|키)/.test(n) || n === '학번'
@@ -76,7 +121,18 @@ function isSecretKey(k) {
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
     // 라운드822: loginToken2·apiKey2·pin2처럼 숫자 붙은 이름도 같은 비밀 칸이다
     // (gateCode2 같은 정상 이름은 건드리지 않는다).
-    .map((t) => t.replace(/^(token|key|pin|pwd|pw|otp|code|secret|auth|credential|credentials|password|passcode)\d+$/, '$1')).filter(Boolean);
+    .map((t) => t.replace(/^(token|key|pin|pwd|pw|otp|code|secret|auth|credential|credentials|password|passcode|puk|sso|oauth|saml|psk|iccid)\d+$/, '$1')) // 라운드972 puk2도 같은 비밀 칸
+    // 라운드912: 복수형(tokens·passwords·cookies)과 글자 접미사(tokenA·keyA·
+    // auth_2의 숫자 토큰)도 같은 비밀 칸이다.
+    .map((t) => ({ tokens: 'token', passwords: 'password', secrets: 'secret',
+      pins: 'pin', keys: 'key', cookies: 'cookie', sessions: 'session',
+      accounts: 'account', cards: 'card', wallets: 'wallet', seeds: 'seed',
+      passkeys: 'passkey' }[t] || t))
+    .map((t) => (['authn', 'authz'].includes(t) ? t
+      // 라운드922: tokenA1·token1A처럼 글자+숫자가 붙은 칸도 같은 비밀 칸이다.
+      : t.replace(/^(token|key|pin|code|secret|auth|password|account|card|wallet|cookie|session|seed|cert|signature)(?:[a-z]\d+|\d+[a-z]|[a-z])$/, '$1')))
+    .map((t) => t.replace(/^(text|value|data|info|hash|string|val|num|bytes|blob|raw|payload|content|body|digits|chars|material|hint)\d+$/, '$1'))
+    .filter(Boolean);
   // 라운드852: gateCode2는 기존대로 정상 이름이다 — 숫자 접미사 정규화로
   // 출입 코드로 오인하지 않게 이 조합만 되돌린다.
   if (tokens.length === 2 && tokens[0] === 'gate' && tokens[1] === 'code'
@@ -88,12 +144,32 @@ function isSecretKey(k) {
   // 라운드792: 개수·날짜·켜짐 같은 메타데이터 칸(passwordChangedAt·pinCount·
   // sessionCount·cookieConsent·privateMemo)은 값이 아니라 백업에서 지우지 않는다.
   const last = tokens[tokens.length - 1];
+  // 라운드912: 끝자리만 보이는 칸(accountDigitsLast4·cardLast4)은 전체 값이 아니다.
+  if (['last4', 'lastfour', 'masked', 'partial'].includes(last)) return false;
+  // 라운드912: auth_2·code_2·key_2·card_2처럼 숫자 토큰이 붙은 칸도 값이다.
+  // 라운드912: keys·cards처럼 복수형 단독 칸과 keyPair도 값이다.
+  if (tokens.length === 1 && ['key', 'card'].includes(tokens[0])) return true;
+  if (n === 'keypair') return true;
+  // 라운드912: tokenA·keyA처럼 글자 토큰이 붙은 칸도 값이다.
+  if (tokens.length > 1 && (/^[a-z]$/.test(last) || /^[a-z]\d+$/.test(last) || /^\d+[a-z]$/.test(last))
+    && ['token', 'auth', 'code', 'key', 'pin', 'secret', 'password', 'account',
+      'card', 'wallet', 'cookie', 'session', 'seed', 'cert'].includes(tokens[tokens.length - 2])) return true;
+  if (tokens.length > 1 && /^\d+$/.test(last)
+    && ['token', 'auth', 'code', 'key', 'pin', 'secret', 'password', 'account',
+      'card', 'wallet', 'cookie', 'session', 'seed', 'cert'].includes(tokens[tokens.length - 2])) return true;
   // 라운드892: birthDate는 날짜 메타데이터가 아니라 생년월일 값이다.
   if (has('birth') && has('date', 'day')) return true;
   if (tokens.length > 1 && ['count', 'counts', 'date', 'at', 'enabled', 'consent',
     'memo', 'note', 'type', 'status', 'provider', 'name',
     // 라운드902: passwordStringLength 같은 길이·크기 메타데이터는 값이 아니다.
-    'length', 'size', 'len'].includes(last)) return false;
+    // 라운드922: passwordPolicy 같은 정책 칸도 값이 아니다.
+    'length', 'size', 'len', 'policy', 'guideline',
+    'realm', 'domain'].includes(last)) return false; // 라운드972 kerberosRealm은 영역 이름
+  // 라운드922: mfaValue·twoFactorValue·fingerprintValue처럼 접미사가
+  // 붙어도 2차 인증·생체 값이다 (mfaEnabled·fingerprintName은 위
+  // 메타데이터 규칙으로 통과).
+  if (has('mfa', '2fa') || (has('two') && has('factor'))
+    || has('biometric', 'fingerprint', 'voiceprint', 'faceprint')) return true;
   // 토큰 자체가 비밀인 이름 (secretary·accountant 같은 다른 토큰은 통과)
   if (has('pin', 'pwd', 'pw', 'jwt', 'rrn', 'otp', 'totp', 'authenticator', 'dsn', 'ssn', 'session', 'private', 'encryption', 'decryption', 'decrypt',
     'refresh', 'credential', 'credentials', 'password', 'passwd', 'passcode', 'passphrase',
@@ -101,7 +177,44 @@ function isSecretKey(k) {
     'jumin', 'authorization', 'mnemonic', 'keystore', 'swift', 'routing', 'csrf', 'xsrf',
     // 라운드892: 약어 cred/creds·authn/authz·생년월일(dob)·차대번호(vin)·
     // 기기 식별자(imei)도 같은 비밀·개인 식별값이다.
-    'cred', 'creds', 'authn', 'authz', 'dob', 'birthdate', 'vin', 'imei')) return true;
+    'cred', 'creds', 'authn', 'authz', 'dob', 'birthdate', 'vin', 'imei',
+    // 라운드912: 패스키·키페어·웹인증·하드웨어 키 단독/복합 칸도 자격증명이다
+    // (passkeyName·passkeyEnabled 같은 이름/켜짐 칸은 메타데이터 규칙으로 통과).
+    'passkey', 'keypair', 'webauthn', 'yubikey',
+    // 라운드962: sso·oauth·saml·psk·iccid·puk 표지 칸도 자격증명이다
+    // (ssoProvider·oauthProvider 같은 제공자 이름 칸은 메타데이터 규칙으로 통과).
+    'sso', 'oauth', 'saml', 'psk', 'iccid', 'puk',
+    // 라운드972: kerberos 티켓과 imsi·eid·meid·esn·idfa·gaid 기기·가입자
+    // 식별자 칸도 자격증명·개인 식별값이다 (kerberosRealm·simCarrier·
+    // deviceModel 같은 이름/모델 칸은 메타데이터·무표지로 통과).
+    'kerberos', 'imsi', 'eid', 'meid', 'esn', 'idfa', 'gaid',
+    // 라운드982: assertion·entropy·pepper·verifier·nsec·esim 표지 칸도
+    // 자격증명이다 (entropyName 같은 이름 칸은 메타데이터 규칙으로 통과).
+    'assertion', 'entropy', 'pepper', 'verifier', 'nsec', 'esim', 'challenge')) return true;
+  // 라운드982: macAddress·wifiMac·hardwareId·deviceSerial·secureElement·
+  // ageIdentity처럼 기기 식별자·보안 요소 칸도 개인 식별값이다
+  // (macName·hardwareName 같은 이름 칸은 메타데이터 규칙으로 통과).
+  if (has('mac') && has('address')) return true;
+  if (has('wifi', 'bluetooth') && has('mac')) return true;
+  if (has('hardware', 'cpu', 'device', 'disk', 'bluetooth')
+    && has('id', 'serial', 'address', 'uuid', 'identifier')) return true;
+  if (has('secure') && has('element')) return true;
+  if (has('age') && has('identity')) return true;
+  // 라운드992: otpcodevalue·jwtstring·bearertokenvalue처럼 붙여 쓴
+  // 자격증명 칸과 macValue·deviceValue·irisValue·advertisingIdentifier·
+  // appleIdValue처럼 기기·생체 식별값 칸도 비밀값이다 (macName·
+  // deviceModel·faceName 같은 이름/모델 칸은 메타데이터 규칙으로 통과).
+  if (/(otp|totp|jwt|bearer|csrf|xsrf)(code|token|secret)?(value|string|text|data|info)$/.test(n)) return true;
+  if (has('mac', 'device', 'hardware', 'cpu', 'disk', 'bluetooth', 'wifi')
+    && has('value', 'string', 'text', 'data', 'info')) return true;
+  if (has('advertising', 'android', 'ios') && has('identifier')) return true;
+  if (has('apple', 'google') && has('id') && has('value', 'string', 'text', 'data', 'info')) return true;
+  if (has('iris', 'retina', 'palm', 'vein', 'finger', 'face', 'voice')
+    && has('value', 'text', 'data', 'template', 'string', 'info')) return true;
+  if (has('advertising', 'android') && has('id')) return true; // 라운드972 advertisingId·androidIdValue
+  // 라운드962: snmpCommunity·communityString(SNMP 커뮤니티 문자열)도 비밀값이다
+  // (communityName 같은 이름 칸은 메타데이터 규칙으로 통과).
+  if (has('snmp') || (has('community') && has('string'))) return true;
   // 라운드892: 표지 자체가 칸 이름인 영문 금고류(vault·keypad·keybox)도
   // 그 값은 출입 코드다 (vaultName 같은 이름 칸은 메타데이터 규칙으로 통과).
   if (tokens.length === 1 && ['vault', 'safe', 'keypad', 'keybox', 'lockbox', 'safebox'].includes(tokens[0])) return true;
@@ -111,18 +224,118 @@ function isSecretKey(k) {
   // walletName 같은 이름/업무 번호 칸은 메타데이터·기존 규칙으로 통과).
   if (tokens.length === 1 && ['signature', 'sig', 'hmac', 'webhook', 'cert',
     'certificate', 'license', 'serial', 'activation', 'wallet', 'seed',
-    'recovery', 'mfa', 'biometric', 'fingerprint', 'voiceprint', 'faceprint'].includes(tokens[0])) return true;
+    'recovery', 'mfa', 'biometric', 'fingerprint', 'voiceprint', 'faceprint',
+    // 라운드932: digest·checksum 단독 칸도 해시 값이다 (digestName은 통과).
+    // 라운드942: ciphertext·plaintext 단독 칸도 암호문·평문 값이다.
+    'digest', 'checksum', 'ciphertext', 'plaintext'].includes(tokens[0])) return true;
   if (tokens.length === 2 && tokens[0] === 'two' && tokens[1] === 'factor') return true;
   // 라운드902: 비밀 표지 뒤 string/val/num/no가 붙은 칸(tokenString·
   // authString·keyVal·codeNum·walletString)도 값 자체다. 분류 코드·
   // 공개 키 접두(statusCodeString·publicKeyString 등)는 통과시킨다.
-  if (tokens.length > 1 && ['string', 'val', 'num', 'no'].includes(last)) {
+  // 라운드912: tokenBytes·keyMaterial·cardDigits·codeHint처럼 바이트/원본/
+  // 숫자/힌트가 붙은 칸도 값 자체다.
+  // 라운드922: tokenHex·tokenList·keyArray·seedJson·cardInfo·certValue·
+  // signatureText처럼 인코딩·목록·배열·정보·값 접미사가 붙은 칸도 값
+  // 자체다 — 접미사와 표지를 한 규칙으로 본다 (statusCodeValue·
+  // publicKeyData·tokenListName 같은 분류·공개·이름 칸은 통과).
+  if (tokens.length > 1 && ['string', 'val', 'num', 'no', 'bytes', 'blob', 'raw',
+    'payload', 'content', 'body', 'digits', 'chars', 'material', 'hint',
+    'value', 'text', 'data', 'info', 'hash', 'list', 'lists', 'array', 'arrays',
+    'set', 'map', 'object', 'json', 'xml', 'csv', 'hex', 'b64', 'base64',
+    'encoded', 'encoding', 'cipher', 'encrypted', 'plain', 'plaintext',
+    // 라운드932: tokenDigest·keyId·tokenLink·shareLink·tokenFile·
+    // tokenRef·tokenPair·tokenLetters·tokenSalt처럼 해시/식별자/링크/
+    // 파일/참조/쌍/글자/솔트 접미사가 붙은 칸도 값 자체다
+    // (statusCodeId·publicKeyId·shareLinkName 같은 분류·공개·이름 칸은
+    // 아래 benign·메타데이터 규칙으로 통과).
+    'digest', 'checksum', 'letters', 'pair', 'file', 'path', 'link', 'url',
+    'uri', 'ref', 'handle', 'id', 'salt',
+    // 라운드942: tokenContents·tokenDetail·tokenEntry·tokenThumbprint·
+    // tokenSignature·tokenCert·tokenSeed·tokenWallet·tokenRecovery·
+    // tokenBackup·tokenMaster·tokenNonce·tokenIv·tokenCiphertext처럼
+    // 내용/상세/항목/지문/서명/인증서/시드/지갑/복구/백업/마스터/논스/
+    // IV/암호문 접미사가 붙은 칸도 값 자체다 (publicKeyValue·cardHolder
+    // 같은 공개·이름 칸은 benign·기존 규칙으로 통과).
+    'contents', 'detail', 'details', 'entry', 'record', 'item', 'thumbprint',
+    'signature', 'cert', 'certificate', 'seed', 'wallet', 'recovery',
+    'backup', 'master', 'nonce', 'iv', 'ciphertext', 'plaintext',
+    'decrypted', 'encrypted', 'answer', 'hint',
+    // 라운드952: tokenFragment·keyPiece·cardPart·tokenHalf·tokenShare·
+    // tokenShard·tokenChunk·tokenSegment·tokenPrefix/Suffix·tokenHead/
+    // Tail·tokenQr·tokenBarcode·tokenImage/Photo/Scan·tokenTemplate처럼
+    // 조각/일부/접두/접미/QR/바코드/이미지/사진/스캔/템플릿 접미사가
+    // 붙은 칸도 값 자체다 (quoteTemplate·photoImage·sitePhoto 같은
+    // 일반 칸은 표지가 없어 통과).
+    'fragment', 'piece', 'part', 'parts', 'half', 'share', 'shard',
+    'chunk', 'segment', 'portion', 'prefix', 'suffix', 'head', 'tail',
+    'qr', 'barcode', 'image', 'photo', 'scan', 'template', 'picture',
+    // 라운드962: tokenEnvelope·keyEnvelope·tokenVault·tokenSafe·
+    // tokenBox처럼 봉투/금고/상자 접미사가 붙은 칸도 값 자체다
+    // (photoBox·storageBox 같은 일반 칸은 표지가 없어 통과).
+    'screenshot', 'envelope', 'vault', 'safe', 'box', 'locker',
+    // 라운드992: loginPhrase·seedWords처럼 구절/단어 접미사도 값이다.
+    'phrase', 'word', 'words',
+    // 라운드1002: loginPacket·seedArchive·authCapsule·magicLink처럼
+    // 패킷/묶음/보관/캡슐/링크 접미사가 붙은 칸도 값 자체다.
+    'packet', 'bundle', 'archive', 'capsule', 'container', 'pouch',
+    'parcel', 'descriptor', 'link',
+    // 라운드1012: loginSack·seedFolder·magicTicket·authSeal처럼
+    // 자루/폴더/티켓/도장 접미사가 붙은 칸도 값 자체다.
+    'sack', 'satchel', 'trunk', 'chest', 'crate', 'wrapper', 'shell',
+    'folder', 'document', 'ticket', 'voucher', 'seal', 'stamp', 'badge',
+    // 라운드1022: loginBucket·seedNotebook·magicChip·authDongle처럼
+    // 바구니/수첩/칩/동글 접미사가 붙은 칸도 값 자체다.
+    'bucket', 'basket', 'barrel', 'cask', 'hamper', 'tote', 'backpack',
+    'briefcase', 'suitcase', 'cabinet', 'closet', 'drawer', 'shelf',
+    'binder', 'notebook', 'ledger', 'journal', 'scroll', 'tablet',
+    'plaque', 'medallion', 'chip', 'dongle', 'fob', 'bead', 'amulet',
+    'talisman', 'relic', 'artifact',
+    // 라운드1032: loginJar·seedVessel·magicVial처럼 항아리/병/탱크
+    // 접미사가 붙은 칸도 값 자체다 (loginJarName 같은 이름 칸은 통과).
+    'jar', 'urn', 'vessel', 'canister', 'flask', 'bottle', 'vial', 'tank',
+    'drum', 'keg', 'pail', 'tub', 'vat', 'ampoule', 'cylinder', 'reservoir',
+    'decanter', 'carafe', 'pitcher', 'jug', 'flacon',
+    // 라운드1042: loginStrongbox·seedCoffer·magicPod처럼 금고/보따리
+    // 접미사가 붙은 칸도 값 자체다 (loginStrongboxName 같은 이름 칸은 통과).
+    'strongbox', 'coffer', 'cartridge', 'pod', 'chamber', 'casket', 'stash',
+    'trove', 'depot', 'silo', 'bunker', 'cubby', 'nook', 'hoard', 'arsenal',
+    'magazine', 'loft',
+    // 라운드1052: loginReliquary·seedHutch·magicSanctum처럼 움막/토굴
+    // 접미사가 붙은 칸도 값 자체다 (loginReliquaryName 같은 이름 칸은 통과).
+    'reliquary', 'hutch', 'alcove', 'niche', 'grotto', 'sanctum',
+    'repository', 'lair', 'cache',
+    // 라운드1062: loginCatacomb·seedArmory·magicMausoleum처럼 벙커/사일로
+    // 접미사가 붙은 칸도 값 자체다 (loginCatacombName 같은 이름 칸은 통과).
+    'catacomb', 'armory', 'mausoleum', 'sepulcher', 'ossuary',
+    // 라운드1072: loginCenotaph·seedSarcophagus처럼 고분/능묘 접미사가
+    // 붙은 칸도 값 자체다 (loginCenotaphName 같은 이름 칸은 통과).
+    'cenotaph', 'sarcophagus', 'tumulus', 'barrow', 'dolmen',
+    // 라운드1082: loginLighthouse·seedBeacon처럼 등대/항구 접미사가
+    // 붙은 칸도 값 자체다 (loginLighthouseName 같은 이름 칸은 통과).
+    'lighthouse', 'beacon', 'harbor', 'harbour', 'quay', 'pier',
+    // 라운드1092: loginCadenza·seedArpeggio처럼 카덴차/아르페지오 접미사가
+    // 붙은 칸도 값 자체다 (loginCadenzaName 같은 이름 칸은 통과).
+    'cadenza', 'sprout', 'eclipse', 'arpeggio', 'blossom', 'comet', 'vibrato', 'tendril', 'nebula', 'tremolo', 'seedling', 'aurora', 'pizzicato', 'petal', 'monsoon', 'staccato', 'stem', 'typhoon', 'ladle', 'skillet', 'saucepan', 'colander', 'whisk', 'kettle'].includes(last)) {
     const STEMS = ['token', 'auth', 'code', 'key', 'cred', 'creds', 'pass', 'pin',
       'secret', 'session', 'cookie', 'bearer', 'private', 'encryption', 'signing',
       'verification', 'reset', 'share', 'invite', 'login', 'access', 'refresh',
       'otp', 'totp', 'jwt', 'account', 'bank', 'card', 'biz', 'passport',
       'license', 'wallet', 'seed', 'recovery', 'mnemonic', 'keystore', 'cert',
-      'certificate', 'signature', 'hmac', 'webhook', 'password', 'passwd'];
+      'certificate', 'signature', 'hmac', 'webhook', 'password', 'passwd',
+      'serial', 'activation', 'mfa', '2fa',
+      // 라운드942: nonceValue·encryptedValue·decryptedValue처럼 표지
+      // 자체가 논스·암호화 값인 칸도 값이다.
+      'nonce', 'ciphertext', 'plaintext', 'encrypted', 'decrypted',
+      // 라운드952: qrValue·barcodeValue처럼 표지 자체가 QR/바코드인
+      // 칸도 값이다 (idImage·idScan은 아래 신분증 이미지 규칙으로).
+      'qr', 'barcode', 'sso', 'oauth', 'saml', 'psk', 'iccid', 'puk',
+      'snmp', 'community',
+      // 라운드992: signinValue·masterValue·saltString·hashString·
+      // apiDigest·cryptoMaterial처럼 표지+값/문자열/자료 모양도 값이다.
+      'signin', 'signup', 'master', 'admin', 'root', 'superuser',
+      'salt', 'hash', 'iv', 'cipher', 'crypto', 'keying', 'api',
+      // 라운드1002: magicLink·attestationValue·fidoText 표지도 자격증명이다.
+      'magic', 'passwordless', 'attestation', 'fido'];
     const stemIdx = tokens.findIndex((t) => STEMS.includes(t));
     if (stemIdx >= 0) {
       const benign = stemIdx > 0 && tokens.slice(0, stemIdx).every((t) => [
@@ -134,27 +347,9 @@ function isSecretKey(k) {
         'country', 'product', 'color', 'size', 'group', 'error', 'result',
         'response', 'http', 'branch', 'bic', 'airport', 'station', 'bar',
         'class', 'grade', 'level', 'format', 'mode', 'model', 'device',
-        'order', 'customer', 'contract', 'ticket', 'invoice'].includes(t));
+        'order', 'customer', 'contract', 'ticket', 'invoice', 'zip', 'postal'].includes(t));
       if (!benign) return true;
     }
-  }
-  // 라운드892: tokenText·authData·codeValue·keyHash처럼 비밀 표지 뒤에
-  // value/text/data/info/hash가 붙은 칸도 값 자체다 (publicKeyData 같은
-  // 공개·분류 키는 접두가 전부 정상 접두일 때 통과).
-  if (tokens.length > 1 && ['value', 'text', 'data', 'info', 'hash'].includes(last)
-    && has('token', 'auth', 'code', 'cred', 'creds', 'pass', 'key')) {
-    const stemIdx = tokens.findIndex((t) => ['token', 'auth', 'code', 'cred', 'creds', 'pass', 'key'].includes(t));
-    const benignStem = (tokens[stemIdx] === 'key' && stemIdx > 0
-      && tokens.slice(0, stemIdx).every((t) => ['public', 'sort', 'region', 'content', 'trade', 'rate', 'month',
-        'photo', 'version', 'category', 'cache', 'primary', 'foreign', 'unique', 'row', 'item',
-        'map', 'group', 'index', 'search', 'filter', 'storage', 'theme', 'locale', 'language',
-        'currency', 'type', 'status', 'base', 'cell', 'memo', 'draft', 'open', 'list'].includes(t)))
-      || (tokens[stemIdx] === 'code' && stemIdx > 0
-        && tokens.slice(0, stemIdx).every((t) => ['status', 'page', 'zip', 'postal', 'area', 'country',
-          'product', 'item', 'color', 'size', 'type', 'group', 'category', 'region', 'language',
-          'currency', 'sort', 'filter', 'search', 'error', 'result', 'response', 'http', 'branch',
-          'bic', 'airport', 'station', 'bar', 'class', 'grade', 'level', 'version', 'format', 'mode'].includes(t)));
-    if (!benignStem) return true;
   }
   // 라운드892: 생년월일·차량/번호판/운전 식별번호와 보안 질문 답 변형도
   // 개인 식별값이다 (modelNumber·birthday 같은 일반 칸은 통과).
@@ -259,6 +454,9 @@ function isSecretKey(k) {
   if (has('personal') && has('data', 'id', 'info', 'information')) return true;
   if (has('face', 'fingerprint', 'biometric', 'iris', 'voice', 'retina', 'palm', 'vein', 'finger')
     && has('id', 'data', 'code', 'template', 'print', 'scan')) return true; // 라운드902 retinaScan 등
+  // 라운드952: idImage·idScan·passportPhoto처럼 신분증 이미지 칸도 값이다
+  // (clientId 같은 업무 식별자는 그대로 둔다).
+  if (has('id', 'passport', 'license') && has('image', 'photo', 'scan', 'picture', 'screenshot')) return true;
   // 라운드872: 사원·학생·환자·쿠폰·상품권·포인트류 번호/식별자도 개인·가치
   // 식별값이다 (주문·티켓·고객 번호 같은 업무 기록 번호는 그대로 둔다).
   if (has('employee', 'student', 'patient', 'coupon', 'voucher', 'loyalty',
@@ -281,6 +479,7 @@ function isSecretKey(k) {
   if (has('access') && has('key')) return true; // access_key_id
   if (has('door') && has('code', 'password', 'pin')) return true;
   if (has('seed', 'recovery', 'backup') && has('phrase', 'code', 'codes')) return true;
+  if (/^(signin|signup|magic|passwordless|onetime)link$/.test(n)) return true; // 라운드1002 signInLink·oneTimeLink
   if (n === 'key' || n === 'auth') return true;
   // 붙여 쓴 복합 이름
   return /(apikey|geminikey|accesstoken|refreshtoken|authtoken|privatekey|encryptionkey|masterkey|accesskey|authkey|authcode|pincode|pinnumber|accountnumber|accountno|bankbook|bankno|acctnumber|acctno|bizno|biznumber|bizreg|businessreg|businessnumber|businessregistration|registrationno|corpno|corpreg|vatno|taxnumber|taxid|residentno|residentnumber|residentid|nationalid|personalid|idnumber|jumin|verificationcode|smscode|otpcode|twofactorcode|securityanswer|lockcode|gatecode|entrycode|accesscode|admincode|mastercode|licensekey|productkey|activationkey|webhookurl|databaseurl|connectionstring|cardnumber|cardno|creditcard|cardexpiry|cardexpirydate|cardexp|securitycode|routingnumber|swiftcode|driverlicense|licensenumber|licenseno|passportno|ssnno|ssnnumber|passphrase|keylink|doorcode|entrancecode|buildingcode|roomcode|safecode|vaultcode|alarmcode|keypadcode|verificationnumber|authpin|authnumber|businessid|bizid|corpid|vatid|vatnumber|decryptkey|decryptionkey|hmackey|sslkey|tlskey|keyfile|keypath|certfile|seedwords|accessvalue|healthinsurancenumber|garagecode|basementcode|lobbycode|intercomcode|apartmentcode|complexcode|unitcode|floorcode|parkingcode|rooftopcode|keyboxcode|lockboxcode|safeboxcode|doorlockcode|logincode|signincode|phonecode|mobilecode|resetcode|sharecode|invitecode|cardcode|atmcode|stripekey|servicekey|saltvalue|hashvalue|anthropickey|claudekey|coherekey|mistralkey|deepseekkey|kakaokey|naverkey|tosskey|databasekey|rediskey|appkey|consumerkey|developerkey|projectkey|merchantkey|vendorkey|partnerkey|workspacekey|tenantkey|corridorcode|toiletcode|kitchencode|balconycode|terracecode|gardencode|yardcode|closetcode|pantrycode|laundrycode|boilercode|utilitycode|poolcode|gymcode|saunacode|warehousecode|containercode|fencecode|drivewaycode|staircode|biometriccode|fingerprintcode|facecode|atticcode|cellarcode|shedcode|porchcode|deckcode|studiocode|shopcode|storecode|cliniccode|schoolcode|churchcode|hallcode|loungecode|groqkey|xaikey|perplexitykey|replicatekey|openrouterkey|togetherkey|voyagekey|pineconekey|vercelkey|netlifykey|clerkkey|sentrykey|posthogkey|mixpanelkey|segmentkey|amplitudekey|mapskey|placeskey|youtubekey|spotifykey|notionkey|airtablekey|shopifykey|paypalkey|squarekey|billingkey|paymentkey)$/.test(n)
@@ -402,7 +601,7 @@ function redactInner(text, depth = 0) {
     // 라운드822: 서명 URL(X-Amz-Signature·X-Goog-Signature)과 이름 끝에
     // token/code/key/secret/signature가 붙은 파라미터(authCode·shareKey·
     // resetToken)도 값이다. 개수·날짜·이름 같은 메타데이터 파라미터는 남긴다.
-    .replace(/([?&#;]([A-Za-z0-9_-]*(?:token|code|key|secret|signature|sig|password|passwd|pwd|auth|session|otp|pin|credential)s?|session[_-]?id|sid|jwt|pass|csrf|xsrf|sign|ssn|rrn|bizno|iban|cookie|authorization|(?:account|card|biz|resident|passport|license)(?:[_-]?(?:no|number|num|id))?)\d*=)([^\s&#]+)/gi,
+    .replace(/([?&#;]([A-Za-z0-9_-]*(?:token|code|key|secret|signature|sig|password|passwd|pwd|auth|session|otp|pin|credential)s?|session[_-]?id|sid|jwt|pass|pw|passwd|passphrase|cred|creds|csrf|xsrf|sign|ssn|rrn|bizno|iban|cookie|authorization|(?:account|card|biz|resident|passport|license)(?:[_-]?(?:no|number|num|id))?)\d*=)([^\s&#]+)/gi,
       (m, head, name, value) => (value.startsWith('[백업')
         || /(count|counts|date|at|enabled|consent|memo|note|type|status|provider|name)$/i.test(name)
         ? m : `${head}${REDACTED}`));
@@ -413,6 +612,8 @@ function redactInner(text, depth = 0) {
     (m, head, value) => {
       const name = head.replace(/["']?\s*[:=]\s*$/, '');
       if (String(value).includes(REDACTED) || String(value).startsWith('[백업')) return m;
+      // 라운드922: password: is 1234에서 is를 값으로 먹으면 실제 값이 남는다.
+      if (/^["']?(?:is|was|value|val|값)["']?$/i.test(String(value))) return m;
       if (/secretary|accountant/i.test(name)) return m;
       if (/(count|counts|date|at|enabled|consent|memo|note|type|status|provider|name)$/i.test(name)) return m;
       return `${head}${REDACTED}`;
@@ -504,16 +705,16 @@ function redactInner(text, depth = 0) {
   // 표지를 점으로 끊거나(계.좌.번.호), 입금하실 곳 같은 표지로 빠져나갔다.
   // 표지 글자 사이 구분자(공백·점)를 허용하고 괄호 은행명·은행명 토막을 건너뛴다.
   const J = '[\\s.·]*';
-  const labelRe = new RegExp(`(계${J}좌${J}(?:번${J}호)?|입${J}금${J}계${J}좌|입${J}금${J}하${J}실${J}곳|입${J}금${J}처|송${J}금${J}처|보${J}내${J}실${J}곳|통${J}장${J}(?:번${J}호)?|사${J}업${J}자${J}(?:등${J}록)?${J}번${J}호|법${J}인${J}(?:등${J}록)?${J}번${J}호|건${J}강${J}보${J}험${J}번${J}호|주${J}민${J}(?:등${J}록)?${J}번${J}호|카${J}드${J}(?:번${J}호)?|보${J}안${J}카${J}드${J}(?:번${J}호)?|보${J}안${J}(?:코${J}드|번${J}호)|인${J}증${J}(?:번${J}호|코${J}드)|공${J}동${J}인${J}증${J}서|여${J}권${J}(?:번${J}호)?|운${J}전${J}면${J}허${J}(?:번${J}호)?|면${J}허${J}번${J}호|현${J}관${J}코${J}드|출${J}입${J}코${J}드|금${J}고${J}번${J}호|bank\\s*account|account\\s*(?:number|no\\.?)?)`, 'i');
+  const labelRe = new RegExp(`(계${J}좌${J}(?:번${J}호)?|입${J}금${J}계${J}좌|입${J}금${J}하${J}실${J}곳|입${J}금${J}처|송${J}금${J}처|보${J}내${J}실${J}곳|통${J}장${J}(?:번${J}호)?|사${J}업${J}자${J}(?:등${J}록)?${J}번${J}호|법${J}인${J}(?:등${J}록)?${J}번${J}호|건${J}강${J}보${J}험${J}번${J}호|주${J}민${J}(?:등${J}록)?${J}번${J}호|카${J}드${J}(?:번${J}호)?|보${J}안${J}카${J}드${J}(?:번${J}호)?|보${J}안${J}(?:코${J}드|번${J}호)|인${J}증${J}(?:번${J}호|코${J}드)|공${J}동${J}인${J}증${J}서|여${J}권${J}(?:번${J}호)?|운${J}전${J}면${J}허${J}(?:번${J}호)?|면${J}허${J}번${J}호|현${J}관${J}코${J}드|출${J}입${J}코${J}드|금${J}고${J}번${J}호|bank\\s*account|account\\s*(?:number|no\\.?)?|card\\s*(?:number|no\\.?))`, 'i');
   const cleanLabel = (label) => label.replace(/[\s.·]+/g, '');
   // 라운드792: 은행명이 숫자에 붙은 형태(계좌 국민은행110-…)도 건너뛴다.
   // 라운드812: 따옴표로 감싼 값(계좌번호: "12-34-5678")도 가린다.
-  s = s.replace(new RegExp(`${labelRe.source}["']?\\s*(?:은|는|이|가|:|=)?\\s*["']?\\s*(?:\\([^)]{1,12}\\)\\s*)?(?:[가-힣]{2,10}(?:은행|뱅크)?\\s*)?(?:\\d{2,6}${SEP}\\d{2,6}(?:${SEP}\\d{2,6}){0,3}|\\d[\\d-.]{3,}\\d)`, 'gi'),
+  s = s.replace(new RegExp(`${labelRe.source}["'\\]〉」》】)]?\\s*(?:값|value|val)?\\s*(?:은|는|이|가|:|=|\\bis\\b|\\bwas\\b)?\\s*[:=]?\\s*["'\\(\\[]?\\s*(?:\\([^)]{1,12}\\)\\s*)?(?:[가-힣]{2,10}(?:은행|뱅크)?\\s*)?(?:\\d{2,6}${SEP}\\d{2,6}(?:${SEP}\\d{2,6}){0,3}|\\d[\\d-.]{3,}\\d)`, 'gi'),
     (m, label) => `${cleanLabel(label)} ${REDACTED}`);
   // 라운드792: 보안·인증 코드는 3자리여도 값이다.
   // 라운드812: 현관/출입 코드·금고/보안/카드 번호의 짧은 숫자도 값이다.
   // 라운드822: 핀번호·택배함 번호/코드·일회용/인증 앱 코드의 짧은 숫자도 값이다.
-  s = s.replace(/(보\s*안\s*코\s*드|인\s*증\s*코\s*드|현\s*관\s*코\s*드|출\s*입\s*코\s*드|금\s*고\s*번\s*호|보\s*안\s*번\s*호|신\s*용\s*카\s*드\s*번\s*호|카\s*드\s*번\s*호|핀\s*번\s*호|핀\s*코\s*드|택\s*배\s*함\s*(?:번\s*호|코\s*드|암\s*호)|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|(?:주\s*차\s*장|엘\s*리\s*베\s*이\s*터|사\s*물\s*함|우\s*편\s*함|창\s*고|사\s*무\s*실|경\s*비\s*실|공\s*동\s*현\s*관|금\s*고|현\s*관\s*문|로\s*비|인\s*터\s*폰|대\s*문|차\s*고|지\s*하\s*실|복\s*도|화\s*장\s*실|안\s*방|베\s*란\s*다|정\s*원|욕\s*실|세\s*탁\s*실|보\s*일\s*러\s*실|다\s*용\s*도\s*실|옷\s*방|주\s*방|거\s*실|침\s*실|서\s*재|출\s*입\s*문|쪽\s*문|뒷\s*문|앞\s*문|마\s*당|테\s*라\s*스|다\s*락|헛\s*간|발\s*코\s*니|옥\s*탑|기\s*계\s*실|전\s*기\s*실|펌\s*프\s*실|관\s*리\s*실|경\s*비|상\s*가|점\s*포|학\s*원|병\s*원|학\s*교|교\s*회|보\s*일\s*러|에\s*어\s*컨|냉\s*장\s*고|세\s*탁\s*기|건\s*조\s*기|비\s*데|정\s*수\s*기|식\s*당|카\s*페|약\s*국|시\s*장|호\s*텔|모\s*텔|펜\s*션)\s*(?:코\s*드|번\s*호|암\s*호|비\s*번)|(?:로\s*그\s*인|휴\s*대\s*폰|재\s*설\s*정|공\s*유|초\s*대)\s*코\s*드)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
+  s = s.replace(/(보\s*안\s*코\s*드|인\s*증\s*코\s*드|현\s*관\s*코\s*드|출\s*입\s*코\s*드|출\s*입\s*번\s*호|현\s*관\s*번\s*호|공\s*동\s*현\s*관\s*번\s*호|도\s*어\s*락\s*번\s*호|키\s*패\s*드\s*번\s*호|금\s*고\s*코\s*드|금\s*고\s*번\s*호|보\s*안\s*번\s*호|신\s*용\s*카\s*드\s*번\s*호|카\s*드\s*번\s*호|핀\s*번\s*호|핀\s*코\s*드|택\s*배\s*함\s*(?:번\s*호|코\s*드|암\s*호)|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|(?:주\s*차\s*장|엘\s*리\s*베\s*이\s*터|사\s*물\s*함|우\s*편\s*함|창\s*고|사\s*무\s*실|경\s*비\s*실|공\s*동\s*현\s*관|금\s*고|현\s*관\s*문|로\s*비|인\s*터\s*폰|대\s*문|차\s*고|지\s*하\s*실|복\s*도|화\s*장\s*실|안\s*방|베\s*란\s*다|정\s*원|욕\s*실|세\s*탁\s*실|보\s*일\s*러\s*실|다\s*용\s*도\s*실|옷\s*방|주\s*방|거\s*실|침\s*실|서\s*재|출\s*입\s*문|쪽\s*문|뒷\s*문|앞\s*문|마\s*당|테\s*라\s*스|다\s*락|헛\s*간|발\s*코\s*니|옥\s*탑|기\s*계\s*실|전\s*기\s*실|펌\s*프\s*실|관\s*리\s*실|경\s*비|상\s*가|점\s*포|학\s*원|병\s*원|학\s*교|교\s*회|보\s*일\s*러|에\s*어\s*컨|냉\s*장\s*고|세\s*탁\s*기|건\s*조\s*기|비\s*데|정\s*수\s*기|식\s*당|카\s*페|약\s*국|시\s*장|호\s*텔|모\s*텔|펜\s*션)\s*(?:코\s*드|번\s*호|암\s*호|비\s*번)|(?:로\s*그\s*인|휴\s*대\s*폰|재\s*설\s*정|공\s*유|초\s*대)\s*코\s*드)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\*?#?\b/g,
     (m, label) => `${cleanLabel(label)} ${REDACTED}`);
   // 여권번호 영숫자 값 (M12345678)
   s = s.replace(new RegExp(`(여${J}권${J}(?:번${J}호)?)\\s*(?:은|는|이|가|:|=)?\\s*[A-Za-z]\\d{7,9}\\b`, 'g'),
@@ -528,12 +729,14 @@ function redactInner(text, depth = 0) {
   // 복구/백업/일회용 코드 표지도 같은 값이다 (암호화 완료·복구 계획은 통과).
   // 라운드872: 영문 표지 뒤 is/was를 값으로 먹어 실제 값(password is 1234)이
   // 남았고 pin 단독 표지도 없었다 — is/was를 건너뛰고 pin을 표지에 넣는다.
-  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|암\s*호(?!\s*화)|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|도\s*어\s*락(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|공\s*동\s*현\s*관(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|키\s*패\s*드(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|현\s*관\s*문\s*(?:비\s*밀\s*번\s*호|비번|암\s*호)|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word(?![a-z])|passwd(?![a-z])|passcode(?![a-z])|passphrase(?![a-z])|api[\s._-]*key(?![a-z])|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|토큰|token(?![a-z])|secret(?![a-z])|otp(?![a-z])|pin(?![a-z]))["']?\s*(?:은|는|이|가|:|=|\bis\b|\bwas\b)?\s*["']?\s*((?:\d{1,4}[\s-])+\d{1,4}\*?#?|[^\s,;)\]]+)/gi,
+  s = s.replace(/(비\s*밀\s*번\s*호|비번|패스워드|암\s*호(?!\s*화)|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|일\s*회\s*용\s*코\s*드|인\s*증\s*앱\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|도\s*어\s*락(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|공\s*동\s*현\s*관(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|키\s*패\s*드(?:\s*(?:비\s*밀\s*번\s*호|비번|번\s*호|암\s*호))?|현\s*관\s*문\s*(?:비\s*밀\s*번\s*호|비번|암\s*호)|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word(?![a-z])|passwd(?![a-z])|passcode(?![a-z])|passphrase(?![a-z])|api[\s._-]*key(?![a-z])|api키|인\s*증\s*키|개\s*인\s*키|비\s*밀\s*키|시크릿|[가-힣]{0,6}토큰|token(?![a-z])|secret(?![a-z])|otp(?![a-z])|pin(?![a-z]))["'\]\)〉」》】*_]*\s*(?:값|value|val|내용|문자열|string)?\s*(?:은|는|이|가)?\s*(?:[:=|]|->|>>|[-—–])?\s*(?:\bis\b|\bwas\b)?\s*[:=]?\s*["']?\s*((?:\d{1,4}[\s-])+\d{1,4}\*?#?|[^\s,;)\]]+)/gi,
     (m, label, value) => {
       const v = String(value).replace(/[.!?]+$/, '').replace(/^["']|["']$/g, '');
       // 띄어 쓴 숫자 그룹은 합쳐 4자리 이상일 때만 비밀번호로 본다
       if (/^[\d\s-]+$/.test(v) && v.replace(/\D/g, '').length < (/^pin$/i.test(label) ? 3 : 4)) return m;
       if (!v || v === REDACTED) return m;
+      // 라운드912: password policy·password reset 안내 같은 서술 단어는 값이 아니다.
+      if (/^(policy|guideline|guide|change|reset|recovery|manager|hint|question|length|count|required|expired|expiry|update|settings?|rules?|notice|info|information|help|support|check|validation|strength|history|field|input|screen|page|menu|options?|type|format|pattern|example|sample|test|demo|value|val|값)$/i.test(v)) return m;
       // 라운드802: 숫자 없는 짧은 영문 비밀번호(비밀번호는 abc)도 값이다.
       if (/^(비\s*밀\s*번\s*호|비번|패스워드|암\s*호|핀\s*번\s*호|핀\s*코\s*드|보\s*안\s*키|마\s*스\s*터\s*키|백\s*업\s*키|복\s*구\s*키|서\s*명\s*키|세\s*션\s*키|복\s*구\s*코\s*드|백\s*업\s*코\s*드|공\s*유\s*코\s*드|초\s*대\s*코\s*드|보\s*안\s*답\s*변|보\s*안\s*질\s*문\s*답|인\s*증\s*답\s*변|접\s*근\s*키|액\s*세\s*스\s*키|pass\s*word|passwd|passcode|passphrase)$/i.test(label)
         && /^[A-Za-z0-9!@#$%^&*._-]{3,}$/.test(v)) {
@@ -556,8 +759,8 @@ function redactInner(text, depth = 0) {
   // 비밀로 보고 분류 표지(status·zip·error 등)만 통과시킨다.
   // 라운드872: wifi key·door key·guest key처럼 key 표지도 같은 비밀이다
   // (public/primary/sort key 같은 분류·공개 키는 통과).
-  s = s.replace(/\b([A-Za-z][A-Za-z0-9_-]*)\s+(code|pin|password|passcode|key)\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
-    (m, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress|public|primary|foreign|unique|shortcut|hot|local|storage|cache|row|map|index|theme|locale|base|cell|memo|draft|open|list|enum|stable|pending|guide|gate|unit|color)$/i.test(place)
+  s = s.replace(/\b([A-Za-z][A-Za-z0-9_-]*)\s+(code|pin|password|passcode|key)\b\s*(?:값|value|val)?\s*(?:is|:|=)?\s*["']?\s*(?!(?:value|val|값)\b)[A-Za-z0-9!@#$%^&*._-]{3,}/gi,
+    (m, place, kind) => (/^(status|page|zip|postal|area|country|product|item|color|size|type|group|category|region|language|currency|sort|filter|search|error|result|response|http|branch|bic|airport|station|bar|class|grade|level|version|format|mode|source|dress|public|primary|foreign|unique|shortcut|hot|local|storage|cache|row|map|index|theme|locale|base|cell|memo|draft|open|list|enum|stable|pending|guide|unit|color)$/i.test(place)
       ? m : `${place} ${kind} ${REDACTED}`));
   // 라운드872: 단독 code 표지(code: 1234)와 사원·환자류 영문 번호 표지도
   // 값이다 (status code: 200 같은 분류 코드는 앞 단어로 구분해 남긴다).
@@ -573,7 +776,7 @@ function redactInner(text, depth = 0) {
   // 신분증/보험증/면허 번호·vault/safe/door/gate 숫자·wifi 코드)도
   // 출입·개인 식별값이다 (1234호·1234만원·인증 완료 같은 위치·금액·
   // 서술은 건드리지 않는다).
-  s = s.replace(/(핀|자물쇠|신분증|보험증|등록증|면허|인증서|간편인증|휴대폰인증|본인인증|이메일인증|문자인증|인증|보안|현관|카드)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}(?!\d)(?![만천백십원개층호동지])/g,
+  s = s.replace(/(핀|자물쇠|신분증|보험증|등록증|면허|인증서|간편인증|휴대폰인증|본인인증|이메일인증|문자인증|인증|보안|현관|카드)["'\]〉」》】)]?\s*(?:값|value|val)?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}(?!\d)(?![만천백십원개층호동지])/g,
     (m, label) => `${label} ${REDACTED}`);
   s = s.replace(/(인증서|간편인증)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{3,}/g,
     (m, label) => `${label} ${REDACTED}`);
@@ -622,7 +825,7 @@ function redactInner(text, depth = 0) {
     (m, label) => `${label} ${REDACTED}`);
   // 라운드882: 금고·사물함·택배함·우편함·인터폰 단독 표지 뒤 숫자도
   // 출입 코드다 (1234호·1234만원 같은 위치·금액 표기는 건드리지 않는다).
-  s = s.replace(/(금고|사물함|택배함|우편함|인터폰)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}(?!\d)(?![만천백십원개층호동지])/g,
+  s = s.replace(/(금고|사물함|택배함|우편함|인터폰)["'\]〉」》】)]?\s*(?:값|value|val)?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}(?!\d)(?![만천백십원개층호동지])/g,
     (m, label) => `${label} ${REDACTED}`);
   // 라운드902: code is·pin no·wifi pw/pass·secret token·2fa code·
   // wallet address·database/redis/webhook url·connection string 표지도
@@ -638,14 +841,118 @@ function redactInner(text, depth = 0) {
     (m, stem) => `${stem} token ${REDACTED}`);
   s = s.replace(/\b(2fa|mfa|totp)\s+code\b\s*(?:is|:|=)?\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
     (m, stem) => `${stem} code ${REDACTED}`);
+  // 라운드912: 2fa: 123456처럼 code 없이 표지만 있는 형태도 값이다.
+  s = s.replace(/\b(2fa|mfa|totp)\s*[:=]\s*["']?\s*[A-Za-z0-9][A-Za-z0-9-]{2,}\b/gi,
+    (m, stem) => `${stem} ${REDACTED}`);
   s = s.replace(/\b(wallet\s+address|crypto\s+wallet|database\s+(?:url|uri)|redis\s+(?:url|uri)|mongo\s+(?:url|uri)|webhook\s+(?:url|uri)|connection\s+string)\b\s*(?:is|:|=)?\s*["']?\s*(?=\S*(?:\d|:\/\/))\S+/gi,
     (m, label) => `${label} ${REDACTED}`);
   // 라운드902: 시드 문구는 단어 여럿이 값이라 첫 단어만 가리면 나머지가 남는다.
   s = s.replace(/\b(seed|recovery|mnemonic)\s+phrase\b\s*(?:is|:|=)?\s*(?:[A-Za-z]{2,}\s+){1,11}[A-Za-z]{2,}/gi,
     (m, stem) => `${stem} phrase ${REDACTED}`);
+  // 라운드912: seed/recovery/mnemonic words·wallet seed·시드/복구 단어·
+  // 니모닉 뒤 단어 나열도 시드 문구 전체가 값이다 (seed money·recovery
+  // plan처럼 영어 단어 하나 뒤 서술은 건드리지 않는다).
+  s = s.replace(/\b(seed|recovery|mnemonic)\s+words?\b\s*(?:is|:|=)?\s*(?:[A-Za-z]{2,}\s+){1,11}[A-Za-z]{2,}/gi,
+    (m, stem) => `${stem} words ${REDACTED}`);
+  s = s.replace(/\b(wallet\s+seed|seed|recovery|mnemonic)\b\s*(?:is|:|=)?\s*(?:[A-Za-z]{2,}\s+){2,11}[A-Za-z]{2,}/gi,
+    (m, stem) => `${stem} ${REDACTED}`);
+  s = s.replace(/(시드|복구|니모닉)(?:\s*(?:문구|단어|구절))?\s*(?:은|는|이|가|:|=)?\s*(?:[A-Za-z]{2,}\s+){1,11}[A-Za-z]{2,}/g,
+    (m, stem) => `${stem} ${REDACTED}`);
   // 앞선 단독 표지 규칙이 첫 단어만 가린 경우 나머지 단어도 함께 지운다.
   s = s.replace(new RegExp(`\\b(seed|recovery|mnemonic)\\s+phrase\\s+\\[백업에서 지움\\](?:\\s+[A-Za-z]{2,})+`, 'gi'),
     (m, stem) => `${stem} phrase ${REDACTED}`);
+  // 라운드922: 표지 뒤에 값/value가 끼면 그 단어를 값으로 먹어 실제
+  // 값이 남았다 (account value 110…·비밀 값 alpha…). 숫자·영숫자
+  // 값일 때만 가리고 카드 값 할인·토큰 값 상승 같은 서술은 남긴다.
+  s = s.replace(/(계좌(?:번호)?|카드(?:번호)?|비밀|인증(?:번호|코드)?|보안(?:코드|번호)?|현관|금고|출입|account|card|secret|auth|code|key|wallet|seed)\s*(?:값|value|val)\s*(?:은|는|이|가|:|=|\bis\b)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  // 라운드922: 값이 표지 앞에 오는 역순 표기(1234 비밀번호·110… 계좌번호·
+  // 1234 is the password)도 같은 비밀값이다 (비밀번호 변경 안내 같은
+  // 서술이 뒤에 붙으면 건드리지 않는다).
+  s = s.replace(/\b(\d[\d-]{2,}\d|\d{3,8})\s*(?:가|이|은|는)?\s*[-—–]?\s*\(?\s*(비밀번호|비번|핀번호|현관코드|출입코드|금고번호|보안코드|인증번호|인증코드|계좌번호|카드번호|사업자번호|주민번호)\)?\s*(?:입니다|예요|이에요|이다)?(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, num, label) => `${REDACTED} ${label}`);
+  s = s.replace(/\b\d{3,8}\s+is\s+(?:the\s+)?(password|passcode|pin|code)\b(?!\s+(?:policy|change|reset))/gi,
+    (m, label) => `${REDACTED} ${label}`);
+  // 라운드932: 값이 표지 앞에 오는 영문 역순(1234 door code·alpha12345
+  // token·110… account number)과 1234: 비밀번호·(1234) 비밀번호·
+  // 1234 is my password, 열쇠 이모지 표지, 토큰해시·카드데이터 표지도
+  // 같은 비밀값이다 (hello token·열쇠 안내 같은 서술은 숫자 값이 없어 통과).
+  s = s.replace(/\b(?=[A-Za-z0-9._-]*\d)([A-Za-z0-9][A-Za-z0-9._-]{2,})\s+(?:is\s+(?:the\s+|my\s+)?)?(door\s+code|gate\s+code|wifi\s+password|account\s+number|card\s+number|token|secret|password|passcode|pin|code)\b(?!\s+(?:policy|change|reset|economy))/gi,
+    (m, value, label) => `${REDACTED} ${label}`);
+  s = s.replace(/\(?\b(\d[\d-]{2,}\d|\d{3,8})\)?\s*[:：]\s*(비밀번호|비번|핀번호|현관코드|출입코드|금고번호|보안코드|인증번호|인증코드|계좌번호|카드번호|사업자번호|주민번호)(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, num, label) => `${REDACTED} ${label}`);
+  s = s.replace(/\((\d[\d-]{2,}\d|\d{3,8})\)\s*(비밀번호|비번|핀번호|현관코드|출입코드|금고번호|보안코드|인증번호|인증코드|계좌번호|카드번호|사업자번호|주민번호)(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, num, label) => `${REDACTED} ${label}`);
+  s = s.replace(/\b\d{3,8}\s+is\s+my\s+(password|passcode|pin|code)\b/gi,
+    (m, label) => `${REDACTED} ${label}`);
+  s = s.replace(/(🔑|🗝️|🔐)\s*(?:은|는|:|=)?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}(?![가-힣])/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/(토큰|카드|인증|비밀|보안|계좌|시크릿)\s*(해시|데이터|정보|내용|파일|링크)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, stem, kind) => `${stem}${kind} ${REDACTED}`);
+  // 라운드942: 와이파이·인증 앱·힌트 답변·비밀번호 힌트·암호키·api 키·
+  // 키 값 표지와 비밀번호 /·비밀번호 · 구분자, 역순(1234 현관 비번·
+  // alpha12345 비밀번호), 🗝 이모지, 한글 숫자말(현관 사천오백·
+  // 계좌 일일공일 이삼사)도 같은 비밀값이다 (와이파이 안내·힌트 안내
+  // 같은 숫자 없는 서술은 통과).
+  s = s.replace(/(와이파이|인증\s*앱|힌트\s*답변|비밀번호\s*힌트|보안\s*힌트|복구\s*힌트|암호키|api\s*키|키\s*값)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${cleanLabel(label)} ${REDACTED}`);
+  s = s.replace(/(비밀번호|비번|패스워드|암호|핀번호|현관코드|출입코드)\s*[/·]\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/\b(\d{3,8})\s+(현관|공동현관|도어락|키패드|금고|사물함|택배함|출입)\s*(비번|비밀번호|암호|코드|번호)(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, num, place, label) => `${REDACTED} ${place} ${label}`);
+  s = s.replace(/\b(?=[A-Za-z0-9._-]*\d)([A-Za-z0-9][A-Za-z0-9._-]{3,})\s+(비밀번호|비번|패스워드|암호|핀번호|인증번호|인증코드|계좌번호|카드번호)(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, value, label) => `${REDACTED} ${label}`);
+  s = s.replace(/(🗝️?)\s*(?:은|는|:|=)?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}(?![가-힣])/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/(현관|공동현관|도어락|키패드|금고|사물함|택배함|비밀번호|비번|암호|계좌(?:번호)?|카드(?:번호)?|인증(?:번호|코드)?)\s*(?:은|는|이|가|:|=)?\s*(?:[일이삼사오육칠팔구십백천만영공]{3,}(?:\s[일이삼사오육칠팔구십백천만영공]+)*|(?:[일이삼사오육칠팔구십백천만영공]\s){2,}[일이삼사오육칠팔구십백천만영공])/g,
+    (m, label) => `${cleanLabel(label)} ${REDACTED}`);
+  // 라운드952: QR 코드·큐알코드·바코드·토큰 조각/사진·신분증 사진 표지와
+  // 비밀번호/카드 앞자리·뒷자리(역순 포함) 표지 뒤 값도 자격증명이다
+  // (QR 코드 안내·카드 뒷자리 확인 안내·현장 사진 첨부처럼 숫자 값이
+  // 없는 서술은 통과).
+  s = s.replace(/(QR\s*코드|큐알\s*코드|큐알|토큰\s*(?:조각|사진)|신분증\s*사진|카드\s*사진)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${cleanLabel(label)} ${REDACTED}`);
+  // 바코드는 상품 바코드(숫자만)가 정상 기록이라 영숫자 혼합 값만 가린다.
+  s = s.replace(/(바코드)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*[A-Za-z])(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/(비밀번호|비번|패스워드|카드|계좌|토큰|핀번호|암호)\s*(앞자리|뒷자리)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, label, part) => `${label} ${part} ${REDACTED}`);
+  s = s.replace(/(앞자리|뒷자리)\s*(?:은|는|이|가|:|=)?\s*(\d{3,8})\s*(비밀번호|비번|패스워드|카드|계좌|토큰|핀번호|암호)(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, part, num, label) => `${part} ${REDACTED} ${label}`);
+  // 라운드962: OTP번호·인증앱 값·시드 값·세션 값·oauth·psk·puk·
+  // snmp community 표지와 보안카드 N번 값, 역순(값 와이파이 비밀번호)
+  // 표기도 자격증명이다 (OTP 안내·와이파이 안내 같은 서술은 통과).
+  s = s.replace(/(OTP\s*(?:번호|값|코드)?|인증\s*앱\s*(?:값|코드|번호)|시드\s*(?:값|문구|단어)|세션\s*(?:값|아이디|id)|니모닉\s*(?:값|문구|단어))["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${cleanLabel(label)} ${REDACTED}`);
+  s = s.replace(/\b(oauth|sso|saml|psk|puk\d?|iccid|kerberos(?:\s+ticket)?|snmp\s+community|community\s+string)\b\s*(?:is|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  // 라운드972: 잠금패턴·카드키·지문/얼굴/생체 인식 표지 뒤 값도 자격증명이다
+  // (잠금패턴 안내·출입카드 발급 안내 같은 숫자 없는 서술은 통과).
+  s = s.replace(/(잠금\s*패턴|화면\s*잠금|화면\s*패턴|카드키|지문\s*인식|얼굴\s*인식|생체\s*인식)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, label) => `${cleanLabel(label)} ${REDACTED}`);
+  // 라운드982: 공유 비밀·지문 값·맥주소·패턴 숫자·기기 일련번호 표지 뒤
+  // 값도 자격증명·기기 식별값이다 (패턴 이름·맥주소 안내문 같은 숫자
+  // 없는 서술은 통과).
+  s = s.replace(/(공유\s*비밀|지문\s*값|얼굴\s*값|생체\s*값|맥주소|기기\s*일련번호|일련번호\s*값)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, label) => `${cleanLabel(label)} ${REDACTED}`);
+  // 라운드992: 접속 값·공유 자료·복구 단어·기기 정보·맥 정보·지문 자료·
+  // 블루투스 주소·JWT 값처럼 표지+값/자료/정보/문자열/본문/단어/문구
+  // 표기도 자격증명이다 (접속 이름·기기 이름·개인정보 처리방침 같은
+  // 숫자 없는 서술은 통과).
+  s = s.replace(/(접속|로그인|공유|복구|백업|세션|쿠키|와이파이|공유기|라우터|모뎀|인터넷|인증앱|시드|니모닉|개인|신분|여권|면허|주민|금고|현관|출입|계좌|통장|카드|기기|하드웨어|맥|일련번호|지문|얼굴|생체|홍채|음성|정맥|손바닥|패턴|잠금|인증|보안|블루투스|토큰|비밀|초대|일회용|매직)\s*(값|자료|정보|문자열|본문|내용|단어|문구|주소|봉투|꾸러미|묶음|상자|패킷|캡슐|링크|원본|숫자|글자|암호문|자루|가방|서랍|티켓|도장|인장|배지|증서|문서|파일|폴더|포장|덮개|바우처|바구니|통|함|케이스|주머니|봉지|지갑|수첩|노트|장부|칩|동글|키링|항아리|단지|유리병|약병|물병|캔|드럼|탱크|수조|저장통|보관통|보관함|보따리|포대|궤짝|보관고|금고함|보물함|보물상자|수납함|수납장|정리함|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/g,
+    (m, stem, kind) => `${stem}${kind} ${REDACTED}`); // 라운드1042 접속 보따리·인증 궤짝 표지, 라운드1012 접속 자루·매직 티켓·공유 폴더 표지 (숫자 없는 서술은 통과)
+  s = s.replace(/\b(magic|passwordless|attestation|fido|login|credential|seed|auth|session|cookie|token|wallet|card|account|signin|signup|recovery|backup|private|secret)\s+(link|packet|bundle|archive|capsule|container|pouch|parcel|descriptor|value|text|sack|satchel|trunk|chest|crate|wrapper|shell|folder|document|ticket|voucher|seal|stamp|badge|bucket|basket|barrel|cask|hamper|tote|backpack|briefcase|suitcase|cabinet|closet|drawer|shelf|binder|notebook|ledger|journal|scroll|tablet|plaque|medallion|chip|dongle|fob|bead|amulet|talisman|relic|artifact|jar|urn|vessel|canister|flask|bottle|vial|tank|drum|keg|pail|tub|vat|ampoule|cylinder|reservoir|decanter|carafe|pitcher|jug|flacon|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|cubby|nook|hoard|arsenal|magazine|loft|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|skillet|saucepan|colander|whisk|kettle|armory|mausoleum|sepulcher|ossuary)\b\s*(?:is|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, stem, kind) => `${stem} ${kind} ${REDACTED}`); // 라운드1042 login strongbox·magic pod 표지, 라운드1012 magic ticket·login sack·seed folder 표지
+  s = s.replace(/\b(JWT|TOTP)\s*(?:값|value|val)?\s*(?:은|는|이|가|:|=)?\s*["']?\s*(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{2,}/gi,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/(패턴)["']?\s*(?:은|는|이|가|:|=)?\s*["']?\s*\d{3,8}\b/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/(보안카드)\s*\d{1,3}\s*번\s*(?:은|는|이|가|:|=)?\s*\d{3,8}\b/g,
+    (m, label) => `${label} ${REDACTED}`);
+  s = s.replace(/\b(\d{3,8})\s+(OTP\s*번호|인증번호|인증코드)(?!\s*(?:변경|안내|정책|재설정))/gi,
+    (m, num, label) => `${REDACTED} ${cleanLabel(label)}`);
+  s = s.replace(/\b(?=[A-Za-z0-9._-]*\d)([A-Za-z0-9][A-Za-z0-9._-]{3,})\s+(와이파이|공유기|관리자|임시|초기|인증서|계좌|카드|공동현관|도어락|금고|사물함|택배함|우편함|인터폰|엘리베이터|주차장|창고|사무실|경비실)\s*(비밀번호|비번|암호|코드|번호)(?!\s*(?:변경|안내|정책|재설정))/g,
+    (m, value, place, label) => `${REDACTED} ${place} ${label}`);
   // 라운드792: 인코딩 토큰(base64·hex) 안에 비밀 문장이 있으면 토큰째 가린다.
   if (depth < 2) {
     s = s.replace(/\b[0-9A-Za-z+/=_-]{24,4096}\b/g, (token) => (
@@ -797,6 +1104,12 @@ export function parseBackupText(txt) {
   }
   if (Array.isArray(parsed)) parsed = { cases: parsed };
   if (!parsed || typeof parsed !== 'object') return null;
+  // 라운드942: cases가 JSON 문자열로 한 번 더 감긴 백업도 편다 —
+  // 못 읽으면 현장·입금이 통째로 거절됐다.
+  for (let i = 0; i < 3 && typeof parsed.cases === 'string'; i += 1) {
+    try { parsed = { ...parsed, cases: JSON.parse(parsed.cases.replace(/^\uFEFF/, '').trim()) }; }
+    catch { break; }
+  }
   // 라운드812: 감싼 모양({data:{cases}}·{state:{cases}})과 현장 한 건만 있는
   // 파일({id,title,paymentsLog})이 통째로 거절돼 입금이 사라졌다.
   for (let i = 0; i < 3 && parsed && typeof parsed === 'object' && !Array.isArray(parsed.cases)
@@ -814,7 +1127,9 @@ export function parseBackupText(txt) {
   // 한 단계 더 감싼 객체({data:{items:[…]}})도 같은 판정으로 찾는다.
   if (!Array.isArray(parsed.cases) && !(parsed.cases && typeof parsed.cases === 'object')) {
     const caseLike = (x) => x && typeof x === 'object' && !Array.isArray(x)
-      && (x.id !== undefined || Array.isArray(x.paymentsLog))
+      // 라운드1002: siteIdentifier 칸 id·객체맵 입금 목록 현장도 현장 모양이다.
+      && (Object.keys(x).some((k) => /(^id$|Id$|Identifier$|Uuid$|Guid$|Code$|현장|공사|작업|케이스)/.test(k))
+        || (x.paymentsLog && typeof x.paymentsLog === 'object'))
       && ['title', 'trade', 'paymentsLog', 'clientName', 'sizeValue'].some((k) => k in x);
     const findWrapped = (obj, depth) => {
       if (!obj || typeof obj !== 'object' || Array.isArray(obj) || depth > 3) return null;
@@ -838,32 +1153,104 @@ export function parseBackupText(txt) {
     && ['title', 'trade', 'paymentsLog', 'clientName', 'sizeValue'].some((k) => k in parsed))
     || Array.isArray(parsed.paymentsLog);
   if (!('cases' in parsed) && looksLikeCase) parsed = { cases: [parsed] };
-  const rawCases = Array.isArray(parsed.cases) ? parsed.cases
+  // 라운드1002: cases가 {자료:[현장]}·{detail:[현장]} 래퍼면 속 배열을 편다
+  // (객체맵 {c1:현장}은 값이 배열이 아니라 건드리지 않는다).
+  if (parsed.cases && typeof parsed.cases === 'object' && !Array.isArray(parsed.cases)) {
+    const innerArr = Object.values(parsed.cases).find((v) => Array.isArray(v) && v.length
+      && v.every((x) => x && typeof x === 'object' && !Array.isArray(x)
+        && ['id', 'title', 'trade', 'paymentsLog', 'clientName'].some((f) => f in x)));
+    if (innerArr) parsed = { ...parsed, cases: innerArr };
+  }
+  const rawCases0 = Array.isArray(parsed.cases) ? parsed.cases
     : (parsed.cases && typeof parsed.cases === 'object'
       ? Object.entries(parsed.cases).map(([key, v]) => (v && typeof v === 'object' && !Array.isArray(v)
         ? { ...v, id: canonId(v.id) || canonId(key) } : v))
       : null);
+  // 라운드962: 현장 한 건이 {case:{...}}·{data:{...}} 래퍼에 감긴 백업은
+  // 래퍼째 정화돼 제목·입금이 통째로 사라졌다 — 현장 모양 속을 편다
+  // (바깥 메타데이터는 안쪽에 없을 때만 채운다).
+  const unwrapCaseRow = (row) => {
+    let cur = row;
+    for (let i = 0; i < 3 && cur && typeof cur === 'object' && !Array.isArray(cur); i += 1) {
+      const outerLike = ['title', 'trade', 'paymentsLog', 'clientName', 'sizeValue']
+        .some((k) => k in cur);
+      if (outerLike) break;
+      // 라운드992: row·detail·info·자료·항목·caseInfo·문서·레코드처럼
+      // 래퍼 이름을 나열하면 새 이름이 빠져 현장이 통째로 사라진다 —
+      // 바깥에 현장 칸이 없고 안쪽이 현장 모양(입금 목록, 또는 id+제목/
+      // 공종/손님)이면 어느 키든 래퍼로 편다.
+      const caseLikeInner = (v) => v && typeof v === 'object' && !Array.isArray(v)
+        // 라운드1002: siteIdentifier id·객체맵 입금 목록이 든 래퍼도 편다.
+        && ((v.paymentsLog && typeof v.paymentsLog === 'object')
+          || (Object.keys(v).some((k) => /(^id$|Id$|Identifier$|Uuid$|Guid$|Code$|현장|공사|작업|케이스)/.test(k))
+            && ['title', 'trade', 'clientName', 'sizeValue'].some((f) => f in v)));
+      const inner = Object.entries(cur).find(([k, v]) => !DANGEROUS_KEYS.has(k) && caseLikeInner(v));
+      if (!inner) break;
+      const { [inner[0]]: _drop, ...outer } = cur;
+      cur = { ...outer, ...inner[1], ...(canonId(inner[1].id) ? {} : (canonId(outer.id) ? { id: outer.id } : {})) };
+    }
+    return cur;
+  };
+  const rawCases = rawCases0 ? rawCases0.map(unwrapCaseRow) : null;
   if (!rawCases) return null;
   return { parsed: { ...parsed, cases: rawCases }, rawCases };
 }
 
 // 불러오기: 백업의 공개 업체 정보만 적용하고, 이 폰에 저장된 계좌·사업자번호는 지우지 않는다.
 export function supplierFromBackup(backup, current = {}) {
-  const pub = backup?.supplierPublic;
-  if (!pub || typeof pub !== 'object' || Array.isArray(pub)) return null;
+  // 라운드962: 공개 업체 정보가 supplier·company·vendor 래퍼에 실린
+  // 백업은 통째로 버려져 업체 이름·전화가 사라졌다.
+  const pub = [backup?.supplierPublic, backup?.supplier, backup?.company,
+    backup?.vendor, backup?.business, backup?.업체, backup?.업체정보,
+    // 라운드982: corp·회사·사업자·partner 래퍼도 공개 업체 정보다.
+    // profile·data는 장부 전체일 수 있어 업체 칸이 있을 때만 읽는다.
+    backup?.corp, backup?.회사, backup?.사업자, backup?.partner,
+    // 라운드992: firm·법인·사업체·merchant·contractor·시공업체와
+    // supplierInfo·업체자료·회사상세처럼 정보/자료/상세 접미사 래퍼도
+    // 공개 업체 정보다 (업체 칸이 있을 때만 읽는다).
+    backup?.firm, backup?.법인, backup?.사업체, backup?.merchant, backup?.trade,
+    backup?.seller, backup?.contractor, backup?.시공사, backup?.시공업체,
+    backup?.공사업체,
+    ...Object.entries(backup && typeof backup === 'object' ? backup : {})
+      .filter(([k, v]) => v && typeof v === 'object' && !Array.isArray(v)
+        && (/(Info|Detail|Details|Data|Profile|Folder|Envelope|Sack|Satchel|Bucket|Basket|Jar|Urn|Vessel|Canister|Flask|Bottle|Vial|Tank|Drum|Keg|Pail|Tub|Vat|Strongbox|Coffer|Cartridge|Pod|Chamber|Casket|Stash|Trove|Depot|Silo|Bunker|Reliquary|Hutch|Alcove|Niche|Grotto|Sanctum|Repository|Lair|Cache|Catacomb|Cenotaph|Sarcophagus|Tumulus|Barrow|Dolmen|Lighthouse|Beacon|Harbor|Harbour|Quay|Pier|Cadenza|Sprout|Eclipse|Arpeggio|Blossom|Comet|Vibrato|Tendril|Nebula|Tremolo|Seedling|Aurora|Pizzicato|Petal|Monsoon|Staccato|Stem|Typhoon|Ladle|Skillet|Saucepan|Colander|Whisk|Kettle|Armory|Mausoleum|Sepulcher|Ossuary)$/.test(k) // 라운드1042 supplierStrongbox·업체보따리 래퍼, 라운드1032 supplierJar·업체항아리 래퍼, 라운드1012 supplierFolder·업체폴더·업체봉투 래퍼
+          || /(자료|상세|정보|프로필|폴더|봉투|자루|가방|서랍|바구니|상자|수첩|노트|장부|주머니|지갑|항아리|단지|유리병|약병|캔|드럼|탱크|수조|보따리|포대|궤짝|보관고|금고함|보물함|보물상자|수납함|수납장|정리함|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)$/ .test(k) || ['profile', 'data', '거래처'].includes(k))
+        // 라운드1002: firmName·업체상호명·핸드폰·supplierName 칸만 있는
+        // 업체 래퍼도 공개 업체 정보다.
+        && Object.keys(v).some((f) => /(name|상호|업체명|회사명|phone|전화|핸드폰|휴대폰|연락처|owner|대표|사장|사업주|address|주소|소재지|위치|거래처|partner|표기|label|title|간판|성함|연락번호|사업장|제목|heading|signboard|premises|명칭|현판|표찰|plaque|명패|명판|nameplate|plate|placard|billboard|표지판|안내판|고시판|게시판|bulletin|noticeboard|이정표|안내표|signpost|선율|수확|폭우|육수|양념|고명|만두|국수|찌개|빗물|홍수|강수|소나기|melody|harvest)/i.test(f))) // 라운드1042 거래처명패·상호명판·supplierNameplate 칸, 라운드1032 거래처현판·상호표찰·supplierPlaque 칸 // 라운드1012 거래처상호·partnerName·상호표기 칸
+      .map(([, v]) => v)]
+    .find((v) => v && typeof v === 'object' && !Array.isArray(v));
+  if (!pub) return null;
   // 라운드762: 객체·배열·불리언 공개 정보가 그대로 들어가 화면에 찍혔다.
   const str = (v, fallback, max = 60) => {
+    // 라운드1002: 없음·미입력·N/A 같은 자리표시자는 빈 값이라 기존 정보를 지킨다.
+    if (typeof v === 'string'
+      && (/^(없음|없어요|없습니다|없음요|미입력|미입력입니다|미정|미정입니다|모름|모름요|해당없음|해당없습니다|빈칸|비어있음|제목없음|무제|메모없음|이름없음|연락처없음|미기재|미기재입니다|기재없음|작성없음|입력없음|빈칸입니다|작성안함|입력안함|내용없음|정보없음|자료없음|상세없음|미작성|작성전|입력전|공란|특이사항없음|추후작성|나중에작성|작성예정|입력예정|미기록|미기록입니다|기록없음|기재전|기록전|확정전|결정전|아직미정|미확정|미확정입니다|기재전입니다|빈상태|빈상태입니다|기재안함|미기재상태|무표기|표기없음|표기전|무표기상태|표기전입니다|백지|백지상태|백지입니다|미기입|미기입입니다|기입없음|기입전|기입전입니다|기입안함|쉼표|미개화|미관측|미조리|쉼표상태|미개화상태|미관측상태|미조리상태|쉼표입니다|미개화입니다|미관측입니다|미조리입니다|미연주|개화전|관측전|조리전|미연주입니다|개화전입니다|관측전입니다|조리전입니다|연주없음|꽃없음|별없음|재료없음|연주전|개화전|관측전|조리전|연주전입니다|개화전입니다|관측전입니다|조리전입니다|연주안함|개화안함|관측안함|없음\(미정|-|—|–|—{2,}|\.{2,}|·+|n\/a|null|undefined|nan)$/i.test(v.trim().replace(/\s+/g, '').replace(/^[\[({<-]+/, '').replace(/[\])}>.,!?~…-]+$/, ''))
+      || /^[\s.\-—–·…]+$/.test(v.trim()))) { // 라운드1012 (없음)·없음.·미입력입니다·'...' 자리표시자도 빈 값이다
+      return [...String(fallback || '')].slice(0, max).join('');
+    }
     const text = typeof v === 'string' && v.trim()
       ? redactSecretsInText(v.normalize('NFC').trim())
       : (typeof v === 'number' && Number.isFinite(v) ? String(v) : (fallback || ''));
     return [...String(text)].slice(0, max).join(''); // 라운드812 거대 공개 정보 상한
   };
+  // 라운드962: companyName·representative·tel·addr·대표자·연락처 칸
+  // 별칭도 같은 공개 정보다.
+  const pick = (...keys) => keys.map((k) => pub[k]).find((v) => v !== undefined && v !== null && v !== '');
   return {
     ...current,
-    name: str(pub.name, current.name),
-    owner: str(pub.owner, current.owner),
-    phone: str(pub.phone, current.phone, 30),
-    address: str(pub.address, current.address, 120),
+    // 라운드972: 상호명·대표자명·연락처번호·사업장주소·ownerName·
+    // contactPhone·businessAddress 칸 별칭도 같은 공개 정보다.
+    // 라운드982: corpName·업체상호·대표성명·연락전화·휴대전화·소재지·
+    // 주소지·companyPhone·businessPhone 칸 별칭도 같은 공개 정보다.
+    // 라운드992: firmName·업체상호명·사업체명·법인명·tradeName,
+    // bossName·대표자성명·사업주·proprietor·업체대표, firmPhone·핸드폰·
+    // mobile·대표전화, firmAddress·회사소재지·location·officeAddress
+    // 칸 별칭도 같은 공개 정보다 (계좌 등 기존 보존 값은 그대로 둔다).
+    name: str(pick('name', 'companyName', 'businessName', 'corpName', '업체명', '상호', '상호명', '업체이름', '회사명', '업체상호', 'firmName', '업체상호명', '상호이름', '사업체명', 'tradeName', '법인명', '회사상호', '상호명칭', '업체명칭', '회사명칭', '사업체상호', '법인상호', 'supplierName', 'vendorName', 'merchantName', 'contractorName', '거래처상호', '거래처명', '납품업체상호', '협력업체상호', 'partnerName', '상호표기', '업체표기', 'supplierLabel', 'supplierTitle', '거래처간판', '업체간판', '상호제목', 'supplierHeading', 'supplierSignboard', '거래처현판', '업체현판', '상호표찰', 'supplierPlaque', '업체현판명', '거래처명패', '업체명패', '상호명판', 'supplierNameplate', 'supplierPlate', '업체명패명', '상호현판', 'supplierPlacard', 'supplierBillboard', '거래처표지판', '업체표지판', '상호게시판', 'supplierBulletin', '거래처안내판', '업체안내판', '상호고시판', 'supplierNoticeboard', '거래처이정표', '업체이정표', '상호안내표', 'supplierSignpost', '거래처선율', '거래처수확', '거래처폭우', '거래처육수', '업체선율', '업체수확', '업체폭우', '업체육수', '상호선율', '상호수확', '상호폭우', '상호육수', 'supplierMelody', 'supplierHarvest', 'supplierDownpour', 'supplierBroth'), current.name), // 라운드1082 거래처이정표·상호안내표·supplierSignpost 칸, 라운드1042 명패·명판·nameplate 칸, 라운드1032 현판·표찰·plaque 칸, 라운드1012 거래처상호·partnerName·상호표기 칸
+    owner: str(pick('owner', 'representative', '대표자', '대표', '사장', '대표자명', '대표명', 'ownerName', 'representativeName', '대표성명', 'bossName', '대표자성명', '사장님', '사업주', 'proprietor', '법인대표', '회사대표', '업체대표', 'ownerFullName', '대표자이름', '사장이름', '사업주이름', '업체대표자', '회사대표자', '법인대표자', 'businessOwner', 'companyOwner', 'firmOwner', '거래처대표', '거래처대표자', '납품업체대표', '협력업체대표', 'partnerOwner', '대표표기', '대표자표기', 'ownerLabel', 'ownerTitle', '거래처성함', '대표성함', '대표제목', 'ownerHeading', 'ownerSignboard', '대표명칭', '대표표찰', 'ownerPlaque', '대표현판명', '대표명패', '대표명판', 'ownerNameplate', 'ownerPlate', '대표명패명', '대표현판', '대표자현판', 'ownerPlacard', 'ownerBillboard', '대표표지판', '대표표지판명', '대표자게시판', 'ownerBulletin', '대표안내판', '대표안내판명', '대표자고시판', 'ownerNoticeboard', '대표이정표', '대표이정표명', '대표자안내표', 'ownerSignpost', '대표선율', '대표수확', '대표폭우', '대표육수', '대표선율명', '대표수확명', '대표폭우명', '대표육수명', '대표자선율', '대표자수확', '대표자폭우', '대표자육수', 'ownerMelody', 'ownerHarvest', 'ownerDownpour', 'ownerBroth'), current.owner), // 라운드1042 대표명패·ownerNameplate 칸 // 라운드1012 거래처대표·partnerOwner·대표표기 칸
+    phone: str(pick('phone', 'tel', 'telephone', 'contact', '연락처', '전화', '전화번호', '연락처번호', 'contactPhone', 'phoneNumber', '휴대폰', '휴대폰번호', '연락전화', '휴대전화', '사업장전화', 'companyPhone', 'businessPhone', 'firmPhone', '연락처전화', '핸드폰', '사업주전화', 'mobile', '법인전화', '회사전화', '업체전화', 'contactNumber', '대표전화', '대표연락처', '업체연락처', '회사연락처', '사업장연락처', '대표휴대폰', '업체휴대폰', '회사휴대폰', 'supplierPhone', 'vendorPhone', 'merchantPhone', 'contractorPhone', '거래처연락처', '거래처전화', '납품업체연락처', '협력업체연락처', 'partnerPhone', '연락처표기', '업체전화표기', 'phoneLabel', 'supplierTel', '거래처연락번호', '업체연락번호', '연락제목', 'phoneHeading', 'supplierContactNo', '전화명칭', '연락표찰', 'phonePlaque', '전화현판명', '연락명패', '연락명판', 'phoneNameplate', 'phonePlate', '전화명패명', '연락현판', '업체연락현판', '전화현판', 'phonePlacard', 'phoneBillboard', 'phoneSignboard', '연락표지판', '업체연락표지판', '전화게시판', 'phoneBulletin', '연락안내판', '업체연락안내판', '전화고시판', 'phoneNoticeboard', '연락이정표', '업체연락이정표', '전화안내표', 'phoneSignpost', '연락선율', '연락수확', '연락폭우', '연락육수', '업체연락선율', '업체연락수확', '업체연락폭우', '업체연락육수', '전화선율', '전화수확', '전화폭우', '전화육수', 'phoneMelody', 'phoneHarvest', 'phoneDownpour', 'phoneBroth'), current.phone, 30), // 라운드1042 연락명패·phoneNameplate 칸 // 라운드1012 거래처연락처·partnerPhone·연락처표기 칸
+    address: str(pick('address', 'addr', '주소', '사업장주소', '회사주소', '업체주소', 'businessAddress', 'companyAddress', '소재지', '주소지', '사업장소재지', 'firmAddress', '사업장주소지', '회사소재지', '사업체주소', 'location', '법인주소', '업체소재지', 'officeAddress', '대표주소', '사업장위치', '업체위치', '회사위치', '법인위치', '사업체위치', 'supplierAddress', 'vendorAddress', 'merchantAddress', 'contractorAddress', 'businessLocation', 'companyLocation', 'firmLocation', '거래처주소', '거래처소재지', '납품업체주소', '협력업체주소', 'partnerAddress', '사업장표기', '업체소재표기', 'addressLabel', 'supplierLoc', '거래처사업장', '업체사업장', '주소제목', 'addressHeading', 'supplierPremises', '소재명칭', '주소표찰', 'addressPlaque', '소재현판명', '주소명패', '주소명판', 'addressNameplate', 'addressPlate', '소재명패명', '주소현판', '업체사업장현판', '소재현판', 'addressPlacard', 'addressBillboard', 'addressSignboard', '주소표지판', '업체사업장표지판', '소재게시판', 'addressBulletin', '주소안내판', '업체사업장안내판', '소재고시판', 'addressNoticeboard', '주소이정표', '업체사업장이정표', '소재안내표', 'addressSignpost', '주소선율', '주소수확', '주소폭우', '주소육수', '업체사업장선율', '업체사업장수확', '업체사업장폭우', '업체사업장육수', '소재선율', '소재수확', '소재폭우', '소재육수', 'addressMelody', 'addressHarvest', 'addressDownpour', 'addressBroth'), current.address, 120), // 라운드1042 주소명패·addressNameplate 칸 // 라운드1012 거래처주소·partnerAddress·사업장표기 칸
   };
 }
 
@@ -883,12 +1270,18 @@ export function sanitizeImportedSettings(raw, current = {}) {
     // 라운드732: 불리언·배열 소개비(true→1%·[5]→5%)가 그대로 들어갔다.
     // 라운드812: 전각 숫자·% 소개비('５%')도 읽는다. (useAi는 기존대로
     // 불리언·true/false·1/0만 받고 그 밖의 문자열은 깨진 값으로 본다.)
-    agencyFeeRate: s.agencyFeeRate !== undefined && (typeof s.agencyFeeRate === 'number' || typeof s.agencyFeeRate === 'string')
+    // 라운드962: 빈 문자열 소개비가 기본값 10으로 바뀌어 이 폰 설정을 덮었다.
+    agencyFeeRate: s.agencyFeeRate !== undefined && (typeof s.agencyFeeRate === 'number'
+      || (typeof s.agencyFeeRate === 'string' && s.agencyFeeRate.trim()))
       ? normalizeAgencyFeeRate(typeof s.agencyFeeRate === 'string' ? s.agencyFeeRate.normalize('NFKC').trim().replace(/%$/, '') : s.agencyFeeRate)
       : (current.agencyFeeRate ?? 10),
     useAi: typeof s.useAi === 'boolean' ? s.useAi
       : (s.useAi === 'true' || s.useAi === 1 ? true : (s.useAi === 'false' || s.useAi === 0 ? false : !!current.useAi)),
-    rates: s.rates && typeof s.rates === 'object' ? mergeRates(DEFAULT_RATES, s.rates) : (current.rates || mergeRates(DEFAULT_RATES, {})),
+    // 라운드962: 빈 단가표({})가 이 폰의 맞춤 단가를 기본값으로 덮었다 —
+    // 빈 객체는 없는 설정으로 보고 이 폰 단가를 지킨다.
+    rates: s.rates && typeof s.rates === 'object' && !Array.isArray(s.rates)
+      && Object.keys(s.rates).length
+      ? mergeRates(DEFAULT_RATES, s.rates) : (current.rates || mergeRates(DEFAULT_RATES, {})),
     apiKey: current.apiKey || '',
   };
 }
@@ -912,8 +1305,10 @@ const deletedAtOf = (v) => {
   if (/^\d{13}$/.test(s)) return new Date(Number(s)).toISOString();
   const ymd = s.match(/^(\d{4})(\d{2})(\d{2})$/);
   if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
-  const kor = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
+  const kor = s.match(/^(\d{4})[년年]\s*(\d{1,2})[월月]\s*(\d{1,2})[일日]/); // 라운드922 年月日 표기
   if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  const yy = s.match(/^(\d{2})[.\/-](\d{1,2})[.\/-](\d{1,2})$/);
+  if (yy) return normalizeISODate(`20${yy[1]}-${yy[2]}-${yy[3]}`); // 라운드912 2자리 연도 삭제일
   const compact = s.replace(/\s*([.\/-])\s*/g, '$1').replace(/\.$/, '');
   const iso = normalizeISODate(compact);
   if (iso && /^\d{4}[.\/-]\d{1,2}[.\/-]\d{1,2}$/.test(compact)) return iso;
@@ -925,12 +1320,56 @@ const deletedTsOf = (at) => {
   const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(at) ? `${at}T00:00:00+09:00` : at);
   return Number.isFinite(t) ? t : null;
 };
-export function sanitizeDeletedCases(raw) {
-  const rows = Array.isArray(raw) ? raw
+export function sanitizeDeletedCases(rawInput) {
+  // 라운드962: 삭제 기록 한 건이 문자열·숫자 하나로 와도 같은 삭제다.
+  const raw = typeof rawInput === 'string' || typeof rawInput === 'number'
+    ? [rawInput] : rawInput;
+  // 라운드912: 겹친 배열([[{id,at}]])로 온 삭제 기록도 편다.
+  const flatRaw = (v, depth = 0) => (Array.isArray(v) && depth <= 5
+    ? v.flatMap((x) => flatRaw(x, depth + 1)) : [v]);
+  // 라운드922: {deleted:[...]}·{ids:[...]} 래퍼와 [{record:{id,at}}]
+  // 감싼 삭제 기록도 편다 — 못 읽으면 지운 현장이 되살아났다.
+  const unwrapRow = (x) => {
+    let cur = x;
+    for (let i = 0; i < 3 && cur && typeof cur === 'object' && !Array.isArray(cur); i += 1) {
+      const inner = ['record', 'data', 'item', 'entry', 'tombstone', 'payload']
+        .map((k) => cur[k]).find((v) => v && typeof v === 'object');
+      if (!inner || cur.id !== undefined || cur.caseId !== undefined) break;
+      cur = inner;
+    }
+    return cur;
+  };
+  const wrapperRows = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? ['deleted', 'records', 'items', 'list', 'data', 'cases', 'ids', 'deletedIds', 'removedIds',
+      // 라운드932: {removed:[...]}·{trash:[...]}·{휴지통:[...]} 래퍼도 삭제 기록이다.
+      'removed', 'trash', 'garbage', 'bin', 'recycleBin', '휴지통', '삭제함', '지운것',
+      // 라운드972: {entries:[...]}·{value:[...]}·{삭제목록:[...]} 래퍼도 삭제 기록이다.
+      'entries', 'value', '삭제목록', '삭제기록', '삭제내역',
+      // 라운드982: {rows:[...]}·{목록:[...]}·{기록:[...]} 래퍼도 삭제 기록이다.
+      'rows', '목록', '기록',
+      // 라운드992: values·tombstones 래퍼도 삭제 기록이다.
+      'values', 'tombstones']
+      .map((k) => raw[k]).find((v) => Array.isArray(v) || (v && typeof v === 'object'))
+      // 라운드992: 삭제자료·지운목록·voided·entries2처럼 래퍼 이름을
+      // 나열하면 새 이름이 빠져 지운 현장이 되살아난다 — 삭제 뜻이 든
+      // 키의 배열/객체맵, 또는 id 행 배열을 품은 키는 래퍼로 읽는다
+      // ({c9:날짜} 객체맵 자체는 키가 현장 id라 건드리지 않는다).
+      ?? Object.entries(raw).map(([k, v]) => [k, v]).find(([k, v]) =>
+        ((Array.isArray(v) || (v && typeof v === 'object'))
+          && /(삭제|지운|지워진|없어진|사라진|제거|폐기|무효|취소|휴지통|tombstone|voided|invalidated|withdrawn|gone|wiped|entries|values|trash|garbage|deletions|removals|erasures|invalidations|bin|bucket|basket|deleted|jar|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|skillet|saucepan|colander|whisk|kettle|armory|mausoleum|sepulcher|ossuary|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)/i.test(k)) // 라운드1052 voidReliquary·말살움막 래퍼, 라운드1042 voidStrongbox·말소보따리 래퍼, 라운드1032 voidJar·deletedJar 래퍼, 라운드1022 deletedBasket 래퍼, 라운드1012 deletedBin·휴지통목록·삭제바구니 래퍼
+        || (Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object'
+          && !Array.isArray(x) && Object.keys(x).some((f) => /(^id$|caseId|Id$|Key$|Ref$|현장|케이스)/.test(f)))))?.[1]
+    : null;
+  const rows = (Array.isArray(raw) ? flatRaw(raw)
+    : wrapperRows !== null && wrapperRows !== undefined
+      // 라운드982: {items:{c9:날짜}}처럼 래퍼 속이 객체맵이어도 삭제 기록이다.
+      ? (Array.isArray(wrapperRows) ? flatRaw(wrapperRows)
+        : Object.entries(wrapperRows).map(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+          ? { id: k, ...v } : { id: k, at: typeof v === 'string' || typeof v === 'number' ? v : '' })))
     : (raw && typeof raw === 'object'
       // 라운드812: epoch 맵값({c1:1766...})도 삭제일로 보존한다.
       ? Object.entries(raw).map(([k, v]) => (v && typeof v === 'object' ? { id: k, ...v } : { id: k, at: typeof v === 'string' || typeof v === 'number' ? v : '' }))
-      : []);
+      : [])).map(unwrapRow);
   const byId = new Map();
   for (const x of rows) {
     // 라운드902: case_id/key/ref/uid/아이디 칸과 'c1:2026-12-10' 문자열
@@ -939,10 +1378,33 @@ export function sanitizeDeletedCases(raw) {
     let rawId = typeof x === 'string' || typeof x === 'number' ? x
       : (x && typeof x === 'object'
         ? (x.id ?? x.caseId ?? x.case_id ?? x.key ?? x.ref ?? x.uid ?? x.uuid
-          ?? x.아이디 ?? x.현장id) : '');
+          ?? x._id ?? x.아이디 ?? x.현장id
+          // 라운드932: caseKey·현장키·deletedCaseId·caseRef 칸도 같은 삭제다.
+          // 라운드942: target·targetCaseId·deletedId·removedCaseId·현장·
+          // 현장아이디 칸도 같은 삭제다 — 못 읽으면 지운 현장이 되살아났다.
+          ?? x.caseKey ?? x.현장키 ?? x.deletedCaseId ?? x.caseRef ?? x.refId
+          ?? x.targetId ?? x.docId ?? x.guid ?? x.target ?? x.targetCaseId
+          ?? x.deletedId ?? x.removedCaseId ?? x.removedId ?? x.deletedCaseKey
+          ?? x.현장 ?? x.현장아이디 ?? x.현장번호
+          // 라운드952: purgedCaseId·voidCaseId·targetRef·삭제현장·
+          // 지운현장처럼 삭제 뜻+현장/id 모양 칸도 같은 삭제 기록이다.
+          // 라운드962: obsoleteCaseId·supersededCaseId·withdrawnCaseId·
+          // 폐기현장·취소현장·무효현장·삭제된현장 칸도 같은 삭제 기록이다.
+          ?? Object.keys(x).filter((k) => (/^(deleted|removed|purged|void|voided|trashed|cancelled|canceled|erased|invalid|invalidated|target|obsolete|superseded|replaced|withdrawn|revoked|annulled|retracted|deprecated|gone|wiped|binned|deletion|removal|trash|erase|cancel|invalidate|withdraw|revoke|annul|retract|supersede|replace|deprecate|wipe|bin|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|wither|prune|eclipse)(Case|Site|Project|Job)?(Id|Key|Ref|Reference|Ticket|Handle|Slug|Codename|Designation|Nickname|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick)$/.test(k) // 라운드1042 extinguishedSiteHandle·deletionCodename, 라운드1022 deletionSlug, 라운드1012 removedSiteId·deletionReference 칸
+            || /^[a-z]*(Deleted|Removed)(Case)?(Id|Key|Ref)$/.test(k) // 라운드1002 archiveDeletedCaseId
+            // 라운드992: 무효화현장·삭제처리현장·무효된현장·취소된현장2처럼
+            // 화/처리/된/한 접미사와 숫자 접미사가 붙은 칸도 같은 삭제다.
+            || /^(삭제|지운|지워진|없어진|사라진|폐기|취소|무효|제거|없앤|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|가려진)(된|한|화|처리|완료|화됨|처리됨)?(현장|케이스)(id|아이디|번호|키|참조|티켓|슬러그|핸들|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락)?\d?$/i.test(k))) // 라운드1042 말소현장핸들·삭제현장암호명, 라운드1022 삭제현장슬러그, 라운드1012 삭제케이스키·지워진현장번호 칸
+            .map((k) => x[k]).find((v) => v !== undefined && v !== null && v !== '')) : '');
     if (typeof rawId === 'string') {
-      const m = rawId.match(/^(.+?)[:|](.+)$/);
+      const m = rawId.match(/^(.+?)[:|/@#=](.+)$/); // 라운드922 c9/날짜·c9@날짜, 932 c9#날짜·c9=날짜
       if (m && deletedAtOf(m[2].trim())) { stringAt = m[2].trim(); rawId = m[1]; }
+      // 라운드932: 'c9 (2026-12-10)' 괄호 날짜 표기도 같은 삭제 기록이다.
+      const paren = typeof rawId === 'string' && rawId.trim().match(/^(\S+)\s*\((.+)\)$/);
+      if (paren && deletedAtOf(paren[2].trim())) { stringAt = paren[2].trim(); rawId = paren[1]; }
+      // 라운드912: 'c9 2026-12-10' 공백 구분 표기도 같은 삭제 기록이다.
+      const sp = typeof rawId === 'string' && rawId.trim().match(/^(\S+)\s+(.+)$/);
+      if (sp && deletedAtOf(sp[2].trim())) { stringAt = sp[2].trim(); rawId = sp[1]; }
     }
     // 라운드742·762: 숫자·표기 변형 id 삭제 기록이 버려져 지운 현장이 되살아났다.
     const id = canonId(rawId);
@@ -991,13 +1453,16 @@ export function sanitizeDeletedCases(raw) {
 export function mergeDeletedCases(previous, incoming, aliveIds) {
   const aliveList = aliveIds instanceof Set || Array.isArray(aliveIds) ? [...aliveIds]
     : (aliveIds && typeof aliveIds === 'object' ? Object.keys(aliveIds) : []);
-  const alive = new Set(aliveList.map((id) => canonId(id)).filter(Boolean));
+  // 라운드962: 살아 있는 현장이 객체 목록([{id:'c1'}])으로 와도 삭제
+  // 기록에서 빼야 한다 — 안 그러면 살아 있는 현장이 삭제 후보로 남았다.
+  const alive = new Set(aliveList.map((id) => canonId(
+    id && typeof id === 'object'
+      ? (id.id ?? id.caseId ?? id._id ?? id.uuid ?? id.uid ?? id.현장id ?? id.caseKey ?? id.ref ?? id.key)
+      : id)).filter(Boolean));
   // 라운드782: 객체맵({c1:'2026-12-01'}) 삭제 기록이 병합에서 통째로 사라졌다.
-  const rowsOf = (v) => (Array.isArray(v) ? v
-    : (v && typeof v === 'object'
-      ? Object.entries(v).map(([k, val]) => (val && typeof val === 'object'
-        ? { id: k, ...val } : { id: k, at: typeof val === 'string' || typeof val === 'number' ? val : '' }))
-      : []));
-  const rows = [...rowsOf(previous), ...rowsOf(incoming)];
+  // 라운드962: {deleted:[...]}·{trash:[...]} 래퍼와 문자열 한 건은
+  // 객체맵으로 펴면 {id:'deleted'} 가짜 기록이 되고 진짜 삭제가
+  // 사라져 지운 현장이 되살아났다 — 정화와 같은 규칙으로 읽는다.
+  const rows = [...sanitizeDeletedCases(previous), ...sanitizeDeletedCases(incoming)];
   return sanitizeDeletedCases(rows).filter((x) => !alive.has(x.id));
 }

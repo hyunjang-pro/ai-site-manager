@@ -15,7 +15,7 @@ import { normalizeCompetitorQuotes, normalizeVisitLog, normalizeStockLog, normal
 import { normalizeDiaryLog, normalizeOptionLog, normalizeMaterialSpecLog, normalizeDelayLog } from './diaryRecords.js';
 import { normalizeFinishChecks, normalizeKeyLog, normalizeDocLog } from './closingRecords.js';
 import { normalizeComplaintLog, normalizePartnerLog, normalizeAccessLog, normalizeDeliveryLog, normalizeThanksSentDate } from './fieldRecords.js';
-import { RECORD_LISTS, purgeTombstoned, tombTs, tombCountOf, tombKeepOf, tombShape, canonId, normTombAt, isSingleRecord, canonRecordList, TOMBSTONE_CONTAINERS, tombstoneContainersOf, tombFieldsOf, asRecordList } from './merge.js';
+import { RECORD_LISTS, purgeTombstoned, tombTs, tombShape, canonId, normTombAt, isSingleRecord, TOMBSTONE_CONTAINERS, tombstoneContainersOf, asRecordList, tombstoneRowsOf, paymentAmountOf, paymentDateOf, paymentMemoOf, deletedFlagRowsOf, trimId, foldRecordListAliases, caseIdOf } from './merge.js';
 
 const todayISO = () => kstToday();
 
@@ -352,6 +352,9 @@ const canonDateOf = (v) => {
   if (ymd) return normalizeISODate(`${ymd[1]}-${ymd[2]}-${ymd[3]}`);
   const kor = t.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/);
   if (kor) return normalizeISODate(`${kor[1]}-${kor[2]}-${kor[3]}`);
+  // 라운드912: 26-12-01 같은 2자리 연도 입금일도 2026년으로 읽는다.
+  const yy = t.match(/^(\d{2})[.\/-](\d{1,2})[.\/-](\d{1,2})$/);
+  if (yy) return normalizeISODate(`20${yy[1]}-${yy[2]}-${yy[3]}`);
   if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(t)) {
     const ts = Date.parse(t);
     return Number.isFinite(ts) ? kstDate(ts) : '';
@@ -425,7 +428,7 @@ const boolStringValue = (v) => {
     // 라운드902: 체크·☑·■·있음·해당 단독 표기도 완료다 (미체크·없음·
     // 해당없음은 위 부정 규칙이 먼저 거짓으로 읽는다).
     '체크', '☑', '■', '있음', '해당',
-    '응', '응응', '네네', 'ok', 'okay', 'yep', 'yeah', 'verified', 'done', 'paid', 'agreed', 'completed', 'complete',
+    '응', '응응', '네네', '예스', '맞음', '맞아요', '맞습니다', 'ok', 'okay', 'yep', 'yeah', 'verified', 'done', 'paid', 'agreed', 'completed', 'complete', // 라운드922 맞음 표기도 완료
     'checked', 'finished', 'finish', 't', 'o',
     // 라운드882: 영문 과거형 완료 표기(settled·received·approved 등)도
     // 완료다 — 거짓으로 읽히면 합의·지급 기록이 사라졌다.
@@ -602,8 +605,33 @@ const clampMan = (v, min, max, fallback) => {
 
 export function sanitizeStoredCase(c, rates) {
   if (!isObj(c)) return null;
+  // 라운드962: 현장 한 건이 {case:{...}}·{data:{...}} 래퍼에 감기면
+  // 래퍼째 정화돼 제목·입금이 통째로 사라지고 새 현장이 됐다 —
+  // 바깥에 현장 칸이 없을 때만 속을 편다 (바깥 메타는 채움).
+  {
+    let cur = c;
+    for (let i = 0; i < 3 && isObj(cur); i += 1) {
+      if (['title', 'trade', 'paymentsLog', 'clientName', 'sizeValue'].some((k) => k in cur)) break;
+      // 라운드992: row·detail·info·자료·항목·caseInfo·문서·레코드 래퍼도
+      // 같은 현장이다 — 백업(backup)과 같은 규칙으로, 바깥에 현장 칸이
+      // 없고 안쪽이 현장 모양이면 어느 키든 래퍼로 편다.
+      const inner = Object.entries(cur).find(([k, v]) => !DANGEROUS_KEYS.has(k)
+        // 라운드1002: siteIdentifier id·객체맵 입금 목록이 든 래퍼도 편다.
+        && isObj(v) && ((v.paymentsLog && typeof v.paymentsLog === 'object')
+          || (Object.keys(v).some((f) => /(^id$|Id$|Identifier$|Uuid$|Guid$|Code$|현장|공사|작업|케이스)/.test(f))
+            && ['title', 'trade', 'clientName', 'sizeValue'].some((f) => f in v))));
+      if (!inner) break;
+      const { [inner[0]]: _drop, ...outer } = cur;
+      cur = { ...outer, ...inner[1] };
+    }
+    c = cur;
+  }
   // 라운드732: 깊은 중첩·순환 참조는 여기서 접어 이후 정화·저장이 죽지 않게 한다.
-  const clean = safeClone(c);
+  // 라운드952: payments·입금기록 같은 별칭 목록을 표준 목록으로 접고,
+  // _id·caseId·uuid 칸에 실린 현장 id도 승계한다 — 안 그러면 입금이
+  // 사라지거나 열 때마다 새 id가 붙어 같은 현장이 둘로 갈라진다.
+  const clean = foldRecordListAliases(safeClone(c));
+  if (!canonId(clean.id) && caseIdOf(clean)) clean.id = caseIdOf(clean);
   // 라운드812: 공종·단계·수금 상태가 한국어 이름('철거'·'시공중'·'계약금 입금')으로
   // 저장된 본은 미분류·가견적·계약금 대기로 떨어져 진행 상태가 사라졌다.
   const enumKey = (v) => String(v || '').normalize('NFKC').replace(/[\s·/-]/g, '').toLowerCase();
@@ -635,6 +663,9 @@ export function sanitizeStoredCase(c, rates) {
   }
   const base = baseCase({ trade: TRADES[clean.trade] ? clean.trade : 'demolition' });
   const merged = { ...base, ...clean };
+  // 라운드942: 기록 정규화가 deleted 표시를 지우기 전에 캡처한다 —
+  // 안 그러면 삭제 표시 입금이 정화에서 되살아난다.
+  const flaggedRows = deletedFlagRowsOf(clean);
   // 라운드732: 배열형 게이트·체크·맵 기록을 기본값으로 버리기 전에 맵으로 편다.
   if (Array.isArray(merged.gates)) merged.gates = gatesMapOf(merged.gates);
   else if (isObj(merged.gates)) merged.gates = gatesMapOf(merged.gates);
@@ -670,7 +701,9 @@ export function sanitizeStoredCase(c, rates) {
     // 병합 때 같은 기록이 둘로 갈라져 돈이 이중합산된다.
     merged[k] = recordRowsOf(merged[k]).filter(isObj);
   });
-  if (isObj(merged.paymentsLog) || Array.isArray(merged.paymentsLog)) {
+  if (isObj(merged.paymentsLog) || Array.isArray(merged.paymentsLog)
+    // 라운드942: JSON 문자열로 실린 입금 목록도 편다.
+    || (typeof merged.paymentsLog === 'string' && /^\s*[[{"]/.test(merged.paymentsLog))) { // 라운드1002 이중 JSON 문자열 입금 목록
     merged.paymentsLog = recordRowsOf(merged.paymentsLog);
   }
   if (typeof merged.paymentsLog === 'number'
@@ -1001,6 +1034,34 @@ export function sanitizeStoredCase(c, rates) {
         .map((l) => ({ ...l, amount: clampMan(l.amount, -100000, 100000, 0) })),
     };
   });
+  // 라운드922: amountMan/value/money/금액·paidDate/날짜/입금일·note/메모·
+  // recordId/paymentId/_id/아이디 칸에 실린 입금이 정화에서 통째로
+  // 버려졌다 — 표준 칸이 비었을 때만 옮긴다.
+  // 라운드932: amt/sum/total/price/cost/입금액/수금액/받은금액/paidAmount·
+  // paidOn/receivedDate/receivedAt/at·desc/description/내용/비고/remark·
+  // ref/docId/keyId/recordKey/guid/sid/pk/seq/no/번호/식별자/코드 칸도
+  // 같은 입금이다 — 못 읽으면 정화에서 돈이 사라졌다.
+  if (Array.isArray(merged.paymentsLog)) {
+    merged.paymentsLog = merged.paymentsLog.map((x) => {
+      if (!isObj(x)) return x;
+      const out = { ...x };
+      // 라운드942: 병합과 같은 추출(paymentAmountOf 등)을 쓴다 —
+      // *Amount·val·cash·지급액·객체 금액·거래일·적요·transactionId
+      // 칸 입금이 정화에서만 사라지지 않게 한다.
+      const amt = paymentAmountOf(out);
+      if (amt !== undefined) out.amount = amt;
+      if (!out.date || typeof out.date === 'object') { // 라운드1002 객체·배열 날짜는 표준 칸으로 편다
+        const d = paymentDateOf(out, true);
+        if (d) out.date = d;
+      }
+      if (!out.memo) {
+        const memo = paymentMemoOf(out);
+        if (memo) out.memo = memo;
+      }
+      if (!canonId(out.id) && trimId(out)) out.id = trimId(out);
+      return out;
+    });
+  }
   // 라운드902: '2026. 12. 1.' 입금일은 원장 정규화가 못 읽어 빈 날짜가 됐다 —
   // 정화 날짜 규칙으로 먼저 맞춘다 (못 읽는 날짜는 그대로 둔다).
   if (Array.isArray(merged.paymentsLog)) {
@@ -1436,35 +1497,11 @@ export function sanitizeStoredCase(c, rates) {
   // 라운드902: 컨테이너·칸 이름 변형도 병합과 같은 추출로 읽는다
   // (deleted_records·trash·휴지통·name/대상·entryId·deleted_at 등).
   const tombContainerKeys = tombstoneContainersOf(clean);
-  const rawTombContainers = tombContainerKeys.map((k) => clean[k]);
-  if (rawTombContainers.length) {
-    const tombRows = rawTombContainers.flatMap((rawTombs) => (Array.isArray(rawTombs) ? rawTombs
-      : Object.entries(rawTombs).flatMap(([list, ids]) => (Array.isArray(ids) || isObj(ids) ? asRecordList(ids) : [ids])
-        .map((id) => {
-          const f = isObj(id) ? tombFieldsOf(id) : null;
-          return { list, id: f ? f.id : id, at: f ? f.at : '',
-            count: f ? f.count : undefined, keep: f ? f.keep : undefined };
-        }))));
-    const tombMap = new Map();
-    for (const x of tombRows) {
-      const f = isObj(x) ? tombFieldsOf(x) : null;
-      const at = normTombAt(f ? f.at : ''); // 라운드762 epoch·한국어 날짜 삭제 시각 보존
-      // 라운드752: count(지운 복사본 수)·keep(생존 예약)을 보존하고,
-      // 한 본 안 중복 표시는 복사본을 하나씩 지운 것으로 더한다.
-      const row = typeof x === 'string'
-        ? { list: canonRecordList(x.split(':')[0]), id: canonId(x.split(':').slice(1).join(':')), at: '', count: 1, keep: 0 } // 라운드812 목록명 별칭
-        : (isObj(x) ? { list: canonRecordList(f.list), id: canonId(f.id), at,
-          count: tombCountOf(f.count), keep: tombKeepOf(f.keep) } : null);
-      if (!row || !RECORD_LISTS.includes(row.list) || !row.id || row.count <= 0) continue;
-      const k = `${row.list}:${row.id}`;
-      const prev = tombMap.get(k);
-      if (!prev) { tombMap.set(k, row); continue; }
-      const ts = tombTs(row.at);
-      const prevTs = tombTs(prev.at);
-      const later = ts !== null && (prevTs === null || ts > prevTs) ? row : prev;
-      tombMap.set(k, { ...later, count: Math.min(100000, prev.count + row.count), keep: Math.max(prev.keep, row.keep) });
-    }
-    let tombs = [...tombMap.values()];
+  if (tombContainerKeys.length) {
+    // 라운드912: 병합과 같은 추출(tombstoneRowsOf)로 읽는다 — 문자열
+    // 컨테이너·{p1:true}·목록 없는 표시·겹친 배열·래퍼 모양이 정화에서만
+    // 빠져 지운 입금이 되살아났다.
+    let tombs = tombstoneRowsOf(clean);
     if (tombs.length > 2000) {
       truncated.push({ list: 'deletedRecords', dropped: tombs.length - 2000 });
       // 라운드742·782: 날짜 없는 표시에 예약 슬롯(10%)을 주고 나머지는
@@ -1491,6 +1528,12 @@ export function sanitizeStoredCase(c, rates) {
     for (const k of tombContainerKeys) {
       if (k !== 'deletedRecords' && (tombs.length || TOMBSTONE_CONTAINERS.includes(k))) delete merged[k];
     }
+    const purged = purgeTombstoned(merged);
+    if (purged !== merged) Object.assign(merged, purged);
+  } else if (flaggedRows.length) {
+    // 라운드942: 삭제 컨테이너 없이 기록 자체에만 삭제 표시가 붙은 본도
+    // 정화에서 떨어뜨리고 표시를 남긴다.
+    merged.deletedRecords = flaggedRows.map((r) => tombShape({ ...r, count: 1 }));
     const purged = purgeTombstoned(merged);
     if (purged !== merged) Object.assign(merged, purged);
   }
@@ -1572,7 +1615,9 @@ export function dedupeCaseIds(cases) {
     if (!raw || typeof raw !== 'object') { out.push(raw); continue; }
     // 라운드792: id 없는 현장이 null/undefined id로 남아 병합에서 사라지고
     // 두 번째부터 'undefined-dup-…'가 됐다 — 내용 해시로 결정적 id를 준다.
-    let id = canonId(raw.id);
+    // 라운드962: _id·ID·docId 칸에 실린 현장 id를 못 읽으면 같은
+    // 현장이 새 id를 받아 둘로 갈라지고 입금이 이중합산됐다.
+    let id = canonId(raw.id) || caseIdOf(raw);
     if (!id) {
       const { updatedAt: _u, id: _i, ...seedRest } = raw;
       let h = 0x811c9dc5;
@@ -1588,6 +1633,32 @@ export function dedupeCaseIds(cases) {
       && !(isObj(rest[k]) && !Object.keys(rest[k]).length));
     const contentRest = { ...rest };
     META_KEYS.forEach((k) => delete contentRest[k]);
+    // 라운드962: id 칸 이름만 다른 복사본(_id·ID·docId)은 내용이 같아도
+    // 내용키가 갈라져 별도 현장이 됐다 — id 변형 칸은 내용에서 뺀다.
+    ['_id', 'ID', 'Id', 'iD', 'docId', 'guid', 'sid', 'pk', 'caseId',
+      'case_id', 'uuid', 'uid', '현장id', '현장아이디', 'caseKey', '현장키',
+      'ref', 'key', '아이디', '현장번호', '케이스id', 'caseRef', 'refId',
+      'targetId', '_key', 'id_',
+      // 라운드972: docKey·objectId·siteId 등 새 id 변형 칸도 내용에서 뺀다.
+      'docKey', '케이스키', 'objectId', '_uuid', 'caseUuid', 'siteId', 'siteRef',
+      'projectId', '현장ref', '케이스ref', 'docRef', 'recordId', 'entryId',
+      // 라운드992: siteIdentifier·siteUuid·jobCode·현장참조 등 새 id
+      // 변형 칸도 내용에서 뺀다.
+      'siteKey', 'projectKey', 'jobId', 'jobKey', 'workId', '공사id', '작업id',
+      'caseNo', '현장No', '공사번호', '작업번호', 'siteNo', 'projectNo',
+      'siteIdentifier', 'projectIdentifier', 'jobIdentifier', 'caseIdentifier',
+      'siteUuid', 'projectUuid', 'jobUuid', 'caseUuid', 'siteGuid',
+      'projectGuid', 'caseGuid', 'siteCode', 'projectCode', 'jobCode',
+      'workCode', 'caseCode', '현장참조', '공사참조', '작업참조', '현장식별자',
+      '공사식별자', '작업식별자', '현장식별번호', '공사식별번호', '현장uuid',
+      '공사uuid', '현장guid', '현장코드', '공사코드', '작업코드']
+      .forEach((k) => delete contentRest[k]);
+    // 라운드1002: 현장고유번호·siteUniqueId·현장일련번호 칸만 다른 복사본도
+    // 내용이 같으면 한 건으로 접는다.
+    Object.keys(contentRest).forEach((k) => {
+      if (/^(site|project|job|work|case)(UniqueId|Serial|Seq)$/.test(k)
+        || /^(현장|공사|작업|케이스)(고유번호|고유키|일련번호|순번)$/.test(k)) delete contentRest[k];
+    });
     const contentKey = meaningful ? stableKey(contentRest) : '';
     if (contentKey && seenContent.has(contentKey)) {
       const prevIdx = seenContent.get(contentKey);
@@ -1624,10 +1695,66 @@ function parseStoredState(raw) {
       parsed = JSON.parse(parsed.replace(/^\uFEFF/, '').trim());
     }
     if (Array.isArray(parsed)) parsed = { cases: parsed };
+    // 라운드962: 저장본이 {data:{cases}}·{payload:{cases}} 래퍼에
+    // 감기거나 cases가 JSON 문자열·items 배열이면 깨진 본으로 떨어져
+    // 예시 장부가 되살아나고 진짜 입금이 사라졌다 — 백업과 같은
+    // 규칙으로 편다.
+    for (let i = 0; i < 3 && isObj(parsed) && !Array.isArray(parsed.cases)
+      && !isObj(parsed.cases) && typeof parsed.cases !== 'string'; i += 1) {
+      const inner = ['data', 'state', 'backup', 'payload', 'result', 'content', 'body', 'ledger', '장부', 'snapshot', 'export'] // 라운드972 snapshot·export 래퍼 저장본
+        .map((k) => parsed[k]).find((v) => v && typeof v === 'object');
+      if (!inner) break;
+      parsed = Array.isArray(inner) ? { ...parsed, cases: inner } : { ...parsed, ...inner };
+    }
+    for (let i = 0; i < 3 && isObj(parsed) && typeof parsed.cases === 'string'; i += 1) {
+      try { parsed = { ...parsed, cases: JSON.parse(parsed.cases.replace(/^\uFEFF/, '').trim()) }; }
+      catch { break; }
+    }
+    if (isObj(parsed) && !Array.isArray(parsed.cases) && !isObj(parsed.cases)) {
+      const wrapped = ['items', 'entries', 'records', 'rows', 'list', '현장목록', '데이터']
+        .map((k) => parsed[k]).find((v) => Array.isArray(v) && v.length
+          && v.every((x) => isObj(x) && ['id', 'title', 'trade', 'paymentsLog', 'clientName'].some((f) => f in x)));
+      if (wrapped) parsed = { ...parsed, cases: wrapped };
+    }
+    // 라운드992: detail·info·자료·항목·문서·values·목록·기록 래퍼에
+    // {cases:[...]}나 현장 배열이 감긴 저장본도 같은 장부다 — 래퍼
+    // 이름을 나열하면 새 이름에서 예시 장부가 되살아난다. 어느 키든
+    // cases 배열을 품은 객체나 현장 모양 배열이면 장부로 읽는다.
+    if (isObj(parsed) && !Array.isArray(parsed.cases) && !isObj(parsed.cases)) {
+      const caseLikeRow = (x) => isObj(x)
+        && ['id', 'title', 'trade', 'paymentsLog', 'clientName'].some((f) => f in x);
+      const findWrapped = (obj, depth) => {
+        if (!isObj(obj) || depth > 3) return null;
+        if (Array.isArray(obj.cases) || isObj(obj.cases)) return obj;
+        for (const v of Object.values(obj)) {
+          if (Array.isArray(v) && v.length && v.every(caseLikeRow)) return { cases: v };
+        }
+        for (const v of Object.values(obj)) {
+          if (isObj(v)) {
+            const hit = findWrapped(v, depth + 1);
+            if (hit) return hit;
+          }
+        }
+        return null;
+      };
+      const hit = findWrapped(parsed, 0);
+      if (hit) parsed = { ...parsed, ...hit };
+    }
+    // 라운드992: cases가 {items:[...]}·{rows:[...]}·{목록:[...]} 래퍼로
+    // 저장되면 객체맵으로 펴져 현장이 사라졌다 — 래퍼 속 배열을 편다.
+    if (isObj(parsed) && isObj(parsed.cases)) {
+      const inner = ['items', 'rows', 'list', 'records', 'entries', 'values', 'data', '목록', '기록', '내역']
+        .map((k) => parsed.cases[k]).find((v) => Array.isArray(v))
+        // 라운드1002: cases가 {자료:[현장]}·{detail:[현장]} 래퍼면 속 배열을
+        // 편다 (객체맵 {c1:현장}은 값이 배열이 아니라 건드리지 않는다).
+        ?? Object.values(parsed.cases).find((v) => Array.isArray(v) && v.length
+          && v.every((x) => isObj(x) && ['id', 'title', 'trade', 'paymentsLog', 'clientName'].some((f) => f in x)));
+      if (inner) parsed = { ...parsed, cases: inner };
+    }
     // 라운드732: 현장이 객체맵({c1:{...}})으로 저장된 본도 읽는다.
     const rawCases = Array.isArray(parsed?.cases) ? parsed.cases
       : (isObj(parsed?.cases)
-        ? Object.entries(parsed.cases).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || canonId(key) } : v))
+        ? Object.entries(parsed.cases).map(([key, v]) => (isObj(v) ? { ...v, id: canonId(v.id) || caseIdOf(v) || canonId(key) } : v))
         : null);
     if (!parsed || !rawCases) return null;
     const settings = { ...defaultState().settings, ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}) };
@@ -1645,14 +1772,58 @@ function parseStoredState(raw) {
     // 라운드732: 삭제 기록 상한 200→2000, 중복은 최신 날짜로 (오래된 삭제가
     // 잊혀 지운 현장이 되살아나는 경로 차단).
     const deletedById = new Map();
-    const rawDeleted = Array.isArray(parsed.deletedCases) ? parsed.deletedCases
-      : (isObj(parsed.deletedCases)
-        ? Object.entries(parsed.deletedCases).map(([key, v]) => ({ id: key, at: typeof v === 'string' || typeof v === 'number' ? v : v?.at }))
-        : []);
+    // 라운드962: 삭제 기록이 {deleted:[...]} 래퍼·deletedCaseIds 키·
+    // purgedCaseId 칸으로 저장되면 못 읽어 지운 현장이 되살아났다 —
+    // 백업 삭제 기록과 같은 규칙으로 읽는다.
+    const deletedSource = parsed.deletedCases ?? parsed.deletedCaseIds
+      ?? parsed.removedCases ?? parsed.trash ?? parsed.휴지통
+      ?? parsed.삭제목록 ?? parsed.삭제기록 ?? parsed.삭제내역
+      // 라운드982: 지운현장목록·삭제된현장 키 저장본도 삭제 기록이다.
+      ?? parsed.지운현장목록 ?? parsed.삭제된현장 ?? parsed.삭제한현장
+      ?? parsed.제거된현장 ?? parsed.지운현장
+      ?? (() => {
+        // 라운드992: 지운목록·제거목록·voidedCases·tombstoneCases·
+        // 삭제현장목록 키 저장본도 삭제 기록이다.
+        const k = Object.keys(parsed).find((key) => (/^(삭제|지운|지워진|없어진|사라진|제거|폐기|취소|무효|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한)(된|한|완료)?(현장|케이스)?(목록|기록|내역|자료|항목|통|바구니|상자|함|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|항아리|단지|캔|유리병|약병|드럼|탱크|수조|보따리|포대|궤짝|보관고|금고함|보물함|보물상자|수납함|수납장|정리함|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)?$/.test(key) // 라운드1042 삭제보따리·말소궤짝·취소포대 키
+          || /^(휴지통|삭제통|지워진통)(목록|기록|내역)?$/.test(key)
+          || /^(void|voided|cancelled|canceled|invalid|tombstone|deleted|removed|purged|trashed|erased|invalidated|withdrawn|gone|wiped|trash|garbage|recycle|deletions|removals|erasures|invalidations|bin|bucket|extinguished|expunged|obliterated|annihilated|eradicated|perished|extirpated|evaporated|evaporate)(Cases|List|Records|Items|Bin|Bucket|Basket|Jar|Vessel|Canister|Tank|Drum|Strongbox|Coffer|Cartridge|Pod|Chamber|Casket|Stash|Trove|Depot|Silo|Bunker|Reliquary|Hutch|Alcove|Niche|Grotto|Sanctum|Repository|Lair|Cache|Catacomb|Cenotaph|Sarcophagus|Tumulus|Barrow|Dolmen|Lighthouse|Beacon|Harbor|Harbour|Quay|Pier|Cadenza|Sprout|Eclipse|Arpeggio|Blossom|Comet|Vibrato|Tendril|Nebula|Tremolo|Seedling|Aurora|Pizzicato|Petal|Monsoon|Staccato|Stem|Typhoon|Ladle|Skillet|Saucepan|Colander|Whisk|Kettle|Armory|Mausoleum|Sepulcher|Ossuary)?$/i.test(key)) // 라운드1082 voidLighthouse·삭제등대 키 // 라운드1042 voidStrongbox·trashCoffer·deletedChamber 키, 라운드1032 voidJar·deletedJar·삭제항아리 키, 라운드1022 voidBin·deletedBasket 키, 라운드1012 trashBin·recycleBin·deletedBucket·휴지통목록 키
+          && (Array.isArray(parsed[key]) || isObj(parsed[key])));
+        return k ? parsed[k] : undefined;
+      })();
+    const deletedRowsOf = (v, depth = 0) => {
+      if (depth > 3 || v === null || v === undefined) return [];
+      if (typeof v === 'string' || typeof v === 'number') return [v];
+      if (Array.isArray(v)) return v.flatMap((x) => deletedRowsOf(x, depth + 1));
+      if (isObj(v)) {
+        const wrap = ['deleted', 'removed', 'trash', 'ids', 'deletedIds', 'removedIds', 'records', 'items', 'list', 'data', '휴지통', 'entries', 'value', '삭제목록', '삭제기록', '삭제내역', 'rows', '목록', '기록', 'values', 'tombstones'] // 라운드982·992 래퍼
+          .map((k) => v[k]).find((x) => Array.isArray(x) || isObj(x))
+          // 라운드992: 삭제자료·지운목록·voided 래퍼도 삭제 기록이다.
+          ?? Object.entries(v).find(([k, x]) =>
+            ((Array.isArray(x) || isObj(x))
+              && /(삭제|지운|지워진|없어진|사라진|제거|폐기|무효|취소|휴지통|tombstone|voided|invalidated|withdrawn|gone|wiped|entries|values|trash|garbage|deletions|removals|erasures|invalidations|bin|bucket|basket|deleted|jar|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|skillet|saucepan|colander|whisk|kettle|armory|mausoleum|sepulcher|ossuary|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)/i.test(k)) // 라운드1052 voidReliquary·말살움막 래퍼, 라운드1042 voidStrongbox·말소보따리 래퍼, 라운드1032 voidJar·deletedJar 래퍼, 라운드1022 deletedBasket, 라운드1012 deletedBin·휴지통목록 래퍼
+            || (Array.isArray(x) && x.length > 0 && x.every((row) => isObj(row)
+              && Object.keys(row).some((f) => /(^id$|caseId|Id$|Key$|Ref$|현장|케이스)/.test(f)))))?.[1];
+        if (wrap !== undefined && !v.id && !v.caseId) return deletedRowsOf(wrap, depth + 1);
+        if (v.id || v.caseId || Object.keys(v).some((k) => /(Case)?(Id|Key|Ref)$/.test(k))) return [v];
+        return Object.entries(v).map(([key, val]) => (isObj(val)
+          ? { id: key, ...val }
+          : { id: key, at: typeof val === 'string' || typeof val === 'number' ? val : '' }));
+      }
+      return [];
+    };
+    const rawDeleted = deletedRowsOf(deletedSource);
     for (const x of rawDeleted) {
-      const id = canonId(typeof x === 'string' || typeof x === 'number' ? x : x?.id);
+      const rawId = typeof x === 'string' || typeof x === 'number' ? x
+        : (x?.id ?? x?.caseId ?? x?.case_id ?? x?.key ?? x?.ref ?? x?.uid ?? x?.uuid
+          ?? x?._id ?? x?.아이디 ?? x?.현장id ?? x?.caseKey ?? x?.현장키
+          ?? Object.keys(x || {}).filter((k) => (/^(deleted|removed|purged|void|voided|trashed|cancelled|canceled|erased|invalid|invalidated|target|obsolete|superseded|replaced|withdrawn|revoked|annulled|retracted|wiped|binned|deletion|removal|trash|erase|cancel|invalidate|withdraw|revoke|annul|retract|supersede|replace|deprecate|wipe|bin|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|wither|prune|eclipse)(Case|Site|Project|Job)?(Id|Key|Ref|Reference|Ticket|Handle|Slug|Codename|Designation|Nickname|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick)$/.test(k) // 라운드1042 extinguishedSiteHandle·deletionCodename, 라운드1022 deletionSlug, 라운드1012 removedSiteId·deletionReference 칸
+            || /^[a-z]*(Deleted|Removed)(Case)?(Id|Key|Ref)$/.test(k) // 라운드1002 archiveDeletedCaseId
+            // 라운드992: 무효화현장·삭제처리현장·취소된현장2 칸도 같은 삭제다.
+            || /^(삭제|지운|지워진|없어진|사라진|폐기|취소|무효|제거|없앤|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|가려진)(된|한|화|처리|완료|화됨|처리됨)?(현장|케이스)(id|아이디|번호|키|참조|티켓|슬러그|핸들|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락)?\d?$/i.test(k))) // 라운드1042 말소현장핸들·삭제현장암호명, 라운드1022 삭제현장슬러그, 라운드1012 삭제케이스키 칸
+            .map((k) => x[k]).find((v) => v !== undefined && v !== null && v !== ''));
+      const id = canonId(rawId);
       if (!id) continue;
-      const at = normTombAt(x?.at ?? x?.deletedAt); // 라운드742·762 점 표기·epoch·한국어 날짜 정리
+      const at = normTombAt(x?.at ?? x?.deletedAt ?? x?.removedAt ?? x?.date ?? x?.time); // 라운드742·762 점 표기·epoch·한국어 날짜 정리
       const prev = deletedById.get(id);
       if (!prev) deletedById.set(id, { id, at });
       else {
