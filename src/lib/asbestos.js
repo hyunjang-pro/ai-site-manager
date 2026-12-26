@@ -15,6 +15,7 @@ export function assessAsbestos(a = {}) {
   const ceiling = a.ceiling || 'unknown'; // tex | gypsum | none | unknown
   const roof = a.roof || 'unknown'; // slate | tile | unknown
   const insulation = a.insulation === 'yes';
+  const insulationKnown = a.insulation === 'yes' || a.insulation === 'no';
   const area = Math.min(3300, Math.max(0, parseFloat(a.areaSqm) || 0)); // 라운드274: 1000평 상한 — 처리비 폭발 방지
 
   const reasons = [];
@@ -25,7 +26,14 @@ export function assessAsbestos(a = {}) {
 
   const suspected = reasons.length > 0;
   const yearInvalid = String(a.builtYear || '').trim() !== '' && !Number.isFinite(year);
-  const unknown = yearInvalid || (!Number.isFinite(year) && ceiling === 'unknown' && roof === 'unknown');
+  // P0 핫픽스: 준공연도·천장재·지붕·보온재 중 하나라도 모르면 unknown이다.
+  // 예전에는 준공연도(예: 2005)만 넣으면 천장재를 몰라도 '의심 조건 없음'이 떴다.
+  const missing = [];
+  if (!Number.isFinite(year)) missing.push(yearInvalid ? '준공연도(현실 연도로 다시 입력)' : '준공연도');
+  if (ceiling === 'unknown') missing.push('천장재');
+  if (roof === 'unknown') missing.push('지붕재');
+  if (!insulationKnown) missing.push('배관 보온재·단열재');
+  const unknown = missing.length > 0;
 
   // 기관석면조사 대상 판정 (산업안전보건법 시행령 §89)
   let agencyRule = null;
@@ -53,6 +61,7 @@ export function assessAsbestos(a = {}) {
   return {
     suspected,
     unknown,
+    missing,
     reasons,
     agencyRequired,
     agencyRule,
@@ -65,7 +74,7 @@ export function assessAsbestos(a = {}) {
     summary: suspected
       ? '석면 의심 조건입니다. 사진만으로 확정할 수 없고, 조사 결과 전에는 천장재를 뜯지 마세요.'
       : unknown
-      ? '준공연도가 현실 연도가 아니거나 천장재를 모르면 석면 의심 여부를 판단할 수 없습니다. 준공연도를 다시 확인하세요.'
+      ? `확인 필요 — ${missing.join('·')}을(를) 모르면 석면 의심 여부를 판단할 수 없습니다. 모르는 항목을 확인해 넣기 전에는 '의심 없음'으로 보지 마세요.`
       : '입력값 기준 석면 의심 조건은 없습니다. 다만 1998년 이전 자재가 일부 남아 있을 수 있어 철거 중 발견되면 즉시 중지하세요.',
   };
 }

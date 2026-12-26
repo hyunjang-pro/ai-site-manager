@@ -26,6 +26,15 @@ export function wasteVehicle(c) {
   return WASTE_VEHICLES[1];
 }
 
+// P0 핫픽스: 차량 대수 단일 공식 — 정격 적재량(1톤차 1톤·2.5톤차 2.5톤) 기준.
+// 예전 답사·발주·문서는 톤수/1.2·/3.2로 정격 초과 적재를 전제해 엔진(/2.5)과
+// 대수가 달랐다(6톤: 발주 2대 vs 견적 3대). 단가는 동결하고 공식·표시만 통일한다.
+export function wasteVehicleCount(tons, capacityTons) {
+  const t = Math.max(0, Number(tons) || 0);
+  const cap = Math.max(0.1, Number(capacityTons) || 1);
+  return Math.max(1, Math.ceil(t / cap));
+}
+
 // 폐기물 단독 운용 마진 — 차량 실비를 그대로 받는 일이라 일반 시공 마진을 얹지 않는다.
 // (pricing.js가 같은 값을 쓴다: 반차 33 · 1톤 53 · 2.5톤 90)
 export const WASTE_QUOTE_MARGIN = 13;
@@ -107,8 +116,8 @@ export function computeWaste(waste = {}, c = null) {
   const diffWon = Math.max(0, mixedWon - separatedWon);
   const multiplier = separatedWon > 0 ? +(mixedWon / separatedWon).toFixed(1) : 1;
 
-  const vehicleOneTon = Math.max(1, Math.ceil(totalTons / 1.2));
-  const vehicleTwoHalf = Math.max(1, Math.ceil(totalTons / 3.2));
+  const vehicleOneTon = wasteVehicleCount(totalTons, 1);
+  const vehicleTwoHalf = wasteVehicleCount(totalTons, 2.5);
 
   const warnings = [];
   if (totalTons >= 5) warnings.push(`예상 ${totalTons}톤 — 5톤 이상이면 착공일까지 건설폐기물 처리계획서를 시·군·구에 신고해야 합니다.`);

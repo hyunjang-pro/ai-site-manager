@@ -209,81 +209,16 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
         </p>
       ) : null}
 
-      {counts.closed > 0 || actualsAcc.usableCases > 0 ? (
-        <div className="mb-2 rounded-2xl bg-white px-4 py-3 shadow-card ring-1 ring-slate-200/70">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-ink">끝난 현장 실측</p>
-            <div className="flex shrink-0 gap-1.5">
-              <button
-                type="button"
-                onClick={() => copyText(settlementReportText(withCalc, '정산 보고서'), showToast, '정산 보고서를 복사했습니다')}
-                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
-              >
-                정산 보고서 복사
-              </button>
-              <button
-                type="button"
-                onClick={() => copyText(yearlyTaxText(withCalc, kstToday().slice(0, 4)), showToast, '올해 세금계산서 목록을 복사했습니다')}
-                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
-              >
-                세무 자료 복사
-              </button>
-              <button
-                type="button"
-                onClick={() => copyText(actualsExportText(cases), showToast, '실측 기록을 복사했습니다')}
-                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
-              >
-                실측 기록 복사
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  // 동결셋 풀은 초기 화면에 싣지 않고 누를 때만 불러온다 (라운드69)
-                  const [{ POOL_ROWS }, { FROZEN_VALIDATION_IDS }, { measureFrozen }, { buildMetricsReport }] = await Promise.all([
-                    import('../lib/referencePool.js'),
-                    import('../lib/frozenValidation.js'),
-                    import('../lib/frozenMeasure.js'),
-                    import('../lib/metricsReport.js'),
-                  ]);
-                  let funnelRows = [];
-                  try { funnelRows = JSON.parse(localStorage.getItem('hyunjang-funnel-v1') || '[]'); } catch (e) { funnelRows = []; }
-                  const report = buildMetricsReport({
-                    frozen: measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS),
-                    cases,
-                    funnelRows: Array.isArray(funnelRows) ? funnelRows : [],
-                    at: kstToday(),
-                  });
-                  copyText(report, showToast, '지표 3층 보고를 복사했습니다 (내부 전용)');
-                }}
-                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
-              >
-                지표 보고 복사
-              </button>
-            </div>
-          </div>
-          <p className="mt-1 text-sm font-medium leading-6 text-ink-3">
-            완료 현장 기록 {actualsAcc.completedUsableCases}건
-            {actualsAcc.completedSettledDiff.medianPct !== null ? ` · 정산가는 보낸 금액보다 중앙값 ${actualsAcc.completedSettledDiff.medianPct > 0 ? '+' : ''}${actualsAcc.completedSettledDiff.medianPct}% (표본 ${actualsAcc.completedSettledDiff.n}건)` : ''}
-            {actualsAcc.needsInput > 0 ? ` · 아직 안 적은 완료 현장 ${actualsAcc.needsInput}건` : ''}
-            {!actualsAcc.sampleEnough ? ' · 표본 20건 미만이라 아직 정확도 판단 근거는 아닙니다' : ''}
-          </p>
-          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
-            {IDENTIFY_AXES.map((a) => {
-              const x = actualsAcc.axes[a.id];
-              return `${a.label} ${x.n ? `${x.rate}% (${x.correct}/${x.n})` : '표본 없음'}`;
-            }).join(' · ')}
-          </p>
-          {needsActualsCase ? (
-            <button
-              type="button"
-              onClick={() => onOpen?.(needsActualsCase.id, 5)}
-              className="mt-2 min-h-14 w-full rounded-xl bg-amber-50 px-3 text-base font-medium text-amber-900 ring-1 ring-amber-200 active:bg-amber-100"
-            >
-              '{needsActualsCase.title}' 실측 적기
-            </button>
-          ) : null}
-        </div>
+      {needsActualsCase ? (
+        <button
+          type="button"
+          onClick={() => onOpen?.(needsActualsCase.id, 5)}
+          className="mb-2 min-h-14 w-full rounded-xl bg-amber-50 px-3 text-base font-medium text-amber-900 ring-1 ring-amber-200 active:bg-amber-100"
+        >
+          '{needsActualsCase.title}' 실측 적기
+        </button>
       ) : null}
+
 
       {/* 관공서 일감 입구 */}
       {onOpenBids ? (
@@ -531,6 +466,74 @@ export default function HomeScreen({ cases, onOpen, onUpdate, onNew, onDelete, o
         </div>
       )}
 
+      {/* P0 핫픽스: 내부 보고서 카드는 현장 목록 뒤로 이동(홈 첫 화면 오발송 경로 제거) */}
+      {counts.closed > 0 || actualsAcc.usableCases > 0 ? (
+        <div className="mb-2 rounded-2xl bg-white px-4 py-3 shadow-card ring-1 ring-slate-200/70">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-ink">끝난 현장 실측</p>
+            <div className="flex shrink-0 gap-1.5">
+              <button
+                type="button"
+                onClick={() => copyText(settlementReportText(withCalc, '정산 보고서'), showToast, '정산 보고서를 복사했습니다')}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                정산 보고서 복사
+              </button>
+              <button
+                type="button"
+                onClick={() => copyText(yearlyTaxText(withCalc, kstToday().slice(0, 4)), showToast, '올해 세금계산서 목록을 복사했습니다')}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                세무 자료 복사
+              </button>
+              <button
+                type="button"
+                onClick={() => copyText(actualsExportText(cases), showToast, '실측 기록을 복사했습니다')}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                실측 기록 복사
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  // 동결셋 풀은 초기 화면에 싣지 않고 누를 때만 불러온다 (라운드69)
+                  const [{ POOL_ROWS }, { FROZEN_VALIDATION_IDS }, { measureFrozen }, { buildMetricsReport }] = await Promise.all([
+                    import('../lib/referencePool.js'),
+                    import('../lib/frozenValidation.js'),
+                    import('../lib/frozenMeasure.js'),
+                    import('../lib/metricsReport.js'),
+                  ]);
+                  let funnelRows = [];
+                  try { funnelRows = JSON.parse(localStorage.getItem('hyunjang-funnel-v1') || '[]'); } catch (e) { funnelRows = []; }
+                  const report = buildMetricsReport({
+                    frozen: measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS),
+                    cases,
+                    funnelRows: Array.isArray(funnelRows) ? funnelRows : [],
+                    at: kstToday(),
+                  });
+                  copyText(report, showToast, '지표 3층 보고를 복사했습니다 (내부 전용)');
+                }}
+                className="min-h-12 rounded-xl bg-slate-100 px-3 text-sm font-medium text-ink-2 active:bg-slate-200"
+              >
+                지표 보고 복사
+              </button>
+            </div>
+          </div>
+          <p className="mt-1 text-sm font-medium leading-6 text-ink-3">
+            완료 현장 기록 {actualsAcc.completedUsableCases}건
+            {actualsAcc.completedSettledDiff.medianPct !== null ? ` · 정산가는 보낸 금액보다 중앙값 ${actualsAcc.completedSettledDiff.medianPct > 0 ? '+' : ''}${actualsAcc.completedSettledDiff.medianPct}% (표본 ${actualsAcc.completedSettledDiff.n}건)` : ''}
+            {actualsAcc.needsInput > 0 ? ` · 아직 안 적은 완료 현장 ${actualsAcc.needsInput}건` : ''}
+            {!actualsAcc.sampleEnough ? ' · 표본 20건 미만이라 아직 정확도 판단 근거는 아닙니다' : ''}
+          </p>
+          <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
+            {IDENTIFY_AXES.map((a) => {
+              const x = actualsAcc.axes[a.id];
+              return `${a.label} ${x.n ? `${x.rate}% (${x.correct}/${x.n})` : '표본 없음'}`;
+            }).join(' · ')}
+          </p>
+        </div>
+      ) : null}
+
       {/* 새 현장 */}
       <div className="bottom-bar fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/70 bg-white px-4 pt-2.5 shadow-[0_-6px_18px_rgba(15,23,42,0.06)] no-print">
         <div className="mx-auto max-w-3xl">
@@ -606,11 +609,7 @@ function CaseCard({ c, openPick, onTogglePick, onOpen, onUpdate, onDelete, onDup
             <span className="text-amber-700">잔금 {calc.remainingRatio}% · 20% 이상 권장</span>
           ) : calc.isBelowBreakEven ? (
             <span className="text-rose-600">원가 이하 — 손해</span>
-          ) : (
-            <span className="text-emerald-700">
-              남는 돈 (넉넉히 잡아도) {Math.round(calc.netProfitBuffered)}만 · {calc.marginBuffered}%
-            </span>
-          )}
+          ) : null}
         </span>
       </div>
 

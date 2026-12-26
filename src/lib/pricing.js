@@ -6,7 +6,7 @@ import { ratesOf, getRate } from './rates.js';
 import { MATERIAL_RATES, RATE_BOOK, axisAmount, segmentFactorFor } from './engine/rate-book.js';
 import { createLedger, axisOf, AXES } from './engine/ledger.js';
 import { siteSurchargeLines } from './engine/surcharge.js';
-import { wasteVehicle, wasteQuoteMan, WASTE_QUOTE_MARGIN, compositionWaste } from './waste.js';
+import { wasteVehicle, wasteQuoteMan, WASTE_QUOTE_MARGIN, compositionWaste, wasteVehicleCount } from './waste.js';
 import { partialPlan, partialOf } from './partial.js';
 import { resolveSurvey } from './site.js';
 import { materialSetFor } from './materials.js';
@@ -496,7 +496,7 @@ export function computeEstimate(c, opts = {}) {
     const comp = calibV2 && !(effFinish && c?.demolition?.bathIncluded) ? compositionWaste(wasteScope, pyung) : null;
     const tons = wasteExcluded ? 0 : comp ? comp.tons : +(pyung * (structural ? tonCoef.structural : effFinish ? (c?.demolition?.bathIncluded ? 0.17 : tonCoef.finish) : effStrip ? tonCoef.strip : tonCoef.restore)).toFixed(1);
     const bulkTons = comp ? comp.bulkTons : tons;
-    const autoTrucks = tons <= 0.8 ? 1 : Math.max(1, Math.ceil(bulkTons / 2.5));
+    const autoTrucks = tons <= 0.8 ? 1 : wasteVehicleCount(bulkTons, 2.5);
     const truckCount = wasteExcluded ? 0 : Math.min(100, Math.max(1, parseInt(c?.waste?.trucks, 10) || autoTrucks)); // 라운드267 차량 대수 오타 상한
     const heavy = c?.waste?.heavy === true;
     // 0.8톤 이하는 반차, 그 위는 2.5톤 혼합. 차량 단가에는 상차·운반·처리 인건비가 포함이다.

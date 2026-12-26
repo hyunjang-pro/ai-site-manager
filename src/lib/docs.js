@@ -5,7 +5,7 @@ import { assessAsbestos } from './asbestos.js';
 import { subsidyInfo, SUBSIDY_DOCS, SUBSIDY_AGENCY, SUBSIDY_RULES, SUBSIDY_CHECKS } from './subsidy.js';
 import { cleanOcrText } from './ocr.js';
 import { korDateLabel, addDaysISO, kstToday, isISODate } from './date.js';
-import { wasteVehicle } from './waste.js';
+import { wasteVehicle, wasteVehicleCount } from './waste.js';
 import { calendarSchedule, periodDaysLabel } from './schedule.js';
 import { sanitizeCrew } from './dayPlan.js';
 import { combinedScopeSpecs } from './materials.js';
@@ -2653,7 +2653,7 @@ export function defaultCrew(trade, c, calc) {
   if (trade === 'waste') {
     const tons = unit === '톤' && size > 0 ? size : Math.max(0.5, +(pyung * 0.18).toFixed(1));
     const truck = tons >= 8 ? '2.5톤 차량' : '1톤 차량';
-    return [{ role: '상차 인부', count: tons >= 5 ? 2 : 1 }, { role: truck, count: Math.max(1, Math.ceil(tons / 3.2)), unit: '대' }];
+    return [{ role: '상차 인부', count: tons >= 5 ? 2 : 1 }, { role: truck, count: wasteVehicleCount(tons, tons >= 8 ? 2.5 : 1), unit: '대' }];
   }
   if (trade === 'groundwork') {
     return [{ role: '굴삭기 기사', count: 1, unit: '명' }, { role: '다짐·보조', count: pyung >= 20 ? 2 : 1, unit: '명' }];

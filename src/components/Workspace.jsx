@@ -107,13 +107,12 @@ export default function Workspace({
               {Math.round(calc.finalPrice).toLocaleString('ko-KR')}
               <span className="ml-0.5 text-xs font-medium text-ink-3">만원</span>
             </span>
-            <span className="block text-xs font-medium text-ink-3">
-              남는 돈{' '}
-              <b className={cx('num whitespace-nowrap font-bold', calc.netProfitBuffered > 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                {Math.round(calc.netProfitBuffered).toLocaleString('ko-KR')}만
-              </b>
-              {calc.netProfitBuffered <= 0 ? <span className="ml-1 font-bold text-rose-700">손해 위험</span> : calc.isUncertain ? <span className="ml-1 font-bold text-amber-700">정보 부족</span> : null}
-            </span>
+            {/* P0 핫픽스: 남는 돈 금액은 전 탭 상단에 상시 노출하지 않는다(손님 옆 노출). 경고 배지만 유지 */}
+            {calc.netProfitBuffered <= 0 || calc.isUncertain ? (
+              <span className="block text-xs font-medium text-ink-3">
+                {calc.netProfitBuffered <= 0 ? <span className="font-bold text-rose-700">손해 위험</span> : <span className="font-bold text-amber-700">정보 부족</span>}
+              </span>
+            ) : null}
           </p>
           <button
             type="button"

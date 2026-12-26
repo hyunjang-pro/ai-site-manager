@@ -56,7 +56,7 @@ function baseCase(overrides = {}) {
       assignMode: 'separated',
     },
     wasteVehicle: '',
-    asbestos: { builtYear: '', usage: 'unknown', ceiling: 'unknown', roof: 'unknown', insulation: 'no', areaSqm: '' },
+    asbestos: { builtYear: '', usage: 'unknown', ceiling: 'unknown', roof: 'unknown', insulation: 'unknown', areaSqm: '' },
     lifting: { floor: '', elevator: 'unknown', ladderAllowed: 'unknown', carryDistance: '', mode: '' },
     demolition: { mode: '', items: [], access: '', exterior: false, scopeKind: '', scopeConfirmed: false, breaking: '', bathIncluded: false, durationKind: '', expectedDays: '', restoreBaseline: '' }, // scopeKind: fixture/strip/finish/restore/structural, restoreBaseline: fixture/finish, durationKind: oneDay/twoDay/multiDay, ''=미확인
     calibrationVersion: 3, // 보정 v3 (라운드9: 기간 성격 분기+인원 배치) — 기존 저장 현장은 sanitize에서 옛 버전 고정

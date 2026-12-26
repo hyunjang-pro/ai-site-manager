@@ -3,6 +3,7 @@
 import { toPyung, needsLadder } from './pricing.js';
 import { scopeList } from './constants.js';
 import { sanitizeVendorText } from './copyGuard.js';
+import { wasteVehicleCount } from './waste.js';
 
 const num = (v, f = 0) => {
   const n = parseFloat(v);
@@ -579,8 +580,8 @@ export function buildOrderGroups(c, calc, design, mset) {
         '폐기물 처리장 / 차량 배차',
         'slate',
         [
-          { name: '1톤 카고', qty: `${Math.max(1, Math.ceil(tons / 1.2))}대` },
-          { name: '2.5톤 카고', qty: `${Math.max(1, Math.ceil(tons / 3.2))}대` },
+          { name: '1톤 카고', qty: `${wasteVehicleCount(tons, 1)}대` },
+          { name: '2.5톤 카고', qty: `${wasteVehicleCount(tons, 2.5)}대` },
           { name: '처리확인서(올바로)', qty: '1부' },
         ],
         [

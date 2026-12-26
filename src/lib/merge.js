@@ -1933,7 +1933,7 @@ export function caseMoneySummary(rawCase) {
           || c.demolition.bathIncluded === true || c.demolition.mode || c.demolition.scopeKind)) ? 1 : 0)
       + ((c?.asbestos && typeof c.asbestos === 'object'
         && (num(c.asbestos.areaSqm) > 0 || num(c.asbestos.builtYear) > 0
-          || (c.asbestos.insulation && c.asbestos.insulation !== 'no'))) ? 1 : 0)
+          || c.asbestos.insulation === 'yes')) ? 1 : 0) // P0 핫픽스: 보온재 기본값 unknown은 빈 현장 판정을 깨지 않는다
       // 라운드842: 양중 답·제외 답(포함 안 함)·철거 접근/기간 답·디자인
       // 프리셋·만족 메모·장소 답만 있는 현장도 빈 껍데기가 아니다.
       + ((c?.lifting && typeof c.lifting === 'object'
@@ -3104,8 +3104,8 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
       && other.bathroom?.partialWaterproof === true) mergedBathroom.partialWaterproof = true;
     if (mergedWallpaper && !chosen.wallpaper?.moldRemoval
       && other.wallpaper?.moldRemoval === true) mergedWallpaper.moldRemoval = true;
-    if (mergedAsbestos && (!chosen.asbestos?.insulation || chosen.asbestos.insulation === 'no')
-      && other.asbestos?.insulation && other.asbestos.insulation !== 'no') {
+    if (mergedAsbestos && (!chosen.asbestos?.insulation || chosen.asbestos.insulation === 'no' || chosen.asbestos.insulation === 'unknown')
+      && (other.asbestos?.insulation === 'yes' || other.asbestos?.insulation === 'no')) {
       mergedAsbestos.insulation = other.asbestos.insulation;
     }
     // 라운드842: 폐기물 범위 기본값({on:false,area:''} 맵)과 답사·증거·

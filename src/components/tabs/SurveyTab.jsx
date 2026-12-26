@@ -1232,7 +1232,7 @@ function WasteBlock({ c, update, waste, showToast }) {
 function AsbestosBlock({ c, update, asbestos, showToast }) {
   const set = (patch) => update({ asbestos: { ...c.asbestos, ...patch } });
   return (
-    <Details label={`석면(천장 텍스) 조기경보 ${asbestos.suspected ? '— 의심' : ''}`}>
+    <Details label={`석면(천장 텍스) 조기경보 ${asbestos.suspected ? '— 의심' : asbestos.unknown ? '— 확인 필요' : ''}`}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="건물 준공연도">
@@ -1257,9 +1257,23 @@ function AsbestosBlock({ c, update, asbestos, showToast }) {
               <option value="none">없음(노출)</option>
             </Select>
           </Field>
+          <Field label="지붕재">
+            <Select value={c.asbestos?.roof || 'unknown'} onChange={(e) => set({ roof: e.target.value })}>
+              <option value="unknown">모름</option>
+              <option value="slate">슬레이트</option>
+              <option value="tile">기와·기타</option>
+            </Select>
+          </Field>
+          <Field label="배관 보온재·단열재">
+            <Select value={c.asbestos?.insulation || 'unknown'} onChange={(e) => set({ insulation: e.target.value })}>
+              <option value="unknown">모름</option>
+              <option value="yes">있음</option>
+              <option value="no">없음</option>
+            </Select>
+          </Field>
         </div>
 
-        <WarningBox tone={asbestos.suspected ? 'bad' : 'info'} title={asbestos.suspected ? '석면 조사가 필요합니다' : '확인 결과'}>
+        <WarningBox tone={asbestos.suspected ? 'bad' : asbestos.unknown ? 'warn' : 'info'} title={asbestos.suspected ? '석면 조사가 필요합니다' : asbestos.unknown ? '확인 필요 — 아직 판단할 수 없어요' : '확인 결과'}>
           <p>{asbestos.summary}</p>
           {asbestos.reasons.length ? <p className="mt-1 text-sm">근거: {asbestos.reasons.join(' · ')}</p> : null}
           {asbestos.suspected ? (
