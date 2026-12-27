@@ -91,8 +91,27 @@ export function buildMetricsReport({ frozen = null, cases = [], funnelRows = [],
   const axes = Object.entries(funnel.byAxis || {});
   if (!axes.length) lines.push('- 기록 없음 (답사·가견적에서 답하면 쌓입니다)');
   axes.forEach(([axis, v]) => {
-    lines.push(`- ${axis}: 답 ${v.answered} · 모름 ${v.unknown} · 응답률 ${fmt(v.answerRate)}`);
+    lines.push(`- ${axis}: 확실 ${v.answered} · 추측 ${v.guessed || 0} · 모름 ${v.unknown} · 무답 ${v.skipped || 0} · 응답률(추측 포함) ${fmt(v.answerRate)} · 추측률 ${fmt(v.guessedRate)} · 무답률 ${fmt(v.skippedRate)}`);
   });
+  if (funnel.duration?.total) {
+    const d = funnel.duration;
+    const ans = Object.entries(d.answers || {}).map(([k, n]) => `${k} ${n}`).join(' · ');
+    lines.push(`- 기간 축(강조): 표본 ${d.total} · 확실 ${d.answered} · 추측 ${d.guessed} · 모름 ${d.unknown} · 무답 ${d.skipped} · 응답률 ${fmt(d.answerRate)} · 추측률 ${fmt(d.guessedRate)}${ans ? ` · 답 분포 ${ans}` : ''}${d.expectedDaysN ? ` · 예상일수 ${d.expectedDaysN}건 중앙 ${d.expectedDaysMedian}일` : ''}`);
+  }
+  if (funnel.bathroomArea?.total) {
+    const b = funnel.bathroomArea;
+    const ans = Object.entries(b.answers || {}).map(([k, n]) => `${k} ${n}`).join(' · ');
+    lines.push(`- 욕실 면적 축(강조·선택 입력): 표본 ${b.total} · 입력 ${b.answered} · 추측 ${b.guessed} · 모름 ${b.unknown} · 무답 ${b.skipped} · 입력률 ${fmt(b.answerRate)}${ans ? ` · 답 분포 ${ans}` : ''}${b.areaSqmN ? ` · 면적 ${b.areaSqmN}건 중앙 ${b.areaSqmMedian}㎡` : ''}`);
+  }
+  if (funnel.snapshot?.cases) {
+    const sn = funnel.snapshot;
+    const bands = Object.entries(sn.amountBands || {}).filter(([, n]) => n > 0)
+      .map(([id, n]) => `${sn.amountBandLabels?.[id] || id} ${n}`).join(' · ');
+    lines.push(`- 발송 스냅샷: 현장 ${sn.cases}건(기록 ${sn.events}건) · 식별완료율 ${fmt(sn.identifyCompleteRate)} · 추측 없는 완료 ${fmt(sn.completeNoGuessRate)} · 추측 포함 현장 ${fmt(sn.withGuessRate)} · 우회 현장 ${sn.bypassCases}건`);
+    if (bands) lines.push(`- 발송 금액 구간: ${bands}`);
+    const g = sn.byGroup || {};
+    lines.push(`- 그룹별 발송가 중앙값: 추측 없는 완료 ${g.completeNoGuess?.n || 0}건 ${g.completeNoGuess?.medianAmountMan ?? '표본 없음'}만 · 추측 포함 완료 ${g.completeWithGuess?.n || 0}건 ${g.completeWithGuess?.medianAmountMan ?? '표본 없음'}만 · 미완료 ${g.incomplete?.n || 0}건 ${g.incomplete?.medianAmountMan ?? '표본 없음'}만`);
+  }
   if (axes.length && axes.every(([, v]) => v.total < 10)) {
     lines.push('- 축별 표본이 10건 미만이라 응답률로 질문을 없애거나 바꾸는 판단은 금지입니다.');
   }

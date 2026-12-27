@@ -258,6 +258,15 @@ export function constructionQuestions(c, trade = c?.trade) {
       if (shared === 'included') answered.push({ id: 'sharedDemolition', axis: '욕실 철거', label: '전체 철거에 포함' });
       else if (shared === 'separate') answered.push({ id: 'sharedDemolition', axis: '욕실 철거', label: '별도로 계산' });
     }
+    // 욕실 면적 (정확도 4단계) — 선택 입력이라 필수 게이트가 아니다.
+    // optional 그룹은 unansweredCount(배지 참고 개수)에 세지 않고, 답하면
+    // 면적 곡선으로 금액이 조정되며 안 답하면 현행 칸당 금액 그대로다.
+    // 도기만·단독 도기는 면적이 금액을 바꾸지 않아(부분방수 제외) 묻지 않는다.
+    if (!['fixtureOnly', 'singleFixture'].includes(mode)) {
+      const areaKnown = c?.bathroom?.areaAnswered === true && Number(c?.bathroom?.areaSqm) > 0;
+      groups.push({ id: 'bathroomArea', label: '욕실 면적', answered: areaKnown || c?.bathroom?.areaUnknown === true, optional: true });
+      if (areaKnown) answered.push({ id: 'bathroomArea', axis: '욕실 면적', label: `한 칸 약 ${c.bathroom.areaSqm}㎡` });
+    }
   }
   const scopesAll = Array.isArray(c?.subScopes) ? c.subScopes : [];
   const hasKitchen = (trade === 'kitchen' || scopesAll.includes('kitchen')) && !kitchenDemoOnly(c);
@@ -280,7 +289,8 @@ export function constructionQuestions(c, trade = c?.trade) {
     hasKitchenShared,
     hasConstructionQ: hasWall || hasBath || hasKitchenShared || hasKitchen,
     groups,
-    unansweredCount: groups.filter((g) => !g.answered).length,
+    // optional(욕실 면적) 그룹은 선택 입력이라 참고 개수에 세지 않는다.
+    unansweredCount: groups.filter((g) => !g.answered && !g.optional).length,
     answered,
   };
 }
@@ -295,6 +305,24 @@ export function constructionPatch(c, action) {
     const m = Number(action.slice('kitchenLength:'.length));
     if (Number.isFinite(m) && m >= 0.5 && m <= 12) {
       return { kitchen: { ...kitchen, lengthM: m, lengthAnswered: true, lengthUnknown: false } };
+    }
+    return {};
+  }
+  // 욕실 면적 (정확도 4단계) — 한 칸 면적 ㎡. 프리셋(bathArea:3.6 등)과
+  // 가로×세로 실측(bathAreaDims:1.8x2.5)을 같은 areaSqm으로 저장한다.
+  // 방식이 바뀌어도 면적은 그대로 둔다(면적은 방식과 무관한 현장 사실).
+  if (typeof action === 'string' && action.startsWith('bathAreaDims:')) {
+    const [w, d] = action.slice('bathAreaDims:'.length).split('x').map(Number);
+    if (Number.isFinite(w) && Number.isFinite(d) && w >= 0.5 && w <= 8 && d >= 0.5 && d <= 8) {
+      const sqm = Math.round(w * d * 100) / 100;
+      return { bathroom: { ...bath, widthM: w, depthM: d, areaSqm: sqm, areaAnswered: true, areaUnknown: false } };
+    }
+    return {};
+  }
+  if (typeof action === 'string' && action.startsWith('bathArea:') && action !== 'bathArea:unknown') {
+    const sqm = Number(action.slice('bathArea:'.length));
+    if (Number.isFinite(sqm) && sqm >= 1 && sqm <= 30) {
+      return { bathroom: { ...bath, widthM: 0, depthM: 0, areaSqm: sqm, areaAnswered: true, areaUnknown: false } };
     }
     return {};
   }
@@ -366,6 +394,9 @@ export function constructionPatch(c, action) {
       return { wallpaper: { ...wp, baseTier: 'unknown', baseTierAnswered: false } };
     case 'kitchenLength:unknown':
       return { kitchen: { ...kitchen, lengthM: 0, lengthAnswered: false, lengthUnknown: true } };
+    case 'bathArea:unknown':
+      // 모름이면 현행 칸당 금액으로 돌아간다 (면적 값 자체를 지운다).
+      return { bathroom: { ...bath, widthM: 0, depthM: 0, areaSqm: 0, areaAnswered: false, areaUnknown: true } };
     case 'bathPremium':
       if (['fixtureOnly', 'singleFixture'].includes(effectiveBathroomMode(c))) return {};
       return { bathroom: { ...bath, premium: bath.premium === 'premium600' ? '' : 'premium600' } };
@@ -449,6 +480,8 @@ export function resetConstructionAnswer(c, id) {
       return { kitchen: { ...kitchen, sharedDemolition: '' } };
     case 'kitchenLength':
       return { kitchen: { ...kitchen, lengthM: 0, lengthAnswered: false, lengthUnknown: false } };
+    case 'bathroomArea':
+      return { bathroom: { ...bath, widthM: 0, depthM: 0, areaSqm: 0, areaAnswered: false, areaUnknown: false } };
     default:
       return {};
   }

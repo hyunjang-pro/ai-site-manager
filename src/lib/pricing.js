@@ -3,7 +3,7 @@
 // 원가 구조와 "손님 가격 = 원가 ÷ (1 − 마진율)" 공식을 그대로 모듈화했다.
 import { TRADES, HARD_DETAILS, hasInteriorStyle, workTypeLabel } from './constants.js';
 import { ratesOf, getRate } from './rates.js';
-import { MATERIAL_RATES, RATE_BOOK, axisAmount, segmentFactorFor } from './engine/rate-book.js';
+import { MATERIAL_RATES, RATE_BOOK, axisAmount, segmentFactorFor, bathroomAreaFactors } from './engine/rate-book.js';
 import { createLedger, axisOf, AXES } from './engine/ledger.js';
 import { siteSurchargeLines } from './engine/surcharge.js';
 import { wasteVehicle, wasteQuoteMan, WASTE_QUOTE_MARGIN, compositionWaste, wasteVehicleCount } from './waste.js';
@@ -673,6 +673,11 @@ export function computeEstimate(c, opts = {}) {
     }
   } else if (trade === 'bathroom') {
     const kans = sizeUnit === '칸' && sizeVal > 0 ? capQty(sizeVal, 20) : 1;
+    // 면적 적산 (정확도 4단계) — 한 칸 면적을 답한 경우에만 계수가 1에서
+    // 벗어난다. 미입력·모름이면 전 계수 1이라 현행 칸당 금액·문구와 동일하다
+    // (폴백 동일성). 도기는 칸당 고정, 타일·노무·방수·철거·폐기물만 면적 곡선.
+    const areaF = bathroomAreaFactors(c);
+    const areaNote = areaF.known ? ` · 한 칸 ${areaF.areaSqm}㎡ 면적 반영` : '';
     const is600 = /600각|포세린/.test(notes);
     const american = /아메리칸/.test(notes);
     // "화장실 하나 철거"는 타일·도기 교체 현장이 아니다. 자재·시공 단어가 없으면
@@ -683,14 +688,14 @@ export function computeEstimate(c, opts = {}) {
       smallJob = kans <= 1;
       const demoPer = MATERIAL_RATES.bathroom.demoOnlyPer; // 타일·도기·천장 해체 + 마대 (1칸 1일 2명)
       const demoWastePer = MATERIAL_RATES.bathroom.demoOnlyWaste;
-      laborTotal += Math.round(demoPer * kans);
-      wasteTotal += Math.round(demoWastePer * kans);
-      crewDays += kans;
+      laborTotal += Math.round(demoPer * kans * areaF.demolition);
+      wasteTotal += Math.round(demoWastePer * kans * areaF.waste);
+      crewDays += kans * areaF.demolition;
       workDays = Math.max(1, kans);
-      targetSummary = `욕실 ${kans}칸 철거 — 타일·도기·천장 해체 후 폐기물 반출 (타일·도기 시공 없음)`;
+      targetSummary = `욕실 ${kans}칸 철거 — 타일·도기·천장 해체 후 폐기물 반출 (타일·도기 시공 없음)${areaNote}`;
       items.push(
-        { id: 'demolition', category: '노무', name: `욕실 ${kans}칸 철거 (타일·도기·천장)`, detail: `${demoPer}만/칸 · 기공+보조 1일 기준`, amount: Math.round(demoPer * kans) },
-        { id: 'waste', category: '폐기물', name: '욕실 폐기물 반출', detail: `${demoWastePer}만/칸 (차량·상차·운반·처리 포함)`, amount: Math.round(demoWastePer * kans) }
+        { id: 'demolition', category: '노무', name: `욕실 ${kans}칸 철거 (타일·도기·천장)`, detail: `${demoPer}만/칸 · 기공+보조 1일 기준${areaNote}`, amount: Math.round(demoPer * kans * areaF.demolition) },
+        { id: 'waste', category: '폐기물', name: '욕실 폐기물 반출', detail: `${demoWastePer}만/칸 (차량·상차·운반·처리 포함)${areaNote}`, amount: Math.round(demoWastePer * kans * areaF.waste) }
       );
     } else if (effectiveBathroomMode(c) === 'singleFixture') {
     // 변기만·세면대만·변기+세면대만 단독 교체 (라운드37) — 도기 풀세트(92만/칸)와
@@ -727,16 +732,17 @@ export function computeEstimate(c, opts = {}) {
     // (X3-002 2칸 도기만 소계 262.4만 — 기존 올수리 계산은 +87% 과대였다).
     const partialWp = c?.bathroom?.partialWaterproof === true;
     const wastePerF = c?.bathroom?.includeWaste === false ? 0 : 5;
-    materialTotal += Math.round((92 + (partialWp ? 14 : 0)) * kans);
+    // 도기 풀세트·설치는 칸당 고정 — 면적은 부분방수에만 반영된다.
+    materialTotal += Math.round((92 + (partialWp ? 14 * areaF.waterproof : 0)) * kans);
     laborTotal += Math.round(25 * kans);
     wasteTotal += Math.round(wastePerF * kans);
     crewDays += kans;
     workDays = Math.max(1, kans);
     sanityKind = 'fixtureOnly';
-    targetSummary = `욕실 ${kans}칸 도기만 교체 — 양변기·세면대·수전 풀세트 + 설치 (타일 시공 없음)${partialWp ? ' · 부분방수 포함' : ''}`;
+    targetSummary = `욕실 ${kans}칸 도기만 교체 — 양변기·세면대·수전 풀세트 + 설치 (타일 시공 없음)${partialWp ? ' · 부분방수 포함' : ''}${partialWp ? areaNote : ''}`;
     items.push(
       { id: 'fixture', category: '자재', name: '도기 풀세트', detail: `양변기·세면대·수전·장 (92만/칸)`, amount: Math.round(92 * kans) },
-      ...(partialWp ? [{ id: 'waterproof', category: '자재', name: '부분방수', detail: '14만/칸 (옵션)', amount: Math.round(14 * kans) }] : []),
+      ...(partialWp ? [{ id: 'waterproof', category: '자재', name: '부분방수', detail: `14만/칸 (옵션)${areaNote}`, amount: Math.round(14 * kans * areaF.waterproof) }] : []),
       { id: 'labor', category: '노무', name: `도기 설치 (${kans}칸)`, detail: '설치 25만/칸', amount: Math.round(25 * kans) },
       ...(wastePerF > 0 ? [{ id: 'waste', category: '폐기물', name: '기존 도기 반출', detail: `${wastePerF}만/칸`, amount: Math.round(wastePerF * kans) }] : [])
     );
@@ -777,17 +783,17 @@ export function computeEstimate(c, opts = {}) {
     const laborDays = premium ? 5.2 : B.laborDays;
     const tileLaborDays = tileOnly ? B.tileOnlyLaborDays : B.laborDays;
     const laborCost = premium
-      ? Math.round(183 * fullKans) + Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans)
-      : Math.round(laborDays * getRate(rates, ['labor', 'bathroom'], 35) * fullKans) +
-        Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans);
-    crewDays += laborDays * fullKans + tileLaborDays * tileKans;
+      ? Math.round(183 * fullKans * areaF.tile) + Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans * areaF.tile)
+      : Math.round(laborDays * getRate(rates, ['labor', 'bathroom'], 35) * fullKans * areaF.tile) +
+        Math.round(tileLaborDays * getRate(rates, ['labor', 'bathroom'], 35) * tileKans * areaF.tile);
+    crewDays += (laborDays * fullKans + tileLaborDays * tileKans) * areaF.tile;
 
     materialTotal +=
-      Math.round((tilePerUse + fixturePer + waterproofPer + (premium ? 15 : 0)) * fullKans) + Math.round(tilePerUse * tileKans);
+      Math.round((tilePerUse * areaF.tile + fixturePer + waterproofPer * areaF.waterproof + (premium ? 15 * areaF.tile : 0)) * fullKans) + Math.round(tilePerUse * areaF.tile * tileKans);
     // 타일만 해체도 전체 철거에 포함됐다고 답하면 뺀다 (공유 공정 이중계상 방지).
     const tileStripPer = c?.bathroom?.includeDemolition === false ? 0 : B.tileStripPer;
-    laborTotal += laborCost + Math.round(demolitionPer * fullKans) + Math.round(tileStripPer * tileKans);
-    wasteTotal += Math.round(wastePer * kans);
+    laborTotal += laborCost + Math.round(demolitionPer * fullKans * areaF.demolition) + Math.round(tileStripPer * tileKans * areaF.demolition);
+    wasteTotal += Math.round(wastePer * kans * areaF.waste);
     // 실제 공정 일수 — 타일만 3일, 전체 철거·방수 5일(담수 굳히기(양생) 포함), 덧방 3일
     workDays = (mixedBath ? 5 : tileOnly ? 3 : method === 'overlay' ? 3 : method === 'ubr' ? 4 : 5) + Math.max(0, kans - 1) * (method === 'overlay' || tileOnly ? 1 : 2); // 라운드51 칸수 비례
 
@@ -801,27 +807,28 @@ export function computeEstimate(c, opts = {}) {
       : method === 'ubr'
       ? 'UBR 조립식 철거'
       : '전체 철거';
+    const sizeLabel = areaF.known ? `한 칸 약 ${areaF.areaSqm}㎡` : `약 ${(kans * 1.8).toFixed(1)}평`;
     targetSummary = tileOnly
-      ? `욕실 ${kans}칸(약 ${(kans * 1.8).toFixed(1)}평) 타일만 교체 — 기존 타일 해체 후 ${is600 ? '600각 포세린' : '300×600 국산타일'} (도기·수전은 기존 사용)`
-      : `욕실 ${kans}칸(약 ${(kans * 1.8).toFixed(1)}평) ${methodLabel} 후 ${premium || is600 ? '600각 포세린' : '300×600 국산타일'}${premium ? ' 프리미엄' : ''}${wantFixture ? ` + ${american ? '아메리칸스탠다드' : '국산'} 도기·수전 교체` : ' (도기·수전은 기존 사용)'}`;
+      ? `욕실 ${kans}칸(${sizeLabel}) 타일만 교체 — 기존 타일 해체 후 ${is600 ? '600각 포세린' : '300×600 국산타일'} (도기·수전은 기존 사용)`
+      : `욕실 ${kans}칸(${sizeLabel}) ${methodLabel} 후 ${premium || is600 ? '600각 포세린' : '300×600 국산타일'}${premium ? ' 프리미엄' : ''}${wantFixture ? ` + ${american ? '아메리칸스탠다드' : '국산'} 도기·수전 교체` : ' (도기·수전은 기존 사용)'}`;
     if (fullKans > 0) {
       // 0원 줄(덧방 철거·방수 생략, 도기 기존 사용)은 견적서에 남기지 않는다 —
       // 포함된 것처럼 읽히는 표시 모순을 없앤다. 제외 사실은 요약·질문 카드가 말한다.
       items.push(...[
-        { id: 'demolition', category: '노무', name: '철거 및 폐기', detail: `${demolitionPer}만/칸`, amount: Math.round(demolitionPer * fullKans) },
-        { id: 'waterproof', category: '자재', name: '방수(액체 2회 + 물 채움 테스트)', detail: `${waterproofPer}만/개소`, amount: Math.round(waterproofPer * fullKans) },
+        { id: 'demolition', category: '노무', name: '철거 및 폐기', detail: `${demolitionPer}만/칸${areaNote}`, amount: Math.round(demolitionPer * fullKans * areaF.demolition) },
+        { id: 'waterproof', category: '자재', name: '방수(액체 2회 + 물 채움 테스트)', detail: `${waterproofPer}만/개소${areaNote}`, amount: Math.round(waterproofPer * fullKans * areaF.waterproof) },
         { id: 'fixture', category: '자재', name: `${american ? '아메리칸스탠다드' : '국산'} 도기·수전`, detail: `양변기·세면대·수전·장 (${fixturePer}만/칸)`, amount: Math.round(fixturePer * fullKans) },
-        ...(premium ? [{ id: 'submat', category: '자재', name: '프리미엄 부자재', detail: '15만/칸', amount: Math.round(15 * fullKans) }] : []),
+        ...(premium ? [{ id: 'submat', category: '자재', name: '프리미엄 부자재', detail: `15만/칸${areaNote}`, amount: Math.round(15 * fullKans * areaF.tile) }] : []),
       ].filter((it) => it.amount > 0));
     }
     if (tileKans > 0) {
-      if (tileStripPer > 0) items.push({ id: 'tile_strip', category: '노무', name: `기존 타일 해체 (${tileKans}칸)`, detail: `${tileStripPer}만/칸 — 도기·수전은 그대로`, amount: Math.round(tileStripPer * tileKans) });
+      if (tileStripPer > 0) items.push({ id: 'tile_strip', category: '노무', name: `기존 타일 해체 (${tileKans}칸)`, detail: `${tileStripPer}만/칸 — 도기·수전은 그대로${areaNote}`, amount: Math.round(tileStripPer * tileKans * areaF.demolition) });
     }
     items.push(
-      { id: 'tile', category: '자재', name: `${premium || is600 ? '600각 포세린' : '300×600 국산'} 타일 자재`, detail: `벽+바닥 × ${tilePerUse}만/칸 (자재·부자재·줄눈만, 시공은 타일공 줄)`, amount: Math.round(tilePerUse * kans) },
-      { id: 'labor', category: '노무', name: `타일공 ${+(laborDays * fullKans + tileLaborDays * tileKans).toFixed(1)}일`, detail: premium ? '600각 프리미엄 타일 노무 183만/칸 (잠정)' : `타일공 2품 기준 (올수리 ${laborDays}일 · 타일만 ${B.tileOnlyLaborDays}일)`, amount: laborCost },
+      { id: 'tile', category: '자재', name: `${premium || is600 ? '600각 포세린' : '300×600 국산'} 타일 자재`, detail: `벽+바닥 × ${tilePerUse}만/칸 (자재·부자재·줄눈만, 시공은 타일공 줄)${areaNote}`, amount: Math.round(tilePerUse * kans * areaF.tile) },
+      { id: 'labor', category: '노무', name: `타일공 ${+((laborDays * fullKans + tileLaborDays * tileKans) * areaF.tile).toFixed(1)}일`, detail: premium ? `600각 프리미엄 타일 노무 183만/칸 (잠정)${areaNote}` : `타일공 2품 기준 (올수리 ${laborDays}일 · 타일만 ${B.tileOnlyLaborDays}일)${areaNote}`, amount: laborCost },
       // 올철거는 '철거 및 폐기' 줄에 폐기가 포함돼 별도 줄을 만들지 않는다(중복 제거)
-      ...(wastePer > 0 ? [{ id: 'waste', category: '폐기물', name: '욕실 폐기물 반출', detail: `타일·도기 수거 (${wastePer}만/칸)`, amount: Math.round(wastePer * kans) }] : [])
+      ...(wastePer > 0 ? [{ id: 'waste', category: '폐기물', name: '욕실 폐기물 반출', detail: `타일·도기 수거 (${wastePer}만/칸)${areaNote}`, amount: Math.round(wastePer * kans * areaF.waste) }] : [])
     );
     }
   } else if (trade === 'kitchen') {

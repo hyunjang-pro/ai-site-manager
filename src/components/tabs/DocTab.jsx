@@ -9,7 +9,7 @@ import { copyGuardedText, shareGuardedText } from '../../lib/clipboard.js';
 import AfterPreview, { PREVIEW_TRADES } from '../AfterPreview.jsx';
 import { getSupplier, saveSupplier } from '../../lib/supplier.js';
 import { josa } from '../../lib/josa.js';
-import { recordFunnel } from '../../lib/identifyStage.js';
+import { recordFunnel, funnelSnapshotEvent, funnelCasePatch } from '../../lib/identifyStage.js';
 import { makeGateBypass, gateBypassValid } from '../../lib/gateBypass.js';
 import { versionLabelFor, displayVersionLabel, isDuplicateVersion } from '../../lib/quoteVersion.js';
 
@@ -88,8 +88,27 @@ export default function DocTab({ c, calc, design, waste, showToast, update, comp
       showToast?.('직전 기록과 같은 내용이라 새로 쌓지 않았습니다 — 금액·범위가 바뀌면 다시 기록하세요');
       return;
     }
-    if (sent) recordFunnel({ type: gateBypassValid(c, calc) ? 'gate-bypass' : 'sent', caseId: c.id, trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative' });
-    update({ quoteVersions: [...versions, snap] });
+    // 발송 스냅샷 (정확도 2단계) — 축별 응답 상태+금액을 함께 남겨 나중에
+    // 식별완료 조건부 오차와 추측 포함 오차를 갈라 잰다. 내부 기록 전용,
+    // 손님 문서(snap)에는 넣지 않는다.
+    let funnelPatch = {};
+    if (sent) {
+      const bypass = gateBypassValid(c, calc);
+      recordFunnel({ type: bypass ? 'gate-bypass' : 'sent', caseId: c.id, trade: calc.trade, value: c.finalQuote ? 'final' : 'tentative', amountMan: Math.round(calc.clientPrice || 0) });
+      const snapshot = funnelSnapshotEvent({
+        c, trade: calc.trade, finalQuote: c.finalQuote === true, bypass,
+        identifyComplete: calc.identifyComplete === true,
+        identifyMissing: calc.identifyMissing || [],
+        amountMan: Math.round(calc.clientPrice || 0),
+        finalMan: Math.round(calc.finalPrice || 0),
+        interval: calc.interval || null,
+      });
+      if (snapshot) {
+        recordFunnel(snapshot);
+        funnelPatch = funnelCasePatch(c, snapshot);
+      }
+    }
+    update({ quoteVersions: [...versions, snap], ...funnelPatch });
     showToast?.(sent ? `${no}번째 견적을 보낸 것으로 기록했습니다` : `${no}번째 견적을 저장했습니다`);
   };
 

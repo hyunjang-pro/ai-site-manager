@@ -15,8 +15,8 @@ import { ocrAnalyzeWithTimeout } from '../../lib/ocr.js';
 import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast, appendPhotos } from '../../lib/image.js';
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
-import { recordFunnel } from '../../lib/identifyStage.js';
-import { constructionPatch, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
+import { recordFunnel, funnelValue, funnelCasePatch } from '../../lib/identifyStage.js';
+import { constructionPatch, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable, effectiveBathroomMode } from '../../lib/construction.js';
 import { kitchenDemoOnly } from '../../lib/scope.js';
 import { SURVEY_QUICK_EXTRAS, addQuickExtra } from '../../lib/surveyQuick.js';
 import { SITE_CONDITION_TRADES } from '../../lib/identifyAxes.js';
@@ -122,18 +122,39 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
   const wallpaperReal = scopes.includes('wallpaper') || (trade === 'wallpaper' && /도배|벽지|실크|합지/.test(notesText));
   const floorReal = scopes.includes('floor') || (trade === 'wallpaper' && /장판|마루|데코타일/.test(notesText));
   const [lastTap, setLastTap] = useState(null);
-  const tap = (axis, patch, value = 'answered') => {
-    recordFunnel({ type: 'identify', caseId: c.id, axis, trade, value });
+  // 추측 표시 (정확도 2단계) — 켜고 누른 답 하나만 guessed로 적힌다.
+  const [guessed, setGuessed] = useState(false);
+  // 욕실 가로×세로 실측 입력 (정확도 4단계, 선택 입력)
+  const [bathW, setBathW] = useState('');
+  const [bathD, setBathD] = useState('');
+  const tap = (axis, patch, value = 'answered', answer = '') => {
+    // 선택값 토큰은 패치에서 읽는다 (기간·범위 등 답 분포 실측용)
+    const inferred = answer || patch?.demolition?.scopeKind || patch?.demolition?.restoreBaseline
+      || patch?.demolition?.durationKind || patch?.placeAnswer || patch?.survey?.wasteBasis
+      || patch?.survey?.subsidyBasis || patch?.survey?.floorBase || patch?.lifting?.elevator || '';
+    const event = {
+      type: 'identify', caseId: c.id, axis, trade,
+      value: funnelValue(value, guessed), answer: inferred || undefined, stage: 'survey',
+      amountMan: Math.round(calc.clientPrice || 0),
+      rangeLowMan: calc.interval?.typicalLow, rangeHighMan: calc.interval?.typicalHigh,
+      // 욕실 면적 값 분포 실측용 (정확도 4단계)
+      ...(axis === 'bathroomArea' && Number(patch?.bathroom?.areaSqm) > 0
+        ? { areaSqm: Number(patch.bathroom.areaSqm) } : {}),
+    };
+    recordFunnel(event);
+    setGuessed(false);
+    patch = { ...patch, ...funnelCasePatch(c, event) };
     setLastTap({
       demolition: c.demolition, survey: c.survey, place: c.place, placeAnswer: c.placeAnswer,
       wallpaper: c.wallpaper, bathroom: c.bathroom, kitchen: c.kitchen,
       tileRemain: c.tileRemain, lifting: c.lifting,
       sizeValue: c.sizeValue, sizeUnit: c.sizeUnit, sizeEstimated: c.sizeEstimated, sizeUnknown: c.sizeUnknown,
+      identifyFunnel: c.identifyFunnel,
     });
     update(patch);
     showToast?.(value === 'unknown' ? '아직 모르는 것으로 적었습니다 — 확인 전 가견적으로 남아요' : '현장에서 확인한 것으로 적었습니다');
   };
-  const act = (axis, action, value) => tap(axis, constructionPatch(c, action), value);
+  const act = (axis, action, value) => tap(axis, constructionPatch(c, action), value, action);
   const Btn = ({ active, onClick, children }) => (
     <button type="button" onClick={onClick} aria-pressed={!!active}
       className={`min-h-14 rounded-2xl px-3 py-3 text-base font-bold leading-6 ${active ? 'bg-slate-900 text-white ring-2 ring-slate-900 ring-offset-2' : 'bg-slate-100 text-ink'}`}>
@@ -175,12 +196,21 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         <Btn active={c.survey?.subsidyBasis === 'none'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'none' } })}>안 받아요</Btn>
         <Btn active={c.survey?.subsidyBasis === 'unknown'} onClick={() => tap('subsidy', { survey: { ...(c.survey || {}), subsidyBasis: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
       </Row>) });
+    // 기간 축도 답사에서 확정·기록한다 (정확도 3단계에서 완료 판정 필수 축으로
+    // 승격 — '아직 몰라요'는 미완료로 남고 최종은 사유 우회로만 연다).
+    rows.push({ id: 'duration', answered: ['oneDay', 'twoDay', 'multiDay'].includes(c.demolition?.durationKind), node: (
+      <Row label="며칠쯤 걸릴 것 같아요?">
+        <Btn active={c.demolition?.durationKind === 'oneDay'} onClick={() => tap('duration', { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: 'oneDay' } }, 'answered', 'oneDay')}>하루면 끝나요</Btn>
+        <Btn active={c.demolition?.durationKind === 'twoDay'} onClick={() => tap('duration', { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: 'twoDay' } }, 'answered', 'twoDay')}>이틀쯤 걸려요</Btn>
+        <Btn active={c.demolition?.durationKind === 'multiDay'} onClick={() => tap('duration', { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: 'multiDay' } }, 'answered', 'multiDay')}>며칠 걸려요</Btn>
+        <Btn active={c.demolition?.durationKind === 'unknown'} onClick={() => tap('duration', { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: 'unknown' } }, 'unknown', 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
     if (c.demolition?.scopeKind === 'restore' || /원상복구|원복/.test(notesText)) {
       rows.push({ id: 'baseline', answered: ['fixture', 'finish'].includes(c.demolition?.restoreBaseline), node: (
         <Row label="원래대로는 어디까지예요?">
-          <Btn active={c.demolition?.restoreBaseline === 'fixture'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'fixture' } })}>설비 자리까지</Btn>
-          <Btn active={c.demolition?.restoreBaseline === 'finish'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'finish' } })}>벽·천장·바닥 마감까지</Btn>
-          <Btn active={c.demolition?.restoreBaseline === 'unknown'} onClick={() => tap('baseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
+          <Btn active={c.demolition?.restoreBaseline === 'fixture'} onClick={() => tap('restoreBaseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'fixture' } })}>설비 자리까지</Btn>
+          <Btn active={c.demolition?.restoreBaseline === 'finish'} onClick={() => tap('restoreBaseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'finish' } })}>벽·천장·바닥 마감까지</Btn>
+          <Btn active={c.demolition?.restoreBaseline === 'unknown'} onClick={() => tap('restoreBaseline', { demolition: { ...(c.demolition || {}), restoreBaseline: 'unknown' } }, 'unknown')}>아직 몰라요</Btn>
         </Row>) });
     }
   }
@@ -230,6 +260,41 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         </Row>) });
     }
   }
+  // 욕실 면적 (정확도 4단계) — 선택 입력, 필수 확인이 아니다. 줄자로
+  // 가로×세로를 재면 그 면적으로, 대충이면 크기 버튼으로. 모름도 처리 완료로
+  // 접는다(현행 칸당 금액 유지, 최종 견적을 막지 않음).
+  if (has('bathroom') && !['fixtureOnly', 'singleFixture'].includes(effectiveBathroomMode(c))) {
+    const areaKnown = c.bathroom?.areaAnswered === true && Number(c.bathroom?.areaSqm) > 0;
+    rows.push({ id: 'bathroomArea', answered: areaKnown || c.bathroom?.areaUnknown === true, node: (
+      <div>
+        <p className="mb-1.5 text-base font-medium text-ink">
+          욕실 한 칸 크기는요? (선택 — 안 재도 지금 금액 그대로예요)
+          {areaKnown ? ` 지금은 한 칸 약 ${c.bathroom.areaSqm}㎡로 계산 중이에요` : ''}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {[[3.6, '작아요 (약 3.6㎡)'], [4.5, '보통이에요 (약 4.5㎡)'], [6, '커요 (약 6㎡)']].map(([sqm, label]) => (
+            <Btn key={sqm} active={areaKnown && Number(c.bathroom?.areaSqm) === sqm}
+              onClick={() => act('bathroomArea', `bathArea:${sqm}`)}>{label}</Btn>
+          ))}
+          <Btn active={c.bathroom?.areaUnknown === true} onClick={() => act('bathroomArea', 'bathArea:unknown', 'unknown')}>아직 몰라요</Btn>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-sm font-semibold text-ink-2">줄자로 재면</span>
+          <input type="number" inputMode="decimal" min="0.5" max="8" step="0.1" aria-label="욕실 가로 m"
+            className="min-h-12 w-20 rounded-xl px-2 text-base font-bold ring-1 ring-slate-200"
+            value={bathW} placeholder="가로 m" onChange={(e) => setBathW(e.target.value)} />
+          <span className="text-sm font-semibold text-ink-2">×</span>
+          <input type="number" inputMode="decimal" min="0.5" max="8" step="0.1" aria-label="욕실 세로 m"
+            className="min-h-12 w-20 rounded-xl px-2 text-base font-bold ring-1 ring-slate-200"
+            value={bathD} placeholder="세로 m" onChange={(e) => setBathD(e.target.value)} />
+          <SmallButton onClick={() => {
+            const action = `bathAreaDims:${Number(bathW)}x${Number(bathD)}`;
+            if (Object.keys(constructionPatch(c, action)).length) act('bathroomArea', action);
+            else showToast?.('가로·세로를 m로 넣어 주세요 (예: 1.8 × 2.5)');
+          }}>이 크기로 계산</SmallButton>
+        </div>
+      </div>) });
+  }
   if (has('kitchen') && !kitchenDemoOnly(c)) {
     const len = Number(c.kitchen?.lengthM) || 0;
     rows.push({ id: 'kitchenLength', answered: c.kitchen?.lengthAnswered === true && len > 0, node: (
@@ -237,7 +302,7 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         {[2.4, 3.2, 3.6, 4.2].map((m) => (
           <Btn key={m} active={len === m && c.kitchen?.lengthAnswered} onClick={() => {
             const patch = constructionPatch(c, `kitchenLength:${m}`);
-            tap('kitchenLength', trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch);
+            tap('kitchenLength', trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch, 'answered', `kitchenLength:${m}`);
           }}>{m}m쯤</Btn>
         ))}
         <Btn active={c.kitchen?.lengthUnknown === true} onClick={() => act('kitchenLength', 'kitchenLength:unknown', 'unknown')}>아직 몰라요</Btn>
@@ -288,6 +353,15 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
             onClick={() => { update(lastTap); setLastTap(null); showToast?.('방금 누른 식별 답을 되돌렸습니다'); }}>
             ↩︎ 방금 누른 것 되돌리기
           </button>
+        ) : null}
+        {rows.length ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" aria-pressed={guessed} onClick={() => setGuessed((v) => !v)}
+              className={`min-h-12 rounded-xl px-3 text-sm font-bold ${guessed ? 'bg-slate-900 text-white' : 'bg-white text-ink-2 ring-1 ring-slate-200'}`}>
+              {guessed ? '✓ ' : ''}정확히는 몰라요 — 대충 골랐어요
+            </button>
+            <span className="text-xs font-medium leading-5 text-ink-3">켜고 답하면 추측으로 적어 둬요. 금액 계산은 그대로예요.</span>
+          </div>
         ) : null}
         {ordered.map((r) => <div key={r.id}>{r.node}</div>)}
         <div>

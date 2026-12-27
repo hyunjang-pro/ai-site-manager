@@ -75,6 +75,11 @@ export function caseFingerprint(c) {
   if (rest.design && typeof rest.design === 'object' && Array.isArray(rest.design.details)) {
     rest.design = { ...rest.design, details: sortRows(rest.design.details) };
   }
+  // 라운드1162: 퍼널 스냅샷 순서만 다른 같은 미러가 충돌로 떴다.
+  if (rest.identifyFunnel && typeof rest.identifyFunnel === 'object'
+    && Array.isArray(rest.identifyFunnel.snapshots)) {
+    rest.identifyFunnel = { ...rest.identifyFunnel, snapshots: sortRows(rest.identifyFunnel.snapshots) };
+  }
   // 라운드812: 선택·제외 범위 순서만 다른 같은 장부가 충돌로 떴다.
   for (const k of ['subScopes', 'excludedScopes', 'excludedWorks', 'excludedItems']) {
     if (Array.isArray(rest[k])) rest[k] = sortRows(rest[k]);
@@ -99,7 +104,7 @@ export const canonId = (v) => {
   // 라운드1002: id가 ['p1']·{value:'p1'}로 감기면 같은 기록이 갈라져 이중합산됐다.
   let cur = v;
   for (let i = 0; i < 3 && cur && typeof cur === 'object'; i += 1) {
-    cur = Array.isArray(cur) ? cur[0] : (cur.value ?? cur.id ?? cur.key ?? cur.reference ?? cur.handle ?? cur.identifier ?? cur.ticket ?? cur.slug ?? cur.serial ?? cur.슬러그 ?? cur.일련 ?? cur.moniker ?? cur.designator ?? cur.별칭 ?? cur.핸들 ?? cur.지정자 ?? cur.codename ?? cur.designation ?? cur.nickname ?? cur.암호명 ?? cur.지정명 ?? cur.애칭 ?? cur.epithet ?? cur.sobriquet ?? cur.byname ?? cur.별호 ?? cur.통칭 ?? cur.별명칭 ?? cur.appellation ?? cur.호칭 ?? cur.denotation ?? cur.지칭 ?? cur.pseudonym ?? cur.가명 ?? cur.motif ?? cur.cultivar ?? cur.constellation ?? cur.chopstick ?? cur.모티프 ?? cur.품종 ?? cur.별자리 ?? cur.젓가락); // 라운드1092 {motif:'p1'} 감싼 id도 같은 기록이다 // 라운드1042 {codename:'p1'} 감싼 id도 같은 기록이다, 라운드1032 {moniker:'p1'} 감싼 id도 같은 기록이다, 라운드1012 {reference:'p1'} 감싼 id도 같은 기록이다
+    cur = Array.isArray(cur) ? cur[0] : (cur.value ?? cur.id ?? cur.key ?? cur.reference ?? cur.handle ?? cur.identifier ?? cur.ticket ?? cur.slug ?? cur.serial ?? cur.슬러그 ?? cur.일련 ?? cur.moniker ?? cur.designator ?? cur.별칭 ?? cur.핸들 ?? cur.지정자 ?? cur.codename ?? cur.designation ?? cur.nickname ?? cur.암호명 ?? cur.지정명 ?? cur.애칭 ?? cur.epithet ?? cur.sobriquet ?? cur.byname ?? cur.별호 ?? cur.통칭 ?? cur.별명칭 ?? cur.appellation ?? cur.호칭 ?? cur.denotation ?? cur.지칭 ?? cur.pseudonym ?? cur.가명 ?? cur.motif ?? cur.cultivar ?? cur.constellation ?? cur.chopstick ?? cur.bib ?? cur.berth ?? cur.bezel ?? cur.모티프 ?? cur.품종 ?? cur.별자리 ?? cur.젓가락 ?? cur.등번호 ?? cur.선석 ?? cur.난집 ?? cur.concourse ?? cur.paddy ?? cur.대합실 ?? cur.논두렁 ?? cur.bobbin ?? cur.실타래 ?? cur.fogbank ?? cur.안개 ?? cur.saddle ?? cur.안부 ?? cur.bobber ?? cur.paw ?? cur.낚시찌 ?? cur.발자국); // 라운드1092 {motif:'p1'} 감싼 id도 같은 기록이다 // 라운드1042 {codename:'p1'} 감싼 id도 같은 기록이다, 라운드1032 {moniker:'p1'} 감싼 id도 같은 기록이다, 라운드1012 {reference:'p1'} 감싼 id도 같은 기록이다
   }
   const raw = typeof cur === 'string' ? cur
     : (typeof cur === 'number' && Number.isFinite(cur) ? String(cur) : '');
@@ -189,9 +194,9 @@ export const isSingleRecord = (v) => !!v && typeof v === 'object' && !Array.isAr
     || Object.keys(v).some((k) => (/(Amount\d*|금액|액|합계|액수|총합|총계|현금)$/.test(k)
       || /^(paid|received|deposit|transfer|cash|money|payment|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Value|Sum|Total)$/.test(k)
       || /^(sum|total)(Paid|Received|Deposit|Cash|Money)$/.test(k)
-      || /^(paid|received|deposit|transfer|cash|money|payment|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Figure|Numeral|Qty|Tally|Aggregate|Cumulative|Subtotal|Readout|Gauge|Meter|Reading|Principal|FaceValue|Denomination|Consideration|Compensation|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Marinade|Garnish|Dumpling|Noodle|Stew|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement)$/.test(k) // 라운드1052 receivedConsideration·입금대가 칸만 있는 입금 한 건도 기록이다
-      || /^(gross|net)(Received|Paid|Deposit|Settlement|Collection|Income|Revenue|Cash|Money|Tally|Readout|Principal|FaceValue|Consideration|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Marinade|Garnish|Dumpling|Noodle|Stew|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement)$/i.test(k)
-      || /^(입금|수금|받은|수령|결제|송금|이체|정산|거래|현금|금액)(수치|합산|누계|누적|총량|수량|집계|소계|누적액|합계액|계측|판독|미터|게이지|원금|액면|액면가|명목액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|양념|고명|만두|국수|찌개|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료)$/.test(k)) // 라운드1042 receivedPrincipal·입금원금·입금액면, 라운드1032 receivedReadout·입금계측, 라운드1022 receivedTally·입금집계, 라운드1012 receivedFigure·grossPaid·입금합산 칸만 있는 입금 한 건도 기록이다
+      || /^(paid|received|deposit|transfer|cash|money|payment|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Figure|Numeral|Qty|Tally|Aggregate|Cumulative|Subtotal|Readout|Gauge|Meter|Reading|Principal|FaceValue|Denomination|Consideration|Compensation|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Rally|Marinade|Inning|Garnish|Sprint|Dumpling|Marathon|Noodle|Setpoint|Tide|Swell|Surf|Breaker|Undertow|Lode|Ore|Ingot|Nugget|Bullion|Stew|Tiebreak|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement|Tollgate|Reststop|Busstop|Faregate|Depotgate|Granary|Storehouse|Pannier|Creel|Trug|Hail|Frost|Dew|Crevasse|Moraine|Talus|Weir|Cocoon|Fyke|Beehive|Gillnet|Anthill)$/.test(k) // 라운드1052 receivedConsideration·입금대가 칸만 있는 입금 한 건도 기록이다
+      || /^(gross|net)(Received|Paid|Deposit|Settlement|Collection|Income|Revenue|Cash|Money|Tally|Readout|Principal|FaceValue|Consideration|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Rally|Marinade|Inning|Garnish|Sprint|Dumpling|Marathon|Noodle|Setpoint|Tide|Swell|Surf|Breaker|Undertow|Lode|Ore|Ingot|Nugget|Bullion|Stew|Tiebreak|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement|Tollgate|Reststop|Busstop|Faregate|Depotgate|Granary|Storehouse|Pannier|Creel|Trug|Hail|Frost|Dew|Crevasse|Moraine|Talus|Weir|Cocoon|Fyke|Beehive|Gillnet|Anthill)$/i.test(k)
+      || /^(입금|수금|받은|수령|결제|송금|이체|정산|거래|현금|금액)(수치|합산|누계|누적|총량|수량|집계|소계|누적액|합계액|계측|판독|미터|게이지|원금|액면|액면가|명목액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|랠리|양념|이닝|고명|스프린트|만두|마라톤|국수|세트포인트|파도|조류|밀물|썰물|너울|광맥|금맥|은맥|광석|주괴|찌개|타이브레이크|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료|톨게이트|휴게소|정류장|차고지|곳간|뒤주|쌀독|곡간|광주리|삼태기|망태기|우박|서리|이슬|빙열|빙퇴|너덜|통발|번데기|죽방|둥지|어살|개미집)$/.test(k)) // 라운드1042 receivedPrincipal·입금원금·입금액면, 라운드1032 receivedReadout·입금계측, 라운드1022 receivedTally·입금집계, 라운드1012 receivedFigure·grossPaid·입금합산 칸만 있는 입금 한 건도 기록이다
       && (typeof v[k] === 'number' || typeof v[k] === 'string')));
 // 라운드942: 기록이 JSON 문자열('{"id":"p1",...}')로 실리면 통째로
 // 버려져 입금이 사라졌다 — 객체·배열로 풀리는 문자열만 기록으로 편다.
@@ -202,12 +207,12 @@ const parseJsonRecord = (v) => {
   try {
     let parsed = JSON.parse(t);
     // 라운드1002: 두 번 감싼 JSON 문자열 기록도 편다.
-    for (let i = 0; i < 16 && typeof parsed === 'string'; i += 1) parsed = JSON.parse(parsed.trim().replace(/^\uFEFF/, '')); // 라운드1112 열세 겹·BOM 열한 겹 JSON도 편다
+    for (let i = 0; i < 30 && typeof parsed === 'string'; i += 1) parsed = JSON.parse(parsed.trim().replace(/^\uFEFF/, '')); // 라운드1202 스물다섯 겹·BOM 스물한 겹 JSON도 편다
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch { return null; }
 };
 const asList = (v, depth = 0) => {
-  if (depth > 5) return [];
+  if (depth > 10) return []; // 라운드1212 여덟 겹 배열·래퍼도 편다
   const jsonRecord = parseJsonRecord(v);
   if (jsonRecord) return asList(jsonRecord, depth + 1);
   // 라운드902: 겹친 배열([[입금]])·감싼 객체({items:[입금]}·{rows:[...]})로
@@ -249,9 +254,9 @@ const asList = (v, depth = 0) => {
         '금고함', '보물함', '보물상자', '수납함', '수납장', '정리함',
         // 라운드1052: reliquary/hutch/움막/토굴 래퍼에 감긴 기록도 편다.
         'reliquary', 'hutch', 'alcove', 'niche', 'grotto', 'sanctum',
-        'repository', 'lair', 'cache', 'catacomb', 'armory', 'mausoleum', 'sepulcher', 'ossuary', 'cenotaph', 'sarcophagus', 'tumulus', 'barrow', 'dolmen', 'lighthouse', 'beacon', 'harbor', 'harbour', 'quay', 'pier', 'cadenza', 'sprout', 'eclipse', 'arpeggio', 'blossom', 'comet', 'vibrato', 'tendril', 'nebula', 'tremolo', 'seedling', 'aurora', 'pizzicato', 'petal', 'monsoon', 'staccato', 'stem', 'typhoon', 'ladle', 'skillet', 'saucepan', 'colander', 'whisk', 'kettle', '움막', '토굴', '동굴', '신전',
-        '제단', '사당', '봉안당', '납골당', '벙커', '사일로', '지하묘', '카타콤', '무기고', '철궤', '유골함', '석실', '암굴', '석굴', '고분', '봉분', '능묘', '묘실', '안치실', '등대', '항구', '부두', '선착장', '방파제', '카덴차', '새싹', '일식', '아르페지오', '꽃잎', '혜성', '비브라토', '덩굴', '성운', '트레몰로', '모종', '오로라', '피치카토', '뿌리', '장마', '스타카토', '줄기', '태풍', '국자', '프라이팬', '냄비', '거품기', '주전자', '도마', '태풍', '국자', '프라이팬', '냄비', '거품기', '주전자', '도마'].includes(k)
-        || /(?:Data|Record|Item|Info|Details?|Payload|Content|Body|Result|Output|Snapshot|State|Object|Wrapper|Ledger|Backup|Packet|Bundle|Folder|Envelope|Bucket|Basket|Jar|Vessel|Canister|Flask|Bottle|Vial|Tank|Drum|Strongbox|Coffer|Cartridge|Pod|Chamber|Casket|Stash|Trove|Depot|Silo|Bunker|Reliquary|Hutch|Alcove|Niche|Grotto|Sanctum|Repository|Lair|Cache|Catacomb|Cenotaph|Sarcophagus|Tumulus|Barrow|Dolmen|Lighthouse|Beacon|Harbor|Harbour|Quay|Pier|Cadenza|Sprout|Eclipse|Arpeggio|Blossom|Comet|Vibrato|Tendril|Nebula|Tremolo|Seedling|Aurora|Pizzicato|Petal|Monsoon|Staccato|Stem|Typhoon|Ladle|Skillet|Saucepan|Colander|Whisk|Kettle|Armory|Mausoleum|Sepulcher|Ossuary)$/.test(k));
+        'repository', 'lair', 'cache', 'catacomb', 'armory', 'mausoleum', 'sepulcher', 'ossuary', 'cenotaph', 'sarcophagus', 'tumulus', 'barrow', 'dolmen', 'lighthouse', 'beacon', 'harbor', 'harbour', 'quay', 'pier', 'cadenza', 'sprout', 'eclipse', 'arpeggio', 'blossom', 'comet', 'vibrato', 'tendril', 'nebula', 'tremolo', 'seedling', 'aurora', 'pizzicato', 'petal', 'monsoon', 'staccato', 'stem', 'typhoon', 'ladle', 'trophy', 'skillet', 'medal', 'saucepan', 'baton', 'colander', 'whistle', 'whisk', 'glove', 'kettle', 'jersey', 'anchor', 'sail', 'helm', 'keel', 'rudder', 'wharf', 'opal', 'quartz', 'garnet', 'topaz', 'jasper', 'onyx', 'viaduct', 'causeway', 'overpass', 'underpass', 'footbridge', 'crosswalk', 'furrow', 'harrow', 'plough', 'sickle', 'winnow', 'heddle', 'warp', 'weft', 'shuttle', 'skein', 'spindle', 'blizzard', 'cyclone', 'tempest', 'squall', 'gale', 'drought', 'summit', 'peak', 'glacier', 'avalanche', 'canyon', 'plateau', 'trawler', 'butterfly', 'seine', 'dragonfly', 'buoy', 'grasshopper', 'harpoon', 'ladybug', 'weir', 'cocoon', 'fyke', 'beehive', '움막', '토굴', '동굴', '신전',
+        '제단', '사당', '봉안당', '납골당', '벙커', '사일로', '지하묘', '카타콤', '무기고', '철궤', '유골함', '석실', '암굴', '석굴', '고분', '봉분', '능묘', '묘실', '안치실', '등대', '항구', '부두', '선착장', '방파제', '카덴차', '새싹', '일식', '아르페지오', '꽃잎', '혜성', '비브라토', '덩굴', '성운', '트레몰로', '모종', '오로라', '피치카토', '뿌리', '장마', '스타카토', '줄기', '태풍', '국자', '트로피', '프라이팬', '메달', '냄비', '바통', '거품기', '호루라기', '주전자', '글러브', '도마', '유니폼', '태풍', '국자', '트로피', '프라이팬', '메달', '냄비', '바통', '거품기', '호루라기', '주전자', '글러브', '도마', '유니폼', '닻', '나침반', '돛', '조타', '용골', '돛대', '오팔', '석영', '가넷', '토파즈', '벽옥', '오닉스', '마노', '녹주석', '고가', '육교', '지하도', '교차로', '보도교', '환승역', '고랑', '이랑', '두둑', '모판', '쟁기', '호미', '베틀', '날실', '씨실', '실꾸리', '명주', '삼베', '폭설', '돌풍', '가뭄', '강풍', '한파', '열파', '산정', '봉우리', '빙하', '협곡', '고원', '분지', '어선', '나비', '그물', '잠자리', '부표', '메뚜기', '작살', '무당벌레', '통발', '번데기', '어망', '벌집'].includes(k)
+        || /(?:Data|Record|Item|Info|Details?|Payload|Content|Body|Result|Output|Snapshot|State|Object|Wrapper|Ledger|Backup|Packet|Bundle|Folder|Envelope|Bucket|Basket|Jar|Vessel|Canister|Flask|Bottle|Vial|Tank|Drum|Strongbox|Coffer|Cartridge|Pod|Chamber|Casket|Stash|Trove|Depot|Silo|Bunker|Reliquary|Hutch|Alcove|Niche|Grotto|Sanctum|Repository|Lair|Cache|Catacomb|Cenotaph|Sarcophagus|Tumulus|Barrow|Dolmen|Lighthouse|Beacon|Harbor|Harbour|Quay|Pier|Cadenza|Sprout|Eclipse|Arpeggio|Blossom|Comet|Vibrato|Tendril|Nebula|Tremolo|Seedling|Aurora|Pizzicato|Petal|Monsoon|Staccato|Stem|Typhoon|Ladle|Trophy|Skillet|Medal|Saucepan|Baton|Colander|Whistle|Whisk|Glove|Kettle|Jersey|Anchor|Sail|Helm|Keel|Rudder|Wharf|Opal|Quartz|Garnet|Topaz|Jasper|Onyx|Viaduct|Causeway|Overpass|Underpass|Footbridge|Crosswalk|Armory|Mausoleum|Sepulcher|Ossuary)$/.test(k));
       for (const k of wrapKeys) {
         const inner = parseJsonRecord(x[k]) || x[k];
         if (inner && typeof inner === 'object') {
@@ -303,8 +308,8 @@ const asList = (v, depth = 0) => {
       '금고함', '보물함', '보물상자', '수납함', '수납장', '정리함',
       // 라운드1052: {reliquary:{p1:입금}}·{움막:{p1:입금}} 컨테이너도 편다.
       'reliquary', 'hutch', 'alcove', 'niche', 'grotto', 'sanctum',
-      'repository', 'lair', 'cache', 'catacomb', 'armory', 'mausoleum', 'sepulcher', 'ossuary', 'cenotaph', 'sarcophagus', 'tumulus', 'barrow', 'dolmen', 'lighthouse', 'beacon', 'harbor', 'harbour', 'quay', 'pier', 'cadenza', 'sprout', 'eclipse', 'arpeggio', 'blossom', 'comet', 'vibrato', 'tendril', 'nebula', 'tremolo', 'seedling', 'aurora', 'pizzicato', 'petal', 'monsoon', 'staccato', 'stem', 'typhoon', 'ladle', 'skillet', 'saucepan', 'colander', 'whisk', 'kettle', '움막', '토굴', '동굴', '신전',
-      '제단', '사당', '봉안당', '납골당', '벙커', '사일로', '지하묘', '카타콤', '무기고', '철궤', '유골함', '석실', '암굴', '석굴', '고분', '봉분', '능묘', '묘실', '안치실', '등대', '항구', '부두', '선착장', '방파제', '카덴차', '새싹', '일식', '아르페지오', '꽃잎', '혜성', '비브라토', '덩굴', '성운', '트레몰로', '모종', '오로라', '피치카토', '뿌리', '장마', '스타카토', '줄기', '태풍', '국자', '프라이팬', '냄비', '거품기', '주전자', '도마', '태풍', '국자', '프라이팬', '냄비', '거품기', '주전자', '도마']) { // 라운드1012 {folder:{p1:입금}} 컨테이너도 편다
+      'repository', 'lair', 'cache', 'catacomb', 'armory', 'mausoleum', 'sepulcher', 'ossuary', 'cenotaph', 'sarcophagus', 'tumulus', 'barrow', 'dolmen', 'lighthouse', 'beacon', 'harbor', 'harbour', 'quay', 'pier', 'cadenza', 'sprout', 'eclipse', 'arpeggio', 'blossom', 'comet', 'vibrato', 'tendril', 'nebula', 'tremolo', 'seedling', 'aurora', 'pizzicato', 'petal', 'monsoon', 'staccato', 'stem', 'typhoon', 'ladle', 'trophy', 'skillet', 'medal', 'saucepan', 'baton', 'colander', 'whistle', 'whisk', 'glove', 'kettle', 'jersey', 'anchor', 'sail', 'helm', 'keel', 'rudder', 'wharf', 'opal', 'quartz', 'garnet', 'topaz', 'jasper', 'onyx', 'viaduct', 'causeway', 'overpass', 'underpass', 'footbridge', 'crosswalk', 'furrow', 'harrow', 'plough', 'sickle', 'winnow', 'heddle', 'warp', 'weft', 'shuttle', 'skein', 'spindle', 'blizzard', 'cyclone', 'tempest', 'squall', 'gale', 'drought', 'summit', 'peak', 'glacier', 'avalanche', 'canyon', 'plateau', 'trawler', 'butterfly', 'seine', 'dragonfly', 'buoy', 'grasshopper', 'harpoon', 'ladybug', 'weir', 'cocoon', 'fyke', 'beehive', '움막', '토굴', '동굴', '신전',
+      '제단', '사당', '봉안당', '납골당', '벙커', '사일로', '지하묘', '카타콤', '무기고', '철궤', '유골함', '석실', '암굴', '석굴', '고분', '봉분', '능묘', '묘실', '안치실', '등대', '항구', '부두', '선착장', '방파제', '카덴차', '새싹', '일식', '아르페지오', '꽃잎', '혜성', '비브라토', '덩굴', '성운', '트레몰로', '모종', '오로라', '피치카토', '뿌리', '장마', '스타카토', '줄기', '태풍', '국자', '트로피', '프라이팬', '메달', '냄비', '바통', '거품기', '호루라기', '주전자', '글러브', '도마', '유니폼', '태풍', '국자', '트로피', '프라이팬', '메달', '냄비', '바통', '거품기', '호루라기', '주전자', '글러브', '도마', '유니폼', '닻', '나침반', '돛', '조타', '용골', '돛대', '오팔', '석영', '가넷', '토파즈', '벽옥', '오닉스', '마노', '녹주석', '고가', '육교', '지하도', '교차로', '보도교', '환승역', '고랑', '이랑', '두둑', '모판', '쟁기', '호미', '베틀', '날실', '씨실', '실꾸리', '명주', '삼베', '폭설', '돌풍', '가뭄', '강풍', '한파', '열파', '산정', '봉우리', '빙하', '협곡', '고원', '분지', '어선', '나비', '그물', '잠자리', '부표', '메뚜기', '작살', '무당벌레', '통발', '번데기', '어망', '벌집']) { // 라운드1012 {folder:{p1:입금}} 컨테이너도 편다
       if (Array.isArray(v[k]) || (v[k] && typeof v[k] === 'object' && !isSingleRecord(v))) {
         const inner = asList(v[k], depth + 1);
         if (inner.length) return inner;
@@ -347,8 +352,8 @@ export const trimId = (x) => { // 라운드942 정화(storage)도 같은 id 추�
   // paymentRef·전표번호·수금번호·정산번호 칸도 같은 기록 id다 —
   // 못 읽으면 생성 id가 붙어 같은 입금이 이중합산됐다.
   for (const k of Object.keys(x)) {
-    if (/^(transaction|receipt|tx|txn|payment|record|entry|row|line|item|doc|ref|external|source|origin|local|remote|sync|server|transfer|deposit|cash|income|ledger|journal|voucher|slip|settlement|collection|remittance|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|inflow|cashflow|money)(Id|ID|Key|Ref|Code|Serial|Seq|Ticket|Voucher|Handle|Reference|Identifier|Uuid|Guid|Uid|Slug|Token|Ordinal|Moniker|Designator|CallSign|Codename|Designation|Nickname|CallName|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick)$/.test(k) // 라운드1052 paymentEpithet·입금별호, 라운드1042 paymentCodename·paymentDesignation, 라운드1032 paymentMoniker·paymentDesignator, 라운드1022 paymentOrdinal
-      || /^(입금|거래|영수증|기록|전표|수금|정산|송금|이체|결제|수령|받은)(id|아이디|번호|키|코드|일련번호|순번|티켓|바우처|핸들|참조|식별번호|유아이디|슬러그|일련|일련값|순번값|토큰|별칭|별칭값|지정자|호출부호|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락)$/i.test(k)) { // 라운드1052 입금별호·입금통칭, 라운드1042 입금암호명·입금지정명, 라운드1032 입금별칭·입금지정자, 라운드1022 paymentSlug·입금일련, 라운드1012 paymentTicket·paymentReference·입금티켓·입금식별번호 칸도 같은 기록 id다
+    if (/^(transaction|receipt|tx|txn|payment|record|entry|row|line|item|doc|ref|external|source|origin|local|remote|sync|server|transfer|deposit|cash|income|ledger|journal|voucher|slip|settlement|collection|remittance|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|inflow|cashflow|money)(Id|ID|Key|Ref|Code|Serial|Seq|Ticket|Voucher|Handle|Reference|Identifier|Uuid|Guid|Uid|Slug|Token|Ordinal|Moniker|Designator|CallSign|Codename|Designation|Nickname|CallName|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick|Bib|Berth|Bezel|Concourse|Paddy|Bobbin|Fogbank|Saddle|Bobber|Paw)$/.test(k) // 라운드1052 paymentEpithet·입금별호, 라운드1042 paymentCodename·paymentDesignation, 라운드1032 paymentMoniker·paymentDesignator, 라운드1022 paymentOrdinal
+      || /^(입금|거래|영수증|기록|전표|수금|정산|송금|이체|결제|수령|받은)(id|아이디|번호|키|코드|일련번호|순번|티켓|바우처|핸들|참조|식별번호|유아이디|슬러그|일련|일련값|순번값|토큰|별칭|별칭값|지정자|호출부호|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락|등번호|선석|난집|대합실|논두렁|실타래|안개|안부|낚시찌|발자국|bobbin|fogbank|paddy|saddle|bobber|paw)$/i.test(k)) { // 라운드1052 입금별호·입금통칭, 라운드1042 입금암호명·입금지정명, 라운드1032 입금별칭·입금지정자, 라운드1022 paymentSlug·입금일련, 라운드1012 paymentTicket·paymentReference·입금티켓·입금식별번호 칸도 같은 기록 id다
       const hit = idOf(x[k]);
       if (hit) return hit;
     }
@@ -403,8 +408,8 @@ const amountValueOf = (v) => {
       .replace(/^(입금액|수금액|수령액|결제액|송금액|받은\s*돈|받은돈)\s*[:：]?\s*/, '')
       // 라운드1042: '100만원 원금'·'원금 100만원'·'액면가 100만원'·
       // '100만원 명목'·'상당액 100만원'·'기준액 100만원' 표기
-      .replace(/\s*(원금|액면가|액면|명목액|명목|상당액|기준액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|양념|고명|만두|국수|찌개|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료)$/, '') // 라운드1052 '100만원 대가'·'보상액 100만원' 표기
-      .replace(/^(원금|액면가|액면|명목액|명목|상당액|기준액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|양념|고명|만두|국수|찌개|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료)\s*[:：]?\s*/, '')
+      .replace(/\s*(원금|액면가|액면|명목액|명목|상당액|기준액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|랠리|양념|이닝|고명|스프린트|만두|마라톤|국수|세트포인트|파도|조류|밀물|썰물|너울|광맥|금맥|은맥|광석|주괴|찌개|타이브레이크|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료|톨게이트|휴게소|정류장|차고지|곳간|뒤주|쌀독|곡간|광주리|삼태기|망태기|우박|서리|이슬|빙열|빙퇴|너덜|통발|번데기|죽방|둥지|어살|개미집)$/, '') // 라운드1052 '100만원 대가'·'보상액 100만원' 표기
+      .replace(/^(원금|액면가|액면|명목액|명목|상당액|기준액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|랠리|양념|이닝|고명|스프린트|만두|마라톤|국수|세트포인트|파도|조류|밀물|썰물|너울|광맥|금맥|은맥|광석|주괴|찌개|타이브레이크|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료|톨게이트|휴게소|정류장|차고지|곳간|뒤주|쌀독|곡간|광주리|삼태기|망태기|우박|서리|이슬|빙열|빙퇴|너덜|통발|번데기|죽방|둥지|어살|개미집)\s*[:：]?\s*/, '')
       .replace(/\s*[/·,]\s*$/, '')
       .replace(/\s*₩$/, '').trim();
     return cleaned !== t && Number.isFinite(storedManwonOf(cleaned)) ? cleaned : v;
@@ -441,16 +446,16 @@ const amountValueOf = (v) => {
       // 라운드1082: {largesse:100}·{격려금:100}·{축하금:100} 감싼 금액도 편다.
       ?? v.largesse ?? v.douceur ?? v.lagniappe ?? v.windfall ?? v.격려금 ?? v.축하금 ?? v.위로금 ?? v.노잣돈 ?? v.호의금
       // 라운드1092: {serenade:100}·{선율:100}·{화음:100} 감싼 금액도 편다.
-      ?? v.serenade ?? v.harvest ?? v.downpour ?? v.broth ?? v.marinade ?? v.garnish ?? v.dumpling ?? v.noodle ?? v.stew ?? v.rainfall ?? v.deluge ?? v.cloudburst ?? v.nocturne ?? v.bounty ?? v.rhapsody ?? v.crop ?? v.ballade ?? v.fruit ?? v.선율 ?? v.수확 ?? v.폭우 ?? v.육수 ?? v.양념 ?? v.고명 ?? v.만두 ?? v.국수 ?? v.찌개 ?? v.빗물 ?? v.홍수 ?? v.강수 ?? v.소나기 ?? v.화음 ?? v.열매 ?? v.악장 ?? v.결실 ?? v.야상곡 ?? v.작물 ?? v.소야곡 ?? v.과실;
+      ?? v.serenade ?? v.harvest ?? v.downpour ?? v.broth ?? v.rally ?? v.marinade ?? v.inning ?? v.garnish ?? v.sprint ?? v.dumpling ?? v.marathon ?? v.noodle ?? v.setpoint ?? v.tide ?? v.swell ?? v.surf ?? v.breaker ?? v.undertow ?? v.lode ?? v.ore ?? v.ingot ?? v.nugget ?? v.bullion ?? v.stew ?? v.tiebreak ?? v.rainfall ?? v.deluge ?? v.cloudburst ?? v.nocturne ?? v.bounty ?? v.rhapsody ?? v.crop ?? v.ballade ?? v.fruit ?? v.선율 ?? v.수확 ?? v.폭우 ?? v.육수 ?? v.랠리 ?? v.양념 ?? v.이닝 ?? v.고명 ?? v.스프린트 ?? v.만두 ?? v.마라톤 ?? v.국수 ?? v.세트포인트 ?? v.파도 ?? v.조류 ?? v.밀물 ?? v.썰물 ?? v.너울 ?? v.광맥 ?? v.금맥 ?? v.은맥 ?? v.광석 ?? v.주괴 ?? v.찌개 ?? v.타이브레이크 ?? v.빗물 ?? v.홍수 ?? v.강수 ?? v.소나기 ?? v.화음 ?? v.열매 ?? v.악장 ?? v.결실 ?? v.야상곡 ?? v.작물 ?? v.소야곡 ?? v.과실 ?? v.tollgate ?? v.reststop ?? v.busstop ?? v.faregate ?? v.depotgate ?? v.granary ?? v.storehouse ?? v.pannier ?? v.creel ?? v.trug ?? v.hail ?? v.frost ?? v.dew ?? v.crevasse ?? v.moraine ?? v.talus ?? v.weir ?? v.cocoon ?? v.fyke ?? v.beehive ?? v.gillnet ?? v.anthill ?? v.톨게이트 ?? v.휴게소 ?? v.정류장 ?? v.차고지 ?? v.곳간 ?? v.뒤주 ?? v.쌀독 ?? v.곡간 ?? v.광주리 ?? v.삼태기 ?? v.망태기 ?? v.우박 ?? v.서리 ?? v.이슬 ?? v.빙열 ?? v.빙퇴 ?? v.너덜 ?? v.통발 ?? v.죽방 ?? v.어살 ?? v.개미집;
     if (inner && typeof inner === 'object') return amountValueOf(inner); // 라운드1002 중첩 금액 객체
     if (typeof inner === 'number' || typeof inner === 'string') return amountValueOf(inner);
     for (const k of Object.keys(v)) {
       // 라운드992: {paidValue:100}·{입금합계:100}·{합계:100}·{amt:100}·
       // {입금값:100}처럼 감싼 금액 칸도 편다 — 금액 칸 규칙과 같은 모양.
-      if (/(won|krw)/i.test(k) || /(금액|액|합계|액수|총합|총계|현금|값|수치|합산|누계|누적|총량|수량|집계|소계|누적액|합계액|계측|판독|미터|게이지|원금|액면|액면가|명목액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|양념|고명|만두|국수|찌개|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료)$/.test(k) // 라운드1052 {입금대가:100}·{입금보상금:100}, 라운드1042 {입금원금:100}·{입금액면:100}, 라운드1032 {입금계측:100}, 라운드1022 {입금집계:100}, 라운드1012 {입금수치:100} 감싼 금액
+      if (/(won|krw)/i.test(k) || /(금액|액|합계|액수|총합|총계|현금|값|수치|합산|누계|누적|총량|수량|집계|소계|누적액|합계액|계측|판독|미터|게이지|원금|액면|액면가|명목액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|랠리|양념|이닝|고명|스프린트|만두|마라톤|국수|세트포인트|파도|조류|밀물|썰물|너울|광맥|금맥|은맥|광석|주괴|찌개|타이브레이크|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료|톨게이트|휴게소|정류장|차고지|곳간|뒤주|쌀독|곡간|광주리|삼태기|망태기|우박|서리|이슬|빙열|빙퇴|너덜|통발|번데기|죽방|둥지|어살|개미집)$/.test(k) // 라운드1052 {입금대가:100}·{입금보상금:100}, 라운드1042 {입금원금:100}·{입금액면:100}, 라운드1032 {입금계측:100}, 라운드1022 {입금집계:100}, 라운드1012 {입금수치:100} 감싼 금액
         || /^(amt|합계|총합|총계)$/.test(k)
-        || /^(paid|received|deposit|transfer|cash|money|payment|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Value|Sum|Total|Figure|Numeral|Qty|Tally|Aggregate|Cumulative|Subtotal|Readout|Gauge|Meter|Reading|Principal|FaceValue|Denomination|Consideration|Compensation|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Marinade|Garnish|Dumpling|Noodle|Stew|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement)$/.test(k) // 라운드1052 {receivedConsideration:100}, 라운드1042 {receivedPrincipal:100}, 라운드1032 {receivedReadout:100}, 라운드1022 {receivedTally:100}, 라운드1012 {receivedFigure:100} 감싼 금액
-        || /^(gross|net)(Received|Paid|Deposit|Settlement|Collection|Income|Revenue|Cash|Money|Tally|Readout|Principal|FaceValue|Consideration|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Marinade|Garnish|Dumpling|Noodle|Stew|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement)$/i.test(k)
+        || /^(paid|received|deposit|transfer|cash|money|payment|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Value|Sum|Total|Figure|Numeral|Qty|Tally|Aggregate|Cumulative|Subtotal|Readout|Gauge|Meter|Reading|Principal|FaceValue|Denomination|Consideration|Compensation|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Rally|Marinade|Inning|Garnish|Sprint|Dumpling|Marathon|Noodle|Setpoint|Tide|Swell|Surf|Breaker|Undertow|Lode|Ore|Ingot|Nugget|Bullion|Stew|Tiebreak|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement|Tollgate|Reststop|Busstop|Faregate|Depotgate|Granary|Storehouse|Pannier|Creel|Trug|Hail|Frost|Dew|Crevasse|Moraine|Talus|Weir|Cocoon|Fyke|Beehive|Gillnet|Anthill)$/.test(k) // 라운드1052 {receivedConsideration:100}, 라운드1042 {receivedPrincipal:100}, 라운드1032 {receivedReadout:100}, 라운드1022 {receivedTally:100}, 라운드1012 {receivedFigure:100} 감싼 금액
+        || /^(gross|net)(Received|Paid|Deposit|Settlement|Collection|Income|Revenue|Cash|Money|Tally|Readout|Principal|FaceValue|Consideration|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Rally|Marinade|Inning|Garnish|Sprint|Dumpling|Marathon|Noodle|Setpoint|Tide|Swell|Surf|Breaker|Undertow|Lode|Ore|Ingot|Nugget|Bullion|Stew|Tiebreak|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement|Tollgate|Reststop|Busstop|Faregate|Depotgate|Granary|Storehouse|Pannier|Creel|Trug|Hail|Frost|Dew|Crevasse|Moraine|Talus|Weir|Cocoon|Fyke|Beehive|Gillnet|Anthill)$/i.test(k)
         || /^(sum|total)(Paid|Received|Deposit|Cash|Money|Won|Krw)$/i.test(k)) {
         const hit = v[k];
         if (typeof hit === 'number' || typeof hit === 'string') return hit;
@@ -488,13 +493,13 @@ export const paymentAmountOf = (x) => {
       || /^(입금|수금|받은|수령|결제|송금|이체|정산|거래|현금|금액)(합계|액수|총합|현금|총계|계)$/.test(k)
       // 라운드1002: receivedTotal·remittedSum·settlementValue·cashflowSum
       // 칸도 입금 금액이다 — 못 읽으면 입금이 0으로 사라졌다.
-      || /^(paid|received|deposit|transfer|cash|money|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Value|Sum|Total|Figure|Numeral|Qty|Tally|Aggregate|Cumulative|Subtotal|Readout|Gauge|Meter|Reading|Principal|FaceValue|Denomination|Consideration|Compensation|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Marinade|Garnish|Dumpling|Noodle|Stew|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement)$/.test(k)
+      || /^(paid|received|deposit|transfer|cash|money|income|inflow|settled|collected|remitted|wired|credited|banked|cleared|earnings|proceeds|revenue|collection|settlement|cashflow|credit|remittance)(Value|Sum|Total|Figure|Numeral|Qty|Tally|Aggregate|Cumulative|Subtotal|Readout|Gauge|Meter|Reading|Principal|FaceValue|Denomination|Consideration|Compensation|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Rally|Marinade|Inning|Garnish|Sprint|Dumpling|Marathon|Noodle|Setpoint|Tide|Swell|Surf|Breaker|Undertow|Lode|Ore|Ingot|Nugget|Bullion|Stew|Tiebreak|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement|Tollgate|Reststop|Busstop|Faregate|Depotgate|Granary|Storehouse|Pannier|Creel|Trug|Hail|Frost|Dew|Crevasse|Moraine|Talus|Weir|Cocoon|Fyke|Beehive|Gillnet|Anthill)$/.test(k)
       // 라운드1052: receivedConsideration·입금대가·입금보상금 칸도 입금 금액이다.
       // 라운드1042: receivedPrincipal·입금원금·입금액면 칸도 입금 금액이다.
       // 라운드1032: receivedReadout·입금계측·입금판독 칸도 입금 금액이다.
       // 라운드1022: receivedTally·입금집계·입금소계 칸도 입금 금액이다.
-      || /^(gross|net)(Received|Paid|Deposit|Settlement|Collection|Income|Revenue|Cash|Money|Tally|Readout|Principal|FaceValue|Consideration|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Marinade|Garnish|Dumpling|Noodle|Stew|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement)$/i.test(k)
-      || /^(입금|수금|받은|수령|결제|송금|이체|정산|거래|현금|금액)(수치|합산|누계|누적|총량|수량|집계|소계|누적액|합계액|계측|판독|미터|게이지|원금|액면|액면가|명목액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|양념|고명|만두|국수|찌개|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료)$/.test(k)) {
+      || /^(gross|net)(Received|Paid|Deposit|Settlement|Collection|Income|Revenue|Cash|Money|Tally|Readout|Principal|FaceValue|Consideration|Remuneration|Gratuity|Perquisite|Retainer|Bounty|Largesse|Douceur|Lagniappe|Windfall|Serenade|Harvest|Downpour|Broth|Rally|Marinade|Inning|Garnish|Sprint|Dumpling|Marathon|Noodle|Setpoint|Tide|Swell|Surf|Breaker|Undertow|Lode|Ore|Ingot|Nugget|Bullion|Stew|Tiebreak|Rainfall|Deluge|Cloudburst|Nocturne|Bounty|Rhapsody|Crop|Ballade|Fruit|Stipend|Honorarium|Emolument|Disbursement|Tollgate|Reststop|Busstop|Faregate|Depotgate|Granary|Storehouse|Pannier|Creel|Trug|Hail|Frost|Dew|Crevasse|Moraine|Talus|Weir|Cocoon|Fyke|Beehive|Gillnet|Anthill)$/i.test(k)
+      || /^(입금|수금|받은|수령|결제|송금|이체|정산|거래|현금|금액)(수치|합산|누계|누적|총량|수량|집계|소계|누적액|합계액|계측|판독|미터|게이지|원금|액면|액면가|명목액|대가|보상액|보상금|수당|사례비|수고비|봉사료|대가금|보수금|격려금|축하금|위로금|노잣돈|호의금|선율|수확|폭우|육수|랠리|양념|이닝|고명|스프린트|만두|마라톤|국수|세트포인트|파도|조류|밀물|썰물|너울|광맥|금맥|은맥|광석|주괴|찌개|타이브레이크|빗물|홍수|강수|소나기|화음|열매|악장|결실|야상곡|작물|소야곡|과실|사례금|수수료|톨게이트|휴게소|정류장|차고지|곳간|뒤주|쌀독|곡간|광주리|삼태기|망태기|우박|서리|이슬|빙열|빙퇴|너덜|통발|번데기|죽방|둥지|어살|개미집)$/.test(k)) {
       const hit = amountValueOf(x[k]);
       if (hit !== undefined && hit !== '') return hit;
     }
@@ -534,7 +539,7 @@ const dateValueOf = (v, depth = 0) => {
       // 라운드1082: {ephemeris:날짜}·{천문력:날짜} 감싼 날짜도 편다.
       'ephemeris', 'sidereal', '천문력', '성력',
       // 라운드1092: {tempo:날짜}·{박자:날짜} 감싼 날짜도 편다.
-      'tempo', 'solstice', 'moonphase', 'brunch', 'banquet', 'metronome', 'equinox', 'starphase', '박자', '절기', '월령', '브런치', '연회', '만찬', '템포', '계절', '성력', '메트로놈', '춘분', '보름']) {
+      'tempo', 'solstice', 'moonphase', 'brunch', 'kickoff', 'banquet', 'matchday', 'sailing', 'departure', 'embark', 'faceting', 'polishing', 'cutting', 'metronome', 'equinox', 'starphase', '박자', '절기', '월령', '브런치', '킥오프', '연회', '매치데이', '출항', '입항', '출범', '연마', '세공', '절단', '만찬', '픽스처', '템포', '계절', '성력', '메트로놈', '춘분', '보름', 'junction', 'roundabout', 'crosswalk', 'interchange', 'sowing', 'reaping', 'weaving', 'spinning', 'snowfall', 'snowmelt', 'basecamp', 'bivouac', 'longline', 'antenna', 'trotline', 'burrow', '환승', '승강장', '개찰구', '파종', '추수', '길쌈', '실잣기', '강설', '융설', '베이스캠프', '비박', '주낙', '더듬이', '연승', '날개']) {
       const hit = dateValueOf(v[f], depth + 1);
       if (hit) return hit;
     }
@@ -585,8 +590,11 @@ export const paymentDateOf = (x, includeMeta = false) => {
     if (/^(payment|deposit|received|paid|transfer|settled|collection|transaction)(MomentText|Occasion)$/.test(k) && x[k]) return dateValueOf(x[k]); // 라운드1032 paymentMomentText·paymentOccasion 칸도 입금일이다
     // 라운드1042: paymentDateStamp·입금날짜표시·paymentYearMonthDay·
     // paymentChronology·입금연대 칸도 입금일이다.
-    if (/^(payment|deposit|received|paid|transfer|settled|collection|transaction)(DateStamp|DayStamp|YearMonthDay|Chronology|CalendarMark|AlmanacDate|Almanac|Dateline|DateSeal|TimeSeal|Chronomark|DatelineDate|Ephemeris|Sidereal|Tempo|Solstice|Moonphase|Brunch|Banquet|Metronome|Equinox|Starphase)$/.test(k) && x[k]) return dateValueOf(x[k]); // 라운드1052 paymentCalendarMark·paymentAlmanac 칸도 입금일이다
-    if (/^(입금|수금|거래|결제|정산|수령|송금|이체)(날짜표시|일표시|연대|달력표시|역서일|역서|일자표식|일자도장|날짜각인|일시도장|표식일|천문력|성력|박자|절기|월령|브런치|연회|만찬|템포|계절|성력|메트로놈|춘분|보름)$/.test(k) && x[k]) return dateValueOf(x[k]);
+    if (/^(payment|deposit|received|paid|transfer|settled|collection|transaction)(DateStamp|DayStamp|YearMonthDay|Chronology|CalendarMark|AlmanacDate|Almanac|Dateline|DateSeal|TimeSeal|Chronomark|DatelineDate|Ephemeris|Sidereal|Tempo|Solstice|Moonphase|Brunch|Kickoff|Banquet|Matchday|Sailing|Departure|Embark|Faceting|Polishing|Cutting|Metronome|Equinox|Starphase)$/.test(k) && x[k]) return dateValueOf(x[k]); // 라운드1052 paymentCalendarMark·paymentAlmanac 칸도 입금일이다
+    if (/^(입금|수금|거래|결제|정산|수령|송금|이체)(날짜표시|일표시|연대|달력표시|역서일|역서|일자표식|일자도장|날짜각인|일시도장|표식일|천문력|성력|박자|절기|월령|브런치|킥오프|연회|매치데이|출항|입항|출범|연마|세공|절단|만찬|픽스처|템포|계절|성력|메트로놈|춘분|보름)$/.test(k) && x[k]) return dateValueOf(x[k]);
+    // 라운드1162: paymentJunction·입금환승·입금승강장 칸도 입금일이다.
+    if (/^(payment|deposit|received|paid|transfer|settled|collection|transaction)(Junction|Roundabout|Crosswalk|Interchange|Sowing|Reaping|Weaving|Spinning|Snowfall|Snowmelt|Basecamp|Bivouac|Longline|Antenna|Trotline|Burrow)$/.test(k) && x[k]) return dateValueOf(x[k]);
+    if (/^(입금|수금|거래|결제|정산|수령|송금|이체)(환승|승강장|개찰구|파종|추수|길쌈|실잣기|강설|융설|베이스캠프|비박|주낙|더듬이|연승|날개)$/.test(k) && x[k]) return dateValueOf(x[k]);
   }
   if (includeMeta) for (const f of PAY_DATE_META_FIELDS) if (x[f]) return dateValueOf(x[f]);
   return undefined;
@@ -649,8 +657,10 @@ export const paymentMemoOf = (x) => {
       || /^(payment|deposit|transfer|received|paid|settlement|collection)(Note|Memo|Comment|Description|Annotation|Caption|Heading|Tag)(Text|Content)?$/.test(k)
       // 라운드1012: 입금꼬리표·입금라벨·paymentLabel·입금각주·
       // 입금덧글·paymentMemoLine 칸도 입금 메모다.
-      || /^(입금|결제|거래|수금|정산|송금|이체|수령|메모)(꼬리표|라벨|부제|각주|덧글|추신|메모줄|비고줄|캡션|주석|풀이|설명줄|첨언|곁글|곁메모|여백글|미주|곁주석|여백주석|끝메모|후기|에필로그|판권메모|주해|추기|덧붙인말|보충기재|여백메모|방주|난외주|주해서|가사|꽃말|무지개|조리법|맛보기|악보주|개화|관측|조리법|맛보기)$/.test(k) // 라운드1042 입금미주·입금곁주석·입금여백주석, 라운드1032 입금곁메모·입금여백글, 라운드1022 입금캡션·입금주석·입금설명줄
-      || /^(payment|deposit|transfer|receipt|received|paid|settlement|collection)(Label|Subtitle|Footnote|Postscript|MemoLine|NoteLine|Caption|Annotation|Gloss|DescriptionLine|Aside|SideNote|MarginalNote|Endnote|SideComment|Marginalia|TailNote|Afterword|Epilogue|Colophon|Addendum|Codicil|Postscriptum|Scholium|Scholia|Libretto|Bloom|Rainbow|Recipe|Lyric|BloomNote|RainbowNote|RecipeNote)$/.test(k)) { // 라운드1042 paymentEndnote·paymentMarginalia, 라운드1032 paymentSideNote·paymentMarginalNote, 라운드1022 receiptCaption·paymentGloss
+      || /^(입금|결제|거래|수금|정산|송금|이체|수령|메모)(꼬리표|라벨|부제|각주|덧글|추신|메모줄|비고줄|캡션|주석|풀이|설명줄|첨언|곁글|곁메모|여백글|미주|곁주석|여백주석|끝메모|후기|에필로그|판권메모|주해|추기|덧붙인말|보충기재|여백메모|방주|난외주|주해서|가사|꽃말|무지개|조리법|작전판|맛보기|스코어북|항해일지|항로도|감정서|감정|악보주|개화|관측|조리법|작전판|맛보기|스코어북|항해일지|항로도|감정서|감정)$/.test(k) // 라운드1042 입금미주·입금곁주석·입금여백주석, 라운드1032 입금곁메모·입금여백글, 라운드1022 입금캡션·입금주석·입금설명줄
+      || /^(payment|deposit|transfer|receipt|received|paid|settlement|collection)(Label|Subtitle|Footnote|Postscript|MemoLine|NoteLine|Caption|Annotation|Gloss|DescriptionLine|Aside|SideNote|MarginalNote|Endnote|SideComment|Marginalia|TailNote|Afterword|Epilogue|Colophon|Addendum|Codicil|Postscriptum|Scholium|Scholia|Libretto|Bloom|Rainbow|Recipe|Playbook|Logbook|Seachart|Assay|Lyric|BloomNote|RainbowNote|RecipeNote|PlaybookNote|LogbookNote|SeachartNote|AssayNote|Timetable|TimetableNote|Threshing|ThreshingNote|Dyeing|DyeingNote|Mordant|MordantNote|Thunder|ThunderNote|Lightning|LightningNote|Cairn|CairnNote|Trailmark|TrailmarkNote|Tackle|Nectar|TackleNote|NectarNote|Lure|Pollen|LureNote|PollenNote)$/.test(k)
+      // 라운드1162: 입금시간표·입금노선도 칸도 입금 메모다.
+      || /^(입금|결제|송금|이체|수령|정산|거래|수금)(시간표|노선도|모내기|볍씨|염색|쪽염|염료|천둥|번개|돌탑|표지석|미끼|꽃가루|떡밥|꿀단지)$/.test(k)) { // 라운드1042 paymentEndnote·paymentMarginalia, 라운드1032 paymentSideNote·paymentMarginalNote, 라운드1022 receiptCaption·paymentGloss
       const hit = memoTextOf(x[k]);
       if (hit) return hit;
     }
@@ -872,7 +882,7 @@ const RECORD_LIST_ALIASES = (() => {
     // 라운드1092: accompaniment·harmony·반주 목록도 추가작업 줄이다.
     accompaniment: 'extraLines', harmony: 'extraLines', 반주: 'extraLines',
     // 라운드1102: flowerbed·greenhouse·화단 목록도 추가작업 줄이다.
-    flowerbed: 'extraLines', greenhouse: 'extraLines', telescope: 'extraLines', ladle: 'extraLines', skillet: 'extraLines', planetarium: 'extraLines', 화단: 'extraLines', 망원경: 'extraLines', 국자: 'extraLines', 육수: 'extraLines' }; // 천체관 단독 별칭은 수금천체관(입금 목록)을 가로채므로 접미사 제거로만 닿게 둔다
+    flowerbed: 'extraLines', greenhouse: 'extraLines', telescope: 'extraLines', ladle: 'extraLines', trophy: 'extraLines', skillet: 'extraLines', medal: 'extraLines', planetarium: 'extraLines', 화단: 'extraLines', 망원경: 'extraLines', 국자: 'extraLines', 트로피: 'extraLines', 육수: 'extraLines', 랠리: 'extraLines', anchor: 'extraLines', sail: 'extraLines', 닻: 'extraLines', 파도: 'extraLines', opal: 'extraLines', quartz: 'extraLines', 오팔: 'extraLines', 광맥: 'extraLines', viaduct: 'extraLines', causeway: 'extraLines', overpass: 'extraLines', underpass: 'extraLines', footbridge: 'extraLines', crosswalk: 'extraLines', 고가: 'extraLines', 육교: 'extraLines', 지하도: 'extraLines', 교차로: 'extraLines', 보도교: 'extraLines', 휴게소: 'extraLines', furrow: 'extraLines', harrow: 'extraLines', plough: 'extraLines', sickle: 'extraLines', winnow: 'extraLines', 고랑: 'extraLines', 이랑: 'extraLines', 두둑: 'extraLines', 모판: 'extraLines', 쟁기: 'extraLines', 호미: 'extraLines', 곳간: 'extraLines', heddle: 'extraLines', warp: 'extraLines', weft: 'extraLines', shuttle: 'extraLines', skein: 'extraLines', spindle: 'extraLines', 베틀: 'extraLines', 날실: 'extraLines', 씨실: 'extraLines', 실꾸리: 'extraLines', 명주: 'extraLines', 삼베: 'extraLines', 광주리: 'extraLines', blizzard: 'extraLines', cyclone: 'extraLines', tempest: 'extraLines', squall: 'extraLines', gale: 'extraLines', drought: 'extraLines', 폭설: 'extraLines', 돌풍: 'extraLines', 가뭄: 'extraLines', 강풍: 'extraLines', 한파: 'extraLines', 열파: 'extraLines', 우박: 'extraLines', 서리: 'extraLines', 이슬: 'extraLines', hail: 'extraLines', frost: 'extraLines', dew: 'extraLines', fundscauseway: 'paymentsLog', cashviaduct: 'paymentsLog', moneyoverpass: 'paymentsLog', fundsunderpass: 'paymentsLog', 자금지하도: 'paymentsLog', 돈지하도: 'paymentsLog', 현금지하도: 'paymentsLog', 입금지하도: 'paymentsLog', 수금교차로: 'paymentsLog', 거래교차로: 'paymentsLog', fundsharrow: 'paymentsLog', cashfurrow: 'paymentsLog', moneyplough: 'paymentsLog', fundssickle: 'paymentsLog', 자금두둑: 'paymentsLog', 돈두둑: 'paymentsLog', 현금두둑: 'paymentsLog', 입금두둑: 'paymentsLog', 수금모판: 'paymentsLog', 거래모판: 'paymentsLog', fundswarp: 'paymentsLog', cashheddle: 'paymentsLog', moneyweft: 'paymentsLog', fundsskein: 'paymentsLog', 자금씨실: 'paymentsLog', 돈씨실: 'paymentsLog', 현금씨실: 'paymentsLog', 입금씨실: 'paymentsLog', 수금실꾸리: 'paymentsLog', 거래실꾸리: 'paymentsLog', fundsblizzard: 'paymentsLog', cashcyclone: 'paymentsLog', moneytempest: 'paymentsLog', fundssquall: 'paymentsLog', 자금폭설: 'paymentsLog', 돈돌풍: 'paymentsLog', 현금가뭄: 'paymentsLog', 입금강풍: 'paymentsLog', 수금한파: 'paymentsLog', 거래열파: 'paymentsLog', summit: 'extraLines', peak: 'extraLines', glacier: 'extraLines', avalanche: 'extraLines', canyon: 'extraLines', plateau: 'extraLines', 산정: 'extraLines', 봉우리: 'extraLines', 빙하: 'extraLines', 협곡: 'extraLines', 고원: 'extraLines', 분지: 'extraLines', 빙열: 'extraLines', trawler: 'extraLines', butterfly: 'extraLines', seine: 'extraLines', dragonfly: 'extraLines', buoy: 'extraLines', grasshopper: 'extraLines', harpoon: 'extraLines', ladybug: 'extraLines', weir: 'extraLines', cocoon: 'extraLines', fyke: 'extraLines', beehive: 'extraLines', 어선: 'extraLines', 나비: 'extraLines', 그물: 'extraLines', 잠자리: 'extraLines', 부표: 'extraLines', 메뚜기: 'extraLines', 작살: 'extraLines', 무당벌레: 'extraLines', 통발: 'extraLines', 번데기: 'extraLines', 어망: 'extraLines', 벌집: 'extraLines', 죽방: 'extraLines', 둥지: 'extraLines', fundssummit: 'paymentsLog', cashpeak: 'paymentsLog', moneyglacier: 'paymentsLog', fundsavalanche: 'paymentsLog', 자금산정: 'paymentsLog', 돈봉우리: 'paymentsLog', 현금빙하: 'paymentsLog', 입금협곡: 'paymentsLog', 수금고원: 'paymentsLog', 거래분지: 'paymentsLog', fundstrawler: 'paymentsLog', fundsbutterfly: 'paymentsLog', cashseine: 'paymentsLog', cashdragonfly: 'paymentsLog', moneybuoy: 'paymentsLog', moneygrasshopper: 'paymentsLog', fundsharpoon: 'paymentsLog', fundsladybug: 'paymentsLog', 자금어선: 'paymentsLog', 자금나비: 'paymentsLog', 돈그물: 'paymentsLog', 돈잠자리: 'paymentsLog', 현금부표: 'paymentsLog', 현금메뚜기: 'paymentsLog', 입금작살: 'paymentsLog', 입금무당벌레: 'paymentsLog', 수금통발: 'paymentsLog', 수금번데기: 'paymentsLog', 거래어망: 'paymentsLog', 거래벌집: 'paymentsLog' }; // 라운드1212 trawlerItems·어선항목·fundsTrawler·입금작살 목록 // 라운드1162 viaductItems·고가항목·fundsCauseway·입금지하도 목록 // 천체관 단독 별칭은 수금천체관(입금 목록)을 가로채므로 접미사 제거로만 닿게 둔다
   for (const [k, v] of Object.entries(korean)) map.set(norm(k), v);
   map.set('payment', 'paymentsLog'); map.set('payments', 'paymentsLog');
   map.set('paymentlog', 'paymentsLog');
@@ -904,7 +914,7 @@ export const canonRecordList = (list) => {
     if (/^추가(비용|금액|요금)$/.test(k)) return 'extraLines';
     // 라운드962: 추가내역·추가항목·추가줄처럼 추가+내역/항목/줄 목록명도
     // 추가작업 줄이다 (추가작업목록 같은 정확 별칭이 먼저다).
-    if (/^(추가|부가|별도|부대|보조|부속|부수|곁다리|곁|부속곁|곁수레|반주|화단|망원경|국자|육수|화음|열매|빗물)(보조|부속|부수|곁)?(내역|항목|줄|행|목록|기록|작업내역|공사내역)$/.test(k)) return 'extraLines'; // 라운드1042 보조기록·부속행·부가보조기록, 라운드1032 부가기록·별도기록, 라운드992 추가행·추가목록, 라운드1002 별도내역·부대항목
+    if (/^(추가|부가|별도|부대|보조|부속|부수|곁다리|곁|부속곁|곁수레|반주|화단|망원경|국자|트로피|육수|랠리|닻|파도|오팔|광맥|고가|고랑|베틀|폭설|산정|우박|빙열|어선|나비|통발|번데기|휴게소|곳간|광주리|화음|열매|빗물)(보조|부속|부수|곁)?(내역|항목|줄|행|목록|기록|작업내역|공사내역)$/.test(k)) return 'extraLines'; // 라운드1042 보조기록·부속행·부가보조기록, 라운드1032 부가기록·별도기록, 라운드992 추가행·추가목록, 라운드1002 별도내역·부대항목
     if (/^(현금|자금|입금|수금|돈|거래|정산|입출금)(흐름|이동|변동)(기록|내역|목록)?$/.test(k)) return 'paymentsLog'; // 라운드1012 자금이동·현금변동 목록
     if (k.length > 2 && k.endsWith('일지') && k !== '변경일지') return 'diaryLog';
     // 라운드872: 추가입금은 금 접미사를 떼면 추가입이 돼 닿지 않는다 —
@@ -917,7 +927,7 @@ export const canonRecordList = (list) => {
     if (moneyPrefixHit && /^(현금|이체|송금|정산|수금|잔금|계약금|중도금)/.test(k)) return moneyPrefixHit;
     // 라운드992: 입금히스토리·입금자료·paymentsData·입금행처럼
     // 히스토리/자료/data/행 접미사가 붙은 목록명도 같은 목록이다.
-    const stripped = k.replace(/(연주목록|온실|천체관|레퍼토리|과수원|천문대|구내식당|분식집|repertoire|orchard|observatory|canteen|bistro|setlist|greenhouse|planetarium|내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|히스토리|자료|행|서|표|부|철|파일|처|접수|예약|지급|입고|첨부|완료|확인|처리|사항|사용|건|records|record|logs|log|list|history|lines|entries|rows|row|items|item|data|ledger|trail|register|chronicle|timeline|annals|chronology|daybook|실록|registerbook|almanac|yearbook|연표|타임라인|연대기|편년|연감|manifest|roster|적하목록|명부)$/, ''); // 라운드1042 cashChronology·입금연대기·cashDaybook 목록, 라운드1032 cashChronicle·입금연표·자금타임라인 목록, 라운드1022 cashLedger·moneyTrail 목록 // 라운드862 paymentRows·견적항목, 라운드872 입금표·견적서·연락처·민원접수·방문예약, 라운드882 급여지급·재고입고·사진첨부, 라운드892 입금완료·입금확인·하자처리·변경사항·장비사용 같은 접미사도 같은 목록
+    const stripped = k.replace(/(연주목록|온실|천체관|레퍼토리|과수원|천문대|구내식당|경기장|분식집|아레나|항만|조선소|광산|채석장|repertoire|orchard|observatory|canteen|stadium|bistro|arena|dockyard|shipyard|mine|quarry|setlist|greenhouse|planetarium|내역서|기록부|내역|목록|기록|리스트|장부|대장|현황|명단|첩|줄|항목|히스토리|자료|행|서|표|부|철|파일|처|접수|예약|지급|입고|첨부|완료|확인|처리|사항|사용|건|records|record|logs|log|list|history|lines|entries|rows|row|items|item|data|ledger|trail|register|chronicle|timeline|annals|chronology|daybook|실록|registerbook|almanac|yearbook|연표|타임라인|연대기|편년|연감|manifest|roster|적하목록|명부)$/, ''); // 라운드1042 cashChronology·입금연대기·cashDaybook 목록, 라운드1032 cashChronicle·입금연표·자금타임라인 목록, 라운드1022 cashLedger·moneyTrail 목록 // 라운드862 paymentRows·견적항목, 라운드872 입금표·견적서·연락처·민원접수·방문예약, 라운드882 급여지급·재고입고·사진첨부, 라운드892 입금완료·입금확인·하자처리·변경사항·장비사용 같은 접미사도 같은 목록
     if (stripped !== k && stripped) {
       for (const cand of [`${stripped}log`, stripped, `${stripped}s`, `${stripped}lines`]) {
         const candHit = RECORD_LIST_ALIASES.get(cand);
@@ -971,8 +981,8 @@ export const caseIdOf = (c) => {
   for (const k of Object.keys(c)) {
     // 라운드992: siteIdentifier·siteUuid·jobCode·현장참조·현장식별자·
     // 현장코드 칸도 같은 현장 id다 — 못 읽으면 현장이 둘로 갈라진다.
-    if (/^(site|project|job|work|case)(Id|Key|No|Number|Ref|Identifier|Uuid|Guid|Code|UniqueId|Serial|Seq|Ticket|Reference|Handle|Slug|Moniker|Designator|Codename|Designation|Nickname|CallName|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick)\d?$/.test(k)
-      || /^(현장|공사|작업|케이스)(id|아이디|키|번호|참조|식별자|식별번호|uuid|guid|코드|고유번호|고유키|일련번호|순번|티켓|핸들|슬러그|일련|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락)$/i.test(k)) { // 라운드1052 현장별호·현장통칭, 라운드1042 현장암호명·siteCodename·현장지정명, 라운드1032 현장별칭·siteMoniker·현장지정자, 라운드1022 현장슬러그·siteSlug·현장일련, 라운드1012 현장티켓·siteReference·현장핸들 칸도 같은 현장 id다
+    if (/^(site|project|job|work|case)(Id|Key|No|Number|Ref|Identifier|Uuid|Guid|Code|UniqueId|Serial|Seq|Ticket|Reference|Handle|Slug|Moniker|Designator|Codename|Designation|Nickname|CallName|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick|Bib|Berth|Bezel|Concourse|Paddy|Bobbin|Fogbank|Saddle|Bobber|Paw)\d?$/.test(k)
+      || /^(현장|공사|작업|케이스)(id|아이디|키|번호|참조|식별자|식별번호|uuid|guid|코드|고유번호|고유키|일련번호|순번|티켓|핸들|슬러그|일련|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락|등번호|선석|난집|대합실|논두렁|실타래|안개|안부|낚시찌|발자국|bobbin|fogbank|paddy|saddle|bobber|paw)$/i.test(k)) { // 라운드1052 현장별호·현장통칭, 라운드1042 현장암호명·siteCodename·현장지정명, 라운드1032 현장별칭·siteMoniker·현장지정자, 라운드1022 현장슬러그·siteSlug·현장일련, 라운드1012 현장티켓·siteReference·현장핸들 칸도 같은 현장 id다
       const hit = idOf(c[k]);
       if (hit) return hit;
     }
@@ -1214,7 +1224,7 @@ const isDeletedFlagRow = (x) => {
   const truthy = (v) => v === true || (typeof v === 'number' && v > 0)
     || (typeof v === 'string' && ['true', 'yes', 'y', '예', '네', 'on', '1', 'o', '✓', '✔',
       '삭제', '삭제됨', '취소', '취소됨', '무효', '폐기', '제거', '지워짐', '없어짐', '사라짐',
-      '말소', '말소됨', '소멸', '소멸됨', '말살', '말살됨', '절멸', '절멸됨', 'extinguished', 'expunged', 'struckoff', 'obliterated', 'annihilated', 'eradicated', 'extirpated', 'evaporated', 'perished', 'withered', 'pruneed', 'pruned', 'eclipsed', 'spoiled', '증발', '증발됨', '증발완료', '낙엽', '가지치기', '낙엽됨', '가지치기됨', '가려짐', '상함', '낙엽완료', '가지치기완료', '가림완료', '상함완료', '멸실', '멸실됨', '멸실완료'] // 라운드1042 말소·소멸 표기도 삭제 표시다
+      '말소', '말소됨', '소멸', '소멸됨', '말살', '말살됨', '절멸', '절멸됨', 'extinguished', 'expunged', 'struckoff', 'obliterated', 'annihilated', 'eradicated', 'extirpated', 'evaporated', 'perished', 'withered', 'pruneed', 'pruned', 'eclipsed', 'spoiled', 'forfeited', 'sunk', 'shattered', 'detoured', 'plowed', 'unraveled', 'dissipated', 'crumbled', 'castaway', 'molted', '우회', '우회완료', '갈아엎음', '갈아엎음완료', '풀어헤침', '풀어헤침완료', '흩어짐', '흩어짐완료', '무너짐', '무너짐완료', '방류', '탈피', '방류완료', '탈피완료', '증발', '증발됨', '증발완료', '낙엽', '가지치기', '낙엽됨', '가지치기됨', '가려짐', '상함', '실격', '침몰', '침몰됨', '깨짐', '깨짐됨', '낙엽완료', '가지치기완료', '가림완료', '상함완료', '실격완료', '멸실', '멸실됨', '멸실완료'] // 라운드1042 말소·소멸 표기도 삭제 표시다
       // 라운드1012: deleted:'[삭제]'·'삭제됨.'·'TRUE.' 표기도 삭제 표시다.
       .includes(v.trim().toLowerCase().replace(/^[\[({<]+/, '').replace(/[\])}>.,!?~…]+$/, '')));
   // 라운드952: isVoid·invalid·superseded·replaced·retracted·withdrawn·
@@ -1223,21 +1233,21 @@ const isDeletedFlagRow = (x) => {
   if (Object.keys(x).some((k) => truthy(x[k])
     // 라운드962: obsolete·deprecated·gone·tombstone 표시 행도 지운 기록이다
     // (active/enabled/valid/confirmed:false는 미확정일 뿐이라 그대로 둔다).
-    && (/^(is)?(deleted|removed|trashed|void|voided|cancelled|canceled|invalid|invalidated|superseded|replaced|retracted|withdrawn|revoked|annulled|purged|erased|obsolete|deprecated|gone|tombstone|tombstoned|wiped|binned|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|evaporated|withered|pruned|eclipsed|spoiled)$/i.test(k) // 라운드1042 isExtinguished·expunged 표시
+    && (/^(is)?(deleted|removed|trashed|void|voided|cancelled|canceled|invalid|invalidated|superseded|replaced|retracted|withdrawn|revoked|annulled|purged|erased|obsolete|deprecated|gone|tombstone|tombstoned|wiped|binned|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|evaporated|withered|pruned|eclipsed|spoiled|forfeited|sunk|shattered|detoured|plowed|unraveled|dissipated|crumbled|castaway|molted|sunk)$/i.test(k) // 라운드1042 isExtinguished·expunged 표시
       // 라운드972: deletedFlag·removeFlag와 삭제여부·취소여부·무효여부·
       // 폐기여부 표시 행도 지운 기록이다.
       // 라운드992: isDeletedFlag·archivedDeleted와 무효화됨·삭제처리·
       // 삭제표시 표시 행도 지운 기록이다.
-      || /^(is)?(deleted|removed|remove|delete|deletion|removal|void|invalid|obsolete|gone|wiped|tombstone|cancel|erasure|invalidation|extinction|expunction|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|wither|prune|eclipse)(Flag|Marker|Indicator)$/i.test(k) // 라운드1012 deletionMarker·removalIndicator 표시
+      || /^(is)?(deleted|removed|remove|delete|deletion|removal|void|invalid|obsolete|gone|wiped|tombstone|cancel|erasure|invalidation|extinction|expunction|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|forfeited|sunk|shattered|detoured|plowed|unraveled|dissipated|crumbled|castaway|molted|wither|prune|eclipse)(Flag|Marker|Indicator)$/i.test(k) // 라운드1012 deletionMarker·removalIndicator 표시
       || /^[a-z]*Deleted$/i.test(k)
-      || /^(삭제|취소|무효|폐기|제거|지운|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한)(여부|유무|플래그|화됨|처리|표시|표식|지표|흔적)$/.test(k) // 라운드1042 말소플래그·소멸플래그, 라운드1012 삭제표식·삭제지표·삭제흔적 표시
+      || /^(삭제|취소|무효|폐기|제거|지운|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|깨짐|우회|갈아엎기|갈아엎음|풀어헤치기|풀어헤침|흩어지기|흩어짐|무너지기|무너짐|방류하기|탈피하기|방류|탈피)(여부|유무|플래그|화됨|처리|표시|표식|지표|흔적)$/.test(k) // 라운드1042 말소플래그·소멸플래그, 라운드1012 삭제표식·삭제지표·삭제흔적 표시
       || ['삭제', '삭제됨', '지움', '지워짐', '취소', '취소됨', '무효', '무효화',
         '폐기', '폐기됨', '철회', '철회됨', '삭제처리',
         // 라운드982: 제거됨·무효됨 표시 행도 지운 기록이다.
-        '제거됨', '무효됨', '없앰', '지운것', '말소', '말소됨', '소멸', '소멸됨', '말살', '말살됨', '절멸', '절멸됨', '근절', '근절됨', '근절완료', '박멸', '박멸됨', '소거', '소거됨', '멸실', '멸실됨', '멸실완료', '증발', '증발됨', '증발완료', '낙엽', '가지치기', '낙엽됨', '가지치기됨', '가려짐', '상함', '낙엽완료', '가지치기완료', '가림완료', '상함완료'].includes(k)))) return true; // 라운드1042 말소됨·소멸됨 표시 행
+        '제거됨', '무효됨', '없앰', '지운것', '말소', '말소됨', '소멸', '소멸됨', '말살', '말살됨', '절멸', '절멸됨', '근절', '근절됨', '근절완료', '박멸', '박멸됨', '소거', '소거됨', '멸실', '멸실됨', '멸실완료', '증발', '증발됨', '증발완료', '낙엽', '가지치기', '낙엽됨', '가지치기됨', '가려짐', '상함', '실격', '침몰', '침몰됨', '깨짐', '깨짐됨', '낙엽완료', '가지치기완료', '가림완료', '상함완료', '실격완료', '침몰완료', '깨짐완료', '우회', '우회완료', '갈아엎음', '갈아엎음완료', '풀어헤침', '풀어헤침완료', '흩어짐', '흩어짐완료', '무너짐', '무너짐완료', '방류', '탈피', '방류완료', '탈피완료'].includes(k)))) return true; // 라운드1042 말소됨·소멸됨 표시 행
   if (Object.keys(x).some((k) => x[k]
-    && (/^(deleted|removed|trashed|voided|cancelled|canceled|purged|invalidated|superseded|withdrawn|revoked|erased|retracted|annulled|obsolete|deprecated|gone|wiped|binned|deletion|removal|void|invalid|tombstone|delete|remove|cancel|erasure|extinction|extinguished|expunged|struckOff|obliteration|annihilation|eradication|perish|extirpation|obliterated|annihilated|eradicated|perished|extirpated|evaporate|evaporated|wither|prune|eclipse|withered|pruned|eclipsed|spoiled)(At|Date|On|Moment|Instant|Timestamp)$/.test(k)
-      || /^(삭제된|삭제|지운|취소|무효|폐기|제거|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한)(시각|순간|일시|시점)$/.test(k)))) return true; // 라운드1042 말소시점·소멸일시·erasureMoment 표시, 라운드1032 삭제시점·취소시점 표시, 라운드1022 deletionTimestamp·삭제일시, 라운드1012 deletionMoment·삭제순간 표시
+    && (/^(deleted|removed|trashed|voided|cancelled|canceled|purged|invalidated|superseded|withdrawn|revoked|erased|retracted|annulled|obsolete|deprecated|gone|wiped|binned|deletion|removal|void|invalid|tombstone|delete|remove|cancel|erasure|extinction|extinguished|expunged|struckOff|obliteration|annihilation|eradication|perish|extirpation|obliterated|annihilated|eradicated|perished|extirpated|evaporate|evaporated|wither|prune|eclipse|withered|pruned|eclipsed|spoiled|forfeited|sunk|shattered|detoured|plowed|unraveled|dissipated|crumbled|castaway|molted|sunk)(At|Date|On|Moment|Instant|Timestamp)$/.test(k)
+      || /^(삭제된|삭제|지운|취소|무효|폐기|제거|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|깨짐|우회|갈아엎은|풀어헤친|흩어진|무너진|방류된|탈피된|방류|탈피)(시각|순간|일시|시점)$/.test(k)))) return true; // 라운드1042 말소시점·소멸일시·erasureMoment 표시, 라운드1032 삭제시점·취소시점 표시, 라운드1022 deletionTimestamp·삭제일시, 라운드1012 deletionMoment·삭제순간 표시
   // 라운드962: lifecycle·visibility 칸의 deleted 값도 삭제 표시다.
   const st = String(x.status || x.state || x.상태 || x.삭제상태 || x.lifecycle || x.visibility || x.deletionStatus || x.recordStatus || x.상태값 || x.삭제여부값 || x.phase || x.stage || x.disposition || x.existence || x.presence || '').trim().toLowerCase().replace(/^[\[({<]+/, '').replace(/[\])}>.,!?~…]+$/, ''); // 라운드1012 status:'[deleted]'·'deleted.' 표기
   return ['deleted', 'removed', 'trashed', 'void', 'voided', 'cancelled',
@@ -1246,11 +1256,11 @@ const isDeletedFlagRow = (x) => {
     'obsolete', 'deprecated', 'gone', 'wiped', 'binned', // 라운드972
     '삭제', '삭제됨', '삭제처리', '취소', '취소됨', '무효', '무효화',
     '폐기', '폐기됨', '철회', '철회됨', '제거됨', '무효됨',
-    'extinguished', 'expunged', 'struckoff', 'obliterated', 'annihilated', 'eradicated', 'extirpated', 'evaporated', 'perished', 'withered', 'pruneed', 'pruned', 'eclipsed', 'spoiled', '증발', '증발됨', '증발완료', '낙엽', '가지치기', '낙엽됨', '가지치기됨', '가려짐', '상함', '낙엽완료', '가지치기완료', '가림완료', '상함완료', '말소', '말소됨', '말소완료', '소멸', '소멸됨', '말살', '말살됨', '말살완료', '절멸', '절멸됨', '근절', '근절됨', '근절완료', '박멸', '박멸됨', '소거', '소거됨', '멸실', '멸실됨', '멸실완료'].includes(st) // 라운드1042 status 말소됨·extinguished, 라운드982
+    'extinguished', 'expunged', 'struckoff', 'obliterated', 'annihilated', 'eradicated', 'extirpated', 'evaporated', 'perished', 'withered', 'pruneed', 'pruned', 'eclipsed', 'spoiled', 'forfeited', 'sunk', 'shattered', 'detoured', 'plowed', 'unraveled', 'dissipated', 'crumbled', 'castaway', 'molted', '우회', '우회완료', '갈아엎음', '갈아엎음완료', '풀어헤침', '풀어헤침완료', '흩어짐', '흩어짐완료', '무너짐', '무너짐완료', '방류', '탈피', '방류완료', '탈피완료', '증발', '증발됨', '증발완료', '낙엽', '가지치기', '낙엽됨', '가지치기됨', '가려짐', '상함', '실격', '침몰', '침몰됨', '깨짐', '깨짐됨', '낙엽완료', '가지치기완료', '가림완료', '상함완료', '실격완료', '말소', '말소됨', '말소완료', '소멸', '소멸됨', '말살', '말살됨', '말살완료', '절멸', '절멸됨', '근절', '근절됨', '근절완료', '박멸', '박멸됨', '소거', '소거됨', '멸실', '멸실됨', '멸실완료'].includes(st) // 라운드1042 status 말소됨·extinguished, 라운드982
     // 라운드992: 상태 폐기처리·무효화됨·tombstoned 표기도 삭제 표시다.
     || st === 'tombstoned'
     || ['delete', 'remove', 'trash', 'soft-deleted', 'softdeleted', 'archived-deleted', 'archiveddeleted'].includes(st) // 라운드1002 soft-deleted 표기
-    || /^(삭제|취소|무효|폐기|제거|지움|지워짐|없어짐|사라짐|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|가려짐|상함)(처리|화|화됨|됨|완료)?$/.test(st); // 라운드1042 status 말소·소멸, 라운드1012 status 지워짐·없어짐 표기
+    || /^(삭제|취소|무효|폐기|제거|지움|지워짐|없어짐|사라짐|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|우회|갈아엎음|풀어헤침|흩어짐|무너짐|방류|탈피|가려짐|상함|실격)(처리|화|화됨|됨|완료)?$/.test(st); // 라운드1042 status 말소·소멸, 라운드1012 status 지워짐·없어짐 표기
 };
 export const deletedFlagRowsOf = (rawCase) => {
   if (!rawCase || typeof rawCase !== 'object') return [];
@@ -1283,7 +1293,7 @@ const tombstonesOf = (c) => {
   // {p1:true} 맵·목록 없는 [{id}]여도 표시를 읽는다. 목록을 모르면
   // 와일드카드('*')로 두어 어느 목록의 같은 id든 되살리지 않는다.
   const flattenRaw = (v, depth = 0) => {
-    if (depth > 5 || v === null || v === undefined) return [];
+    if (depth > 10 || v === null || v === undefined) return [];
     // 라운드972: deletedRecords가 JSON 문자열로 실리면 쉼표 분해로 표시가
     // 깨져 지운 입금이 되살아났다 — JSON 모양이면 풀어서 읽는다.
     if (typeof v === 'string' && /^\s*[[{]/.test(v)) {
@@ -1513,6 +1523,11 @@ export const photoAddrOf = (ph) => String(ph?.dataUrl || ph?.url || ph?.src || p
   || ph?.사진품종 || ph?.이미지품종 || ph?.첨부품종 || ph?.사진수확 || ph?.첨부수확
   || ph?.imageConstellation || ph?.photoConstellation || ph?.fileConstellation || ph?.attachmentConstellation || ph?.imageChopstick || ph?.photoChopstick || ph?.fileChopstick || ph?.attachmentChopstick
   || ph?.사진별자리 || ph?.이미지별자리 || ph?.첨부별자리 || ph?.사진폭우 || ph?.첨부폭우 || ph?.사진젓가락 || ph?.이미지젓가락 || ph?.첨부젓가락 || ph?.사진육수 || ph?.첨부육수
+  // 라운드1132: imageBib·사진등번호·사진랠리 칸도 주소다.
+  || ph?.imageBib || ph?.photoBib || ph?.fileBib || ph?.attachmentBib
+  || ph?.사진등번호 || ph?.이미지등번호 || ph?.첨부등번호 || ph?.사진랠리 || ph?.첨부랠리
+  || ph?.imageBerth || ph?.photoBerth || ph?.fileBerth || ph?.attachmentBerth
+  || ph?.사진선석 || ph?.이미지선석 || ph?.첨부선석 || ph?.사진파도 || ph?.첨부파도 || ph?.imageBezel || ph?.photoBezel || ph?.fileBezel || ph?.attachmentBezel || ph?.사진난집 || ph?.이미지난집 || ph?.첨부난집 || ph?.사진광맥 || ph?.첨부광맥 || ph?.imageConcourse || ph?.photoConcourse || ph?.fileConcourse || ph?.attachmentConcourse || ph?.imagePaddy || ph?.photoPaddy || ph?.filePaddy || ph?.attachmentPaddy || ph?.사진대합실 || ph?.이미지대합실 || ph?.첨부대합실 || ph?.사진논두렁 || ph?.이미지논두렁 || ph?.첨부논두렁 || ph?.사진고가 || ph?.첨부고가 || ph?.사진고랑 || ph?.첨부고랑 || ph?.imageBobbin || ph?.photoBobbin || ph?.fileBobbin || ph?.attachmentBobbin || ph?.사진실타래 || ph?.이미지실타래 || ph?.첨부실타래 || ph?.사진베틀 || ph?.첨부베틀 || ph?.imageFogbank || ph?.photoFogbank || ph?.fileFogbank || ph?.attachmentFogbank || ph?.사진안개 || ph?.이미지안개 || ph?.첨부안개 || ph?.사진폭설 || ph?.첨부폭설 || ph?.imageSaddle || ph?.photoSaddle || ph?.fileSaddle || ph?.attachmentSaddle || ph?.사진안부 || ph?.이미지안부 || ph?.첨부안부 || ph?.사진산정 || ph?.첨부산정 || ph?.imageBobber  || ph?.imagePaw  || ph?.photoBobber  || ph?.photoPaw  || ph?.fileBobber  || ph?.filePaw  || ph?.attachmentBobber  || ph?.attachmentPaw  || ph?.사진낚시찌  || ph?.사진발자국  || ph?.이미지낚시찌  || ph?.이미지발자국  || ph?.첨부낚시찌  || ph?.첨부발자국  || ph?.사진어선  || ph?.사진나비  || ph?.첨부어선 || ph?.첨부나비
   || ph?.path || ph?.link || ph?.file || ph?.photo || ph?.image || ph?.thumbnail
   || ph?.preview || ph?.original || ph?.full || ph?.large || ph?.blob
   || ph?.content || ph?.location || ph?.thumb || ph?.picture || ph?.img
@@ -1873,9 +1888,11 @@ export function caseMoneySummary(rawCase) {
       + ((c?.bathroom && typeof c.bathroom === 'object' && (c.bathroom.mode || c.bathroom.method
         || c.bathroom.scope || c.bathroom.premium || c.bathroom.sharedDemolition
         || c.bathroom.methodAnswered || c.bathroom.includeAnswered || c.bathroom.lengthAnswered
+        || c.bathroom.areaAnswered === true || c.bathroom.areaUnknown === true || num(c.bathroom.areaSqm) > 0
         || c.bathroom.partialWaterproof || c.bathroom.fixture)) ? 1 : 0)
       + ((c?.kitchen && typeof c.kitchen === 'object' && (c.kitchen.mode || c.kitchen.method
-        || c.kitchen.scope || c.kitchen.sharedDemolition || c.kitchen.lengthAnswered)) ? 1 : 0)
+        || c.kitchen.scope || c.kitchen.sharedDemolition || c.kitchen.lengthAnswered
+        || c.kitchen.lengthUnknown === true || num(c.kitchen.lengthM) > 0)) ? 1 : 0)
       + ((c?.wallpaper && typeof c.wallpaper === 'object' && (c.wallpaper.baseTier
         || c.wallpaper.baseTierAnswered || c.wallpaper.moldRemoval)) ? 1 : 0)
       + ((c?.plaster && typeof c.plaster === 'object' && (c.plaster.heating || c.plaster.tile)) ? 1 : 0)
@@ -2125,6 +2142,20 @@ function conflictReasons(a, b) {
   if (identifyText(a) !== identifyText(b)) {
     reasons.push({ kind: 'identify', label: '답사·식별 답이 달라요 — 고른 쪽 답이 남습니다 (비운 답은 다른 쪽 값으로 채웁니다)' });
   }
+  // 라운드1162: 욕실 면적·주방 길이 차이는 금액을 바꾸는데 값 없이
+  // 식별 답으로만 뭉개져 비선택 쪽 값이 조용히 사라졌다.
+  const areaText = (c) => (c?.bathroom?.areaAnswered === true && num(c.bathroom.areaSqm) > 0
+    ? `${num(c.bathroom.areaSqm)}㎡` : (c?.bathroom?.areaUnknown === true ? '모름' : '미입력'));
+  if (areaText(a) !== areaText(b)
+    && (areaText(a) !== '미입력' || areaText(b) !== '미입력')) {
+    reasons.push({ kind: 'bathroomArea', label: `욕실 면적이 달라요 (이 폰 ${areaText(a)} · 다른 쪽 ${areaText(b)}) — 고른 쪽 면적이 남습니다 (미입력 쪽은 다른 쪽 값으로 채웁니다)` });
+  }
+  const lengthText = (c) => (c?.kitchen?.lengthAnswered === true && num(c.kitchen.lengthM) > 0
+    ? `${num(c.kitchen.lengthM)}m` : (c?.kitchen?.lengthUnknown === true ? '모름' : '미입력'));
+  if (lengthText(a) !== lengthText(b)
+    && (lengthText(a) !== '미입력' || lengthText(b) !== '미입력')) {
+    reasons.push({ kind: 'kitchenLength', label: `주방 길이가 달라요 (이 폰 ${lengthText(a)} · 다른 쪽 ${lengthText(b)}) — 고른 쪽 길이가 남습니다 (미입력 쪽은 다른 쪽 값으로 채웁니다)` });
+  }
   const mapMoney = [];
   const mapOnly = [];
   for (const [list, label] of [['lineEdits', '줄수정'], ['surveyAmounts', '답사금액'], ['orderChecks', '발주체크']]) {
@@ -2198,11 +2229,11 @@ const deletedCaseFieldsOf = (x) => {
   const genericId = x && typeof x === 'object'
     // 라운드962: obsoleteCaseId·supersededCaseId·폐기현장·취소현장 칸도
     // 같은 삭제다 — 정화(backup)와 규칙이 갈라지면 병합에서 되살아난다.
-    ? Object.keys(x).filter((k) => (/^(deleted|removed|purged|void|voided|trashed|cancelled|canceled|erased|invalid|invalidated|target|obsolete|superseded|replaced|withdrawn|revoked|annulled|retracted|deprecated|gone|wiped|binned|deletion|removal|trash|erase|cancel|invalidate|withdraw|revoke|annul|retract|supersede|replace|deprecate|wipe|bin|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|wither|prune|eclipse)(Case|Site|Project|Job)?(Id|Key|Ref|Reference|Ticket|Handle|Slug|Codename|Designation|Nickname|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick)$/.test(k) // 라운드1042 extinguishedSiteHandle·deletionCodename, 라운드1022 deletionSlug, 라운드1012 removedSiteId·deletionReference 칸 — 정화(backup)와 같은 규칙
+    ? Object.keys(x).filter((k) => (/^(deleted|removed|purged|void|voided|trashed|cancelled|canceled|erased|invalid|invalidated|target|obsolete|superseded|replaced|withdrawn|revoked|annulled|retracted|deprecated|gone|wiped|binned|deletion|removal|trash|erase|cancel|invalidate|withdraw|revoke|annul|retract|supersede|replace|deprecate|wipe|bin|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|forfeited|sunk|shattered|detoured|plowed|unraveled|dissipated|crumbled|castaway|molted|wither|prune|eclipse)(Case|Site|Project|Job)?(Id|Key|Ref|Reference|Ticket|Handle|Slug|Codename|Designation|Nickname|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick|Bib|Berth|Bezel|Concourse|Paddy|Bobbin|Fogbank|Saddle|Bobber|Paw)$/.test(k) // 라운드1042 extinguishedSiteHandle·deletionCodename, 라운드1022 deletionSlug, 라운드1012 removedSiteId·deletionReference 칸 — 정화(backup)와 같은 규칙
       || /^[a-z]*(Deleted|Removed)(Case|Site)?(Id|Key|Ref|Reference)$/.test(k)
       // 라운드992: 무효화현장·삭제처리현장·취소된현장2 칸도 같은 삭제다
       // — 정화(backup)와 규칙이 갈라지면 병합에서 되살아난다.
-      || /^(삭제|지운|지워진|없어진|사라진|폐기|취소|무효|제거|없앤|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|가려진)(된|한|화|처리|완료|화됨|처리됨)?(현장|케이스)(id|아이디|번호|키|참조|티켓|슬러그|핸들|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락)?\d?$/i.test(k))) // 라운드1042 말소현장핸들·삭제현장암호명, 라운드1022 삭제현장슬러그, 라운드1012 삭제케이스키 칸
+      || /^(삭제|지운|지워진|없어진|사라진|폐기|취소|무효|제거|없앤|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|깨짐|깨진|깨져버린|가려진|우회|우회된|갈아엎은|갈아엎어진|풀어헤친|풀어헤쳐진|흩어진|흩어져진|무너진|무너져진|방류|탈피|방류된|탈피된|방류되어진|탈피되어진)(된|한|화|처리|완료|화됨|처리됨)?(현장|케이스)(id|아이디|번호|키|참조|티켓|슬러그|핸들|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락|등번호|선석|난집|대합실|논두렁|실타래|안개|안부|낚시찌|발자국|bobbin|fogbank|paddy|saddle|bobber|paw)?\d?$/i.test(k))) // 라운드1042 말소현장핸들·삭제현장암호명, 라운드1022 삭제현장슬러그, 라운드1012 삭제케이스키 칸
       .map((k) => x[k]).find((v) => v !== undefined && v !== null && v !== '')
     : undefined;
   return {
@@ -2220,7 +2251,7 @@ const deletedCaseFieldsOf = (x) => {
   };
 };
 // 라운드912: 겹친 배열로 온 현장 삭제 기록도 편다.
-const flatDeletedRows = (list, depth = 0) => (Array.isArray(list) && depth <= 5
+const flatDeletedRows = (list, depth = 0) => (Array.isArray(list) && depth <= 10
   ? list.flatMap((x) => flatDeletedRows(x, depth + 1)) : [list]);
 // 라운드922: {deleted:[...]}·{ids:[...]} 래퍼로 온 삭제 기록도 편다.
 const deletedRowsOf = (list) => {
@@ -2232,7 +2263,7 @@ const deletedRowsOf = (list) => {
       // — 정화(backup)와 같은 규칙으로 읽는다.
       ?? Object.entries(list).find(([k, v]) =>
         ((Array.isArray(v) || (v && typeof v === 'object'))
-          && /(삭제|지운|지워진|없어진|사라진|제거|폐기|무효|취소|휴지통|tombstone|voided|invalidated|withdrawn|gone|wiped|entries|values|trash|garbage|deletions|removals|erasures|invalidations|bin|bucket|basket|deleted|jar|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|skillet|saucepan|colander|whisk|kettle|armory|mausoleum|sepulcher|ossuary|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)/i.test(k)) // 라운드1052 voidReliquary·말살움막 래퍼, 라운드1042 voidStrongbox·말소보따리 래퍼, 라운드1032 voidJar·deletedJar 래퍼, 라운드1022 deletedBasket, 라운드1012 deletedBin·휴지통목록 래퍼
+          && /(삭제|지운|지워진|없어진|사라진|제거|폐기|무효|취소|휴지통|tombstone|voided|invalidated|withdrawn|gone|wiped|entries|values|trash|garbage|deletions|removals|erasures|invalidations|bin|bucket|basket|deleted|jar|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|우회|갈아엎은|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|trophy|skillet|medal|saucepan|baton|colander|whistle|whisk|glove|kettle|jersey|anchor|sail|helm|keel|rudder|wharf|opal|quartz|garnet|topaz|jasper|onyx|armory|mausoleum|sepulcher|ossuary|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|트로피|프라이팬|메달|냄비|바통|거품기|호루라기|주전자|글러브|도마|유니폼|닻|나침반|돛|조타|용골|돛대|오팔|석영|가넷|토파즈|벽옥|오닉스|마노|녹주석|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴|고가|육교|지하도|교차로|보도교|viaduct|causeway|overpass|underpass|footbridge|crosswalk|고랑|이랑|두둑|모판|쟁기|호미|베틀|날실|씨실|실꾸리|명주|삼베|폭설|돌풍|가뭄|강풍|한파|열파|산정|봉우리|빙하|협곡|고원|분지|어선|나비|그물|잠자리|부표|메뚜기|작살|무당벌레|통발|번데기|어망|벌집|furrow|harrow|plough|sickle|winnow|heddle|warp|weft|shuttle|skein|spindle|blizzard|cyclone|tempest|squall|gale|drought|summit|peak|glacier|avalanche|canyon|plateau|trawler|butterfly|seine|dragonfly|buoy|grasshopper|harpoon|ladybug|weir|cocoon|fyke|beehive)/i.test(k)) // 라운드1052 voidReliquary·말살움막 래퍼, 라운드1042 voidStrongbox·말소보따리 래퍼, 라운드1032 voidJar·deletedJar 래퍼, 라운드1022 deletedBasket, 라운드1012 deletedBin·휴지통목록 래퍼
         || (Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object'
           && !Array.isArray(x) && Object.keys(x).some((f) => /(^id$|caseId|Id$|Key$|Ref$|현장|케이스)/.test(f)))))?.[1];
     if (wrapped !== undefined) {
@@ -2945,7 +2976,7 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     || (typeof v === 'string' && (v.trim() === ''
       // 라운드1012: (없음)·없음.·미입력입니다·해당 없음·제목없음·
       // 무제·— —··· 자리표시자도 빈 값이라 실제 값으로 채운다.
-      || /^(없음|없어요|없습니다|없음요|미입력|미입력입니다|미정|미정입니다|모름|모름요|해당없음|해당없습니다|빈칸|비어있음|제목없음|무제|메모없음|장소미정|주소미정|이름없음|연락처없음|미기재|미기재입니다|기재없음|작성없음|입력없음|빈칸입니다|작성안함|입력안함|내용없음|정보없음|자료없음|상세없음|미작성|작성전|입력전|작성전입니다|입력전입니다|공란|특이사항없음|추후작성|나중에작성|작성예정|입력예정|미기록|미기록입니다|기록없음|기재전|기록전|확정전|결정전|아직미정|미확정|미확정입니다|기재전입니다|빈상태|빈상태입니다|기재안함|미기재상태|무표기|표기없음|표기전|무표기상태|표기전입니다|백지|백지상태|백지입니다|미기입|미기입입니다|기입없음|기입전|기입전입니다|기입안함|쉼표|미개화|미관측|미조리|쉼표상태|미개화상태|미관측상태|미조리상태|쉼표입니다|미개화입니다|미관측입니다|미조리입니다|미연주|개화전|관측전|조리전|미연주입니다|개화전입니다|관측전입니다|조리전입니다|연주없음|꽃없음|별없음|재료없음|연주전|개화전|관측전|조리전|연주전입니다|개화전입니다|관측전입니다|조리전입니다|연주안함|개화안함|관측안함|없음\(미정|-|—|–|—{2,}|\.{2,}|·+|0|n\/a|null|undefined|nan)$/i // 라운드1042 미기록·기록없음·확정전 자리표시자도 빈 값이다
+      || /^(없음|없어요|없습니다|없음요|미입력|미입력입니다|미정|미정입니다|모름|모름요|해당없음|해당없습니다|빈칸|비어있음|제목없음|무제|메모없음|장소미정|주소미정|이름없음|연락처없음|미기재|미기재입니다|기재없음|작성없음|입력없음|빈칸입니다|작성안함|입력안함|내용없음|정보없음|자료없음|상세없음|미작성|작성전|입력전|작성전입니다|입력전입니다|공란|특이사항없음|추후작성|나중에작성|작성예정|입력예정|미기록|미기록입니다|기록없음|기재전|기록전|확정전|결정전|아직미정|미확정|미확정입니다|기재전입니다|빈상태|빈상태입니다|기재안함|미기재상태|무표기|표기없음|표기전|무표기상태|표기전입니다|백지|백지상태|백지입니다|미기입|미기입입니다|기입없음|기입전|기입전입니다|기입안함|쉼표|미개화|미관측|미조리|미출전|미출항|미연마|쉼표상태|미개화상태|미관측상태|미조리상태|미출전상태|미출항상태|미연마상태|쉼표입니다|미개화입니다|미관측입니다|미조리입니다|미출전입니다|미출항입니다|미연마입니다|미연주|개화전|관측전|조리전|출전전|출항전|연마전|미연주입니다|개화전입니다|관측전입니다|조리전입니다|출전전입니다|출항전입니다|연마전입니다|연주없음|꽃없음|별없음|재료없음|선수없음|선원없음|원석없음|시간표없음|미환승|환승전|미환승상태|환승전입니다|추수없음|미파종|파종전|미파종상태|파종전입니다|길쌈없음|미염색|염색전|미염색상태|염색전입니다|폭설없음|무강설|강설전|무강설상태|강설전입니다|산정없음|무빙하|빙하전|무빙하상태|빙하전입니다|그물없음|잠자리없음|무어선|무나비|어선전|나비전|무어선상태|무나비상태|어선전입니다|나비전입니다|연주전|개화전|관측전|조리전|출전전|출항전|연마전|연주전입니다|개화전입니다|관측전입니다|조리전입니다|출전전입니다|출항전입니다|연마전입니다|연주안함|개화안함|관측안함|없음\(미정|-|—|–|—{2,}|\.{2,}|·+|0|n\/a|null|undefined|nan)$/i // 라운드1042 미기록·기록없음·확정전 자리표시자도 빈 값이다
         .test(v.trim().replace(/\s+/g, '').replace(/^[\[({<-]+/, '').replace(/[\])}>.,!?~…-]+$/, ''))
       || /^[\s.\-—–·…]+$/.test(v.trim()))); // 라운드1012 '...'·'— —'·'··'만 있는 값도 빈 값이다
   const fillEmptyObj = (chosenObj, otherObj, unknownKeys = []) => {
@@ -3213,6 +3244,73 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
         && !isEmptyVal(other[k])) filledScalars[k] = other[k];
     }
   }
+  // 라운드1162: 퍼널 미러(c.identifyFunnel)는 쌓이는 측정 기록이라 어느
+  // 쪽을 골라도 양쪽 축·스냅샷을 합친다. RECORD_LISTS 등록만으로는 안
+  // 된다 — 축은 목록이 아니라 맵이고, 스냅샷은 id가 없어 삭제 표시
+  // 단위(canonicalRows가 id를 심음)로 만들면 집계 seenIds와 충돌한다.
+  // 대신 여기서 명시 합집합한다: 축은 축당 최신 1건(at 비교, 동시각은
+  // 고른 쪽), 스냅샷은 내용 동일 건을 접고 최신 5건만 남긴다. 집계
+  // (funnelCaseAggregate)는 현장·축당 1건과 최신 스냅샷 1건만 세므로
+  // 합쳐도 이중합산되지 않는다.
+  const funnelOf = (c) => (c?.identifyFunnel && typeof c.identifyFunnel === 'object'
+    && !Array.isArray(c.identifyFunnel) ? c.identifyFunnel : null);
+  const identifyFunnel = (() => {
+    const cf = funnelOf(chosen); const of = funnelOf(other);
+    if (!cf && !of) return undefined;
+    if (!of) return cf;
+    if (!cf) return of;
+    const axesOf = (f) => (f.axes && typeof f.axes === 'object' && !Array.isArray(f.axes) ? f.axes : {});
+    const axes = { ...axesOf(of), ...axesOf(cf) };
+    for (const [axis, otherAxis] of Object.entries(axesOf(of))) {
+      const chosenAxis = axesOf(cf)[axis];
+      if (!chosenAxis) continue;
+      const chosenAt = tombTs(chosenAxis?.at); const otherAt = tombTs(otherAxis?.at);
+      if (otherAt !== null && (chosenAt === null || otherAt > chosenAt)) axes[axis] = otherAxis;
+    }
+    const snapSeen = new Set();
+    const snapshots = [...(Array.isArray(cf.snapshots) ? cf.snapshots : []),
+      ...(Array.isArray(of.snapshots) ? of.snapshots : [])]
+      .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+      .filter((x) => { const k = stable(x); if (snapSeen.has(k)) return false; snapSeen.add(k); return true; })
+      .sort((x, y) => ((tombTs(x.at) ?? 0) - (tombTs(y.at) ?? 0))
+        || stable(x).localeCompare(stable(y)))
+      .slice(-5);
+    const updatedAt = [cf.updatedAt, of.updatedAt]
+      .filter((v) => typeof v === 'string' && v)
+      .sort((x, y) => (tombTs(x) ?? 0) - (tombTs(y) ?? 0)).pop();
+    const v = Math.max(num(cf.v), num(of.v));
+    return { ...of, ...cf, ...(v > 0 ? { v } : {}), axes, snapshots,
+      ...(updatedAt ? { updatedAt } : {}) };
+  })();
+  // 라운드1162: 욕실 면적·주방 길이는 고른 쪽이 미답이면 비선택 쪽 답을
+  // 채운다 — 명시 선택·고른 쪽 최신이어도 면적 칸이 비어 있으면 다른
+  // 폰에서 답한 면적이 사라져 견적이 표준 면적으로 되돌아갔다. 단
+  // 고른 쪽 명시 모름(areaUnknown)·초기화 칸이 있고 명시로 골랐거나
+  // 고른 쪽이 더 최신이면 그 답을 존중한다. 양쪽 다 답했으면 고른 쪽.
+  const fillAreaAnswer = (mergedObj, chosenObj, otherObj, valueKey, answeredKey, unknownKey, extraKeys) => {
+    const answeredOf = (o) => !!o && o[answeredKey] === true && num(o[valueKey]) > 0;
+    const deliberateOf = (o) => !!o && (o[unknownKey] === true
+      || (valueKey in o && answeredKey in o));
+    if (answeredOf(otherObj) && !answeredOf(chosenObj)
+      && !(explicitChoice && deliberateOf(chosenObj))
+      && !(chosenNewer && chosenObj?.[unknownKey] === true)) {
+      const out = { ...(mergedObj || chosenObj || {}),
+        [valueKey]: otherObj[valueKey], [answeredKey]: true, [unknownKey]: false };
+      for (const k of extraKeys) if (num(otherObj[k]) > 0) out[k] = otherObj[k];
+      return out;
+    }
+    if (otherObj?.[unknownKey] === true && !answeredOf(chosenObj)
+      && chosenObj?.[unknownKey] !== true
+      && !(explicitChoice && deliberateOf(chosenObj))
+      && !(chosenNewer && deliberateOf(chosenObj))) {
+      return { ...(mergedObj || chosenObj || {}), [unknownKey]: true };
+    }
+    return mergedObj;
+  };
+  mergedBathroom = fillAreaAnswer(mergedBathroom, chosen.bathroom, other.bathroom,
+    'areaSqm', 'areaAnswered', 'areaUnknown', ['widthM', 'depthM']);
+  mergedKitchen = fillAreaAnswer(mergedKitchen, chosen.kitchen, other.kitchen,
+    'lengthM', 'lengthAnswered', 'lengthUnknown', []);
   const deletedRecords = [...tombMap.values()].map(tombShape); // 라운드742 늦은 삭제 표시가 이긴다
   const live = (list, rows) => (list === 'paymentsLog' ? paymentsLive : applyTombstones(list, rows, tombMap).live);
   const result = { ...chosen,
@@ -3256,6 +3354,7 @@ function unionAppendOnly(chosen, other, { explicitChoice = false, dedupe = false
     ...(archived !== undefined ? { archived } : {}),
     ...(paymentPlan !== undefined ? { paymentPlan } : {}),
     ...(preview !== undefined ? { preview } : {}),
+    ...(identifyFunnel !== undefined ? { identifyFunnel } : {}),
     ...(deletedRecords.length ? { deletedRecords } : {}),
   };
   // 합쳐도 고른 쪽과 똑같으면 원본을 그대로 돌려준다 (불필요한 변경 표시 방지).

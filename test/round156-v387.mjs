@@ -66,7 +66,7 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
 {
   const base = {
     trade: 'demolition', sizeValue: '20', sizeUnit: '평', location: '구미 상가',
-    survey: { place: 'store', wasteIncluded: true, scopeConfirmed: true, subsidyBasis: 'gross' }, lifting: { floor: 1, elevator: 'yes' }, demolition: { scopeKind: 'full', scopeConfirmed: true }, subsidyCheck: { days: true, rent: true, usage: true, company: true, closed: true, once: true }, startDate: '2027-12-20',
+    survey: { place: 'store', wasteIncluded: true, scopeConfirmed: true, subsidyBasis: 'gross' }, lifting: { floor: 1, elevator: 'yes' }, demolition: { scopeKind: 'full', scopeConfirmed: true, durationKind: 'twoDay' }, subsidyCheck: { days: true, rent: true, usage: true, company: true, closed: true, once: true }, startDate: '2027-12-20',
     subsidyApplicant: { shopName: '○○카페', owner: '홍길동', bizNo: GOOD_BIZ, closeDate: '2026-12-01', address: '구미시 테스트로 1', areaSqm: '66' },
   };
   const calc = computeEstimate(base);

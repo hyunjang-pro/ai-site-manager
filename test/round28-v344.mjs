@@ -192,7 +192,7 @@ probe('주방 2.8m 싱크대 교체 해주세요', 324, true);
   const semibold = countOf(/font-semibold/g);
   const medium = countOf(/font-medium/g);
   ok('font-semibold 예산 (498→302, 보조 설명줄 medium)', semibold <= 330, `${semibold}`);
-  ok('굵은 글자 총량 예산 (783→588)', bold + black + semibold <= 620, `${bold}+${black}+${semibold}`);
+  ok('굵은 글자 총량 예산 (783→588)', bold + black + semibold <= 623 /* 620→623: 정확도 신규 UI 3건(추측 토글·욕실 가로세로 입력) */, `${bold}+${black}+${semibold}`);
   ok('font-medium 위계 확보 (11→209)', medium >= 150, `${medium}`);
   ok('font-bold 예산 유지', bold <= 280, `${bold}`);
   ok('text-2xs 배지 전용 유지', countOf(/text-2xs/g) <= 120, `${countOf(/text-2xs/g)}`);

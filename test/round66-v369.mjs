@@ -21,7 +21,8 @@ const base = { calibrationVersion: 3 };
 
 // P0-1 복합·부분 철거: 다 답하면 완료된다 (영원 미완 해소)
 {
-  const comp = computeEstimate({ ...base, trade: 'combined', subScopes: ['demolition', 'wallpaper'], sizeValue: '24', sizeUnit: '평', notes: '24평 아파트 전체 철거 도배', demolition: { scopeKind: 'strip', scopeConfirmed: true }, survey: { wasteIncluded: true }, placeAnswer: 'residential', place: 'residential', wallpaper: { baseTier: 'basic', baseTierAnswered: true }, lifting: { floor: 2, elevator: 'yes' } });
+  // 정확도 3단계: 기간도 필수 축이라 다 답한 픽스처에 기간 답 포함
+  const comp = computeEstimate({ ...base, trade: 'combined', subScopes: ['demolition', 'wallpaper'], sizeValue: '24', sizeUnit: '평', notes: '24평 아파트 전체 철거 도배', demolition: { scopeKind: 'strip', scopeConfirmed: true, durationKind: 'multiDay' }, survey: { wasteIncluded: true }, placeAnswer: 'residential', place: 'residential', wallpaper: { baseTier: 'basic', baseTierAnswered: true }, lifting: { floor: 2, elevator: 'yes' } });
   ok(comp.identifyComplete === true && comp.identifyMissing.length === 0, `복합 다 답하면 식별 완료 (${comp.identifyMissing})`);
   const part = computeEstimate({ ...base, trade: 'demolition', sizeValue: '2', sizeUnit: '개', notes: '간판 2개 철거' });
   ok(part.identifyComplete === true, `부분 철거 영원 미완 아님 (${part.identifyMissing})`);

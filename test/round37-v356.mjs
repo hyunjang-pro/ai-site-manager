@@ -75,7 +75,8 @@ function intake(text) {
   ok('1 도배+변기만 복합 177만', withPaper.gate.ok === true && withPaper.calc.clientPrice === 177
     && effectiveBathroomMode(withPaper.c) === 'singleFixture', `${withPaper.calc.clientPrice} ${JSON.stringify(withPaper.gate)}`);
   const paperFirst = intake('24평 도배하고 변기만 교체해주세요');
-  ok('1 도배 먼저+변기만 177만', paperFirst.gate.ok === true && paperFirst.calc.clientPrice === 177, `${paperFirst.calc.clientPrice}`);
+  // 65차 평수 면적 합산으로 도배 105+변기 71=176만 단독가 합 (기존 복합 177만)
+  ok('1 도배 먼저+변기만 176만', paperFirst.gate.ok === true && paperFirst.calc.clientPrice === 176, `${paperFirst.calc.clientPrice}`);
   // 방식 버튼으로 올수리를 고르면 원문 '변기만'이 단독 모드로 되살리지 않는다
   const switched = applyConstructionPatch(t.c, 'bathMethod:full');
   ok('1 올수리 버튼 전환 유지', effectiveBathroomMode(switched) !== 'singleFixture'

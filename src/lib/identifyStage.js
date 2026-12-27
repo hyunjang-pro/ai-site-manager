@@ -45,20 +45,174 @@ export function estimateStage(identifyComplete) {
 
 // 응답 퍼널 기록 (로컬 전용, 서버 전송 없음) — 질문별 답·게이트 우회를 남겨
 // 응답률을 실측하기 위한 최소 기록. 부모님 화면에는 노출하지 않는다.
+// 정확도 2단계: 응답 상태 4종(answered/guessed/unknown/skipped) + 발송
+// 스냅샷(축별 상태+금액). 같은 기록을 현장(c.identifyFunnel)에도 미러링해
+// 백업 파일·두 폰 병합을 거쳐도 살아남게 한다 — 로컬 키만 있으면 폰을
+// 바꾸거나 백업을 복원할 때 퍼널이 통째로 사라진다. 손님 문서에는 넣지 않는다.
 const FUNNEL_KEY = 'hyunjang-funnel-v1';
+const FUNNEL_VALUES = ['answered', 'guessed', 'unknown', 'skipped'];
+// 축 이름 통일 — 답사 탭 옛 이름(baseline 등)과 가견적 탭 이름을 하나로 맞춘다.
+// 이미 쌓인 옛 이벤트는 집계에서 이름 그대로 읽힌다(하위호환).
+const AXIS_ALIASES = {
+  baseline: 'restoreBaseline',
+  sharedKitchen: 'sharedKitchenDemolition',
+  bathMethod: 'bathroomMethod',
+  wpTier: 'wallpaperBase',
+};
+export const canonFunnelAxis = (axis) => AXIS_ALIASES[axis] || axis;
+// 모른다고 답한 것은 추측 토글이 켜져 있어도 unknown이다.
+export function funnelValue(rawValue, guessed = false) {
+  if (rawValue === 'unknown' || rawValue === 'skipped') return rawValue;
+  return guessed ? 'guessed' : 'answered';
+}
+const cleanMan = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n <= 100000 ? Math.round(n) : undefined;
+};
+const cleanToken = (v) => (typeof v === 'string' && /^[A-Za-z][\w:.-]{0,40}$/.test(v) ? v : undefined);
+// 기록 전 정규화 — 허용 칸만 남긴다(손님 이름·전화·메모가 퍼널에 섞이지 않게).
+export function normalizeFunnelEvent(event) {
+  if (!event || typeof event !== 'object') return null;
+  const type = ['identify', 'sent', 'gate-bypass', 'snapshot'].includes(event.type) ? event.type : null;
+  if (!type) return null;
+  const out = { type };
+  if (typeof event.caseId === 'string' && event.caseId) out.caseId = event.caseId.slice(0, 80);
+  if (cleanToken(event.trade)) out.trade = event.trade;
+  if (type === 'identify') {
+    const axis = canonFunnelAxis(String(event.axis || ''));
+    if (!/^[A-Za-z][\w-]*$/.test(axis) || !FUNNEL_VALUES.includes(event.value)) return null;
+    out.axis = axis;
+    out.value = event.value;
+    if (cleanToken(event.answer)) out.answer = event.answer;
+    const days = Number(event.expectedDays);
+    if (Number.isFinite(days) && days > 0 && days <= 30) out.expectedDays = days;
+    // 욕실 면적 값 분포 (정확도 4단계) — 한 칸 ㎡ 숫자만 남긴다.
+    const areaSqm = Number(event.areaSqm);
+    if (Number.isFinite(areaSqm) && areaSqm > 0 && areaSqm <= 30) out.areaSqm = areaSqm;
+    if (['prelim', 'survey'].includes(event.stage)) out.stage = event.stage;
+  } else if (type === 'snapshot') {
+    if (!out.caseId) return null;
+    out.value = event.value === 'final' ? 'final' : 'tentative';
+    out.identifyComplete = event.identifyComplete === true;
+    out.bypass = event.bypass === true;
+    const axes = {};
+    if (event.axes && typeof event.axes === 'object' && !Array.isArray(event.axes)) {
+      for (const [axis, status] of Object.entries(event.axes)) {
+        const key = canonFunnelAxis(axis);
+        if (/^[A-Za-z][\w-]*$/.test(key) && FUNNEL_VALUES.includes(status)) axes[key] = status;
+      }
+    }
+    out.axes = axes;
+    if (Array.isArray(event.missing)) {
+      out.missing = event.missing.filter((x) => typeof x === 'string').slice(0, 12).map((x) => x.slice(0, 30));
+    }
+  } else {
+    out.value = event.value === 'final' ? 'final' : 'tentative';
+  }
+  for (const k of ['amountMan', 'finalMan', 'rangeLowMan', 'rangeHighMan', 'wideLowMan', 'wideHighMan']) {
+    const v = cleanMan(event[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
 export function recordFunnel(event) {
   try {
-    if (typeof localStorage === 'undefined') return;
+    const clean = normalizeFunnelEvent(event);
+    if (!clean || typeof localStorage === 'undefined') return null;
     const raw = JSON.parse(localStorage.getItem(FUNNEL_KEY) || '[]');
     const rows = Array.isArray(raw) ? raw : [];
-    rows.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date().toISOString(), ...event });
+    const row = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date().toISOString(), ...clean };
+    rows.push(row);
     localStorage.setItem(FUNNEL_KEY, JSON.stringify(rows.slice(-500)));
-  } catch (e) { /* 기록 실패가 견적을 막으면 안 된다 */ }
+    return row;
+  } catch (e) { return null; /* 기록 실패가 견적을 막으면 안 된다 */ }
 }
 export function funnelSummary() {
   try {
-    if (typeof localStorage === 'undefined') return [];
+    if (typeof localStorage === 'undefined') return funnelAggregate([]);
     const rows = JSON.parse(localStorage.getItem(FUNNEL_KEY) || '[]');
     return funnelAggregate(Array.isArray(rows) ? rows : []);
   } catch (e) { return funnelAggregate([]); }
+}
+
+// 현장 미러 — 축별 최신 상태 + 발송 스냅샷 최근 5건. update 패치에 실어
+// 보내면 저장·백업(state.cases)·병합(현장 단위 선택)을 그대로 탄다.
+// 병합 충돌 시 고른 쪽 현장의 미러가 남고 다른 쪽 축 기록은 접힐 수 있다
+// (이중합산은 없음 — 집계는 현장·축당 최신 1건만 센다).
+export function funnelCasePatch(c, event, at = new Date().toISOString()) {
+  const clean = normalizeFunnelEvent(event);
+  if (!clean) return {};
+  const prev = (c?.identifyFunnel && typeof c.identifyFunnel === 'object') ? c.identifyFunnel : {};
+  const axes = { ...(prev.axes && typeof prev.axes === 'object' ? prev.axes : {}) };
+  let snapshots = Array.isArray(prev.snapshots) ? prev.snapshots : [];
+  if (clean.type === 'identify') {
+    axes[clean.axis] = {
+      status: clean.value,
+      ...(clean.answer ? { answer: clean.answer } : {}),
+      ...(clean.expectedDays ? { expectedDays: clean.expectedDays } : {}),
+      ...(clean.areaSqm ? { areaSqm: clean.areaSqm } : {}),
+      ...(clean.stage ? { stage: clean.stage } : {}),
+      at,
+    };
+  } else if (clean.type === 'snapshot') {
+    const { type, caseId, ...snap } = clean;
+    snapshots = [...snapshots, { ...snap, at }].slice(-5);
+    for (const [axis, status] of Object.entries(clean.axes || {})) {
+      if (!axes[axis]) axes[axis] = { status, at };
+    }
+  } else {
+    return {};
+  }
+  return { identifyFunnel: { v: 2, axes, snapshots, updatedAt: at } };
+}
+
+// 식별 누락 라벨(identifyMissing) → 퍼널 축 id. 완료 판정 자체는 건드리지
+// 않고, 발송 시점에 무답(skipped) 축을 가려내기 위한 대응표다.
+const MISSING_AXIS = {
+  '철거 범위': 'scope', '폐기물 책임': 'waste', '장소': 'place', '지원금': 'subsidy', '기간': 'duration',
+  '원복 기준선': 'restoreBaseline', '운반 조건': 'lifting', '석면 조사': 'asbestos',
+  '도배 바탕': 'wallpaperBase', '장판 바탕·수평': 'floorBase',
+  '욕실 방식': 'bathroomMethod', '욕실 포함 범위': 'bathroomInclude',
+  '주방 길이': 'kitchenLength', '욕실 철거 겹침': 'sharedDemolition',
+  '싱크대 철거 겹침': 'sharedKitchenDemolition', '규모': 'size',
+  '현장 조건': 'siteCondition', '공종 확인': 'trade', '공종 범위': 'trade',
+};
+// 발송 스냅샷 조립 — 축별 상태(미러) + 누락 축 무답 처리 + 금액(구간·최종).
+// 기간 축은 완료 판정에 아직 없지만(3단계 승격 전) 철거 현장이면 기대 축으로
+// 넣어 무답률을 잰다. 금액은 만원 단위 숫자만, 손님 정보는 넣지 않는다.
+export function funnelSnapshotEvent({ c, trade, finalQuote = false, bypass = false, identifyComplete = false, identifyMissing = [], amountMan, finalMan, interval = null } = {}) {
+  const axes = {};
+  const mirror = c?.identifyFunnel?.axes;
+  if (mirror && typeof mirror === 'object') {
+    for (const [axis, v] of Object.entries(mirror)) {
+      if (v && FUNNEL_VALUES.includes(v.status)) axes[canonFunnelAxis(axis)] = v.status;
+    }
+  }
+  for (const label of Array.isArray(identifyMissing) ? identifyMissing : []) {
+    const axis = MISSING_AXIS[label];
+    if (axis && !axes[axis]) axes[axis] = 'skipped';
+  }
+  const isDemolition = trade === 'demolition' || (Array.isArray(c?.subScopes) && c.subScopes.includes('demolition'));
+  if (isDemolition && !axes.duration) axes.duration = 'skipped';
+  // 욕실 면적은 선택 입력(게이트 아님)이지만, 입력률·무답률을 재려고 욕실
+  // 현장이면 기대 축으로 넣어 무답 처리한다 (기간 축과 같은 패턴, 4단계).
+  const isBathroom = trade === 'bathroom' || (Array.isArray(c?.subScopes) && c.subScopes.includes('bathroom'));
+  if (isBathroom && !axes.bathroomArea) axes.bathroomArea = 'skipped';
+  return normalizeFunnelEvent({
+    type: 'snapshot',
+    caseId: c?.id,
+    trade,
+    value: finalQuote ? 'final' : 'tentative',
+    bypass,
+    identifyComplete,
+    identifyMissing: undefined,
+    missing: Array.isArray(identifyMissing) ? identifyMissing : [],
+    axes,
+    amountMan,
+    finalMan,
+    rangeLowMan: interval?.typicalLow,
+    rangeHighMan: interval?.typicalHigh,
+    wideLowMan: interval?.wideLow,
+    wideHighMan: interval?.wideHigh,
+  });
 }

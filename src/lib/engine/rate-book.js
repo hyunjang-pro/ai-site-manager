@@ -89,6 +89,22 @@ export const RATE_BOOK = {
     demoOnlyWaste: line(0, 0, 0, 24),
     laborDays: 2, // 타일공 2일 (DB crew: 1칸 2일) — 예전 3일은 과대
     tileOnlyLaborDays: 2,
+    // 면적 적산 (정확도 4단계) — 칸당 단가 자체는 바꾸지 않고, 한 칸 면적을
+    // 알 때만 면적 비례 구조를 얹는다. 표준 면적 4.5㎡(보통 욕실 한 칸)에서
+    // 모든 계수가 1이라 현행 칸당 금액과 일치하고, 면적 미입력도 계수 1이다
+    // (폴백 동일성). 요약 문구의 1.8평(5.94㎡)은 큰 욕실 쪽이라 표준으로
+    // 쓰면 보통 욕실(4~5㎡) 입력 때마다 체계적으로 인하돼 replay 과소
+    // 편향(욕실 bias중앙 −32.5%, 1칸 가정)을 악화시키는 방향이라 쓰지 않았다.
+    // 곡선: 타일·타일공은 벽 면적이 둘레(√면적)에 비례해 완만하게,
+    // 방수는 바닥 비중이 커 면적에 가깝게, 철거·폐기물은 그 중간.
+    // 도기(양변기·세면대)는 칸당 고정이라 면적과 무관하다.
+    // linearShare = 계수 중 면적비(r)에 비례하는 몫, 나머지는 √r 비례.
+    area: {
+      standardSqm: 4.5,
+      minRatio: 0.4, // 오입력(999㎡ 등)이 금액을 폭발시키지 않게 비율 상·하한
+      maxRatio: 2.5,
+      linearShare: { tile: 0.35, waterproof: 0.7, demolition: 0.5, waste: 0.7 },
+    },
   },
   // ── 주방 ──
   kitchen: {
@@ -290,6 +306,30 @@ export function axisAmount(entry, qty = 1) {
 // 인건비 일당은 사용자가 설정에서 바꿀 수 있으므로 rates에서 읽는다
 export function dayRate(rates, role, fallback) {
   return getRate(rates || ratesOf(null), ['labor', role], fallback);
+}
+
+// 욕실 면적 계수 — 한 칸 면적(c.bathroom.areaSqm)을 답한 경우에만 1에서
+// 벗어난다. 미입력·모름·깨진 값은 전부 계수 1이라 현행 칸당 금액과 같다.
+// areaSqm은 '한 칸' 면적이다(2칸이면 칸마다 같은 면적으로 본다 — 칸마다
+// 크기가 다른 현장은 한계로 남긴다). 가로×세로 입력은 constructionPatch가
+// areaSqm으로 환산해 저장한다.
+export function bathroomAreaFactors(c) {
+  const A = RATE_BOOK.bathroom.area;
+  const flat = { known: false, areaSqm: 0, ratio: 1, tile: 1, waterproof: 1, demolition: 1, waste: 1 };
+  if (c?.bathroom?.areaAnswered !== true) return flat;
+  const sqm = Number(c.bathroom.areaSqm);
+  if (!Number.isFinite(sqm) || sqm <= 0) return flat;
+  const ratio = Math.min(A.maxRatio, Math.max(A.minRatio, sqm / A.standardSqm));
+  const factor = (share) => share * ratio + (1 - share) * Math.sqrt(ratio);
+  return {
+    known: true,
+    areaSqm: sqm,
+    ratio,
+    tile: factor(A.linearShare.tile),
+    waterproof: factor(A.linearShare.waterproof),
+    demolition: factor(A.linearShare.demolition),
+    waste: factor(A.linearShare.waste),
+  };
 }
 
 // 평수 구간 계수 — 앵커 사이 로그 선형 보간 (계단 절벽 금지, 라운드10).

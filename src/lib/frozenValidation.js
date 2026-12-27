@@ -1,7 +1,18 @@
 // 동결 검증셋 v1 (라운드59) — 현장 클러스터 단위 분할, 같은 현장은 전부 동결/개발 중 하나.
 // 자격: 범위확인 + 평수>0 + 장소 기록. 튜닝 금지, 라운드 간 비교 전용.
+//
+// 메타 해석 (2026-12-20 측정 통일에서 명시):
+// - 아래 poolAtFreeze·scopeConfirmedRows·eligibleRows·amountBasis·cells는
+//   전부 동결 시점(수집 638건) 스냅샷이다. 현재 풀이 아니다.
+// - 현재 풀은 referencePool.js의 POOL_META가 정본이고, 어긋남(drift)은
+//   replayMeasure.js의 frozenMetaDrift()가 수치로 낸다. 메타를 현재 값으로
+//   덮으면 동결 정의가 움직여 라운드 간 비교가 깨지므로 덮지 않는다.
+// - FROZEN_VALIDATION_IDS 43건이 동결셋 v1의 정의 그 자체다. ID를 바꾸거나
+//   자격·분할 규칙을 바꾸면 v1을 고치지 말고 새 동결셋(v2)으로 만든다.
 export const FROZEN_VALIDATION_META = {
-  "pool": {
+  "version": "v1",
+  "definition": "자격(범위확인+평수>0+장소 기록) 클러스터 hash%4===0, ID 43건 고정. 튜닝 금지·비교 전용. 정의를 바꾸면 새 동결셋 버전으로 만든다.",
+  "poolAtFreeze": {
     "collected": 638,
     "embedded": 437,
     "detail": 246,

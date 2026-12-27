@@ -37,6 +37,31 @@ export function errorMetrics(rows = []) {
   };
 }
 
+// 식별 퍼널 집계 (라운드51/79/104 + 정확도 2단계 세분화)
+// 응답 상태 4종: answered(확실히 답함) / guessed(대충·추측으로 답함) /
+// unknown(모른다고 답함) / skipped(무답·건너뜀). 옛 기록 answered/unknown은
+// 그대로 읽는다(하위호환). snapshot 이벤트는 발송 시점의 축별 상태+금액을
+// 현장당 최신 1건으로 접어 식별완료율·금액 구간을 낸다 — sent/gate-bypass
+// 이벤트와 별도 타입이라 발송 건수를 이중으로 세지 않는다.
+export const FUNNEL_VALUES = ['answered', 'guessed', 'unknown', 'skipped'];
+const AMOUNT_BANDS = [
+  { id: 'under100', label: '100만원 미만', max: 100 },
+  { id: '100to300', label: '100~300만원', max: 300 },
+  { id: '300to500', label: '300~500만원', max: 500 },
+  { id: '500to1000', label: '500~1000만원', max: 1000 },
+  { id: 'over1000', label: '1000만원 이상', max: Infinity },
+];
+const cleanAmount = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n <= 100000 ? Math.round(n) : 0;
+};
+const medianOf = (list) => {
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
 export function funnelAggregate(rows = []) {
   const byAxis = {};
   let bypass = 0;
@@ -49,15 +74,24 @@ export function funnelAggregate(rows = []) {
   const seenIds = new Set();
   const identifyRows = [];
   const identifyByCaseAxis = new Map();
+  const snapshotByCase = new Map(); // 현장당 최신 발송 스냅샷 1건
+  let snapshots = 0;
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (!row || typeof row !== 'object' || !['identify', 'sent', 'gate-bypass'].includes(row.type)) { dropped += 1; continue; }
+    if (!row || typeof row !== 'object' || !['identify', 'sent', 'gate-bypass', 'snapshot'].includes(row.type)) { dropped += 1; continue; }
     if (row.id) {
       if (seenIds.has(row.id)) { dropped += 1; continue; }
       seenIds.add(row.id);
     }
     if (row.type === 'gate-bypass') { bypass += 1; sent += 1; if (row.value === 'final') sentFinal += 1; continue; }
     if (row.type === 'sent') { sent += 1; if (row.value === 'final') sentFinal += 1; continue; }
-    if (!/^[A-Za-z][\w-]*$/.test(String(row.axis || '')) || !['answered', 'unknown'].includes(row.value)) { dropped += 1; continue; }
+    if (row.type === 'snapshot') {
+      if (!row.caseId || typeof row.caseId !== 'string') { dropped += 1; continue; }
+      snapshots += 1;
+      if (snapshotByCase.has(row.caseId)) superseded += 1;
+      snapshotByCase.set(row.caseId, row);
+      continue;
+    }
+    if (!/^[A-Za-z][\w-]*$/.test(String(row.axis || '')) || !FUNNEL_VALUES.includes(row.value)) { dropped += 1; continue; }
     if (row.caseId) {
       const key = `${row.caseId}|${row.axis}`;
       if (identifyByCaseAxis.has(key)) superseded += 1;
@@ -66,15 +100,108 @@ export function funnelAggregate(rows = []) {
       identifyRows.push(row); // 옛 기록은 현장 구분이 없어 그대로 센다
     }
   }
+  const durationAnswers = {};
+  const expectedDaysList = [];
+  const bathroomAreaAnswers = {};
+  const bathroomAreaSqmList = [];
   for (const row of [...identifyRows, ...identifyByCaseAxis.values()]) {
-    const bucket = byAxis[row.axis] || (byAxis[row.axis] = { answered: 0, unknown: 0, total: 0 });
+    const bucket = byAxis[row.axis] || (byAxis[row.axis] = {
+      answered: 0, guessed: 0, unknown: 0, skipped: 0, total: 0,
+    });
     bucket.total += 1;
-    if (row.value === 'unknown') bucket.unknown += 1;
-    else bucket.answered += 1;
+    bucket[row.value] += 1;
+    if (row.axis === 'duration') {
+      const ans = typeof row.answer === 'string' && /^[A-Za-z][\w-]*$/.test(row.answer) ? row.answer : '';
+      if (ans) durationAnswers[ans] = (durationAnswers[ans] || 0) + 1;
+      const days = Number(row.expectedDays);
+      if (Number.isFinite(days) && days > 0 && days <= 30) expectedDaysList.push(days);
+    }
+    if (row.axis === 'bathroomArea') {
+      // 선택 입력이라 입력 여부 자체가 실측 대상이다 (정확도 4단계).
+      const ans = typeof row.answer === 'string' && /^[A-Za-z][\w:.-]*$/.test(row.answer) ? row.answer : '';
+      if (ans) bathroomAreaAnswers[ans] = (bathroomAreaAnswers[ans] || 0) + 1;
+      const sqm = Number(row.areaSqm);
+      if (Number.isFinite(sqm) && sqm > 0 && sqm <= 30) bathroomAreaSqmList.push(sqm);
+    }
   }
   for (const bucket of Object.values(byAxis)) {
-    bucket.answerRate = bucket.total ? bucket.answered / bucket.total * 100 : null;
-    bucket.unknownRate = bucket.total ? bucket.unknown / bucket.total * 100 : null;
+    const pct = (n) => (bucket.total ? n / bucket.total * 100 : null);
+    bucket.answerRate = pct(bucket.answered + bucket.guessed); // 응답률(추측 포함)
+    bucket.sureRate = pct(bucket.answered); // 확실히 답한 비율
+    bucket.guessedRate = pct(bucket.guessed);
+    bucket.unknownRate = pct(bucket.unknown);
+    bucket.skippedRate = pct(bucket.skipped);
   }
-  return { byAxis, bypass, sent, sentFinal, dropped, superseded };
+  // 발송 스냅샷: 현장당 최신 1건 기준 식별완료율·추측 포함률·금액 구간.
+  // 추측이 섞인 완료와 추측 없는 완료를 갈라야 나중에 조건부 오차를
+  // "식별완료"와 "추측 포함"으로 나눠 잴 수 있다.
+  const snapRows = [...snapshotByCase.values()];
+  const snapAxes = (r) => (r.axes && typeof r.axes === 'object' && !Array.isArray(r.axes) ? r.axes : {});
+  const hasGuess = (r) => Object.values(snapAxes(r)).includes('guessed');
+  const completeRows = snapRows.filter((r) => r.identifyComplete === true);
+  const completeNoGuess = completeRows.filter((r) => !hasGuess(r));
+  const incompleteRows = snapRows.filter((r) => r.identifyComplete !== true);
+  const amountBands = Object.fromEntries(AMOUNT_BANDS.map((b) => [b.id, 0]));
+  for (const r of snapRows) {
+    const amt = cleanAmount(r.amountMan);
+    if (!amt) continue;
+    const band = AMOUNT_BANDS.find((b) => amt < b.max) || AMOUNT_BANDS[AMOUNT_BANDS.length - 1];
+    amountBands[band.id] += 1;
+  }
+  const groupAmount = (list) => ({
+    n: list.length,
+    medianAmountMan: medianOf(list.map((r) => cleanAmount(r.amountMan)).filter(Boolean)),
+  });
+  const snapshotAgg = {
+    events: snapshots,
+    cases: snapRows.length,
+    identifyComplete: completeRows.length,
+    identifyCompleteRate: snapRows.length ? completeRows.length / snapRows.length * 100 : null,
+    completeNoGuess: completeNoGuess.length,
+    completeNoGuessRate: snapRows.length ? completeNoGuess.length / snapRows.length * 100 : null,
+    completeWithGuess: completeRows.length - completeNoGuess.length,
+    withGuessRate: snapRows.length ? snapRows.filter(hasGuess).length / snapRows.length * 100 : null,
+    bypassCases: snapRows.filter((r) => r.bypass === true).length,
+    amountBands,
+    amountBandLabels: Object.fromEntries(AMOUNT_BANDS.map((b) => [b.id, b.label])),
+    byGroup: {
+      completeNoGuess: groupAmount(completeNoGuess),
+      completeWithGuess: groupAmount(completeRows.filter(hasGuess)),
+      incomplete: groupAmount(incompleteRows),
+    },
+  };
+  return {
+    byAxis,
+    // 기간 축 강조 집계 (정확도 3단계 승격 판단의 실측 근거)
+    duration: byAxis.duration
+      ? { ...byAxis.duration, answers: durationAnswers, expectedDaysN: expectedDaysList.length, expectedDaysMedian: medianOf(expectedDaysList) }
+      : { answered: 0, guessed: 0, unknown: 0, skipped: 0, total: 0, answerRate: null, sureRate: null, guessedRate: null, unknownRate: null, skippedRate: null, answers: {}, expectedDaysN: 0, expectedDaysMedian: null },
+    // 욕실 면적 강조 집계 (정확도 4단계 — 선택 입력 입력률·값 분포)
+    bathroomArea: byAxis.bathroomArea
+      ? { ...byAxis.bathroomArea, answers: bathroomAreaAnswers, areaSqmN: bathroomAreaSqmList.length, areaSqmMedian: medianOf(bathroomAreaSqmList) }
+      : { answered: 0, guessed: 0, unknown: 0, skipped: 0, total: 0, answerRate: null, sureRate: null, guessedRate: null, unknownRate: null, skippedRate: null, answers: {}, areaSqmN: 0, areaSqmMedian: null },
+    snapshot: snapshotAgg,
+    bypass, sent, sentFinal, dropped, superseded,
+  };
+}
+
+// 현장에 미러링된 퍼널 스냅샷(c.identifyFunnel) 집계 — 백업·병합을 거쳐
+// 살아남은 기록으로 실측(계약·정산가)과 조인하기 위한 것. 로컬 이벤트
+// 로그(funnelAggregate)와 같은 발송을 가리키므로 둘을 합산하면 이중합산이다.
+export function funnelCaseAggregate(cases = []) {
+  const rows = [];
+  for (const c of Array.isArray(cases) ? cases : []) {
+    const snaps = Array.isArray(c?.identifyFunnel?.snapshots) ? c.identifyFunnel.snapshots : [];
+    const last = snaps[snaps.length - 1];
+    if (last && typeof last === 'object') rows.push({ type: 'snapshot', caseId: c.id, ...last });
+    const axes = c?.identifyFunnel?.axes;
+    if (axes && typeof axes === 'object') {
+      for (const [axis, v] of Object.entries(axes)) {
+        if (v && FUNNEL_VALUES.includes(v.status)) {
+          rows.push({ type: 'identify', caseId: c.id, axis, value: v.status, answer: v.answer, expectedDays: v.expectedDays, areaSqm: v.areaSqm });
+        }
+      }
+    }
+  }
+  return funnelAggregate(rows);
 }

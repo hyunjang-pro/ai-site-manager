@@ -15,7 +15,7 @@ import { subsidyNotice, subsidyAgencyNotice, clientQuoteMessage, isSoomgoCase, c
 import { computeEstimate } from '../../lib/pricing.js';
 import { identifyGate } from '../../lib/place.js';
 import {pickActiveQuestion, clampExpectedDaysInput } from '../../lib/identifyFlow.js';
-import { recordFunnel } from '../../lib/identifyStage.js';
+import { recordFunnel, funnelValue, funnelCasePatch } from '../../lib/identifyStage.js';
 import { constructionQuestions, constructionPatch, resetConstructionAnswer, constructionPricePreview, effectiveBathroomMode, effectiveWallpaperTier, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from '../../lib/construction.js';
 import { useCalledPrice } from '../../lib/useCalledPrice.js';
 import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast } from '../../lib/image.js';
@@ -862,26 +862,65 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
   const demo = calc.trade === 'demolition';
   const demoPatch = (patch) => update && update({ demolition: { ...(c.demolition || {}), ...patch } });
   const surveyPatch = (patch) => update && update({ survey: { ...(c.survey || {}), ...patch } });
-  const answerScope = (scopeKind) => demoPatch(scopeKind === 'unknown'
-    ? { scopeKind: 'unknown', scopeConfirmed: false }
-    : { scopeKind, scopeConfirmed: true, scope: scopeKind === 'restore' ? 'restore' : 'partial' });
-  const answerBreaking = (breaking) => demoPatch({ breaking });
-  const answerDuration = (durationKind) =>
-    update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } });
-  const answerWaste = (basis) => surveyPatch({
-    wasteBasis: basis,
-    wasteIncluded: basis === 'included',
-    wasteExcluded: basis === 'excluded',
-    wasteAutoFilled: false,
-  });
-  const answerSubsidy = (subsidyBasis) => surveyPatch({ subsidyBasis });
-  const answerBaseline = (restoreBaseline) => (restoreBaseline === 'unknown'
-    ? demoPatch({ restoreBaseline: 'unknown' })
-    : demoPatch({ restoreBaseline, restoreScopeChecked: true, scopeKind: 'restore', scopeConfirmed: true, scope: 'restore' }));
+  // 식별 퍼널 실측 (정확도 2단계) — 철거 질문 답도 기록한다(예전에는 시공
+  // 질문만 쌓여 기간·범위 응답률을 잴 수 없었다). '대충 골랐어요' 토글이
+  // 켜진 채 답하면 guessed로 적고, 완료 판정·금액 계산은 그대로다.
+  const [guessed, setGuessed] = useState(false);
+  const applyAnswer = (axis, rawValue, answer, patch, extra = {}) => {
+    const event = {
+      type: 'identify', caseId: c.id, axis, trade: calc.trade,
+      value: funnelValue(rawValue, guessed), answer, stage: 'prelim',
+      amountMan: Math.round(calc.clientPrice || 0),
+      rangeLowMan: calc.interval?.typicalLow, rangeHighMan: calc.interval?.typicalHigh,
+      ...extra,
+    };
+    delete event.keepGuessed;
+    recordFunnel(event);
+    if (!extra.keepGuessed) setGuessed(false);
+    update && update({ ...patch, ...funnelCasePatch(c, event) });
+  };
+  const answerScope = (scopeKind) => {
+    const patch = { demolition: { ...(c.demolition || {}), ...(scopeKind === 'unknown'
+      ? { scopeKind: 'unknown', scopeConfirmed: false }
+      : { scopeKind, scopeConfirmed: true, scope: scopeKind === 'restore' ? 'restore' : 'partial' }) } };
+    if (!scopeKind) return update && update(patch);
+    return applyAnswer('scope', scopeKind === 'unknown' ? 'unknown' : 'answered', scopeKind, patch);
+  };
+  const answerBreaking = (breaking) => {
+    const patch = { demolition: { ...(c.demolition || {}), breaking } };
+    if (!breaking) return update && update(patch);
+    return applyAnswer('breaking', breaking === 'unknown' ? 'unknown' : 'answered', breaking, patch);
+  };
+  const answerDuration = (durationKind) => {
+    const patch = { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind } };
+    if (!durationKind) return update && update(patch);
+    return applyAnswer('duration', durationKind === 'unknown' ? 'unknown' : 'answered', durationKind, patch);
+  };
+  const answerWaste = (basis) => {
+    const patch = { survey: { ...(c.survey || {}), wasteBasis: basis, wasteIncluded: basis === 'included', wasteExcluded: basis === 'excluded', wasteAutoFilled: false } };
+    if (!basis) return update && update(patch);
+    return applyAnswer('waste', basis === 'unknown' ? 'unknown' : 'answered', basis, patch);
+  };
+  const answerSubsidy = (subsidyBasis) => {
+    const patch = { survey: { ...(c.survey || {}), subsidyBasis } };
+    if (!subsidyBasis) return update && update(patch);
+    return applyAnswer('subsidy', subsidyBasis === 'unknown' ? 'unknown' : 'answered', subsidyBasis, patch);
+  };
+  const answerBaseline = (restoreBaseline) => {
+    const patch = { demolition: { ...(c.demolition || {}), ...(restoreBaseline === 'unknown'
+      ? { restoreBaseline: 'unknown' }
+      : { restoreBaseline, restoreScopeChecked: true, scopeKind: 'restore', scopeConfirmed: true, scope: 'restore' }) } };
+    if (!restoreBaseline) return update && update(patch);
+    return applyAnswer('restoreBaseline', restoreBaseline === 'unknown' ? 'unknown' : 'answered', restoreBaseline, patch);
+  };
   // 식별 게이트 표시는 docGate·신호등과 같은 단일 판정(place.js)을 본다 (라운드32~33).
   const idGate = identifyGate(c, calc.trade, calc);
   const { placeGate, wasteGate, subsidyGate, baselineGate, unknown } = idGate;
-  const answerPlace = (place) => update && update(place === 'unknown' ? { place: '', placeAnswer: 'unknown' } : { place, placeAnswer: place });
+  const answerPlace = (place) => {
+    const patch = place === 'unknown' ? { place: '', placeAnswer: 'unknown' } : { place, placeAnswer: place };
+    if (!place) return update && update(patch);
+    return applyAnswer('place', place === 'unknown' ? 'unknown' : 'answered', place, patch);
+  };
   const restoreGate =
     demo && /원상복구|원복/.test(`${c.notes || ''} ${c.rawInput || ''}`) && /가벽|텍스|샷시/.test(`${c.notes || ''} ${c.rawInput || ''}`)
     && c.demolition?.scopeConfirmed !== true && c.demolition?.restoreScopeChecked !== true;
@@ -904,6 +943,7 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
     'sharedDemolition:included', 'sharedDemolition:separate',
     'sharedKitchenDemolition:included', 'sharedKitchenDemolition:separate',
     'kitchenLength:2.4', 'kitchenLength:3.2', 'kitchenLength:3.6', 'kitchenLength:4.2',
+    'bathArea:3.6', 'bathArea:4.5', 'bathArea:6',
   ];
   // 큰 금액 변동 버튼의 답별 금액 미리보기 — 부른 금액·직접 입력가가 있으면 숨긴다.
   const constructionPreview = useMemo(() => {
@@ -1061,8 +1101,12 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
     if (!hasWall && !hasBath && !hasKitchen && !hasKitchenShared) return [];
     const act = (action, groupId, keepOpen = false) => {
       // 가견적 단계 식별 답도 퍼널에 쌓는다 (라운드79 — 답사만 세면 응답률이 왜곡됨)
-      recordFunnel({ type: 'identify', caseId: c.id, axis: groupId || String(action).split(':')[0], trade: calc.trade, value: String(action).includes('unknown') ? 'unknown' : 'answered', stage: 'prelim' });
-      update && update(constructionPatch(c, action));
+      // 욕실 면적은 값 분포를 보려고 ㎡ 숫자도 함께 기록한다 (정확도 4단계).
+      const areaSqm = String(action).startsWith('bathArea:') && !String(action).includes('unknown')
+        ? Number(String(action).slice('bathArea:'.length)) : undefined;
+      applyAnswer(groupId || String(action).split(':')[0],
+        String(action).includes('unknown') ? 'unknown' : 'answered', String(action), constructionPatch(c, action),
+        { keepGuessed: keepOpen, ...(areaSqm > 0 ? { areaSqm } : {}) });
       setOpenId(keepOpen ? groupId : '');
     };
     const tier = effectiveWallpaperTier(c);
@@ -1149,6 +1193,27 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
         )),
       });
     }
+    // 욕실 면적 (정확도 4단계) — 선택 질문. 안 답해도·모른다고 해도 현행
+    // 칸당 금액 그대로이고 최종 견적을 막지 않는다. 보통(4.5㎡)이 현행 기준.
+    const bathAreaKnown = c.bathroom?.areaAnswered === true && Number(c.bathroom?.areaSqm) > 0;
+    if (hasBath && !['fixtureOnly', 'singleFixture'].includes(mode)
+      && ((!bathAreaKnown && c.bathroom?.areaUnknown !== true) || openId === 'bathroomArea')) {
+      blocks.push({
+        id: 'bathroomArea', label: '욕실 면적',
+        node: refBlock('욕실 한 칸 크기는 어느 정도예요? (안 골라도 지금 금액 그대로예요)', (
+          <>
+            {swingNote}
+            {[[3.6, '작아요'], [4.5, '보통이에요'], [6, '커요']].map(([sqm, label]) => (
+              <SmallButton key={sqm} variant={sel(bathAreaKnown && Number(c.bathroom?.areaSqm) === sqm)}
+                onClick={() => act(`bathArea:${sqm}`, 'bathroomArea')}>
+                {label} — 한 칸 약 {sqm}㎡{price(`bathArea:${sqm}`)}
+              </SmallButton>
+            ))}
+            <SmallButton variant={sel(c.bathroom?.areaUnknown === true)} onClick={() => act('bathArea:unknown', 'bathroomArea')}>아직 몰라요 — 답사에서 재 볼게요</SmallButton>
+          </>
+        )),
+      });
+    }
     if (hasBath && showShared && (!shared || openId === 'sharedDemolition')) {
       blocks.push({
         id: 'sharedDemolition', label: '욕실 철거 공유',
@@ -1174,9 +1239,9 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
             {[2.4, 3.2, 3.6, 4.2].map((m) => (
               <SmallButton key={m} variant={sel(Number(c.kitchen?.lengthM) === m && kitchenLenAnswered)}
                 onClick={() => {
-                  recordFunnel({ type: 'identify', caseId: c.id, axis: 'kitchenLength', trade: calc.trade, value: 'answered', stage: 'prelim' });
                   const patch = constructionPatch(c, `kitchenLength:${m}`);
-                  update && update(calc.trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch);
+                  applyAnswer('kitchenLength', 'answered', `kitchenLength:${m}`,
+                    calc.trade === 'kitchen' ? { ...patch, sizeValue: String(m), sizeUnit: 'm', sizeEstimated: false, sizeUnknown: false } : patch);
                   setOpenId('');
                 }}>
                 {m}m쯤{price(`kitchenLength:${m}`)}
@@ -1314,7 +1379,9 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
     <Card className="p-4 ring-1 ring-amber-200" >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold text-ink">보내기 전 확인할 것</p>
-        <Pill tone={mustCount ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `${calc.identifyComplete === false ? '가견적 가능' : '보낼 수 있어요'} · 참고 ${refCount}개` : '확인 끝'}</Pill>
+        {/* 기간 '모르겠어요'처럼 질문은 사라졌는데 식별이 안 끝난 상태가 있다
+            (정확도 3단계 기간 축 승격) — 그때 '확인 끝'으로 보이면 거짓 완료다. */}
+        <Pill tone={mustCount || calc.identifyComplete === false ? 'warn' : 'ok'}>{mustCount ? `꼭 답할 것 ${mustCount}개${refCount ? ` · 참고 ${refCount}개` : ''}` : refCount ? `${calc.identifyComplete === false ? '가견적 가능' : '보낼 수 있어요'} · 참고 ${refCount}개` : calc.identifyComplete === false ? '가견적 가능' : '확인 끝'}</Pill>
       </div>
       <p className="mt-0.5 text-xs font-medium leading-5 text-ink-3">
         {mustCount
@@ -1331,6 +1398,23 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
               질문 {blocks.length}개 중 지금은 ‘{active.label}’ 하나만 보여드려요. 답하면 다음 질문이 열려요.
             </p>
             <div key={active.key || active.id}>{active.node}</div>
+            {!['scale', 'scopeCheck', 'coherence', 'sizeUnknown', 'floor', 'size'].includes(active.id) ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <SmallButton variant={guessed ? 'dark' : 'white'} aria-pressed={guessed} onClick={() => setGuessed((v) => !v)}>
+                  {guessed ? '✓ ' : ''}정확히는 몰라요 — 대충 골랐어요
+                </SmallButton>
+                <SmallButton variant="white" onClick={() => {
+                  // 무답·건너뜀도 실측이다 — 기록만 하고 다음 질문으로 넘긴다.
+                  // 게이트·완료 판정은 그대로라 최종 견적은 여전히 막힌다.
+                  const event = { type: 'identify', caseId: c.id, axis: active.id, trade: calc.trade, value: 'skipped', stage: 'prelim', amountMan: Math.round(calc.clientPrice || 0) };
+                  recordFunnel(event);
+                  update && update(funnelCasePatch(c, event));
+                  setGuessed(false);
+                  setOpenId(remaining[0]?.id || '');
+                }}>이 질문은 건너뛰기</SmallButton>
+                <span className="text-xs font-medium leading-5 text-ink-3">켜고 답하면 추측으로 적어 둬요. 금액 계산은 그대로예요.</span>
+              </div>
+            ) : null}
           </>
         ) : null}
         {remaining.length ? (
@@ -1348,6 +1432,12 @@ function CheckCard({ c, calc, update, onGoInfo, showToast }) {
               placeholder="예: 4"
               aria-label="예상 일수"
               onChange={(e) => update && update({ calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: clampExpectedDaysInput(e.target.value) } })}
+              onBlur={(e) => {
+                const days = Number(e.target.value);
+                if (days > 0) applyAnswer('duration', 'answered', c.demolition?.durationKind || 'expectedDays',
+                  { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), expectedDays: clampExpectedDaysInput(e.target.value) } },
+                  { expectedDays: Math.min(30, days) });
+              }}
             />
             <span className="text-2xs font-medium text-ink-3">일 — 4일 이상이면 금액에 반영됩니다 (3일 이하는 그대로)</span>
           </div>

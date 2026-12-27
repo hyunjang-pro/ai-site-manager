@@ -760,8 +760,8 @@ export function sanitizeStoredCase(c, rates) {
   coerceFlags(merged, ['archived', 'finalQuote', 'taxInvoice', 'titleAuto', 'coherenceAck', 'sizeEstimated', 'sizeUnconfirmed', 'needsCheck']);
   coerceFlags(merged.dispatch, ['safetyEdu']);
   coerceFlags(merged.plaster, ['heating', 'tile']);
-  coerceFlags(merged.bathroom, ['partialWaterproof', 'methodAnswered', 'includeAnswered', 'lengthAnswered']);
-  coerceFlags(merged.kitchen, ['lengthAnswered']);
+  coerceFlags(merged.bathroom, ['partialWaterproof', 'methodAnswered', 'includeAnswered', 'lengthAnswered', 'areaAnswered', 'areaUnknown']); // 라운드1162 면적 답 표시 문자열 소실 방지
+  coerceFlags(merged.kitchen, ['lengthAnswered', 'lengthUnknown']);
   coerceFlags(merged.wallpaper, ['baseTierAnswered', 'moldRemoval']);
   if (isObj(merged.survey)) Object.keys(merged.survey).forEach((k) => {
     // 라운드822: 폐기물/지원금 기준 칸의 '포함'·'제외'는 불리언이 아니라 기준값이다.
@@ -854,6 +854,13 @@ export function sanitizeStoredCase(c, rates) {
   merged.laborDays = unitNum(merged.laborDays, '일');
   merged.distanceKm = unitNum(merged.distanceKm, 'km|킬로미터|킬로'); // 라운드673 '30킬로' 소실 방지
   if (merged.kitchen) merged.kitchen.lengthM = unitNum(merged.kitchen.lengthM, 'm|미터');
+  // 라운드1162: 욕실 면적 '6㎡'·가로세로 '2m' 문자열이 NaN으로 읽혀
+  // 면적 답이 있어도 표준 면적으로 계산됐다.
+  if (merged.bathroom) {
+    merged.bathroom.areaSqm = unitNum(merged.bathroom.areaSqm, '㎡|m2|제곱미터');
+    merged.bathroom.widthM = unitNum(merged.bathroom.widthM, 'm|미터');
+    merged.bathroom.depthM = unitNum(merged.bathroom.depthM, 'm|미터');
+  }
   if (merged.asbestos) { merged.asbestos.areaSqm = unitNum(merged.asbestos.areaSqm, '㎡|m2|제곱미터'); merged.asbestos.builtYear = unitNum(merged.asbestos.builtYear, '년'); }
   merged.subsidyApplicant = { ...base.subsidyApplicant, ...merged.subsidyApplicant };
   merged.subsidyApplicant.areaSqm = unitNum(merged.subsidyApplicant.areaSqm, '㎡|m2|제곱미터');
@@ -1724,7 +1731,7 @@ function parseStoredState(raw) {
       const caseLikeRow = (x) => isObj(x)
         && ['id', 'title', 'trade', 'paymentsLog', 'clientName'].some((f) => f in x);
       const findWrapped = (obj, depth) => {
-        if (!isObj(obj) || depth > 3) return null;
+        if (!isObj(obj) || depth > 8) return null;
         if (Array.isArray(obj.cases) || isObj(obj.cases)) return obj;
         for (const v of Object.values(obj)) {
           if (Array.isArray(v) && v.length && v.every(caseLikeRow)) return { cases: v };
@@ -1784,14 +1791,14 @@ function parseStoredState(raw) {
       ?? (() => {
         // 라운드992: 지운목록·제거목록·voidedCases·tombstoneCases·
         // 삭제현장목록 키 저장본도 삭제 기록이다.
-        const k = Object.keys(parsed).find((key) => (/^(삭제|지운|지워진|없어진|사라진|제거|폐기|취소|무효|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한)(된|한|완료)?(현장|케이스)?(목록|기록|내역|자료|항목|통|바구니|상자|함|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|항아리|단지|캔|유리병|약병|드럼|탱크|수조|보따리|포대|궤짝|보관고|금고함|보물함|보물상자|수납함|수납장|정리함|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)?$/.test(key) // 라운드1042 삭제보따리·말소궤짝·취소포대 키
+        const k = Object.keys(parsed).find((key) => (/^(삭제|지운|지워진|없어진|사라진|제거|폐기|취소|무효|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|깨짐)(된|한|완료)?(현장|케이스)?(목록|기록|내역|자료|항목|통|바구니|상자|함|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|트로피|프라이팬|메달|냄비|바통|거품기|호루라기|주전자|글러브|도마|유니폼|닻|나침반|돛|조타|용골|돛대|오팔|석영|가넷|토파즈|벽옥|오닉스|마노|녹주석|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|트로피|프라이팬|메달|냄비|바통|거품기|호루라기|주전자|글러브|도마|유니폼|닻|나침반|돛|조타|용골|돛대|오팔|석영|가넷|토파즈|벽옥|오닉스|마노|녹주석|항아리|단지|캔|유리병|약병|드럼|탱크|수조|보따리|포대|궤짝|보관고|금고함|보물함|보물상자|수납함|수납장|정리함|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|트로피|프라이팬|메달|냄비|바통|거품기|호루라기|주전자|글러브|도마|유니폼|닻|나침반|돛|조타|용골|돛대|오팔|석영|가넷|토파즈|벽옥|오닉스|마노|녹주석|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴|고가|육교|지하도|교차로|보도교|viaduct|causeway|overpass|underpass|footbridge|crosswalk|고랑|이랑|두둑|모판|쟁기|호미|베틀|날실|씨실|실꾸리|명주|삼베|폭설|돌풍|가뭄|강풍|한파|열파|산정|봉우리|빙하|협곡|고원|분지|어선|나비|그물|잠자리|부표|메뚜기|작살|무당벌레|통발|번데기|어망|벌집|furrow|harrow|plough|sickle|winnow|heddle|warp|weft|shuttle|skein|spindle|blizzard|cyclone|tempest|squall|gale|drought|summit|peak|glacier|avalanche|canyon|plateau|trawler|butterfly|seine|dragonfly|buoy|grasshopper|harpoon|ladybug|weir|cocoon|fyke|beehive)?$/.test(key) // 라운드1042 삭제보따리·말소궤짝·취소포대 키
           || /^(휴지통|삭제통|지워진통)(목록|기록|내역)?$/.test(key)
-          || /^(void|voided|cancelled|canceled|invalid|tombstone|deleted|removed|purged|trashed|erased|invalidated|withdrawn|gone|wiped|trash|garbage|recycle|deletions|removals|erasures|invalidations|bin|bucket|extinguished|expunged|obliterated|annihilated|eradicated|perished|extirpated|evaporated|evaporate)(Cases|List|Records|Items|Bin|Bucket|Basket|Jar|Vessel|Canister|Tank|Drum|Strongbox|Coffer|Cartridge|Pod|Chamber|Casket|Stash|Trove|Depot|Silo|Bunker|Reliquary|Hutch|Alcove|Niche|Grotto|Sanctum|Repository|Lair|Cache|Catacomb|Cenotaph|Sarcophagus|Tumulus|Barrow|Dolmen|Lighthouse|Beacon|Harbor|Harbour|Quay|Pier|Cadenza|Sprout|Eclipse|Arpeggio|Blossom|Comet|Vibrato|Tendril|Nebula|Tremolo|Seedling|Aurora|Pizzicato|Petal|Monsoon|Staccato|Stem|Typhoon|Ladle|Skillet|Saucepan|Colander|Whisk|Kettle|Armory|Mausoleum|Sepulcher|Ossuary)?$/i.test(key)) // 라운드1082 voidLighthouse·삭제등대 키 // 라운드1042 voidStrongbox·trashCoffer·deletedChamber 키, 라운드1032 voidJar·deletedJar·삭제항아리 키, 라운드1022 voidBin·deletedBasket 키, 라운드1012 trashBin·recycleBin·deletedBucket·휴지통목록 키
+          || /^(void|voided|cancelled|canceled|invalid|tombstone|deleted|removed|purged|trashed|erased|invalidated|withdrawn|gone|wiped|trash|garbage|recycle|deletions|removals|erasures|invalidations|bin|bucket|extinguished|expunged|obliterated|annihilated|eradicated|perished|extirpated|evaporated|evaporate)(Cases|List|Records|Items|Bin|Bucket|Basket|Jar|Vessel|Canister|Tank|Drum|Strongbox|Coffer|Cartridge|Pod|Chamber|Casket|Stash|Trove|Depot|Silo|Bunker|Reliquary|Hutch|Alcove|Niche|Grotto|Sanctum|Repository|Lair|Cache|Catacomb|Cenotaph|Sarcophagus|Tumulus|Barrow|Dolmen|Lighthouse|Beacon|Harbor|Harbour|Quay|Pier|Cadenza|Sprout|Eclipse|Arpeggio|Blossom|Comet|Vibrato|Tendril|Nebula|Tremolo|Seedling|Aurora|Pizzicato|Petal|Monsoon|Staccato|Stem|Typhoon|Ladle|Trophy|Skillet|Medal|Saucepan|Baton|Colander|Whistle|Whisk|Glove|Kettle|Jersey|Anchor|Sail|Helm|Keel|Rudder|Wharf|Opal|Quartz|Garnet|Topaz|Jasper|Onyx|Armory|Mausoleum|Sepulcher|Ossuary|Viaduct|Causeway|Overpass|Underpass|Footbridge|Crosswalk|Furrow|Harrow|Plough|Sickle|Winnow|Heddle|Warp|Weft|Shuttle|Skein|Spindle|Blizzard|Cyclone|Tempest|Squall|Gale|Drought|Summit|Peak|Glacier|Avalanche|Canyon|Plateau|Trawler|Butterfly|Seine|Dragonfly|Buoy|Grasshopper|Harpoon|Ladybug|Weir|Cocoon|Fyke|Beehive)?$/i.test(key)) // 라운드1082 voidLighthouse·삭제등대 키 // 라운드1042 voidStrongbox·trashCoffer·deletedChamber 키, 라운드1032 voidJar·deletedJar·삭제항아리 키, 라운드1022 voidBin·deletedBasket 키, 라운드1012 trashBin·recycleBin·deletedBucket·휴지통목록 키
           && (Array.isArray(parsed[key]) || isObj(parsed[key])));
         return k ? parsed[k] : undefined;
       })();
     const deletedRowsOf = (v, depth = 0) => {
-      if (depth > 3 || v === null || v === undefined) return [];
+      if (depth > 8 || v === null || v === undefined) return [];
       if (typeof v === 'string' || typeof v === 'number') return [v];
       if (Array.isArray(v)) return v.flatMap((x) => deletedRowsOf(x, depth + 1));
       if (isObj(v)) {
@@ -1800,7 +1807,7 @@ function parseStoredState(raw) {
           // 라운드992: 삭제자료·지운목록·voided 래퍼도 삭제 기록이다.
           ?? Object.entries(v).find(([k, x]) =>
             ((Array.isArray(x) || isObj(x))
-              && /(삭제|지운|지워진|없어진|사라진|제거|폐기|무효|취소|휴지통|tombstone|voided|invalidated|withdrawn|gone|wiped|entries|values|trash|garbage|deletions|removals|erasures|invalidations|bin|bucket|basket|deleted|jar|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|skillet|saucepan|colander|whisk|kettle|armory|mausoleum|sepulcher|ossuary|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|프라이팬|냄비|거품기|주전자|도마|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴)/i.test(k)) // 라운드1052 voidReliquary·말살움막 래퍼, 라운드1042 voidStrongbox·말소보따리 래퍼, 라운드1032 voidJar·deletedJar 래퍼, 라운드1022 deletedBasket, 라운드1012 deletedBin·휴지통목록 래퍼
+              && /(삭제|지운|지워진|없어진|사라진|제거|폐기|무효|취소|휴지통|tombstone|voided|invalidated|withdrawn|gone|wiped|entries|values|trash|garbage|deletions|removals|erasures|invalidations|bin|bucket|basket|deleted|jar|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|우회|갈아엎은|strongbox|coffer|cartridge|pod|chamber|casket|stash|trove|depot|silo|bunker|reliquary|hutch|alcove|niche|grotto|sanctum|repository|lair|cache|catacomb|cenotaph|sarcophagus|tumulus|barrow|dolmen|lighthouse|beacon|harbor|harbour|quay|pier|cadenza|sprout|eclipse|arpeggio|blossom|comet|vibrato|tendril|nebula|tremolo|seedling|aurora|pizzicato|petal|monsoon|staccato|stem|typhoon|ladle|trophy|skillet|medal|saucepan|baton|colander|whistle|whisk|glove|kettle|jersey|anchor|sail|helm|keel|rudder|wharf|opal|quartz|garnet|topaz|jasper|onyx|armory|mausoleum|sepulcher|ossuary|움막|토굴|동굴|신전|제단|사당|봉안당|납골당|벙커|고분|봉분|능묘|묘실|안치실|등대|항구|부두|선착장|방파제|카덴차|새싹|일식|아르페지오|꽃잎|혜성|비브라토|덩굴|성운|트레몰로|모종|오로라|피치카토|뿌리|장마|스타카토|줄기|태풍|국자|트로피|프라이팬|메달|냄비|바통|거품기|호루라기|주전자|글러브|도마|유니폼|닻|나침반|돛|조타|용골|돛대|오팔|석영|가넷|토파즈|벽옥|오닉스|마노|녹주석|사일로|지하묘|카타콤|무기고|철궤|유골함|석실|암굴|석굴|고가|육교|지하도|교차로|보도교|viaduct|causeway|overpass|underpass|footbridge|crosswalk|고랑|이랑|두둑|모판|쟁기|호미|베틀|날실|씨실|실꾸리|명주|삼베|폭설|돌풍|가뭄|강풍|한파|열파|산정|봉우리|빙하|협곡|고원|분지|어선|나비|그물|잠자리|부표|메뚜기|작살|무당벌레|통발|번데기|어망|벌집|furrow|harrow|plough|sickle|winnow|heddle|warp|weft|shuttle|skein|spindle|blizzard|cyclone|tempest|squall|gale|drought|summit|peak|glacier|avalanche|canyon|plateau|trawler|butterfly|seine|dragonfly|buoy|grasshopper|harpoon|ladybug|weir|cocoon|fyke|beehive)/i.test(k)) // 라운드1052 voidReliquary·말살움막 래퍼, 라운드1042 voidStrongbox·말소보따리 래퍼, 라운드1032 voidJar·deletedJar 래퍼, 라운드1022 deletedBasket, 라운드1012 deletedBin·휴지통목록 래퍼
             || (Array.isArray(x) && x.length > 0 && x.every((row) => isObj(row)
               && Object.keys(row).some((f) => /(^id$|caseId|Id$|Key$|Ref$|현장|케이스)/.test(f)))))?.[1];
         if (wrap !== undefined && !v.id && !v.caseId) return deletedRowsOf(wrap, depth + 1);
@@ -1816,10 +1823,10 @@ function parseStoredState(raw) {
       const rawId = typeof x === 'string' || typeof x === 'number' ? x
         : (x?.id ?? x?.caseId ?? x?.case_id ?? x?.key ?? x?.ref ?? x?.uid ?? x?.uuid
           ?? x?._id ?? x?.아이디 ?? x?.현장id ?? x?.caseKey ?? x?.현장키
-          ?? Object.keys(x || {}).filter((k) => (/^(deleted|removed|purged|void|voided|trashed|cancelled|canceled|erased|invalid|invalidated|target|obsolete|superseded|replaced|withdrawn|revoked|annulled|retracted|wiped|binned|deletion|removal|trash|erase|cancel|invalidate|withdraw|revoke|annul|retract|supersede|replace|deprecate|wipe|bin|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|wither|prune|eclipse)(Case|Site|Project|Job)?(Id|Key|Ref|Reference|Ticket|Handle|Slug|Codename|Designation|Nickname|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick)$/.test(k) // 라운드1042 extinguishedSiteHandle·deletionCodename, 라운드1022 deletionSlug, 라운드1012 removedSiteId·deletionReference 칸
+          ?? Object.keys(x || {}).filter((k) => (/^(deleted|removed|purged|void|voided|trashed|cancelled|canceled|erased|invalid|invalidated|target|obsolete|superseded|replaced|withdrawn|revoked|annulled|retracted|wiped|binned|deletion|removal|trash|erase|cancel|invalidate|withdraw|revoke|annul|retract|supersede|replace|deprecate|wipe|bin|extinguished|expunged|struckOff|obliterated|annihilated|eradicated|perished|extirpated|obliteration|annihilation|eradication|perish|extirpation|evaporated|evaporate|withered|pruned|eclipsed|spoiled|forfeited|sunk|shattered|detoured|plowed|unraveled|dissipated|crumbled|castaway|molted|wither|prune|eclipse)(Case|Site|Project|Job)?(Id|Key|Ref|Reference|Ticket|Handle|Slug|Codename|Designation|Nickname|Epithet|Sobriquet|Byname|Appellation|Denotation|Pseudonym|Motif|Cultivar|Constellation|Chopstick|Bib|Berth|Bezel|Concourse|Paddy|Bobbin|Fogbank|Saddle|Bobber|Paw)$/.test(k) // 라운드1042 extinguishedSiteHandle·deletionCodename, 라운드1022 deletionSlug, 라운드1012 removedSiteId·deletionReference 칸
             || /^[a-z]*(Deleted|Removed)(Case)?(Id|Key|Ref)$/.test(k) // 라운드1002 archiveDeletedCaseId
             // 라운드992: 무효화현장·삭제처리현장·취소된현장2 칸도 같은 삭제다.
-            || /^(삭제|지운|지워진|없어진|사라진|폐기|취소|무효|제거|없앤|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|상한|가려진)(된|한|화|처리|완료|화됨|처리됨)?(현장|케이스)(id|아이디|번호|키|참조|티켓|슬러그|핸들|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락)?\d?$/i.test(k))) // 라운드1042 말소현장핸들·삭제현장암호명, 라운드1022 삭제현장슬러그, 라운드1012 삭제케이스키 칸
+            || /^(삭제|지운|지워진|없어진|사라진|폐기|취소|무효|제거|없앤|말소|소멸|말살|절멸|근절|멸실|박멸|소거|증발|낙엽|가지치기|가림|상함|실격|상한|실격|침몰|깨짐|깨짐|깨진|깨져버린|가려진|우회|우회된|갈아엎은|갈아엎어진|풀어헤친|풀어헤쳐진|흩어진|흩어져진|무너진|무너져진|방류|탈피|방류된|탈피된|방류되어진|탈피되어진)(된|한|화|처리|완료|화됨|처리됨)?(현장|케이스)(id|아이디|번호|키|참조|티켓|슬러그|핸들|별칭|지정자|암호명|지정명|애칭|호칭|지칭|가명|별호|통칭|별명칭|모티프|품종|별자리|젓가락|등번호|선석|난집|대합실|논두렁|실타래|안개|안부|낚시찌|발자국|bobbin|fogbank|paddy|saddle|bobber|paw)?\d?$/i.test(k))) // 라운드1042 말소현장핸들·삭제현장암호명, 라운드1022 삭제현장슬러그, 라운드1012 삭제케이스키 칸
             .map((k) => x[k]).find((v) => v !== undefined && v !== null && v !== ''));
       const id = canonId(rawId);
       if (!id) continue;

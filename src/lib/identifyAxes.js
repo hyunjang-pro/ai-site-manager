@@ -58,6 +58,18 @@ export function identifyMissingAxes(c, {
     if (asb.suspected && asb.agencyRequired === true && c?.asbestos?.surveyDone !== true) {
       missing.push('석면 조사');
     }
+    // 기간 (정확도 3단계 승격): DB 최강 설명변수(1일형 MAPE 77.2% vs 3일+
+    // 24.5%)인데 필수 축에 없어 기간 미답인 채 식별완료·초록이 떴다.
+    // 게이트만 바꾼다 — 가격 반영(calibrationVersion≥3 조건 포함)은 현행 유지.
+    // 답 인정: 하루/이틀/며칠 선택 또는 예상일수 입력. '모르겠어요'(unknown)와
+    // 무답은 미완료로 두고, 최종 발송은 사유 우회 기록으로만 연다(소프트 게이트).
+    // 추측으로 고른 답도 값 자체는 답으로 인정한다 — 추측 여부는 퍼널
+    // 스냅샷(guessed)에 남아 사후 분리 측정이 가능하다.
+    // 부분철거는 이 블록 전체가 제외되는 현행 구조를 따른다(품목이 가격을 정하고
+    // 기간 분기 가격 로직도 부분철거에는 닿지 않는다).
+    const durationAnswered = ['oneDay', 'twoDay', 'multiDay'].includes(c?.demolition?.durationKind)
+      || Number(c?.demolition?.expectedDays) > 0;
+    if (!durationAnswered) missing.push('기간');
   }
 
   const wallpaperReal = scopes.includes('wallpaper')

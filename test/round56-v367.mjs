@@ -30,7 +30,7 @@ ok(wallpaperUnknown.identifyComplete === false && wallpaperUnknown.safetyLevel =
 const bathroomUnknown = computeEstimate({ ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸', bathroom: { method: 'unknown', methodAnswered: false } });
 ok(bathroomUnknown.identifyComplete === false && bathroomUnknown.identifyMissing.includes('욕실 방식'), '욕실 방식 모름은 식별 완료 아님');
 
-ok(FROZEN_VALIDATION_META.pool.collected === 638 && FROZEN_VALIDATION_META.scopeConfirmedRows === 246, '동결 검증셋 풀 기준 고정');
+ok(FROZEN_VALIDATION_META.version === 'v1' && FROZEN_VALIDATION_META.poolAtFreeze.collected === 638 && FROZEN_VALIDATION_META.scopeConfirmedRows === 246, '동결 검증셋 v1 동결 시점 스냅샷 고정(현재 풀 아님)');
 ok(FROZEN_VALIDATION_IDS.length === FROZEN_VALIDATION_META.frozenRows && FROZEN_VALIDATION_IDS.length >= 30, '동결 검증셋 표본 수');
 const poolIds = new Set(POOL_ROWS.map((r) => r[0]));
 ok(FROZEN_VALIDATION_IDS.every((id) => poolIds.has(id)), '동결 ID가 실제 풀에 존재');

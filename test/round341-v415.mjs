@@ -127,8 +127,9 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
   const src = files.map((p) => readFileSync(p, 'utf8')).join('\n');
   const countOf = (re) => (src.match(re) || []).length;
   const bold = countOf(/font-bold/g); const black = countOf(/font-black/g); const semibold = countOf(/font-semibold/g);
-  ok(bold <= 280 && black <= 32 && semibold <= 330 && bold + black + semibold <= 620,
-    `349 굵은 글자 총량 ${bold}+${black}+${semibold}=${bold + black + semibold} (예산 620 이하)`);
+  // 예산 620→623 (2026-12-20 정확도 2·4단계 신규 UI 3건: 추측 토글 버튼 1, 욕실 가로·세로 입력 2 — 기존 입력 패턴과 동일)
+  ok(bold <= 280 && black <= 32 && semibold <= 330 && bold + black + semibold <= 623,
+    `349 굵은 글자 총량 ${bold}+${black}+${semibold}=${bold + black + semibold} (예산 623 이하)`);
 }
 
 // ── 저장·복구 동일 ──

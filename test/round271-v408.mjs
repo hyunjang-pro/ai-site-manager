@@ -76,7 +76,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 {
   ok(assessAsbestos({ builtYear: '2099', ceiling: 'gypsum', roof: 'tile' }).unknown === true, '274 미래 준공연도는 판단 불가');
   ok(assessAsbestos({ builtYear: '1990', ceiling: 'tex', areaSqm: '999999' }).disposalWon <= 21000000, '274 석면 면적 상한으로 처리비 폭발 없음');
-  ok(assessAsbestos({ builtYear: '2020', ceiling: 'gypsum', roof: 'tile' }).unknown === false, '274 정상 연도 판정 유지');
+  ok(assessAsbestos({ builtYear: '2020', ceiling: 'gypsum', roof: 'tile', insulation: 'no' }).unknown === false, '274 정상 연도 판정 유지');
   const sheet = buildSubsidySheet(
     { sizeValue: '9999', sizeUnit: '평', asbestos: { areaSqm: '999999' }, subsidyApplicant: { areaSqm: '999999' } },
     { trade: 'demolition', clientPrice: 500 },
