@@ -185,8 +185,8 @@ const simOf = (text) => {
     overlay.items.map((i) => `${i.id}:${i.scopeLabel}`).join(','));
 
   const win = simOf('창호 8짝 교체해주세요');
-  ok('창호 짝 매칭 (실사례 3건)',
-    win.items.filter((i) => i.tier !== 'curated').length === 3 && win.size === '8짝',
+  ok('창호 짝 매칭 (실사례 5건)',
+    win.items.filter((i) => i.tier !== 'curated').length === 5 && win.size === '8짝',
     `${win.size} ${win.items.map((i) => i.id).join(',')}`);
   ok('창호 규모 라벨 아파트 평수',
     win.items.every((i) => i.sizeLabel.includes('아파트 전체 창호')),
@@ -213,7 +213,7 @@ const simOf = (text) => {
   }
   ok('지역 슬래시 라벨 없음', POOL_ROWS.every((r) => !String(r[7]).includes('/')));
   ok('근거 문구 간결·정직',
-    full.basis.includes('수집 686건') && full.basis.includes('483건')
+    full.basis.includes('수집 792건') && full.basis.includes('562건')
     && full.basis.includes('비교하면 안 됩니다') && full.basis.length < 180,
     `${full.basis.length}자 ${full.basis}`);
 }

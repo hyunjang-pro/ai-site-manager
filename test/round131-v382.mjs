@@ -103,8 +103,8 @@ const mk = (text) => {
     '135 띄어 쓴 두 낱말 순서 무관 검색');
   ok(caseMatchesQuery(c, '김사장 5678', '철거') && !caseMatchesQuery(c, '안동 욕실', '철거'),
     '135 이름+전화 뒷자리 조합, 없는 낱말은 제외');
-  ok(POOL_META.collected === 686 && POOL_META.detail === 294 && POOL_META.embedded === 483,
-    '135 풀 686·범위확인 294·임베딩 483 유지 (신규 0건)');
+  ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562,
+    '135 풀 792·범위확인 392·임베딩 562 유지 (신규 0건)');
   const extra20 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra20.json', import.meta.url), 'utf8'));
   ok(extra20.cases.length === 0 && extra20.meta.new === 0
     && /템플릿/.test(extra20.meta.note) && /평균/.test(extra20.meta.note),

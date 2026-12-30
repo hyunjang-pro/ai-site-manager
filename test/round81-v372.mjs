@@ -102,15 +102,15 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
 
 // ── 83 케이스 extra10 + 동결 재측정 ──
 {
-  ok(POOL_META.collected === 686 && POOL_META.detail === 294
-    && POOL_META.embedded === 483 && POOL_META.nodetail === 189,
-    `83 풀 686·범위확인 294·임베딩 483 (${JSON.stringify(POOL_META)})`);
+  ok(POOL_META.collected === 792 && POOL_META.detail === 392
+    && POOL_META.embedded === 562 && POOL_META.nodetail === 170,
+    `83 풀 792·범위확인 392·임베딩 562 (${JSON.stringify(POOL_META)})`);
   ok(POOL_ROWS.some((r) => r[0] === 'X10-001') && POOL_ROWS.some((r) => r[0] === 'X10-002')
     && !POOL_ROWS.some((r) => r[0] === 'DB-1'),
     '83 신규 2건 임베딩, 서대문 강마루는 미기록 행을 범위확인으로 교체');
   const frozen = measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS);
-  ok(frozen.measured.n === 33 && frozen.measured.mape === 51.1,
-    `83 동결 재측정 n=33 MAPE 51.1 (50.4에서 악화, 튜닝 안 함)`);
+  ok(frozen.measured.n === 33 && frozen.measured.mape === 44.6,
+    `83 동결 재측정 n=33 MAPE 44.6 (extra200·201 임베딩 후 셀 중앙값 이동, 튜닝 안 함)`);
 }
 
 // ── 84 돈 사고 적대 프로브 ──

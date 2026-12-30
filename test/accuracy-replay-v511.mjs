@@ -24,10 +24,10 @@ const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${
   ok(FROZEN_VALIDATION_META.poolAtFreeze.collected === 638 && FROZEN_VALIDATION_META.pool === undefined,
     '동결 메타는 동결 시점 스냅샷(poolAtFreeze), 현재 풀 아님');
   const drift = frozenMetaDrift(POOL_ROWS, POOL_META, FROZEN_VALIDATION_META, FROZEN_VALIDATION_IDS);
-  ok(drift.collectedDelta === 48 && drift.embeddedDelta === 46 && drift.detailDelta === 48,
+  ok(drift.collectedDelta === 154 && drift.embeddedDelta === 125 && drift.detailDelta === 146,
     `풀 drift 수치화 수집 Δ${drift.collectedDelta}·임베딩 Δ${drift.embeddedDelta}·범위확인 Δ${drift.detailDelta}`);
-  ok(drift.eligibleAtFreeze === 199 && drift.eligibleNow === 210
-    && drift.eligibleMargin0Now === 66 && drift.eligibleCustomerNow === 144,
+  ok(drift.eligibleAtFreeze === 199 && drift.eligibleNow === 307
+    && drift.eligibleMargin0Now === 66 && drift.eligibleCustomerNow === 241,
     `자격 행 199→${drift.eligibleNow}(마진0 ${drift.eligibleMargin0Now}·손님가 ${drift.eligibleCustomerNow})`);
   ok(drift.frozenIdsInPool === 43 && drift.frozenIdsEligibleNow === 43, '동결 ID 43건 전부 풀 존재·자격 유지');
 }
@@ -35,7 +35,7 @@ const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${
 // 셀 중앙값 기준선은 엔진 오차와 분리된 시계열로 유지
 {
   const m = measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS);
-  ok(m.measured.n === 33 && m.measured.mape === 51.1, '셀 중앙값 기준선 n=33 MAPE 51.1 유지(엔진 오차 아님)');
+  ok(m.measured.n === 33 && m.measured.mape === 44.6, '셀 중앙값 기준선 n=33 MAPE 44.6 (extra200·201 임베딩 후 44.5→44.6)(엔진 오차 아님)');
 }
 
 // 변환 규칙: 금액 역추론 라벨(-2)은 입력에 넣지 않고, 가정은 행에 남는다
@@ -68,31 +68,31 @@ const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${
   ok(split === 0 && byCluster.size >= 30, `클러스터 ${byCluster.size}개 fold 분리 없음`);
 }
 
-// structured replay 대표 수치 핀 (2026-12-20, 풀 686/483 기준)
+// structured replay 대표 수치 핀 (2026-12-22, 풀 792/562 기준, extra204·205 임베딩·C등급 4건 제외)
 {
   ok(REPLAY_HARNESS_VERSION === 'replay-v1', '하네스 버전 replay-v1');
   const { results, excluded } = replayPool(POOL_ROWS, { mode: 'structured', frozenIds: FROZEN_VALIDATION_IDS });
-  ok(results.length === 460 && excluded.length === 23, `측정 ${results.length}건·제외 ${excluded.length}건(규모변수부재·평수없음·구성미기록)`);
+  ok(results.length === 489 && excluded.length === 73, `측정 ${results.length}건·제외 ${excluded.length}건(규모변수부재·평수없음·구성미기록)`);
   const measurable = results.filter((r) => r.group !== '부분철거');
   const all = summarizeReplay(measurable);
-  ok(all.n === 315 && all.mape === 42.9 && all.biasMedian === -14.2 && all.hit30 === 44.8
-    && all.under30 === 34 && all.coverageTypical === 53.7 && all.coverageWide === 76,
+  ok(all.n === 316 && all.mape === 42.8 && all.biasMedian === -13.9 && all.hit30 === 45.6
+    && all.under30 === 33.9 && all.coverageTypical === 52.6 && all.coverageWide === 76.5,
     `부분 제외 전체 n=${all.n} MAPE ${all.mape} bias중앙 ${all.biasMedian} ±30% ${all.hit30} 과소30+ ${all.under30} 구간 ${all.coverageTypical}/${all.coverageWide}`);
   const partial = summarizeReplay(results.filter((r) => r.group === '부분철거'));
-  ok(partial.n === 145 && partial.mape === 265.4 && partial.biasMedian === 95,
+  ok(partial.n === 173 && partial.mape === 249.4 && partial.biasMedian === 123.1,
     `부분철거 품목 미투입 MAPE ${partial.mape} bias중앙 ${partial.biasMedian}(엔진 오차로 읽지 않음)`);
   const full = summarizeReplay(results.filter((r) => r.group === '전체철거'));
-  ok(full.n === 132 && full.mape === 41.8 && full.under30 === 25.8, `전체철거 n=${full.n} MAPE ${full.mape} 과소30+ ${full.under30}`);
+  ok(full.n === 133 && full.mape === 41.1 && full.under30 === 26.3, `전체철거 n=${full.n} MAPE ${full.mape} 과소30+ ${full.under30}`);
   const restore = summarizeReplay(results.filter((r) => r.group === '원복'));
-  ok(restore.n === 71 && restore.mape === 35 && restore.biasMedian === -16.1, `원복 n=${restore.n} MAPE ${restore.mape} bias중앙 ${restore.biasMedian}`);
+  ok(restore.n === 71 && restore.mape === 35.9 && restore.biasMedian === -15, `원복 n=${restore.n} MAPE ${restore.mape} bias중앙 ${restore.biasMedian}`);
   const cons = results.filter((r) => CONSTRUCTION_TRADES.includes(r.trade));
   const consCost = summarizeReplay(cons, 'cost');
-  ok(consCost.n === 103 && consCost.mape === 51.9 && consCost.biasMedian === -33.3,
+  ok(consCost.n === 104 && consCost.mape === 51.7 && consCost.biasMedian === -33.5,
     `시공 원가기준 n=${consCost.n} MAPE ${consCost.mape} bias중앙 ${consCost.biasMedian}(33.4와 표본·입력 정의 다름)`);
   const frozenSlice = summarizeReplay(measurable.filter((r) => r.frozen));
   ok(frozenSlice.n === 26 && frozenSlice.mape === 30.1, `동결 v1 부분 제외 n=${frozenSlice.n} MAPE ${frozenSlice.mape}(비교 전용)`);
   const nodetailFull = summarizeReplay(results.filter((r) => !r.detail && r.trade === 'demolition' && r.scope === 'full'), 'client');
-  ok(nodetailFull.n === 89 && nodetailFull.mape === 40.9,
+  ok(nodetailFull.n === 80 && nodetailFull.mape === 36.3,
     `범위미기록 전체철거 full n=${nodetailFull.n} MAPE ${nodetailFull.mape}(기간 미답, 30.8과 정의 다름)`);
   // 결정성: 같은 입력 서명은 같은 예측
   const again = replayPool(POOL_ROWS.slice(0, 60), { mode: 'structured', frozenIds: FROZEN_VALIDATION_IDS });

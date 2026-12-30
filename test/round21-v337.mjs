@@ -168,8 +168,8 @@ const simOf = (text) => {
   return similarCases(c, calc, []);
 };
 {
-  ok('풀 493건 재생성', POOL_META.collected === 686 && POOL_META.embedded === 483
-    && POOL_META.detail === 294 && POOL_META.nodetail === 189 && POOL_ROWS.length === 483,
+  ok('풀 493건 재생성', POOL_META.collected === 792 && POOL_META.embedded === 562
+    && POOL_META.detail === 392 && POOL_META.nodetail === 170 && POOL_ROWS.length === 562,
   JSON.stringify(POOL_META));
   ok('r21 신규 케이스 임베딩 4건 (평수·총액 있는 B등급)',
     ['R21-004', 'R21-005', 'R21-006', 'R21-007'].every((id) => POOL_ROWS.some((r) => r[0] === id)));
@@ -211,7 +211,7 @@ const simOf = (text) => {
   `${labor.size} ${labor.items.map((i) => i.sizeLabel).join(',')}`);
 
   const full = simOf('24평 철거');
-  ok('근거 문구 486·297', full.basis.includes('수집 686건') && full.basis.includes('483건')
+  ok('근거 문구 486·297', full.basis.includes('수집 792건') && full.basis.includes('562건')
     && full.basis.includes('비교하면 안 됩니다'), full.basis);
 }
 
