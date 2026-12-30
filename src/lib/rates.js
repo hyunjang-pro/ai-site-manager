@@ -285,8 +285,15 @@ export function perPyeong(perSqm) {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
+// 라운드1351 전수83차 성능 — 단가표 복제는 JSON 직렬화 왕복 대신
+// 평범한 객체·배열만 재귀 복제한다(단가표 값은 숫자·문자열뿐이라
+// 판정 동일, 매 견적 호출마다 전체 표를 문자열로 만들지 않는다).
 export function cloneRates(rates) {
-  return JSON.parse(JSON.stringify(rates));
+  if (!rates || typeof rates !== 'object') return rates;
+  if (Array.isArray(rates)) return rates.map((v) => cloneRates(v));
+  const out = {};
+  for (const k of Object.keys(rates)) out[k] = cloneRates(rates[k]);
+  return out;
 }
 
 // 0이면 원가가 붕괴하는 칸 (라운드66 P1-2) — 0 입력은 기본값으로 되돌린다.
@@ -306,15 +313,47 @@ const RATE_CAP_OVERRIDES = {
   'partial.ceiling': 50, 'partial.wall': 50, 'partial.floor': 50, 'partial.kitchen': 200,
   minimumJob: 1000, minimumDemolitionSmall: 2000, elevator: 100,
 };
+// 라운드1351: 칸별 상한은 기본 단가표에서 정해지는 상수라 경로별로
+// 한 번만 계산해 둔다(병합 때마다 기본표를 다시 걷지 않는다).
+const rateCapCache1351 = new Map();
 export function rateCap(path) {
   const key = (Array.isArray(path) ? path : String(path).split('.')).join('.');
-  if (RATE_CAP_OVERRIDES[key] !== undefined) return RATE_CAP_OVERRIDES[key];
-  if (key.startsWith('labor.') || key.startsWith('laborSupply.')) return 100; // 일당 만원
-  const def = getRate(DEFAULT_RATES, key.split('.'), 0);
-  return Math.max(100, def * 10);
+  const hit = rateCapCache1351.get(key);
+  if (hit !== undefined) return hit;
+  let cap;
+  if (RATE_CAP_OVERRIDES[key] !== undefined) cap = RATE_CAP_OVERRIDES[key];
+  else if (key.startsWith('labor.') || key.startsWith('laborSupply.')) cap = 100; // 일당 만원
+  else cap = Math.max(100, getRate(DEFAULT_RATES, key.split('.'), 0) * 10);
+  rateCapCache1351.set(key, cap);
+  return cap;
 }
 
+// 라운드1351 전수83차 성능 — mergeRates 캐시. computeEstimate 한 번에
+// ratesOf가 여러 경로(가격·파싱·현장·양중)에서 불려 단가표 전체를
+// 매번 복제·검사하던 것이 프로파일 약 37%였다. 입력(기본표+사용자
+// 단가 오버라이드)의 지문이 같으면 병합 결과를 재사용한다. 지문은
+// 내용 기반이라 같은 객체를 제자리에서 고쳐도 옛 결과가 새지 않고,
+// 반환값은 캐시 원본의 복제본이라 호출 쪽 변형이 다음 호출로
+// 오염되지 않는다. 금액·판정은 캐시 도입 전과 동일하다.
+const mergeCache1351 = new WeakMap(); // base 객체 -> Map(지문 -> 병합 원본)
+const MERGE_CACHE_MAX1351 = 64; // 설정 편집 지문이 쌓이지 않게 상한
+const mergeFingerprint1351 = (base, patch) => {
+  try {
+    const b = base === DEFAULT_RATES ? '' : JSON.stringify(base ?? null);
+    const p = patch && typeof patch === 'object' ? JSON.stringify(patch) : 'null';
+    return `${b}\n${p}`;
+  } catch {
+    return null; // 순환 참조 등 지문을 못 만들면 캐시 없이 병합한다
+  }
+};
+
 export function mergeRates(base, patch) {
+  const baseKey = base && typeof base === 'object' ? base : DEFAULT_RATES;
+  const fingerprint = mergeFingerprint1351(base, patch);
+  let byFingerprint = fingerprint === null ? null : mergeCache1351.get(baseKey);
+  if (byFingerprint && byFingerprint.has(fingerprint)) {
+    return cloneRates(byFingerprint.get(fingerprint));
+  }
   const merged = cloneRates(DEFAULT_RATES);
   const apply = (target, source, prefix = '') => {
     Object.entries(source || {}).forEach(([k, v]) => {
@@ -333,6 +372,14 @@ export function mergeRates(base, patch) {
   };
   if (base && typeof base === 'object') apply(merged, base);
   if (patch && typeof patch === 'object') apply(merged, patch);
+  if (fingerprint !== null) {
+    if (!byFingerprint) { byFingerprint = new Map(); mergeCache1351.set(baseKey, byFingerprint); }
+    if (byFingerprint.size >= MERGE_CACHE_MAX1351) byFingerprint.clear();
+    byFingerprint.set(fingerprint, merged);
+    // 원본은 캐시에만 두고 복제본을 돌려준다 — 반환 객체 변형이
+    // 다음 호출로 새는 캐시 오염 차단.
+    return cloneRates(merged);
+  }
   return merged;
 }
 
