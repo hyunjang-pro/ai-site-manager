@@ -509,6 +509,419 @@ export function wasteLabelShadow(poolRows, structuredResults) {
   };
 }
 
+// ── 7. 범위 식별 축 섀도 (2026-12-24, 정확도 착수 9탄) ──
+// 배경: 8탄 원문 재확인 — 저가 행의 실체는 폐기물 라벨이 아니라 범위
+// 얇음(천장만·샷시만·가구/집기만·복구 없음) + 지원금 총액 패턴
+// (총공사비=지원금·실부담 0)이다. 일괄 재라벨 철회·폐기물 재보정
+// 비권고는 확정이라 재시도하지 않는다. 이 섀도는 범위 얇음/지원금
+// 패턴을 식별 축으로 만들 수 있는지, 오차 기여와 반사실 금액 효과를
+// 재는 측정 전용이다. 대표 정의·가격 계수·가격정책은 바꾸지 않으며,
+// 축 신설·가격 반영은 Don 결정이다.
+//
+// 기존 축과의 중복 점검(identifyAxes.js): 철거 범위(scopeKind
+// 마감만/뜯기만/복구/집기만/건물전체)·원복 기준선(설비/마감 목표)·
+// 마감재(뜯는 재료)·지원금(subsidyBasis, 상가&20평+ 또는 키워드
+// 조건부 게이트)은 이미 있다. 후보는 그 빈틈이다 —
+// ① 복구 마감 포함 여부(재시공 유무: 전부/일부/철거만)
+// ② 철거 범위 깊이·단일공정(천장+천장복구처럼 단일공정+복구 조합이
+//    restore로 뭉개지는 경우; scopeKind 선택지 확장 후보)
+// ③ 지원금 한도 맞춤 여부(신설이 아니라 기존 지원금 축 확장 후보)
+//
+// 【사전 정의 — 8탄 원문 패턴에서 고정, 오차에 맞춰 조정 금지】
+// 대상: 대표 철거 행 중 전체철거+원복(7탄과 동일).
+// 범위 얇음 대리변수: 풀 범위요약(note)에 명시된 표기만 쓴다.
+//   - 복구없음: 복구(마감) 없음/미포함, 마감 복구 언급 없음
+//   - 면철거없음: 천장/바닥/벽체 철거 없음·언급 없음·제외
+//   - 천장일부: 천장 일부/일부 천장
+//   - 단일공정제목: 범위미기록 행의 제목형 요약이 단일 품목
+//     (천장/샷시/간판/바닥/가구/집기 … 원상복구/철거)으로 끝남
+// 요약에 안 적힌 얇음은 못 잡는다(커버리지 하한) — 실사용 축은
+// 답사에서 묻는 것이라 풀 대리변수는 효과의 하한으로 읽는다.
+// 지원금: 풀 subsidy 인코딩 1 해당 명시 / 0 해당없음 / -1 미기록 /
+// -2 차감추정(금액 역추론 라벨이라 누출 — 상한 참고만).
+// 반사실: 얇음 행을 기존 엔진 프로필(뜯기만 strip/집기만 fixture/
+// 마감만 finish, scopeConfirmed)로 재가격한다. 계수 변경이 아니라
+// "식별이 됐으면 기존 입력으로 이렇게 계산됐을 것"의 측정이다.
+// 프로필 중 어느 것을 가격에 쓸지는 Don 결정이며, 행별 최선 선택
+// (oracle)은 금액을 보고 고르는 누출이라 상한으로만 병기한다.
+export const SCOPE_AXIS_CRITERIA = {
+  targetGroups: ['전체철거', '원복'],
+  thinPatterns: {
+    noRestore: '복구(마감) 없음/미포함·마감 복구 언급 없음',
+    noSurfaceDemo: '천장/바닥/벽체 철거 없음·언급 없음·제외',
+    partialCeiling: '천장 일부/일부 천장',
+    singleTradeTitle: '제목형 요약이 단일 품목(천장/샷시/간판/바닥/가구/집기) 원상복구·철거',
+  },
+  subsidy: 'subsidy 1 해당 명시 / 0 해당없음 / -1 미기록 / -2 차감추정(누출 주의)',
+  counterfactual: '얇음 행을 기존 프로필 strip/fixture/finish(scopeConfirmed)로 재가격',
+  preregistered: '2026-12-24 8탄 원문 패턴에서 고정 — 오차에 맞춘 조정 금지',
+};
+const THIN_SCOPE_RES = {
+  noRestore: /복구\s*(마감\s*)?(없음|미포함)|마감\s*복구\s*언급\s*없음|복구마감\s*없음/,
+  noSurfaceDemo: /(천장|바닥|벽체)[^,.]{0,8}철거\s*(없음|언급\s*없음|제외)|(천장|바닥|벽체)\s*제외/,
+  partialCeiling: /천장\s*일부|일부\s*천장/,
+  singleTradeTitle: /^(천장|샷시|간판|바닥|가구|집기)\s*[^,.]{0,10}(원상복구|철거)\s*$/,
+};
+export function thinScopePatternsOf(note) {
+  const t = note || '';
+  return Object.entries(THIN_SCOPE_RES).filter(([, re]) => re.test(t)).map(([k]) => k);
+}
+
+export function scopeAxisShadow(poolRows, structuredResults, { critAIds = [] } = {}) {
+  const repr = (structuredResults || []).filter((r) => r.group !== '부분철거');
+  const target = repr.filter((r) => SCOPE_AXIS_CRITERIA.targetGroups.includes(r.group));
+  const poolById = new Map((poolRows || []).map(decodePoolRow).map((r) => [r.id, r]));
+  const matchedPred = (r) => (r.margin0 ? r.predCost : r.predClient);
+  const errOf = (r) => Math.abs(matchedPred(r) - r.amount) / r.amount;
+  const reprErrSum = repr.reduce((s, r) => s + errOf(r), 0);
+  const rows = target.map((r) => {
+    const patterns = thinScopePatternsOf(poolById.get(r.id)?.note);
+    return { ...r, thinPatterns: patterns, thin: patterns.length > 0 };
+  });
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const slice = (list) => ({
+    ...summarizeReplay(list),
+    errSharePct: reprErrSum > 0 ? +(100 * list.reduce((s, r) => s + errOf(r), 0) / reprErrSum).toFixed(1) : null,
+  });
+  const thin = rows.filter((r) => r.thin);
+  const byPattern = Object.fromEntries(Object.keys(THIN_SCOPE_RES).map((k) => [
+    k, slice(rows.filter((r) => r.thinPatterns.includes(k))),
+  ]));
+  const bySubsidy = Object.fromEntries([1, 0, -1, -2].map((s) => [
+    s, slice(rows.filter((r) => r.subsidy === s)),
+  ]));
+  const cross = {
+    thinSubsidy1: slice(rows.filter((r) => r.thin && r.subsidy === 1)),
+    thinNotSubsidy1: slice(rows.filter((r) => r.thin && r.subsidy !== 1)),
+    subsidy1NotThin: slice(rows.filter((r) => !r.thin && r.subsidy === 1)),
+    neither: slice(rows.filter((r) => !r.thin && r.subsidy !== 1)),
+  };
+  // 반사실 재가격(기존 프로필) — 고유 입력 서명 단위 캐시
+  const cfCache = new Map();
+  const counterfactual = (r, kind) => {
+    const { caseObj } = poolRowToCase(poolById.get(r.id), 'structured');
+    caseObj.demolition = {
+      ...caseObj.demolition, scopeKind: kind, scopeConfirmed: true,
+      scope: kind === 'partial' ? 'partial' : 'restore',
+    };
+    const sig = `${caseSignature(caseObj)}|${kind}`;
+    if (!cfCache.has(sig)) {
+      const e = computeEstimate(caseObj);
+      cfCache.set(sig, { predClient: e.clientPrice, predCost: Math.round(e.totalDirectCost) });
+    }
+    return cfCache.get(sig);
+  };
+  const kinds = ['strip', 'fixture', 'finish'];
+  const repriced = (ids, kind) => {
+    const set = new Set(ids);
+    return repr.map((r) => (set.has(r.id) ? { ...r, ...counterfactual(rowById.get(r.id), kind) } : r));
+  };
+  const thinIds = thin.map((r) => r.id);
+  const scenarios = {
+    baseRepr: slice(repr),
+    baseTarget: slice(rows),
+    thin: slice(thin),
+    excludeThin: slice(repr.filter((r) => !rowById.get(r.id)?.thin)),
+    excludeSubsidyMinus2: slice(repr.filter((r) => r.subsidy !== -2)),
+    excludeThinOrMinus2: slice(repr.filter((r) => !rowById.get(r.id)?.thin && r.subsidy !== -2)),
+  };
+  const counterfactuals = {};
+  for (const kind of kinds) {
+    const all = repriced(thinIds, kind);
+    counterfactuals[kind] = {
+      repr: slice(all),
+      thin: slice(all.filter((r) => rowById.get(r.id)?.thin)),
+    };
+  }
+  // oracle: 행별 최선 프로필(현행 포함) — 금액 보고 고르는 누출, 상한 참고
+  const oracleRows = repr.map((r) => {
+    if (!rowById.get(r.id)?.thin) return r;
+    let best = r; let bestErr = errOf(r);
+    for (const kind of kinds) {
+      const p = { ...r, ...counterfactual(rowById.get(r.id), kind) };
+      if (errOf(p) < bestErr) { best = p; bestErr = errOf(p); }
+    }
+    return best;
+  });
+  counterfactuals.oracleBest = {
+    repr: slice(oracleRows),
+    thin: slice(oracleRows.filter((r) => rowById.get(r.id)?.thin)),
+    leakage: true,
+  };
+  // 기계적 개선 벤치마크: 대상 행에서 무작위 k건 제외/집기만 재가격
+  // (고정 시드 2000회, 오차합 산술만으로 계산)
+  const k = thin.length;
+  let seed = 20261224;
+  const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const fixtureErr = new Map(rows.map((r) => [r.id, errOf({ ...r, ...counterfactual(r, 'fixture') })]));
+  const randomExclude = []; const randomFixture = [];
+  for (let i = 0; i < 2000 && k > 0; i += 1) {
+    const idx = rows.map((_, j) => j);
+    for (let j = 0; j < k; j += 1) { const m = j + Math.floor(rand() * (idx.length - j)); [idx[j], idx[m]] = [idx[m], idx[j]]; }
+    const picked = idx.slice(0, k).map((j) => rows[j]);
+    const pickedErr = picked.reduce((s, r) => s + errOf(r), 0);
+    randomExclude.push(+(100 * (reprErrSum - pickedErr) / (repr.length - k)).toFixed(1));
+    const fixtureErrSum = picked.reduce((s, r) => s + fixtureErr.get(r.id), 0);
+    randomFixture.push(+(100 * (reprErrSum - pickedErr + fixtureErrSum) / repr.length).toFixed(1));
+  }
+  const dist = (xs) => (xs.length ? {
+    p10: [...xs].sort((a, b) => a - b)[Math.floor(0.1 * xs.length)],
+    median: [...xs].sort((a, b) => a - b)[Math.floor(0.5 * xs.length)],
+    p90: [...xs].sort((a, b) => a - b)[Math.floor(0.9 * xs.length)],
+  } : null);
+  const critASet = new Set(critAIds);
+  return {
+    criteria: SCOPE_AXIS_CRITERIA,
+    reprN: repr.length, targetN: rows.length,
+    thinN: thin.length, thinIds,
+    thinByGroup: Object.fromEntries(SCOPE_AXIS_CRITERIA.targetGroups.map((g) => [g, thin.filter((r) => r.group === g).length])),
+    thinDetailN: thin.filter((r) => r.detail).length,
+    byPattern, bySubsidy, cross, scenarios, counterfactuals,
+    benchmark: { k, draws: randomExclude.length, randomExcludeMape: dist(randomExclude), randomFixtureMape: dist(randomFixture) },
+    critAOverlap: critAIds.length ? {
+      critAN: critAIds.length,
+      thinInCritA: thin.filter((r) => critASet.has(r.id)).length,
+      subsidy1InCritA: rows.filter((r) => r.subsidy === 1 && critASet.has(r.id)).length,
+      thinOrSubsidy1InCritA: rows.filter((r) => (r.thin || r.subsidy === 1) && critASet.has(r.id)).length,
+    } : null,
+    rows: rows.map((r) => ({
+      id: r.id, group: r.group, size: r.size, amount: r.amount, subsidy: r.subsidy,
+      detail: r.detail, thin: r.thin, thinPatterns: r.thinPatterns,
+      errPct: +(100 * (matchedPred(r) - r.amount) / r.amount).toFixed(1),
+    })),
+  };
+}
+
+// ── 8. 라벨 스키마 v2 자격화 섀도 (2026-12-24, 정확도 착수 10탄) ──
+// 배경: 7~9탄에서 폐기물 재보정 비권고·일괄 재라벨 철회·범위 얇음
+// 축 섀도가 확정됐다. 남은 질문은 "기존 풀 행을 더 엄격한 라벨
+// 자격(스키마 v2)으로 재정의하면 대표를 대체할 완전 자격 행이
+// 남는가"다. 이 섀도는 측정·병기 전용이다 — 대표 정의·라벨·가격
+// 계수·가격정책을 바꾸지 않으며, 자격 등급의 대표 편입과 신규 수집
+// 체크리스트 채택은 Don 결정이다.
+//
+// 【사전 정의 — 오차에 맞춘 조정 금지】
+// v2 후보 필드는 요약(note) 원문 표기에서 기계적으로만 채운다.
+// 명시가 없으면 unknown이며, 범위 라벨(scope) 자체나 금액 수준에서
+// 역추론하지 않는다(-2 추정 라벨은 누출이라 자격에서 탈락).
+// - scopeDepth(범위 깊이): 철거 행만 적용. 부분/뜯기·마감은 scope
+//   라벨 자체가 깊이 명시로 인정. 전체/원복은 얇음 표기(9탄
+//   대리변수)나 전면·올철거 등 전면 명시가 있을 때만 채움.
+// - restoreFinish(복구 포함): 원복 행만 적용. 복구마감 포함/마감
+//   재시공/복구 없음 등 명시만 인정. '원상복구'라는 범위 이름
+//   자체는 복구 마감 포함의 증거로 치지 않는다.
+// - subsidyCapFit(지원금 한도 맞춤): 지원금 해당(1) 행만 적용.
+//   실부담 0·총액=지원금·한도 맞춤 명시만 채움. 해당없음(0)은
+//   비해당으로 채움 처리하되 커버리지 분모는 해당 행으로 따로 낸다.
+// - wasteEvidence(폐기물 근거 등급): A 원문 명시와 라벨 일치 /
+//   B 라벨만(1·0인데 원문 침묵) / C 미기록(-1) / D 추정(-2, 누출).
+//   원문과 라벨이 어긋나면 conflict로 따로 센다.
+// - amountBasis(금액 기준 명시): 마진0 공종 소계 문구 / 총액 명시
+//   (턴키 총액 아님 제외) / 부가세 기준 명시(별도·미포함·포함
+//   환산) 중 하나라도 있으면 채움. 부가세 미표기 문구는 명시적
+//   미상이라 채움이 아니다.
+// 자격 등급: 적용 필드(detail·place·wasteEvidence A·지원금
+// 해당여부·amountBasis·scopeDepth·restoreFinish·subsidyCapFit)
+// 전부 채움=Q2 완전, 누출(-2) 없고 채움률 50% 이상=Q1 부분,
+// 그 외=Q0 미자격. 지원금 해당여부는 상가 철거·지원금 해당 행에만
+// 적용한다(주거·시공 행은 비해당으로 채움 — 스키마 설계안이며
+// 확정 아님). capFit을 뺀 Q2도 병기해 병목 필드를 드러낸다.
+export const LABEL_SCHEMA_V2_CRITERIA = {
+  fields: {
+    scopeDepth: '철거 행: 부분/뜯기·마감은 scope 명시, 전체/원복은 얇음·전면 명시만 채움',
+    restoreFinish: '원복 행: 복구마감 포함/없음 명시만 채움 (범위 이름 자체는 증거 아님)',
+    subsidyCapFit: '지원금 해당 행: 실부담 0·총액=지원금·한도 맞춤 명시만 채움',
+    wasteEvidence: 'A 원문 명시 일치 / B 라벨만 / C 미기록 / D 추정(누출)',
+    amountBasis: '마진0 소계 문구·총액 명시·부가세 기준 명시 중 하나',
+  },
+  grades: 'Q2 완전(적용 필드 전부 채움) / Q1 부분(누출 없음·채움률 50%+) / Q0 미자격',
+  preregistered: '2026-12-24 후보 필드 의미에서 고정 — 오차에 맞춘 조정 금지',
+};
+const V2_RES = {
+  wasteUnknown: /폐기물[^,.]{0,16}(미명시|미기록|미표기|미공개|미상)/,
+  wasteInclLine: /폐기물\s*별도\s*줄\s*포함/,
+  wasteIncl: /폐기물[^,.]{0,12}포함/,
+  wasteExcl: /폐기물[^,.]{0,12}(별도|제외|미포함)/,
+  subsidyUnknown: /지원금[^,.]{0,12}(미공개|미상|미표기|미기록)/,
+  subsidyNone: /지원금[^,.]{0,12}(해당없음|해당 없음)/,
+  subsidyYes: /(폐업지원금|점포철거비\s*지원|희망리턴패키지\s*지원|지원금)[^,.]{0,18}(적용|받아|수령|대상|차감\s*전)/,
+  capFit: /실부담\s*0|총공사비\s*=\s*지원금|지원금\s*한도에\s*맞|한도\s*맞춤|총\s*(\d+)만,\s*지원금\s*\1만/,
+  fullExplicit: /전면|올철거|완전철거|완파|전체\s*철거|전부\s*철거/,
+  restoreIncl: /복구\s*마감[^,.]{0,6}(포함|까지)|복구마감|마감\s*(복구|재시공)\s*(형|포함)|복구\s*포함|신규\s*바닥\s*마감|바닥\s*원상복구\(면정리\)/,
+  restoreNone: /복구\s*(마감\s*)?(없음|미포함)|마감\s*복구\s*언급\s*없음|복구마감\s*없음|복구\s*재시공\s*없이|마감\s*복구는\s*없어/,
+  vatExplicit: /(부가세|VAT)\s*(별도|미포함|포함)/,
+  vatUnknown: /(부가세|VAT)\s*(미표기|표기\s*없음|미공개)/,
+  unknownPhrase: /미명시|미기록|미표기|미공개/,
+};
+function wasteNoteOf(note) {
+  const t = note || '';
+  if (V2_RES.wasteUnknown.test(t)) return 'unknown';
+  if (V2_RES.wasteInclLine.test(t) || V2_RES.wasteIncl.test(t)) return 'incl';
+  if (V2_RES.wasteExcl.test(t)) return 'excl';
+  return 'silent';
+}
+function subsidyNoteOf(note) {
+  const t = note || '';
+  if (V2_RES.subsidyUnknown.test(t)) return 'unknown';
+  if (V2_RES.subsidyNone.test(t)) return 'none';
+  if (V2_RES.subsidyYes.test(t)) return 'yes';
+  return /지원금/.test(t) ? 'mention' : 'silent';
+}
+
+export function labelSchemaV2Of(row) {
+  const note = row.note || '';
+  const demo = row.trade === 'demolition';
+  const fullRestore = demo && ['full', 'restore'].includes(row.scope);
+  const thin = thinScopePatternsOf(note).length > 0;
+  const scopeDepth = !demo
+    ? { applicable: false, value: 'na', filled: false }
+    : fullRestore
+      ? (thin ? { applicable: true, value: 'thinExplicit', filled: true }
+        : V2_RES.fullExplicit.test(note) ? { applicable: true, value: 'fullExplicit', filled: true }
+          : { applicable: true, value: 'unknown', filled: false })
+      : { applicable: true, value: row.scope === 'partial' ? 'partial' : 'stripFinish', filled: true };
+  const rIncl = V2_RES.restoreIncl.test(note);
+  const rNone = V2_RES.restoreNone.test(note);
+  const restoreFinish = !(demo && row.scope === 'restore')
+    ? { applicable: false, value: 'na', filled: false }
+    : rIncl && rNone ? { applicable: true, value: 'mixed', filled: true }
+      : rIncl ? { applicable: true, value: 'incl', filled: true }
+        : rNone ? { applicable: true, value: 'none', filled: true }
+          : { applicable: true, value: 'unknown', filled: false };
+  const capExplicit = V2_RES.capFit.test(note);
+  const subsidyCapFit = row.subsidy === 1
+    ? { applicable: true, value: capExplicit ? 'capExplicit' : 'unknown', filled: capExplicit }
+    : row.subsidy === 0
+      ? { applicable: false, value: 'notApplicable', filled: true }
+      : { applicable: false, value: capExplicit ? 'capExplicitButLabelUnknown' : 'unknown', filled: false };
+  const wNote = wasteNoteOf(note);
+  const wasteEvidence = row.waste === -2
+    ? { applicable: true, value: 'D-inferred', filled: false, note: wNote }
+    : row.waste === -1
+      ? { applicable: true, value: 'C-unknown', filled: false, note: wNote }
+      : (row.waste === 1 && wNote === 'incl') || (row.waste === 0 && wNote === 'excl')
+        ? { applicable: true, value: 'A-explicit', filled: true, note: wNote }
+        : { applicable: true, value: 'B-labelOnly', filled: false, note: wNote };
+  const totalExplicit = /총액|총\s*공사비|총비용/.test(note.replace(/턴키 총액 아님/g, ''));
+  const vatExplicit = V2_RES.vatExplicit.test(note);
+  const amountBasis = {
+    applicable: true,
+    value: row.margin0 ? 'margin0Subtotal' : totalExplicit ? 'totalExplicit' : vatExplicit ? 'vatExplicit' : 'unknown',
+    filled: Boolean(row.margin0 || totalExplicit || vatExplicit),
+    vat: vatExplicit ? 'explicit' : V2_RES.vatUnknown.test(note) ? 'unknownPhrase' : 'silent',
+  };
+  const subsidyApplicable = row.subsidy === 1 || (demo && row.place === 'c');
+  const checks = [
+    { key: 'detail', applicable: true, filled: row.detail === true },
+    { key: 'place', applicable: true, filled: row.place === 'c' || row.place === 'r' },
+    { key: 'wasteEvidence', applicable: true, filled: wasteEvidence.filled },
+    { key: 'subsidyKnown', applicable: true, filled: !subsidyApplicable || [0, 1].includes(row.subsidy) },
+    { key: 'amountBasis', applicable: true, filled: amountBasis.filled },
+    { key: 'scopeDepth', applicable: scopeDepth.applicable, filled: scopeDepth.filled },
+    { key: 'restoreFinish', applicable: restoreFinish.applicable, filled: restoreFinish.filled },
+    { key: 'subsidyCapFit', applicable: subsidyCapFit.applicable, filled: subsidyCapFit.filled },
+  ].filter((c) => c.applicable);
+  const leakage = row.waste === -2 || row.subsidy === -2;
+  const filledRatio = checks.length ? checks.filter((c) => c.filled).length / checks.length : 0;
+  const grade = filledRatio === 1 ? 'Q2' : (!leakage && filledRatio >= 0.5 ? 'Q1' : 'Q0');
+  const checksNoCap = checks.filter((c) => c.key !== 'subsidyCapFit');
+  const completeNoCap = checksNoCap.every((c) => c.filled);
+  return {
+    scopeDepth, restoreFinish, subsidyCapFit, wasteEvidence, amountBasis,
+    wasteNote: wNote, subsidyNote: subsidyNoteOf(note),
+    checks, filledRatio: +filledRatio.toFixed(3), leakage, grade, completeNoCap,
+  };
+}
+
+export function labelSchemaShadow(poolRows, structuredResults) {
+  const rows = (poolRows || []).map(decodePoolRow);
+  const repr = (structuredResults || []).filter((r) => r.group !== '부분철거');
+  const reprIds = new Set(repr.map((r) => r.id));
+  const v2ById = new Map(rows.map((r) => [r.id, labelSchemaV2Of(r)]));
+  const matchedPred = (r) => (r.margin0 ? r.predCost : r.predClient);
+  const errOf = (r) => Math.abs(matchedPred(r) - r.amount) / r.amount;
+  const reprErrSum = repr.reduce((s, r) => s + errOf(r), 0);
+  const slice = (list) => ({
+    ...summarizeReplay(list),
+    errSharePct: reprErrSum > 0 ? +(100 * list.reduce((s, r) => s + errOf(r), 0) / reprErrSum).toFixed(1) : null,
+  });
+  const countBy = (list, fn) => {
+    const m = {};
+    for (const r of list) { const k = fn(r); m[k] = (m[k] || 0) + 1; }
+    return m;
+  };
+  // ① 현행 라벨 필드 실태 (임베딩 풀 전체 + 대표 부분집합)
+  const inventoryOf = (list) => ({
+    n: list.length,
+    trade: countBy(list, (r) => r.trade),
+    scope: countBy(list, (r) => `${r.trade}:${r.scope || '(빈)'}`),
+    scopeEmpty: list.filter((r) => !r.scope).length,
+    grade: countBy(list, (r) => r.grade),
+    place: countBy(list, (r) => r.place || '(빈)'),
+    waste: countBy(list, (r) => r.waste),
+    subsidy: countBy(list, (r) => r.subsidy),
+    detail: countBy(list, (r) => (r.detail ? '범위확인' : '범위미기록')),
+    detailUnknownPhrase: list.filter((r) => r.detail && V2_RES.unknownPhrase.test(r.note)).length,
+    margin0Derived: list.filter((r) => r.margin0).length,
+    tagsEmpty: list.filter((r) => !r.tags.length).length,
+    regionEmpty: list.filter((r) => !r.region).length,
+    regionMulti: list.filter((r) => /여러/.test(r.region || '')).length,
+    clusterEmpty: list.filter((r) => !r.cluster).length,
+    sizeZero: list.filter((r) => !(r.size > 0)).length,
+  });
+  // 라벨-원문 어긋남 (혼합 실태)
+  const conflictsOf = (list) => ({
+    wasteLabelVsNote: countBy(list, (r) => `${r.waste}:${v2ById.get(r.id).wasteNote}`),
+    subsidyLabelVsNote: countBy(list, (r) => `${r.subsidy}:${v2ById.get(r.id).subsidyNote}`),
+    wasteUpgradeable: list.filter((r) => r.waste === -1 && ['incl', 'excl'].includes(v2ById.get(r.id).wasteNote)).length,
+    subsidyUpgradeable: list.filter((r) => r.subsidy === -1 && ['yes', 'none'].includes(v2ById.get(r.id).subsidyNote)).length,
+    capExplicitLabelUnknown: list.filter((r) => v2ById.get(r.id).subsidyCapFit.value === 'capExplicitButLabelUnknown').length,
+  });
+  // ② v2 후보 필드 커버리지 (적용 행 분모)
+  const coverageOf = (list) => Object.fromEntries(
+    ['scopeDepth', 'restoreFinish', 'subsidyCapFit', 'wasteEvidence', 'amountBasis'].map((k) => {
+      const applicable = list.filter((r) => v2ById.get(r.id)[k].applicable);
+      const filled = applicable.filter((r) => v2ById.get(r.id)[k].filled);
+      return [k, {
+        applicableN: applicable.length, filledN: filled.length,
+        coveragePct: applicable.length ? +(100 * filled.length / applicable.length).toFixed(1) : null,
+        values: countBy(list, (r) => v2ById.get(r.id)[k].value),
+      }];
+    }),
+  );
+  // ③ 자격 등급별 replay 병기 (대표 정의 무변경)
+  const gradeOf = (r) => v2ById.get(r.id)?.grade || 'Q0';
+  const byGrade = {};
+  for (const q of ['Q2', 'Q1', 'Q0']) {
+    const sub = repr.filter((r) => gradeOf(r) === q);
+    byGrade[q] = { ...slice(sub), byGroup: countBy(sub, (r) => r.group), ids: q === 'Q2' ? sub.map((r) => r.id) : undefined };
+  }
+  const completeNoCap = repr.filter((r) => v2ById.get(r.id)?.completeNoCap);
+  const scenarios = {
+    baseRepr: slice(repr),
+    completeOnly: byGrade.Q2,
+    completeNoCapOnly: { ...slice(completeNoCap), byGroup: countBy(completeNoCap, (r) => r.group) },
+    excludeQ0: slice(repr.filter((r) => gradeOf(r) !== 'Q0')),
+    q2q1Only: slice(repr.filter((r) => gradeOf(r) !== 'Q0')),
+  };
+  return {
+    criteria: LABEL_SCHEMA_V2_CRITERIA,
+    poolN: rows.length, reprN: repr.length,
+    inventory: { pool: inventoryOf(rows), repr: inventoryOf(rows.filter((r) => reprIds.has(r.id))) },
+    conflicts: { pool: conflictsOf(rows), repr: conflictsOf(rows.filter((r) => reprIds.has(r.id))) },
+    coverage: { pool: coverageOf(rows), repr: coverageOf(rows.filter((r) => reprIds.has(r.id))) },
+    checkCoverageRepr: Object.fromEntries(
+      ['detail', 'place', 'wasteEvidence', 'subsidyKnown', 'amountBasis', 'scopeDepth', 'restoreFinish', 'subsidyCapFit'].map((k) => {
+        const applicable = repr.filter((r) => v2ById.get(r.id).checks.some((c) => c.key === k));
+        const filled = applicable.filter((r) => v2ById.get(r.id).checks.find((c) => c.key === k).filled);
+        return [k, { applicableN: applicable.length, filledN: filled.length, coveragePct: applicable.length ? +(100 * filled.length / applicable.length).toFixed(1) : null }];
+      }),
+    ),
+    byGrade, scenarios,
+    leakageInRepr: repr.filter((r) => v2ById.get(r.id)?.leakage).length,
+  };
+}
+
 export function shadowSlices(poolRows, structuredResults, noteResults) {
   const repr = (structuredResults || []).filter((r) => r.group !== '부분철거');
   const noteById = new Map((poolRows || []).map(decodePoolRow).map((r) => [r.id, r.note || '']));
@@ -549,10 +962,28 @@ export function shadowSlices(poolRows, structuredResults, noteResults) {
   addSummary('대표 라벨 의심 기준B 재라벨(별도 입력)', wasteLabel.scenarios.relabelCritB);
   addSummary('대표 추정별도(-2) 재라벨(누출 주의)', wasteLabel.scenarios.relabelMinus2);
   addSummary('대표 미기록·추정별도 별도 입력', wasteLabel.scenarios.relabelUnknown);
+  // 7. 범위 식별 축 (사전 정의 대리변수, 위 SCOPE_AXIS_CRITERIA 참조)
+  const scopeAxis = scopeAxisShadow(poolRows, structuredResults, { critAIds: wasteLabel.suspect.critA.ids });
+  addSummary('범위 얇음 행(전체·원복)', scopeAxis.scenarios.thin);
+  addSummary('지원금 해당 명시 행(전체·원복)', scopeAxis.bySubsidy[1]);
+  addSummary('얇음∩지원금 해당 행(전체·원복)', scopeAxis.cross.thinSubsidy1);
+  addSummary('대표에서 범위 얇음 제외', scopeAxis.scenarios.excludeThin);
+  addSummary('대표 얇음 행 집기만 프로필 재가격(반사실)', scopeAxis.counterfactuals.fixture.repr);
+  addSummary('대표 얇음 행 마감만 프로필 재가격(반사실)', scopeAxis.counterfactuals.finish.repr);
+  addSummary('대표 얇음 행 뜯기만 프로필 재가격(반사실)', scopeAxis.counterfactuals.strip.repr);
+  // 8. 라벨 스키마 v2 자격 등급 (사전 정의, 위 LABEL_SCHEMA_V2_CRITERIA 참조)
+  const labelSchema = labelSchemaShadow(poolRows, structuredResults);
+  addSummary('라벨 자격 Q2 완전(v2) 행만', labelSchema.byGrade.Q2);
+  addSummary('라벨 자격 Q1 부분 행', labelSchema.byGrade.Q1);
+  addSummary('라벨 자격 Q0 미자격 행', labelSchema.byGrade.Q0);
+  addSummary('완전 자격(capFit 제외 병기) 행만', labelSchema.scenarios.completeNoCapOnly);
+  addSummary('대표에서 라벨 자격 Q0 제외', labelSchema.scenarios.excludeQ0);
   return {
     note: SHADOW_NOTE,
     partialScopeLabel: { flaggedN: flagged.length, flaggedIds: flagged.map((r) => r.id) },
     wasteLabel,
+    scopeAxis,
+    labelSchema,
     slices,
   };
 }
