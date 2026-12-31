@@ -22,7 +22,7 @@ const base = { calibrationVersion: 3 };
 // P0-1 복합·부분 철거: 다 답하면 완료된다 (영원 미완 해소)
 {
   // 정확도 3단계: 기간도 필수 축이라 다 답한 픽스처에 기간 답 포함
-  const comp = computeEstimate({ ...base, trade: 'combined', subScopes: ['demolition', 'wallpaper'], sizeValue: '24', sizeUnit: '평', notes: '24평 아파트 전체 철거 도배', demolition: { scopeKind: 'strip', scopeConfirmed: true, durationKind: 'multiDay' }, survey: { wasteIncluded: true }, placeAnswer: 'residential', place: 'residential', wallpaper: { baseTier: 'basic', baseTierAnswered: true }, lifting: { floor: 2, elevator: 'yes' } });
+  const comp = computeEstimate({ ...base, trade: 'combined', subScopes: ['demolition', 'wallpaper'], sizeValue: '24', sizeUnit: '평', notes: '24평 아파트 전체 철거 도배', demolition: { scopeKind: 'strip', scopeConfirmed: true, durationKind: 'multiDay', laborPeople: 3, laborDays: 2, laborAnswered: true, wasteVehicleCount: 2, wasteVehiclesAnswered: true, wasteCharacter: 'mixed', wasteCharacterAnswered: true, wallKind: 'mixed', wallAnswered: true, finishKind: 'mixed', finishAnswered: true }, survey: { wasteIncluded: true, materialGrade: 'mid', materialGradeAnswered: true }, placeAnswer: 'residential', place: 'residential', wallpaper: { baseTier: 'basic', baseTierAnswered: true, rooms: 3, roomsAnswered: true, ceiling: 'included', ceilingAnswered: true, extras: [], extrasAnswered: true }, lifting: { floor: 2, elevator: 'yes' } });
   ok(comp.identifyComplete === true && comp.identifyMissing.length === 0, `복합 다 답하면 식별 완료 (${comp.identifyMissing})`);
   const part = computeEstimate({ ...base, trade: 'demolition', sizeValue: '2', sizeUnit: '개', notes: '간판 2개 철거' });
   ok(part.identifyComplete === true, `부분 철거 영원 미완 아님 (${part.identifyMissing})`);
@@ -42,7 +42,7 @@ const base = { calibrationVersion: 3 };
   ok(un.identifyComplete === false && un.identifyMissing.includes('공종 확인'), '미분류는 최종 견적 가능 아님');
   const kitchen = computeEstimate({ ...base, trade: 'kitchen', sizeValue: '', sizeUnit: 'm', notes: '주방 싱크대 교체' });
   ok(kitchen.identifyMissing.includes('주방 길이'), '주방 길이 미실측 거짓 완료 아님');
-  const kitchenDone = computeEstimate({ ...base, trade: 'kitchen', sizeValue: '', sizeUnit: 'm', notes: '주방 싱크대 교체', kitchen: { lengthM: 4.2, lengthAnswered: true } });
+  const kitchenDone = computeEstimate({ ...base, trade: 'kitchen', sizeValue: '', sizeUnit: 'm', notes: '주방 싱크대 교체', kitchen: { lengthM: 4.2, lengthAnswered: true, shape: 'straight', shapeAnswered: true, extras: [], extrasAnswered: true }, survey: { materialGrade: 'mid', materialGradeAnswered: true } });
   ok(kitchenDone.identifyComplete === true && kitchenDone.clientPrice > kitchen.clientPrice, '주방 길이 답하면 완료+금액 반영');
   const floorOnly = computeEstimate({ ...base, trade: 'wallpaper', sizeValue: '24', sizeUnit: '평', notes: '24평 장판만 교체' });
   ok(!floorOnly.identifyMissing.includes('도배 바탕') && floorOnly.identifyMissing.includes('장판 바탕·수평'), '장판만 현장 도배 질문 없음');
@@ -50,7 +50,7 @@ const base = { calibrationVersion: 3 };
 
 // P0-3 우회 서명: 금액 더 깎으면 무효, 옛 서명 없는 우회 무효
 {
-  const c = { ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸 올수리', bathroom: { methodAnswered: true, method: 'full' }, calledPrice: '200', finalQuote: true };
+  const c = { ...base, trade: 'bathroom', sizeValue: '1', sizeUnit: '칸', notes: '욕실 1칸 올수리', bathroom: { methodAnswered: true, method: 'full', kans: 1, kansAnswered: true, extras: [], extrasAnswered: true }, survey: { materialGrade: 'mid', materialGradeAnswered: true }, calledPrice: '200', finalQuote: true };
   const calc = computeEstimate(c);
   const bypassed = { ...c, gateBypass: makeGateBypass(c, calc, '단골 손님이라 감수') };
   ok(gateBypassValid(bypassed, calc) && docGate(bypassed, calc, 'quote').ok === true, '서명 우회는 지금 금액에서 유효');
@@ -147,7 +147,7 @@ const base = { calibrationVersion: 3 };
 // 69 동결 측정 반복 + 지표 3층 보고 (풀 현 상태 656 기준, extra8 통합 전)
 {
   const frozen = measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS);
-  ok(frozen.measured.n === 33 && frozen.measured.mape === 44.6, `동결 측정 재현 n=33 MAPE 44.6 (extra200·201 임베딩 후 셀 중앙값 이동, 튜닝 안 함) (실제 ${frozen.measured.n}/${frozen.measured.mape})`);
+  ok(frozen.measured.n === 33 && frozen.measured.mape === 53.9, `동결 측정 재현 n=33 MAPE 53.9 (extra224·225 임베딩 후 셀 중앙값 이동 53.3→53.9, 튜닝 안 함) (실제 ${frozen.measured.n}/${frozen.measured.mape})`);
   const report = buildMetricsReport({ frozen, cases: [], funnelRows: [] });
   ok(report.includes('A. 식별 완료 조건부') && report.includes('B. 발송 견적 end-to-end') && report.includes('C. 비대칭 손실'), '지표 3층 보고 생성');
   ok(report.includes('15%는 목표이며 달성 선언이 아닙니다'), '조건부 15% 과장 금지 문구');

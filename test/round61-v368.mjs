@@ -42,7 +42,7 @@ const ok = (cond, label) => { if (cond) { pass += 1; } else { fail += 1; console
 // 62 백업 분리: apiKey·계좌·사업자번호 제외, 불러오기 시 기존 비밀값 유지
 {
   const backup = buildBackup(
-    { cases: [], settings: { apiKey: 'SECRET-KEY', region: '안동' } },
+    { cases: [], settings: { apiKey: 'TESTKEY-round61', region: '안동' } },
     { name: '업체', owner: '대표', phone: '010', address: '안동', account: '농협 123', bizNo: '123-45' },
   );
   ok(!backupHasSecrets(backup), '백업에 비밀값 없음');

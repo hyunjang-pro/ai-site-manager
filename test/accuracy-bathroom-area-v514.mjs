@@ -24,7 +24,8 @@ const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${
 const bath = (extra = {}, bathExtra = {}) => ({
   id: 'case-bath', trade: 'bathroom', sizeValue: '1', sizeUnit: '칸',
   notes: '욕실 1칸 올수리', rawInput: '욕실 1칸 올수리',
-  bathroom: { method: 'full', methodAnswered: true, includeAnswered: true, ...bathExtra },
+  bathroom: { method: 'full', methodAnswered: true, includeAnswered: true, extras: [], extrasAnswered: true, ...bathExtra },
+  survey: { materialGrade: 'mid', materialGradeAnswered: true },
   ...extra,
 });
 const price = (c) => Math.round(computeEstimate(structuredClone(c)).clientPrice);
@@ -96,7 +97,8 @@ const itemMap = (c) => Object.fromEntries(computeEstimate(structuredClone(c)).it
   const comb = (bathExtra) => ({
     id: 'case-comb', trade: 'combined', subScopes: ['wallpaper', 'bathroom'],
     sizeValue: '24', sizeUnit: '평', notes: '24평 도배 욕실 1칸 올수리',
-    bathroom: { method: 'full', methodAnswered: true, includeAnswered: true, ...bathExtra },
+    bathroom: { method: 'full', methodAnswered: true, includeAnswered: true, extras: [], extrasAnswered: true, ...bathExtra },
+  survey: { materialGrade: 'mid', materialGradeAnswered: true },
     wallpaper: { baseTierAnswered: true },
   });
   ok(price(comb({})) === 475 && price(comb({ areaSqm: 6, areaAnswered: true })) === 544,
@@ -190,7 +192,7 @@ const itemMap = (c) => Object.fromEntries(computeEstimate(structuredClone(c)).it
 // 8. replay 풀 — 면적 필드가 없어 1칸 가정 유지, 폴백으로 오차 불변
 {
   const bathRows = POOL_ROWS.map(decodePoolRow).filter((r) => r.trade === 'bathroom');
-  ok(bathRows.length === 23 && bathRows.every((r) => !('areaSqm' in r) && !('kans' in r)),
+  ok(bathRows.length === 47 && bathRows.every((r) => !('areaSqm' in r) && !('kans' in r)),
     '풀 욕실 행에 면적·칸수 구조화 필드 없음 (1칸 가정 유지)');
   const { caseObj, assumptions } = poolRowToCase(bathRows[0], 'structured');
   ok(assumptions.some((a) => a.includes('1칸 가정')) && bathroomAreaFactors(caseObj).known === false,

@@ -30,12 +30,12 @@ const mk = (text) => {
 // ── 131 백업 비밀값 재귀 제거 ──
 {
   const state = {
-    settings: { apiKey: 'dummy-key-value', region: '안동' },
+    settings: { apiKey: 'TESTKEY-round131', region: '안동' },
     cases: [{ id: 'c1', title: '현장', subsidyApplicant: { shopName: '가게', bizNo: '123-45-67890' }, nested: { account: '은행 000' } }],
   };
   const backup = buildBackup(state, { name: '업체', account: '은행 111', bizNo: '999-99-99999' });
   const text = JSON.stringify(backup);
-  ok(!backupHasSecrets(backup) && !text.includes('dummy-key-value') && !text.includes('123-45-67890')
+  ok(!backupHasSecrets(backup) && !text.includes('TESTKEY-round131') && !text.includes('123-45-67890')
     && !text.includes('999-99-99999') && !text.includes('은행 000') && !text.includes('은행 111'),
   '131 백업에 키·계좌·사업자번호(신청자 포함) 없음');
   ok(backup.cases[0].subsidyApplicant.shopName === '가게' && backup.supplierPublic.name === '업체',
@@ -103,8 +103,8 @@ const mk = (text) => {
     '135 띄어 쓴 두 낱말 순서 무관 검색');
   ok(caseMatchesQuery(c, '김사장 5678', '철거') && !caseMatchesQuery(c, '안동 욕실', '철거'),
     '135 이름+전화 뒷자리 조합, 없는 낱말은 제외');
-  ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562,
-    '135 풀 792·범위확인 392·임베딩 562 유지 (신규 0건)');
+  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
+    '135 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
   const extra20 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra20.json', import.meta.url), 'utf8'));
   ok(extra20.cases.length === 0 && extra20.meta.new === 0
     && /템플릿/.test(extra20.meta.note) && /평균/.test(extra20.meta.note),

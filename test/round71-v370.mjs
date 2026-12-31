@@ -35,9 +35,9 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
   const finalBefore = { ...c, finalQuote: true };
   ok(docGate(finalBefore, computeEstimate(finalBefore), 'quote').ok === false,
     '71 포함범위 미확인 최종 견적 차단');
-  const done = applyConstructionPatch(c, 'bathInclude:confirm');
+  const done = applyConstructionPatch(applyConstructionPatch(applyConstructionPatch(c, 'bathInclude:confirm'), 'bathExtras:none'), 'materialGrade:mid');
   const doneCalc = computeEstimate(done);
-  ok(doneCalc.identifyComplete === true, '71 포함범위 확인하면 식별 완료');
+  ok(doneCalc.identifyComplete === true, '71 포함범위·부가공정·등급 확인하면 식별 완료');
   const doc = buildQuote(done, doneCalc, null, null);
   const txt = quoteText(doc, doneCalc);
   ok(txt.includes('합계') && doc.lines.reduce((s, l) => s + l.amount, 0) === Math.round(doc.subtotal),
@@ -85,10 +85,10 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
   ok(/BACKUP_PLAINTEXT_WARNING/.test(settingsSrc) && /setExportAsk\(true\)/.test(settingsSrc),
     '72 내보내기 전 경고 확인 시트');
   const backup = buildBackup(
-    { cases: [{ id: 'x', clientName: '손님' }], settings: { apiKey: 'SECRET-VALUE' } },
+    { cases: [{ id: 'x', clientName: '손님' }], settings: { apiKey: 'TESTKEY-round71' } },
     { name: '업체', account: '111-222', bizNo: '123-45' }
   );
-  ok(!backupHasSecrets(backup) && !JSON.stringify(backup).includes('SECRET-VALUE'),
+  ok(!backupHasSecrets(backup) && !JSON.stringify(backup).includes('TESTKEY-round71'),
     '72 백업 비밀값 제외 유지');
 }
 
@@ -136,20 +136,21 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
   ok(tile.calc.identifyMissing.includes('욕실 포함 범위'), '74 타일만 포함범위 미확인 차단');
   // 문장 명시 → 자동 답, 금액 반영
   const said = intake('욕실 1칸 올수리 철거 방수 전부 포함해서 해주세요');
-  ok(said.c.bathroom.includeAnswered === true && said.calc.identifyComplete === true,
-    '74 전부 포함 문장은 답으로 채움');
+  ok(said.c.bathroom.includeAnswered === true && said.calc.identifyComplete === false
+    && said.calc.identifyMissing.join(',') === '욕실 부가공정,자재 등급',
+    '74 전부 포함 문장은 포함범위만 채움(부가공정·등급 별도)');
   const noWp = intake('욕실 1칸 올수리 방수는 빼고 해주세요 철거는 포함해주세요');
   ok(noWp.c.bathroom.includeWaterproof === false && noWp.calc.clientPrice < said.calc.clientPrice
-    && noWp.calc.identifyComplete === true,
-    '74 방수 제외 문장 금액 반영+완료');
+    && noWp.calc.identifyMissing.join(',') === '욕실 부가공정,자재 등급',
+    '74 방수 제외 문장 금액 반영+부가공정·등급만 남음');
   const overlay = intake('욕실 1칸 덧방 해주세요 폐기물 반출 포함해주세요');
-  ok(overlay.c.bathroom.includeAnswered === true && overlay.calc.identifyComplete === true,
-    '74 덧방 폐기물 포함 문장 완료');
+  ok(overlay.c.bathroom.includeAnswered === true && overlay.calc.identifyMissing.join(',') === '욕실 부가공정,자재 등급',
+    '74 덧방 폐기물 포함 문장 포함범위만 채움');
   // 토글만으로는 확정 아님, 확인 버튼으로 확정
   let c = applyConstructionPatch(full.c, 'bathInclude:waterproof');
   ok(computeEstimate(c).identifyMissing.includes('욕실 포함 범위'),
     '74 토글만으로 거짓 완료 아님');
-  c = applyConstructionPatch(c, 'bathInclude:confirm');
+  c = applyConstructionPatch(applyConstructionPatch(applyConstructionPatch(c, 'bathInclude:confirm'), 'bathExtras:none'), 'materialGrade:mid');
   ok(computeEstimate(c).identifyComplete === true
     && computeEstimate(c).clientPrice < full.calc.clientPrice,
     '74 확인하면 완료+제외 금액 반영');

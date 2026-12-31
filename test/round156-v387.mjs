@@ -66,7 +66,7 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
 {
   const base = {
     trade: 'demolition', sizeValue: '20', sizeUnit: '평', location: '구미 상가',
-    survey: { place: 'store', wasteIncluded: true, scopeConfirmed: true, subsidyBasis: 'gross' }, lifting: { floor: 1, elevator: 'yes' }, demolition: { scopeKind: 'full', scopeConfirmed: true, durationKind: 'twoDay' }, subsidyCheck: { days: true, rent: true, usage: true, company: true, closed: true, once: true }, startDate: '2027-12-20',
+    survey: { place: 'store', wasteIncluded: true, scopeConfirmed: true, subsidyBasis: 'gross' }, lifting: { floor: 1, elevator: 'yes' }, demolition: { scopeKind: 'full', scopeConfirmed: true, durationKind: 'twoDay', laborPeople: 3, laborDays: 2, laborAnswered: true, wasteVehicleCount: 2, wasteVehiclesAnswered: true, wasteCharacter: 'mixed', wasteCharacterAnswered: true, wallKind: 'mixed', wallAnswered: true, finishKind: 'mixed', finishAnswered: true }, subsidyCheck: { days: true, rent: true, usage: true, company: true, closed: true, once: true }, startDate: '2027-12-20',
     subsidyApplicant: { shopName: '○○카페', owner: '홍길동', bizNo: GOOD_BIZ, closeDate: '2026-12-01', address: '구미시 테스트로 1', areaSqm: '66' },
   };
   const calc = computeEstimate(base);
@@ -143,8 +143,8 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
     '160 월 합계·받은 돈·받을 돈 집계');
   const home = src('../src/components/HomeScreen.jsx');
   ok(/caseMonthDate/.test(home) && /monthlySummary\(list\)/.test(home), '160 홈 월 그룹·요약 배선');
-  ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562,
-    '160 풀 792·범위확인 392·임베딩 562 유지 (신규 0건)');
+  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
+    '160 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
   const extra25 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra25.json', import.meta.url), 'utf8'));
   ok(extra25.cases.length === 0 && extra25.meta.new === 0
     && /템플릿/.test(extra25.meta.note) && /구간표/.test(extra25.meta.note),

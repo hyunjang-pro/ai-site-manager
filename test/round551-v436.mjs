@@ -59,7 +59,7 @@ for (const [name, text] of [['철거', '안동 24평 상가 전체 철거 견적
   ok(copyGateForText(txt).ok && showModelLeaks(buildShowModel(c, calc, null, null)).length === 0, `전수 ${name} 누출 0`);
   ok(computeEstimate(sanitizeStoredCase(JSON.parse(JSON.stringify(c)))).clientPrice === calc.clientPrice, `전수 ${name} 저장·복구 동일`);
 }
-ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562, '케이스 풀 유지');
+ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684, '케이스 풀 유지');
 {
   const root = new URL('../src/', import.meta.url).pathname; const files = [];
   const walk = (dir) => { for (const name of readdirSync(dir)) { const p = join(dir, name); if (statSync(p).isDirectory()) walk(p); else if (/\.(js|jsx)$/.test(name)) files.push(p); } };

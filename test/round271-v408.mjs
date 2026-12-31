@@ -86,7 +86,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 
 // ── 275/280 케이스 0건 ──
 {
-  ok(POOL_META && (POOL_META.total === 792 || POOL_META.pool === 792 || JSON.stringify(POOL_META).includes('792')), '275/280 풀 792 유지');
+  ok(POOL_META && (POOL_META.total === 944 || POOL_META.pool === 944 || JSON.stringify(POOL_META).includes('944')), '275/280 풀 944 유지');
 }
 
 // ── 276 폐기물 분리 면적 상한 ──
@@ -100,7 +100,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 // ── 277 백업 불러오기 설정 정화 ──
 {
   const out = sanitizeImportedSettings(
-    { agencyFeeRate: 999, region: 123, businessName: { x: 1 }, useAi: 'yes', apiKey: 'file-key', rates: { labor: { helper: -5 } } },
+    { agencyFeeRate: 999, region: 123, businessName: { x: 1 }, useAi: 'yes', apiKey: 'TESTKEY-round271', rates: { labor: { helper: -5 } } },
     { apiKey: 'keep', region: '안동', agencyFeeRate: 10 },
   );
   ok(out.agencyFeeRate === 10 && out.region === '안동' && out.apiKey === 'keep', '277 소개비·지역·키 정화');

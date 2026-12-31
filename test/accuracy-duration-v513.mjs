@@ -16,7 +16,8 @@ let n = 0;
 const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${label}`); process.exit(1); } console.log(`ok ${n} - ${label}`); };
 const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-// 기간만 빼고 전 축 답한 철거 현장 (다른 축이 섞이지 않게 고정)
+// 기간만 빼고 전 축 답한 철거 현장 (다른 축이 섞이지 않게 고정).
+// 품수·차량·성상(착수 3탄)·벽·마감(착수 4탄)도 답해 둔다 — 안 그러면 기간 외 축이 섞인다.
 const mk = (durationKind = '', extra = {}) => {
   const c = composeCase({
     trade: 'demolition',
@@ -27,6 +28,11 @@ const mk = (durationKind = '', extra = {}) => {
   });
   c.demolition = {
     ...c.demolition, scopeKind: 'strip', scopeConfirmed: true,
+    laborPeople: 3, laborDays: 2, laborAnswered: true,
+    wasteVehicleCount: 2, wasteVehiclesAnswered: true,
+    wasteCharacter: 'mixed', wasteCharacterAnswered: true,
+    wallKind: 'partition', wallAnswered: true,
+    finishKind: 'wallpaper', finishAnswered: true,
     ...(durationKind ? { durationKind } : {}),
   };
   c.survey = { ...c.survey, wasteIncluded: true, subsidyBasis: 'none' };

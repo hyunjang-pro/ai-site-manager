@@ -91,7 +91,7 @@ for (const [name, text] of FLOWS) {
     ok(m.quoteVersions.length === 2 && m.contactLog.length === 2, `병합 ${choice} 보낸 판·연락 합집합`);
   }
 }
-ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562 && POOL_ROWS.length === 562, '케이스 풀 777·382·552');
+ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684 && POOL_ROWS.length === 684, '케이스 풀 777·382·552');
 // 위험 패턴 0
 {
   const root = new URL('../src/', import.meta.url).pathname; const files = [];

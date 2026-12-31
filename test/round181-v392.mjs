@@ -114,8 +114,8 @@ const mk = (text) => {
   ok(photoAlbumSummary([]).total === 0, '185 사진 없으면 0');
   const info = src('../src/components/tabs/InfoTab.jsx');
   ok(/완료 사진 앨범/.test(info) && /작업 사진 설명/.test(info), '185 정보 탭 앨범·설명 UI 배선');
-  ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562,
-    '185 풀 792·범위확인 392·임베딩 562 유지 (신규 0건)');
+  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
+    '185 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
   const extra30 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra30.json', import.meta.url), 'utf8'));
   ok(extra30.cases.length === 0 && extra30.meta.new === 0 && /템플릿/.test(extra30.meta.note),
     '185 extra30 0건·제외 사유 기록 (템플릿·평균)');

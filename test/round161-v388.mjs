@@ -143,8 +143,8 @@ store['aiSiteManager.supplier'] = JSON.stringify({ name: '우리업체', owner: 
   const home = src('../src/components/HomeScreen.jsx');
   ok(/정산 보고서 복사/.test(home) && /초과 입금/.test(home) && /받은 돈/.test(home),
     '165 홈 월 요약 받은 돈·초과 입금 표시+보고서 복사 배선');
-  ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562,
-    '165 풀 792·범위확인 392·임베딩 562 유지 (신규 0건)');
+  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
+    '165 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
   const extra26 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra26.json', import.meta.url), 'utf8'));
   ok(extra26.cases.length === 0 && extra26.meta.new === 0
     && /템플릿/.test(extra26.meta.note) && /구간표/.test(extra26.meta.note),

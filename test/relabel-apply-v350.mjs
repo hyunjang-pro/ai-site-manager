@@ -44,7 +44,7 @@ ok('지원금 미답 질문 남음', half.questions.some((q) => q.id === 'subsid
 ok('저가 추정 폐기물 -2 8건', POOL_ROWS.filter((r) => r[9] === -2).length === 8); // 라운드34 DB 중복 제거로 15→13, 102차 13→12, 103차 extra190 임베딩 DB행 12건 제거로 12→8
 ok('저가 추정 지원금 -2 8건(1건은 제목 총액)', POOL_ROWS.filter((r) => r[10] === -2).length === 8); // 라운드34 DB 중복 제거로 14→12, 102차 12→11, 103차 extra190 임베딩 DB행 제거로 11→8
 const dbFull = POOL_ROWS.filter((r) => r[0].startsWith('DB-'));
-ok('뜯기만 재분류 6건', dbFull.filter((r) => r[2] === 'strip').length === 6, // 라운드34 DB 중복 제거로 8→7, 103차 extra190 임베딩 DB행 제거로 7→6
+ok('뜯기만 재분류 5건', dbFull.filter((r) => r[2] === 'strip').length === 5, // 라운드34 DB 중복 제거로 8→7, 103차 extra190 임베딩 DB행 제거로 7→6, 117차 DB-34 범위확인 행 대체로 6→5
   String(dbFull.filter((r) => r[2] === 'strip').length));
 ok('마감 재분류 2건', dbFull.filter((r) => r[2] === 'finish').length === 2);
 ok('추정 노트 표기', POOL_ROWS.filter((r) => r[9] === -2).every((r) => /추정\(저가 산술, 미확인\)/.test(r[14])));

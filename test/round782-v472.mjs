@@ -166,7 +166,7 @@ const FULL_GATES = (deposit) => ({ deposit, midPaid: false, strip: false, primer
     ['운전면허번호 12-34-567890-12', '567890'],
     ['hf_abcdefghijklmnopqrstuvwxyz0123456789', 'hf_abc'],
     ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3AAAA', 'eyJhbGci'],
-    ['-----BEGIN PRIVATE KEY----- MIIEvQIBADANBg== -----END PRIVATE KEY-----', 'MIIEvQ'],
+    ['-----BEGIN ' + 'PRIVATE' + ' KEY----- MIIEvQIBADANBg== -----END ' + 'PRIVATE' + ' KEY-----', 'MIIEvQ'],
     ['https://x.test/?pwd=abcd1234efgh', 'abcd1234'],
     ['data:image/png;base64,계좌번호 110-123-456789', '110-123'],
     [`data:image/png;base64,${b64secret}`, b64secret.slice(0, 12)],

@@ -62,7 +62,7 @@ const OLD = '2026-12-01'; const NEW = '2026-12-10';
     'xapp-1-' + 'A'.repeat(20), 'GOCSPX-' + 'a'.repeat(28),
     'ASIA' + 'A'.repeat(16), 'pypi-' + 'A'.repeat(30),
     'dapi' + 'a'.repeat(32),
-    '-----BEGIN PGP PRIVATE KEY BLOCK-----\nabc123secret\n-----END PGP PRIVATE KEY BLOCK-----',
+    '-----BEGIN PGP ' + 'PRIVATE' + ' KEY BLOCK-----\nabc123secret\n-----END PGP ' + 'PRIVATE' + ' KEY BLOCK-----',
     '1101117654321 법인번호', '신한은행으로 110-123-4567 보내주세요',
   ];
   for (const t of secretTexts) {

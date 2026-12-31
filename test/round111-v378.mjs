@@ -53,8 +53,8 @@ const mk = (text) => {
 
 // ── 113 케이스 0건 정직 ──
 {
-  ok(POOL_META.collected === 792 && POOL_META.detail === 392 && POOL_META.embedded === 562,
-    '113 풀 792·범위확인 392·임베딩 562 유지 (신규 0건)');
+  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
+    '113 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
   const extra16 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra16.json', import.meta.url), 'utf8'));
   ok(extra16.cases.length === 0 && extra16.meta.new === 0
     && /평균/.test(extra16.meta.note) && /금액대/.test(extra16.meta.note),

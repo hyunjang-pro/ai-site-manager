@@ -104,8 +104,8 @@ const ui = src('../src/components/ui.jsx');
   const extra = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra33.json', import.meta.url), 'utf8'));
   ok(extra.cases.length === 0 && extra.meta.new === 0 && extra.meta.round === 200,
     '200 케이스 신규 0건 정직 기록 (extra33)');
-  ok(POOL_META.total === 792 || POOL_META.pool === 792 || JSON.stringify(POOL_META).includes('792'),
-    '200 풀 792 유지');
+  ok(POOL_META.total === 944 || POOL_META.pool === 944 || JSON.stringify(POOL_META).includes('944'),
+    '200 풀 944 유지');
 }
 
 // ── 200 교차검수 + 실사용 판정 (시뮬레이션) ──

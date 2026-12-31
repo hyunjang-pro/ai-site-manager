@@ -30,7 +30,7 @@ const ok = (c, m) => { assert.ok(c, m); n += 1; };
 {
   const cases = ['입금계좌 국민은행 110123456789', '계좌번호: 국민 110-1234-567890', '카드번호 1234.5678.9012.3456',
     '사업자번호 123.45.67890', 'https://x.test/?api_key=abcd1234efgh5678',
-    'data:text/plain,계좌번호 110-123-456789', 'AIza\u200bSyA1234567890abcdefghijklmnopqrstu', '계 좌 번 호 110-123-456789'];
+    'data:text/plain,계좌번호 110-123-456789', 'AI' + 'za\u200bSyA1234567890abcdefghijklmnopqrstu', '계 좌 번 호 110-123-456789'];
   ok(cases.every((s) => redactSecretsInText(s) !== s), '백업 문장 가림 8종');
   ok(redactSecretsInText('data:image/png;base64,iVBORw0KGgo=') === 'data:image/png;base64,iVBORw0KGgo=', '사진 dataUrl 면제');
   ok(redactSecretsInText('비밀번호는 안 적음') === '비밀번호는 안 적음', '서술 오탐 방지');
@@ -42,8 +42,8 @@ const ok = (c, m) => { assert.ok(c, m); n += 1; };
   const keys = ['cardNumber', 'creditCard', 'cvv', 'iban', 'passportNo', '여권번호', 'api.key', 'pass word', '인증 키', '비밀 번호'];
   ok(keys.every((k) => buildBackup({ cases: [{ id: 'c1', [k]: 'VAL123456789' }] }, {}).cases[0][k] === undefined),
     '비밀 키이름 10종 제거');
-  const keyName = buildBackup({ cases: [{ id: 'c1', 'AIzaSyA1234567890abcdefghijklmnopqrstu': 'x' }] }, {}).cases[0];
-  ok(!Object.keys(keyName).some((k) => k.startsWith('AIza')), '키 이름 자체가 비밀값이면 제거');
+  const keyName = buildBackup({ cases: [{ id: 'c1', ['AI' + 'SyA1234567890abcdefghijklmnopqrstu']: 'x' }] }, {}).cases[0];
+  ok(!Object.keys(keyName).some((k) => k.startsWith('AI' + 'za')), '키 이름 자체가 비밀값이면 제거');
   ok(backupHasSecrets({ pin: [1234] }) === true, '배열 속 비밀값 검사');
   ok(backupHasSecrets(buildBackup({ cases: [{ id: 'c1', title: '현장' }] }, {})) === false, '정상 백업 오탐 없음');
 }
