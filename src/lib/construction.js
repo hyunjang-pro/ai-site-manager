@@ -201,10 +201,20 @@ export function wallpaperRoomsKnown(c) {
   if (/쓰리룸/.test(t)) return 3;
   return 0;
 }
+// 천장 여부 미명시 문구 (정확도 착수 14탄, 2026-12-24) — '천장 포함
+// 여부 미명시'의 '천장 포함'을 포함 답으로 읽던 오인 수정. 미명시·
+// 미기록·확인 불가 문구는 답이 아니므로 포함/제외 판정 전에 걷어낸다.
+// 문구를 지우는 방식이라 같은 글에 실제 명시(천장까지·천장 도배 명시
+// 등)가 따로 있으면 그 명시는 그대로 답으로 남는다. 쉼표 너머의
+// 다른 항목 미명시(폐기물 포함 여부 미명시 등)는 건드리지 않는다.
+const CEILING_UNKNOWN_WORD = '(?:미명시|미기록|미확인|확인\\s*불가|확인\\s*안\\s*됨|불명|알\\s*수\\s*없음)';
+export const WALLPAPER_CEILING_UNKNOWN_RE = new RegExp(
+  `천장\\s*(?:포함|제외|도배|까지|빼고)?\\s*(?:인지|여부)(?:는|은|와|과)?[^,.]{0,16}?${CEILING_UNKNOWN_WORD}`
+  + `|천장\\s*(?:포함|제외|도배|까지)?\\s*${CEILING_UNKNOWN_WORD}`);
 export function wallpaperCeilingKnown(c) {
   if (c?.wallpaper?.ceilingAnswered === true
     && ['included', 'excluded'].includes(c?.wallpaper?.ceiling)) return c.wallpaper.ceiling;
-  const t = notesOf(c);
+  const t = notesOf(c).replace(new RegExp(WALLPAPER_CEILING_UNKNOWN_RE.source, 'g'), ' ');
   if (/천장\s*(?:은|는)?\s*(?:빼고|제외|안\s*(?:해|하|건드)|그대로|유지)/.test(t)) return 'excluded';
   if (/천장\s*(?:까지|포함|도\s*같이|도\s*해|도배)/.test(t)) return 'included';
   return '';
