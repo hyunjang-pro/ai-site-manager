@@ -6,7 +6,17 @@
 import { resolvePlace } from './place.js';
 import { assessAsbestos } from './asbestos.js';
 import { kitchenDemoOnly } from './scope.js';
-import { sharedDemolitionApplicable, sharedKitchenDemolitionApplicable } from './construction.js';
+import {
+  sharedDemolitionApplicable, sharedKitchenDemolitionApplicable, effectiveBathroomMode,
+  bathroomKansKnown, wallpaperRoomsKnown, wallpaperCeilingKnown,
+  kitchenShapeKnown, kitchenShapeApplicable,
+  demolitionLaborKnown, wasteVehiclesKnown, wasteCharacterKnown,
+  demolitionWallKnown, demolitionFinishKnown,
+  demolitionWallApplicable, demolitionFinishApplicable,
+  extrasKnown, materialGradeKnown,
+  wallpaperExtrasApplicable, bathroomExtrasApplicable,
+  kitchenExtrasApplicable, materialGradeApplicable,
+} from './construction.js';
 import { normalizeNumerals } from './engine/text.js';
 
 // 전용 식별 축이 없어 현장 조건 확인으로 대신하는 공종
@@ -70,11 +80,32 @@ export function identifyMissingAxes(c, {
     const durationAnswered = ['oneDay', 'twoDay', 'multiDay'].includes(c?.demolition?.durationKind)
       || Number(c?.demolition?.expectedDays) > 0;
     if (!durationAnswered) missing.push('기간');
+    // 품수·차량·성상 (정확도 착수 3탄) — 기간 축 전례: 가견적 비차단,
+    // 최종만 차단, 무답·모름 미완료, 추측 답 인정(퍼널 guessed 분리).
+    // 가격 반영 없음(섀도 보고 후 Don 결정). 폐기물을 손님이 치우면
+    // 차량·성상은 우리 금액 변수가 아니라 묻지 않는다(조건부 분기).
+    if (!(demolitionLaborKnown(c).manDays > 0)) missing.push('철거 품수');
+    if (c?.survey?.wasteExcluded !== true) {
+      if (!(wasteVehiclesKnown(c) > 0)) missing.push('폐기물 차량');
+      if (!wasteCharacterKnown(c)) missing.push('폐기물 성상');
+    }
+    // 벽·마감 (정확도 착수 4탄, 물량 축) — 같은 전례: 답사 전용, 가견적
+    // 비차단, 무답·모름은 최종만 차단, 추측 답 인정(퍼널 guessed 분리),
+    // 가격 반영 없음. 범위 조건부라 집기만·범위 미확정에서는 묻지 않고,
+    // 부분철거는 이 블록 전체 제외 구조를 따른다(품목이 물량을 정한다).
+    if (demolitionWallApplicable(c) && !demolitionWallKnown(c)) missing.push('벽 종류');
+    if (demolitionFinishApplicable(c) && !demolitionFinishKnown(c)) missing.push('마감재');
   }
 
   const wallpaperReal = scopes.includes('wallpaper')
     || (trade === 'wallpaper' && /도배|벽지|실크|합지/.test(notesText));
   if (wallpaperReal && c?.wallpaper?.baseTierAnswered !== true) missing.push('도배 바탕');
+  // 규모 축 (정확도 착수 2탄) — 기간 축 전례: 가견적은 막지 않고 최종만
+  // 막는다. 무답·모름은 미완료, 추측 답은 값 자체를 인정한다(퍼널 guessed
+  // 기록으로 사후 분리). 질문은 답사 단계에만 둔다(가견적 꼭 질문 부담).
+  // 가격 계수·반영은 무변경 — 기록·표시까지만, 반영은 섀도 보고 후 결정.
+  if (wallpaperReal && !(wallpaperRoomsKnown(c) > 0)) missing.push('도배 방 개수');
+  if (wallpaperReal && !wallpaperCeilingKnown(c)) missing.push('도배 천장');
   const floorReal = scopes.includes('floor')
     || (trade === 'wallpaper' && /장판|마루|데코타일/.test(notesText));
   if (floorReal && c?.survey?.floorBaseAnswered !== true
@@ -86,6 +117,10 @@ export function identifyMissingAxes(c, {
   // 방식 미답이면 방식 질문이 먼저라 포함 축은 방식 답 뒤에 뜬다.
   if (has('bathroom') && c?.bathroom?.methodAnswered === true
     && c?.bathroom?.includeAnswered !== true) missing.push('욕실 포함 범위');
+  // 칸수 — 면적 축(선택 입력)과 달리 규모 자체라 최종 게이트에 넣는다.
+  // 단독 도기는 개수가 규모라 제외. 규모(칸)·원문에 이미 있으면 답 인정.
+  if (has('bathroom') && effectiveBathroomMode(c) !== 'singleFixture'
+    && !(bathroomKansKnown(c, { sizeVal, sizeUnit }) > 0)) missing.push('욕실 칸수');
 
   if (has('kitchen') && !kitchenDemoOnly(c)) {
     const notesN = normalizeNumerals(notesText);
@@ -93,11 +128,22 @@ export function identifyMissingAxes(c, {
       || (trade === 'kitchen' && sizeUnit === 'm' && sizeVal > 0 && c?.sizeEstimated !== true)
       || /(?:싱크대|주방)[^,.]{0,12}?(\d+(?:\.\d+)?)\s*(?:m|미터)(?![2²])/.test(notesN);
     if (!lengthKnown) missing.push('주방 길이');
+    // 형태 — 길이가 같아도 상판·수납 구성이 달라 과대 꼬리를 만든다.
+    if (kitchenShapeApplicable(c, trade) && !kitchenShapeKnown(c)) missing.push('주방 형태');
   }
   if (sharedDemolitionApplicable(c, trade)
     && !['included', 'separate'].includes(c?.bathroom?.sharedDemolition)) missing.push('욕실 철거 겹침');
   if (sharedKitchenDemolitionApplicable(c, trade)
     && !['included', 'separate'].includes(c?.kitchen?.sharedDemolition)) missing.push('싱크대 철거 겹침');
+
+  // 부가공정·등급 (정확도 착수 5탄) — 같은 전례: 답사 전용, 가견적
+  // 비차단, 무답·모름은 최종만 차단, 추측 답 인정(퍼널 guessed 분리),
+  // 가격 반영 없음. 공종 조건부라 해당 공종이 아니면 묻지 않는다.
+  // 욕실 덧방·방수 포함·도배 바탕·600각은 기존 축이 담당해 중복 제외.
+  if (wallpaperExtrasApplicable(c, trade) && !extrasKnown(c, 'wallpaper')) missing.push('도배 부가공정');
+  if (bathroomExtrasApplicable(c, trade) && !extrasKnown(c, 'bathroom')) missing.push('욕실 부가공정');
+  if (kitchenExtrasApplicable(c, trade) && !extrasKnown(c, 'kitchen')) missing.push('주방 부가공정');
+  if (materialGradeApplicable(c, trade) && !materialGradeKnown(c)) missing.push('자재 등급');
 
   // 전용 축 없는 공종·복합 하위 공종: 현장 조건 확인 전에는 거짓 완료 금지 (P0-2)
   const needsSiteCondition = SITE_CONDITION_TRADES.includes(trade)

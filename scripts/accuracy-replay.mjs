@@ -14,7 +14,7 @@ import { FROZEN_VALIDATION_IDS, FROZEN_VALIDATION_META } from '../src/lib/frozen
 import { measureFrozen } from '../src/lib/frozenMeasure.js';
 import {
   REPLAY_HARNESS_VERSION, replayPool, summarizeReplay, groupReplay,
-  clusterFoldOf, regionGroupOf, frozenMetaDrift, CONSTRUCTION_TRADES,
+  clusterFoldOf, regionGroupOf, frozenMetaDrift, CONSTRUCTION_TRADES, shadowSlices,
 } from '../src/lib/replayMeasure.js';
 
 const jsonMode = process.argv.includes('--json');
@@ -64,8 +64,10 @@ const report = {
   modes: {},
 };
 const sharedCache = new Map();
+const resultsByMode = {};
 for (const mode of ['structured', 'oracle', 'note']) {
   const { results, excluded, uniqueInputs } = replayPool(POOL_ROWS, { mode, frozenIds: FROZEN_VALIDATION_IDS, cache: sharedCache });
+  resultsByMode[mode] = results;
   const excludedByReason = {};
   excluded.forEach((e) => { excludedByReason[e.reason] = (excludedByReason[e.reason] || 0) + 1; });
   report.modes[mode] = {
@@ -76,6 +78,9 @@ for (const mode of ['structured', 'oracle', 'note']) {
     slices: slices(results),
   };
 }
+
+// 병기(섀도/참고) 지표 — 대표 정의는 바꾸지 않고 나란히만 낸다.
+report.shadow = shadowSlices(POOL_ROWS, resultsByMode.structured, resultsByMode.note);
 
 if (jsonMode) {
   console.log(JSON.stringify(report, null, 2));
@@ -90,5 +95,10 @@ if (jsonMode) {
   for (const [mode, m] of Object.entries(report.modes)) {
     console.log(`\n=== mode=${mode} 측정 ${m.measuredN}건 (고유 입력 ${m.uniqueInputs}) 제외 ${m.excludedN}건 ${JSON.stringify(m.excludedByReason)}`);
     for (const [name, s] of Object.entries(m.slices)) console.log(`  ${name.padEnd(28)} ${fmt(s)}`);
+  }
+  console.log(`\n=== 병기 지표 (${report.shadow.note}) — 대표 편입·가격 반영은 Don 결정, 부분범위 라벨 제외는 사전등록 전 참고`);
+  console.log(`  부분범위 라벨 행 ${report.shadow.partialScopeLabel.flaggedN}건`);
+  for (const [name, s] of Object.entries(report.shadow.slices)) {
+    console.log(`  [${s.note}] ${name.padEnd(34)} ${fmt(s)}`);
   }
 }

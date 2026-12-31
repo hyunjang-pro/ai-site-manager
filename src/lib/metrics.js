@@ -104,6 +104,12 @@ export function funnelAggregate(rows = []) {
   const expectedDaysList = [];
   const bathroomAreaAnswers = {};
   const bathroomAreaSqmList = [];
+  // 규모 축 강조 (정확도 착수 2탄) — 답 분포 + 칸수·방 개수 값 분포
+  const scaleAnswers = { bathroomKans: {}, wallpaperRooms: {}, wallpaperCeiling: {}, kitchenShape: {}, demolitionLabor: {}, wasteVehicles: {}, wasteCharacter: {}, demolitionWall: {}, demolitionFinish: {}, wallpaperExtras: {}, bathroomExtras: {}, kitchenExtras: {}, materialGrade: {} };
+  const kansList = [];
+  const roomsList = [];
+  const manDaysList = [];
+  const vehiclesList = [];
   for (const row of [...identifyRows, ...identifyByCaseAxis.values()]) {
     const bucket = byAxis[row.axis] || (byAxis[row.axis] = {
       answered: 0, guessed: 0, unknown: 0, skipped: 0, total: 0,
@@ -122,6 +128,26 @@ export function funnelAggregate(rows = []) {
       if (ans) bathroomAreaAnswers[ans] = (bathroomAreaAnswers[ans] || 0) + 1;
       const sqm = Number(row.areaSqm);
       if (Number.isFinite(sqm) && sqm > 0 && sqm <= 30) bathroomAreaSqmList.push(sqm);
+    }
+    if (scaleAnswers[row.axis]) {
+      const ans = typeof row.answer === 'string' && /^[A-Za-z][\w:.-]*$/.test(row.answer) ? row.answer : '';
+      if (ans) scaleAnswers[row.axis][ans] = (scaleAnswers[row.axis][ans] || 0) + 1;
+      if (row.axis === 'bathroomKans') {
+        const kans = Number(row.kans);
+        if (Number.isInteger(kans) && kans >= 1 && kans <= 20) kansList.push(kans);
+      }
+      if (row.axis === 'wallpaperRooms') {
+        const rooms = Number(row.rooms);
+        if (Number.isInteger(rooms) && rooms >= 1 && rooms <= 20) roomsList.push(rooms);
+      }
+      if (row.axis === 'demolitionLabor') {
+        const md = Number(row.manDays);
+        if (Number.isFinite(md) && md >= 0.5 && md <= 900) manDaysList.push(md);
+      }
+      if (row.axis === 'wasteVehicles') {
+        const v = Number(row.vehicles);
+        if (Number.isInteger(v) && v >= 1 && v <= 100) vehiclesList.push(v);
+      }
     }
   }
   for (const bucket of Object.values(byAxis)) {
@@ -180,6 +206,32 @@ export function funnelAggregate(rows = []) {
     bathroomArea: byAxis.bathroomArea
       ? { ...byAxis.bathroomArea, answers: bathroomAreaAnswers, areaSqmN: bathroomAreaSqmList.length, areaSqmMedian: medianOf(bathroomAreaSqmList) }
       : { answered: 0, guessed: 0, unknown: 0, skipped: 0, total: 0, answerRate: null, sureRate: null, guessedRate: null, unknownRate: null, skippedRate: null, answers: {}, areaSqmN: 0, areaSqmMedian: null },
+    // 규모 축 강조 집계 (정확도 착수 2탄 — 응답률·답 분포·값 중앙값,
+    // 칸수는 2칸 이상 비율이 1칸 가정 과소의 크기를 가늠하는 섀도 근거)
+    ...Object.fromEntries(Object.keys(scaleAnswers).map((axis) => [axis,
+      byAxis[axis]
+        ? {
+          ...byAxis[axis], answers: scaleAnswers[axis],
+          ...(axis === 'bathroomKans' ? {
+            kansN: kansList.length, kansMedian: medianOf(kansList),
+            twoPlusRate: kansList.length ? kansList.filter((k) => k >= 2).length / kansList.length * 100 : null,
+          } : {}),
+          ...(axis === 'wallpaperRooms' ? { roomsN: roomsList.length, roomsMedian: medianOf(roomsList) } : {}),
+          ...(axis === 'demolitionLabor' ? { manDaysN: manDaysList.length, manDaysMedian: medianOf(manDaysList) } : {}),
+          ...(axis === 'wasteVehicles' ? {
+            vehiclesN: vehiclesList.length, vehiclesMedian: medianOf(vehiclesList),
+            vehiclesTwoPlusRate: vehiclesList.length ? vehiclesList.filter((v) => v >= 2).length / vehiclesList.length * 100 : null,
+          } : {}),
+        }
+        : {
+          answered: 0, guessed: 0, unknown: 0, skipped: 0, total: 0,
+          answerRate: null, sureRate: null, guessedRate: null, unknownRate: null, skippedRate: null,
+          answers: {},
+          ...(axis === 'bathroomKans' ? { kansN: 0, kansMedian: null, twoPlusRate: null } : {}),
+          ...(axis === 'wallpaperRooms' ? { roomsN: 0, roomsMedian: null } : {}),
+          ...(axis === 'demolitionLabor' ? { manDaysN: 0, manDaysMedian: null } : {}),
+          ...(axis === 'wasteVehicles' ? { vehiclesN: 0, vehiclesMedian: null, vehiclesTwoPlusRate: null } : {}),
+        }])),
     snapshot: snapshotAgg,
     bypass, sent, sentFinal, dropped, superseded,
   };
@@ -198,7 +250,7 @@ export function funnelCaseAggregate(cases = []) {
     if (axes && typeof axes === 'object') {
       for (const [axis, v] of Object.entries(axes)) {
         if (v && FUNNEL_VALUES.includes(v.status)) {
-          rows.push({ type: 'identify', caseId: c.id, axis, value: v.status, answer: v.answer, expectedDays: v.expectedDays, areaSqm: v.areaSqm });
+          rows.push({ type: 'identify', caseId: c.id, axis, value: v.status, answer: v.answer, expectedDays: v.expectedDays, areaSqm: v.areaSqm, kans: v.kans, rooms: v.rooms, laborPeople: v.laborPeople, laborDays: v.laborDays, manDays: v.manDays, vehicles: v.vehicles });
         }
       }
     }

@@ -16,7 +16,7 @@ import { fileToThumb, THUMB_PHOTO, usableThumbs, photoAttachToast, appendPhotos 
 import { copyText } from '../../lib/clipboard.js';
 import { josa } from '../../lib/josa.js';
 import { recordFunnel, funnelValue, funnelCasePatch } from '../../lib/identifyStage.js';
-import { constructionPatch, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable, effectiveBathroomMode } from '../../lib/construction.js';
+import { constructionPatch, applicableBathroomIncludes, bathroomIncludeLabel, sharedDemolitionApplicable, sharedKitchenDemolitionApplicable, effectiveBathroomMode, bathroomKansKnown, bathroomKansPriced, wallpaperRoomsKnown, wallpaperCeilingKnown, kitchenShapeKnown, kitchenShapeApplicable, KITCHEN_SHAPE_LABEL, demolitionLaborKnown, wasteVehiclesKnown, wasteCharacterKnown, demolitionIdentifyShadow, WASTE_CHARACTER_LABEL, demolitionWallKnown, demolitionFinishKnown, demolitionWallApplicable, demolitionFinishApplicable, demolitionWallShadow, WALL_KIND_LABEL, FINISH_KIND_LABEL, extrasKnown, materialGradeKnown, wallpaperExtrasApplicable, bathroomExtrasApplicable, kitchenExtrasApplicable, materialGradeApplicable, finishIdentifyShadow, WALLPAPER_EXTRA_LABEL, BATHROOM_EXTRA_LABEL, KITCHEN_EXTRA_LABEL, MATERIAL_GRADE_LABEL } from '../../lib/construction.js';
 import { kitchenDemoOnly } from '../../lib/scope.js';
 import { SURVEY_QUICK_EXTRAS, addQuickExtra } from '../../lib/surveyQuick.js';
 import { SITE_CONDITION_TRADES } from '../../lib/identifyAxes.js';
@@ -127,6 +127,9 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
   // 욕실 가로×세로 실측 입력 (정확도 4단계, 선택 입력)
   const [bathW, setBathW] = useState('');
   const [bathD, setBathD] = useState('');
+  // 품수 선택 중간 상태 (정확도 착수 3탄) — 인원과 일수를 둘 다 골라야 저장
+  const [laborPeopleSel, setLaborPeopleSel] = useState(0);
+  const [laborDaysSel, setLaborDaysSel] = useState(0);
   const tap = (axis, patch, value = 'answered', answer = '') => {
     // 선택값 토큰은 패치에서 읽는다 (기간·범위 등 답 분포 실측용)
     const inferred = answer || patch?.demolition?.scopeKind || patch?.demolition?.restoreBaseline
@@ -140,6 +143,20 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
       // 욕실 면적 값 분포 실측용 (정확도 4단계)
       ...(axis === 'bathroomArea' && Number(patch?.bathroom?.areaSqm) > 0
         ? { areaSqm: Number(patch.bathroom.areaSqm) } : {}),
+      // 규모 축 값 분포 실측용 (정확도 착수 2탄)
+      ...(axis === 'bathroomKans' && Number(patch?.bathroom?.kans) > 0
+        ? { kans: Number(patch.bathroom.kans) } : {}),
+      ...(axis === 'wallpaperRooms' && Number(patch?.wallpaper?.rooms) > 0
+        ? { rooms: Number(patch.wallpaper.rooms) } : {}),
+      // 품수·차량 값 분포 실측용 (정확도 착수 3탄)
+      ...(axis === 'demolitionLabor' && Number(patch?.demolition?.laborPeople) > 0
+        ? {
+          laborPeople: Number(patch.demolition.laborPeople),
+          laborDays: Number(patch.demolition.laborDays),
+          manDays: Number(patch.demolition.laborPeople) * Number(patch.demolition.laborDays),
+        } : {}),
+      ...(axis === 'wasteVehicles' && Number(patch?.demolition?.wasteVehicleCount) > 0
+        ? { vehicles: Number(patch.demolition.wasteVehicleCount) } : {}),
     };
     recordFunnel(event);
     setGuessed(false);
@@ -155,6 +172,34 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
     showToast?.(value === 'unknown' ? '아직 모르는 것으로 적었습니다 — 확인 전 가견적으로 남아요' : '현장에서 확인한 것으로 적었습니다');
   };
   const act = (axis, action, value) => tap(axis, constructionPatch(c, action), value, action);
+  // 부가공정 토글 (정확도 착수 5탄) — 누를 때마다 포함 목록 전체를 답으로
+  // 적는다(마지막 답이 퍼널에 남는다). 금액은 안 바뀌고 섀도 차이만 표시.
+  const extrasRow = (axis, kind, prefix, labels, label, shadowPart) => {
+    const known = extrasKnown(c, kind);
+    const selected = known || [];
+    const toggle = (item) => {
+      const next = selected.includes(item) ? selected.filter((x) => x !== item) : [...selected, item];
+      act(axis, `${prefix}:${next.length ? next.join('-') : 'none'}`);
+    };
+    return { id: axis, answered: !!known, node: (
+      <div>
+        <p className="mb-1.5 text-base font-medium text-ink">
+          {label}
+          {known && shadowPart?.diffMan
+            ? ` 답대로면 약 ${Math.abs(shadowPart.diffMan)}만원 ${shadowPart.diffMan > 0 ? '더' : '덜'} 들어요 — 금액에는 아직 안 넣었어요` : ''}
+          {known && shadowPart?.unquantified?.length
+            ? ` (${shadowPart.unquantified.join('·')}은 단가가 없어 아직 못 재요)` : ''}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {Object.entries(labels).map(([item, itemLabel]) => (
+            <Btn key={item} active={selected.includes(item)} onClick={() => toggle(item)}>{itemLabel} 포함</Btn>
+          ))}
+          <Btn active={!!known && known.length === 0} onClick={() => act(axis, `${prefix}:none`)}>다 안 해요</Btn>
+          <Btn active={c[kind === 'wallpaper' ? 'wallpaper' : kind]?.extrasUnknown === true}
+            onClick={() => act(axis, `${prefix}:unknown`, 'unknown')}>아직 몰라요</Btn>
+        </div>
+      </div>) };
+  };
   const Btn = ({ active, onClick, children }) => (
     <button type="button" onClick={onClick} aria-pressed={!!active}
       className={`min-h-14 rounded-2xl px-3 py-3 text-base font-bold leading-6 ${active ? 'bg-slate-900 text-white ring-2 ring-slate-900 ring-offset-2' : 'bg-slate-100 text-ink'}`}>
@@ -205,6 +250,105 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         <Btn active={c.demolition?.durationKind === 'multiDay'} onClick={() => tap('duration', { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: 'multiDay' } }, 'answered', 'multiDay')}>며칠 걸려요</Btn>
         <Btn active={c.demolition?.durationKind === 'unknown'} onClick={() => tap('duration', { calibrationVersion: Math.max(3, c.calibrationVersion || 1), demolition: { ...(c.demolition || {}), durationKind: 'unknown' } }, 'unknown', 'unknown')}>아직 몰라요</Btn>
       </Row>) });
+    // 품수·차량·성상 (정확도 착수 3탄) — 답사에서만 묻고 최종만 막는다.
+    // 금액은 아직 평수·기간 가정이라 답해도 지금 금액은 안 바뀐다. 답이
+    // 가정과 다르면 그 차이(섀도)만 표시한다 — 가격 반영은 결정 후.
+    {
+      const laborKnown = demolitionLaborKnown(c);
+      const shadow = demolitionIdentifyShadow(c, calc, ratesOf(c));
+      const peopleSel = laborPeopleSel || laborKnown.people;
+      const daysSel = laborDaysSel || laborKnown.days;
+      rows.push({ id: 'demolitionLabor', answered: laborKnown.manDays > 0, node: (
+        <div>
+          <p className="mb-1.5 text-base font-medium text-ink">
+            몇 명이 며칠 걸릴 것 같아요?
+            {shadow.labor.pricedManDays ? ` 지금 금액은 ${calc.crewPlan?.crew}명 × ${calc.crewPlan?.days}일(${shadow.labor.pricedManDays}품) 기준이에요` : ''}
+            {laborKnown.manDays > 0 && shadow.labor.diffMan !== null && shadow.labor.diffMan !== 0
+              ? ` 답(${laborKnown.manDays}품)대로면 노무만 약 ${Math.abs(shadow.labor.diffMan)}만원 ${shadow.labor.diffMan > 0 ? '더' : '덜'} 들어요 — 금액에는 아직 안 넣었어요` : ''}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {[2, 3, 4, 5].map((p) => (
+              <Btn key={p} active={peopleSel === p} onClick={() => setLaborPeopleSel(p)}>{p === 5 ? '5명 이상' : `${p}명`}</Btn>
+            ))}
+            {[1, 2, 3, 4].map((d) => (
+              <Btn key={d} active={daysSel === d} onClick={() => setLaborDaysSel(d)}>{d === 4 ? '4일 이상' : `${d}일`}</Btn>
+            ))}
+            {peopleSel > 0 && daysSel > 0 ? (
+              <Btn active={laborKnown.people === peopleSel && laborKnown.days === daysSel}
+                onClick={() => act('demolitionLabor', `demoLabor:${peopleSel}x${daysSel}`)}>
+                {peopleSel}명 × {daysSel}일 = {peopleSel * daysSel}품으로 적기
+              </Btn>
+            ) : null}
+            <Btn active={c.demolition?.laborUnknown === true} onClick={() => act('demolitionLabor', 'demoLabor:unknown', 'unknown')}>아직 몰라요</Btn>
+          </div>
+        </div>) });
+      if (c.survey?.wasteExcluded !== true) {
+        const vehiclesKnown = wasteVehiclesKnown(c);
+        rows.push({ id: 'wasteVehicles', answered: vehiclesKnown > 0, node: (
+          <div>
+            <p className="mb-1.5 text-base font-medium text-ink">
+              폐기물 차가 몇 대 나올 것 같아요?
+              {shadow.vehicles.priced ? ` 지금 금액은 ${shadow.vehicles.priced}대 기준이에요` : ''}
+              {vehiclesKnown > 0 && shadow.vehicles.diffMan !== null && shadow.vehicles.diffMan !== 0
+                ? ` 답대로면 폐기물만 약 ${Math.abs(shadow.vehicles.diffMan)}만원 ${shadow.vehicles.diffMan > 0 ? '더' : '덜'} 들어요 — 금액에는 아직 안 넣었어요` : ''}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {[1, 2, 3, 4].map((v) => (
+                <Btn key={v} active={vehiclesKnown === v} onClick={() => act('wasteVehicles', `wasteVehicles:${v}`)}>{v === 4 ? '4대 이상' : `${v}대`}</Btn>
+              ))}
+              <Btn active={c.demolition?.wasteVehiclesUnknown === true} onClick={() => act('wasteVehicles', 'wasteVehicles:unknown', 'unknown')}>아직 몰라요</Btn>
+            </div>
+          </div>) });
+        const characterKnown = wasteCharacterKnown(c);
+        rows.push({ id: 'wasteCharacter', answered: !!characterKnown, node: (
+          <Row label="폐기물은 어떤 게 많아요?">
+            {Object.entries(WASTE_CHARACTER_LABEL).map(([character, label]) => (
+              <Btn key={character} active={characterKnown === character} onClick={() => act('wasteCharacter', `wasteCharacter:${character}`)}>{label}</Btn>
+            ))}
+            <Btn active={c.demolition?.wasteCharacterUnknown === true} onClick={() => act('wasteCharacter', 'wasteCharacter:unknown', 'unknown')}>아직 몰라요</Btn>
+          </Row>) });
+      }
+    }
+    // 벽·마감 (정확도 착수 4탄, 물량 축) — 범위 조건부로 답사에서만 묻고
+    // 최종만 막는다. 금액은 아직 평수·기간 가정이라 답해도 지금 금액은
+    // 안 바뀐다. 무거운 벽·마감이면 폐기물 줄 차이(섀도)만 표시한다.
+    {
+      const wallShadow = demolitionWallShadow(c, calc, ratesOf(c));
+      if (demolitionWallApplicable(c)) {
+        const wallKnown = demolitionWallKnown(c);
+        rows.push({ id: 'demolitionWall', answered: !!wallKnown, node: (
+          <div>
+            <p className="mb-1.5 text-base font-medium text-ink">
+              뜯을 칸막이 벽은 어떤 벽이에요? (두드리면 통통하면 가벽, 딱딱하면 조적·콘크리트)
+              {wallKnown && wallShadow.wall.diffMan > 0
+                ? ` 답대로면 폐기물만 약 ${wallShadow.wall.diffMan}만원 더 들어요 — 금액에는 아직 안 넣었어요` : ''}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(WALL_KIND_LABEL).map(([kind, label]) => (
+                <Btn key={kind} active={wallKnown === kind} onClick={() => act('demolitionWall', `demoWall:${kind}`)}>{label}</Btn>
+              ))}
+              <Btn active={c.demolition?.wallUnknown === true} onClick={() => act('demolitionWall', 'demoWall:unknown', 'unknown')}>아직 몰라요</Btn>
+            </div>
+          </div>) });
+      }
+      if (demolitionFinishApplicable(c)) {
+        const finishKnown = demolitionFinishKnown(c);
+        rows.push({ id: 'demolitionFinish', answered: !!finishKnown, node: (
+          <div>
+            <p className="mb-1.5 text-base font-medium text-ink">
+              벽·바닥 마감은 어떤 게 많아요?
+              {finishKnown && wallShadow.finish.diffMan > 0
+                ? ` 답대로면 폐기물만 약 ${wallShadow.finish.diffMan}만원 더 들어요 — 금액에는 아직 안 넣었어요` : ''}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(FINISH_KIND_LABEL).map(([kind, label]) => (
+                <Btn key={kind} active={finishKnown === kind} onClick={() => act('demolitionFinish', `demoFinish:${kind}`)}>{label}</Btn>
+              ))}
+              <Btn active={c.demolition?.finishUnknown === true} onClick={() => act('demolitionFinish', 'demoFinish:unknown', 'unknown')}>아직 몰라요</Btn>
+            </div>
+          </div>) });
+      }
+    }
     if (c.demolition?.scopeKind === 'restore' || /원상복구|원복/.test(notesText)) {
       rows.push({ id: 'baseline', answered: ['fixture', 'finish'].includes(c.demolition?.restoreBaseline), node: (
         <Row label="원래대로는 어디까지예요?">
@@ -222,6 +366,27 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         <Btn active={c.wallpaper?.baseTier === 'full'} onClick={() => act('wallpaperBase', 'wpTier:full')}>풀공정 초배</Btn>
         <Btn active={c.wallpaper?.baseTier === 'unknown'} onClick={() => act('wallpaperBase', 'wpTier:unknown', 'unknown')}>아직 몰라요</Btn>
       </Row>) });
+    // 방 개수·천장 (규모 축, 정확도 착수 2탄) — 답사에서만 묻고 최종만
+    // 막는다. 금액은 아직 평수 기준이라 답해도 지금 금액은 안 바뀐다.
+    const roomsKnown = wallpaperRoomsKnown(c);
+    rows.push({ id: 'wallpaperRooms', answered: roomsKnown > 0, node: (
+      <Row label="도배할 방이 몇 개예요? (거실 빼고 방만)">
+        {[1, 2, 3, 4].map((r) => (
+          <Btn key={r} active={roomsKnown === r} onClick={() => act('wallpaperRooms', `wpRooms:${r}`)}>{r === 4 ? '4개 이상' : `방 ${r}개`}</Btn>
+        ))}
+        <Btn active={c.wallpaper?.roomsUnknown === true} onClick={() => act('wallpaperRooms', 'wpRooms:unknown', 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+    const ceilingKnown = wallpaperCeilingKnown(c);
+    rows.push({ id: 'wallpaperCeiling', answered: !!ceilingKnown, node: (
+      <Row label="천장도 도배해요?">
+        <Btn active={ceilingKnown === 'included'} onClick={() => act('wallpaperCeiling', 'wpCeiling:included')}>천장까지 해요</Btn>
+        <Btn active={ceilingKnown === 'excluded'} onClick={() => act('wallpaperCeiling', 'wpCeiling:excluded')}>천장은 안 해요</Btn>
+        <Btn active={c.wallpaper?.ceilingUnknown === true} onClick={() => act('wallpaperCeiling', 'wpCeiling:unknown', 'unknown')}>아직 몰라요</Btn>
+      </Row>) });
+  }
+  if (wallpaperExtrasApplicable(c, trade)) {
+    rows.push(extrasRow('wallpaperExtras', 'wallpaper', 'wpExtras', WALLPAPER_EXTRA_LABEL,
+      '몰딩·걸레받이·보양도 해요? (하는 것만 눌러 주세요)', finishIdentifyShadow(c, calc, ratesOf(c), trade).wallpaper));
   }
   if (floorReal) {
     rows.push({ id: 'floorBase', answered: c.survey?.floorBaseAnswered === true, node: (
@@ -259,6 +424,31 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
           <Btn active={c.bathroom?.includeAnswered === true} onClick={() => act('bathroomInclude', 'bathInclude:confirm')}>이대로 맞아요</Btn>
         </Row>) });
     }
+  }
+  // 욕실 칸수 (규모 축, 정확도 착수 2탄) — 면적보다 먼저인 규모 변수.
+  // 답사 단계 배치, 최종 게이트만 막는다. 금액은 아직 규모·원문 칸수
+  // 기준이라 답과 다르면 그 사실을 표시만 한다(가격 반영은 섀도 보고 후).
+  if (has('bathroom') && effectiveBathroomMode(c) !== 'singleFixture') {
+    const kansKnown = bathroomKansKnown(c);
+    const kansPriced = bathroomKansPriced(c);
+    rows.push({ id: 'bathroomKans', answered: kansKnown > 0, node: (
+      <div>
+        <p className="mb-1.5 text-base font-medium text-ink">
+          욕실이 몇 칸이에요?
+          {kansKnown > 0 && kansKnown !== kansPriced
+            ? ` 지금 금액은 ${kansPriced}칸 기준이에요 — 칸수가 다르면 규모(칸)도 맞춰 주세요` : ''}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {[1, 2, 3].map((k) => (
+            <Btn key={k} active={kansKnown === k} onClick={() => act('bathroomKans', `bathKans:${k}`)}>{k === 3 ? '3칸 이상' : `${k}칸`}</Btn>
+          ))}
+          <Btn active={c.bathroom?.kansUnknown === true} onClick={() => act('bathroomKans', 'bathKans:unknown', 'unknown')}>아직 몰라요</Btn>
+        </div>
+      </div>) });
+  }
+  if (bathroomExtrasApplicable(c, trade)) {
+    rows.push(extrasRow('bathroomExtras', 'bathroom', 'bathExtras', BATHROOM_EXTRA_LABEL,
+      '젠다이·샤워부스·욕조도 해요? (하는 것만 눌러 주세요)', finishIdentifyShadow(c, calc, ratesOf(c), trade).bathroom));
   }
   // 욕실 면적 (정확도 4단계) — 선택 입력, 필수 확인이 아니다. 줄자로
   // 가로×세로를 재면 그 면적으로, 대충이면 크기 버튼으로. 모름도 처리 완료로
@@ -307,6 +497,40 @@ function SiteIdentifyCard({ c, update, calc, showToast }) {
         ))}
         <Btn active={c.kitchen?.lengthUnknown === true} onClick={() => act('kitchenLength', 'kitchenLength:unknown', 'unknown')}>아직 몰라요</Btn>
       </Row>) });
+    // 주방 형태 (규모 축, 정확도 착수 2탄) — 길이와 함께 구성을 기록한다.
+    if (kitchenShapeApplicable(c, trade)) {
+      const shapeKnown = kitchenShapeKnown(c);
+      rows.push({ id: 'kitchenShape', answered: !!shapeKnown, node: (
+        <Row label="싱크대 모양은요?">
+          {Object.entries(KITCHEN_SHAPE_LABEL).map(([shape, label]) => (
+            <Btn key={shape} active={shapeKnown === shape} onClick={() => act('kitchenShape', `kitchenShape:${shape}`)}>{label}</Btn>
+          ))}
+          <Btn active={c.kitchen?.shapeUnknown === true} onClick={() => act('kitchenShape', 'kitchenShape:unknown', 'unknown')}>아직 몰라요</Btn>
+        </Row>) });
+    }
+    if (kitchenExtrasApplicable(c, trade)) {
+      rows.push(extrasRow('kitchenExtras', 'kitchen', 'kitchenExtras', KITCHEN_EXTRA_LABEL,
+        '후드·싱크볼·벽타일·상판도 해요? (하는 것만 눌러 주세요)', finishIdentifyShadow(c, calc, ratesOf(c), trade).kitchen));
+    }
+  }
+  // 자재 등급 (정확도 착수 5탄) — 시공 공종이 있을 때만 답사에서 묻는다.
+  if (materialGradeApplicable(c, trade)) {
+    const gradeKnown = materialGradeKnown(c);
+    const gradeShadow = finishIdentifyShadow(c, calc, ratesOf(c), trade).grade;
+    rows.push({ id: 'materialGrade', answered: !!gradeKnown, node: (
+      <div>
+        <p className="mb-1.5 text-base font-medium text-ink">
+          자재는 어느 등급으로 해요?
+          {gradeKnown && gradeShadow.diffMan
+            ? ` 답대로면 약 ${Math.abs(gradeShadow.diffMan)}만원 ${gradeShadow.diffMan > 0 ? '더' : '덜'} 들어요 — 금액에는 아직 안 넣었어요` : ''}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {Object.entries(MATERIAL_GRADE_LABEL).map(([grade, label]) => (
+            <Btn key={grade} active={gradeKnown === grade} onClick={() => act('materialGrade', `materialGrade:${grade}`)}>{label}</Btn>
+          ))}
+          <Btn active={c.survey?.materialGradeUnknown === true} onClick={() => act('materialGrade', 'materialGrade:unknown', 'unknown')}>아직 몰라요</Btn>
+        </div>
+      </div>) });
   }
   if (sharedDemolitionApplicable(c, trade)) {
     rows.push({ id: 'sharedDemolition', answered: ['included', 'separate'].includes(c.bathroom?.sharedDemolition), node: (
