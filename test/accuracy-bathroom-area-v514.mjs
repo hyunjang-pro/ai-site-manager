@@ -192,7 +192,7 @@ const itemMap = (c) => Object.fromEntries(computeEstimate(structuredClone(c)).it
 // 8. replay 풀 — 면적 필드가 없어 1칸 가정 유지, 폴백으로 오차 불변
 {
   const bathRows = POOL_ROWS.map(decodePoolRow).filter((r) => r.trade === 'bathroom');
-  ok(bathRows.length === 47 && bathRows.every((r) => !('areaSqm' in r) && !('kans' in r)),
+  ok(bathRows.length === 55 && bathRows.every((r) => !('areaSqm' in r) && !('kans' in r)),
     '풀 욕실 행에 면적·칸수 구조화 필드 없음 (1칸 가정 유지)');
   const { caseObj, assumptions } = poolRowToCase(bathRows[0], 'structured');
   ok(assumptions.some((a) => a.includes('1칸 가정')) && bathroomAreaFactors(caseObj).known === false,

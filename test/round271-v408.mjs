@@ -86,7 +86,7 @@ const DEMO = '안동 24평 상가 전체 철거 견적 부탁드립니다. 2층 
 
 // ── 275/280 케이스 0건 ──
 {
-  ok(POOL_META && (POOL_META.total === 944 || POOL_META.pool === 944 || JSON.stringify(POOL_META).includes('944')), '275/280 풀 944 유지');
+  ok(POOL_META && (POOL_META.total === 973 || POOL_META.pool === 973 || JSON.stringify(POOL_META).includes('973')), '275/280 풀 973 유지');
 }
 
 // ── 276 폐기물 분리 면적 상한 ──

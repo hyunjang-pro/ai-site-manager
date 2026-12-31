@@ -25,25 +25,25 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
 // ── 86 동결 악화 분해 ──
 {
   const frozen = measureFrozen(POOL_ROWS, FROZEN_VALIDATION_IDS);
-  ok(frozen.measured.n === 33 && frozen.measured.mape === 53.9 && frozen.trainN === 198,
-    `86 동결 n=33 MAPE 53.9 학습 198 (extra224·225 임베딩 후, 셀 중앙값 이동 53.3→53.9) (튜닝 안 함)`);
+  ok(frozen.measured.n === 33 && frozen.measured.mape === 55.2 && frozen.trainN === 211,
+    `86 동결 n=33 MAPE 55.2 학습 211 (extra234·235 임베딩 후, 셀 중앙값 54.7→55.2) (튜닝 안 함)`);
   const dec = frozen.decomposition;
   const contribSum = dec.cells.reduce((a, c) => a + c.contributionPp, 0);
-  ok(Math.abs(contribSum - 53.9) < 0.1, `86 셀 기여 합=MAPE (${contribSum.toFixed(2)}pp)`);
+  ok(Math.abs(contribSum - 55.2) < 0.1, `86 셀 기여 합=MAPE (${contribSum.toFixed(2)}pp)`);
   const partialC = dec.cells.find((c) => c.key === 'demolition|partial|c');
   ok(partialC.n === 10 && partialC.contributionPp > 15 && partialC.bias > 10,
     `86 부분철거 상가 셀이 MAPE 최대 기여 (${partialC.contributionPp}pp, 편향 +${partialC.bias}%)`);
-  ok(dec.medianErrPct === 42.9 && dec.trimmedTop2Mape === 44.5,
-    `86 중앙 오차 42.9%·상위2 제외 44.5% (표본 끌림 명시)`);
+  ok(dec.medianErrPct === 38.2 && dec.trimmedTop2Mape === 45.5,
+    `86 중앙 오차 38.2%·상위2 제외 45.5% (표본 끌림 명시)`);
   ok(dec.topInfluence[0].id === 'R21-007' && dec.topInfluence[0].mapeDropPp > 5,
     `86 한 행 영향 최대 ${dec.topInfluence[0].id} -${dec.topInfluence[0].mapeDropPp}pp`);
   // 50.4→51.1 재현: extra10 두 행을 뺀 풀이 이전 상태다
   const prevRows = POOL_ROWS.filter((r) => !String(r[0]).startsWith('X10-'));
   const cmp = compareFrozen(prevRows, POOL_ROWS, FROZEN_VALIDATION_IDS);
-  ok(cmp.mapeBefore === 53.8 && cmp.mapeAfter === 53.9 && cmp.deltaPp === 0.1,
-    `86 변동 +0.1pp 재현 (extra224·225 임베딩 후 기준, extra10 행 제거 시 셀 중앙값 소폭 이동) (${cmp.mapeBefore}→${cmp.mapeAfter})`);
+  ok(cmp.mapeBefore === 55.0 && cmp.mapeAfter === 55.2 && cmp.deltaPp === 0.2,
+    `86 변동 0.2pp 재현 (extra234·235 임베딩 후 기준, extra10 행 제거 시 셀 중앙값 소폭 이동) (${cmp.mapeBefore}→${cmp.mapeAfter})`);
   ok(cmp.cellDeltaPp['demolition|partial|r'] < 0 && cmp.cellDeltaPp['demolition|partial|r'] > -0.1
-    && cmp.cellDeltaPp['demolition|full|c'] > 0 && cmp.cellDeltaPp['demolition|full|c'] < 0.15
+    && cmp.cellDeltaPp['demolition|full|c'] > 0 && cmp.cellDeltaPp['demolition|full|c'] < 0.25
     && Math.abs(cmp.cellDeltaPp['demolition|restore|c']) < 0.001,
     `86 변동은 부분철거 주거·전체철거 상가 셀 중앙값 이동만 (${JSON.stringify(cmp.cellDeltaPp)})`);
   ok(cmp.changed.length === 8 && cmp.newRows.join(',') === 'X10-001,X10-002',
@@ -90,8 +90,8 @@ const INTERNAL = ['원가', '하한', '안전선', '목표가', '남는 돈', '�
 
 // ── 88 케이스 0건 정직 ──
 {
-  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
-    `88 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)`);
+  ok(POOL_META.collected === 973 && POOL_META.detail === 543 && POOL_META.embedded === 712,
+    `88 풀 973·범위확인 543·임베딩 712 유지 (신규 0건)`);
   const extra11 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra11.json', import.meta.url), 'utf8'));
   ok(extra11.cases.length === 0 && extra11.meta.new === 0 && /중복/.test(extra11.meta.note) && /템플릿/.test(extra11.meta.note),
     '88 extra11 0건·제외 사유 기록');

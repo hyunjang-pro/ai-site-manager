@@ -118,8 +118,8 @@ const mk = (text) => {
     '../src/components/SettingsModal.jsx', '../src/components/AfterPreview.jsx'];
   ok(files.every((f) => !/min-h-(8|9|10|11)\b/.test(src(f))),
     '129 작은 터치 영역(min-h-11 이하) 잔여 0');
-  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
-    '129 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
+  ok(POOL_META.collected === 973 && POOL_META.detail === 543 && POOL_META.embedded === 712,
+    '129 풀 973·범위확인 543·임베딩 712 유지 (신규 0건)');
   const extra19 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra19.json', import.meta.url), 'utf8'));
   ok(extra19.cases.length === 0 && extra19.meta.new === 0
     && /템플릿/.test(extra19.meta.note) && /평균/.test(extra19.meta.note) && /구간표/.test(extra19.meta.note),

@@ -113,8 +113,8 @@ const mk = (text) => {
     '140 장부로 가져온 공고 지역도 구미로 정합');
   ok(/bidRegionLabel\(bid\)/.test(src('../src/components/BidsScreen.jsx')), '140 공고 화면 지역 표시 배선');
 
-  ok(POOL_META.collected === 944 && POOL_META.detail === 515 && POOL_META.embedded === 684,
-    '140 풀 944·범위확인 515·임베딩 684 유지 (신규 0건)');
+  ok(POOL_META.collected === 973 && POOL_META.detail === 543 && POOL_META.embedded === 712,
+    '140 풀 973·범위확인 543·임베딩 712 유지 (신규 0건)');
   const extra21 = JSON.parse(readFileSync(new URL('../../ai-site-manager/quote-cases-extra21.json', import.meta.url), 'utf8'));
   ok(extra21.cases.length === 0 && extra21.meta.new === 0
     && /템플릿/.test(extra21.meta.note) && /구간표/.test(extra21.meta.note),

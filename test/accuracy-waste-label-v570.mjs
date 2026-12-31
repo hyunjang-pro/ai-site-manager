@@ -4,10 +4,10 @@
 //   (WASTE_LABEL_CRITERIA) 사후 선택으로 바꾸지 않는다.
 // - 판정: 별도 명시(0)는 전체·원복에 1건뿐이라 라벨 자격화의 실체는
 //   포함 명시(1)·미기록(-1) 안의 혼합이다. 기준A 27건 재라벨 시 대표
-//   MAPE 44.0→39.7%이나 기준이 예측 오차를 쓰므로 기계적 성분이 크고
-//   (무작위 재라벨 중앙 44.2%), 원문 재확인 없는 일괄 재라벨/제외는 금지다.
-//   미기록 일괄 별도 입력은 오히려 악화(45.3%, 과소30+ 51.4%)된다.
-// - 수치 핀은 현재 풀(수집 944·임베딩 684) 기준 비교 전용이다. 6탄 시점
+//   MAPE 44.3→40.1%이나 기준이 예측 오차를 쓰므로 기계적 성분이 크고
+//   (무작위 재라벨 중앙 44.5%), 원문 재확인 없는 일괄 재라벨/제외는 금지다.
+//   미기록 일괄 별도 입력은 오히려 악화(45.6%, 과소30+ 52.5%)된다.
+// - 수치 핀은 현재 풀(수집 973·임베딩 712) 기준 비교 전용이다. 6탄 시점
 //   풀(929·671, 대표 n=366)에서 병행 수집으로 늘었다. 풀이나 엔진이
 //   바뀌면 왜 바뀌었는지 분리해 적고 핀을 갱신한다.
 import { POOL_ROWS, POOL_META } from '../src/lib/referencePool.js';
@@ -19,17 +19,17 @@ const ok = (cond, label) => { n += 1; if (!cond) { console.error(`FAIL ${n} - ${
 const structured = replayPool(POOL_ROWS, { mode: 'structured', cache: new Map() }).results;
 const r = wasteLabelShadow(POOL_ROWS, structured);
 
-ok(POOL_META.collected === 944 && POOL_META.embedded === 684, `핀 기준 풀 수집 ${POOL_META.collected}·임베딩 ${POOL_META.embedded} (6탄 929·671에서 병행 수집으로 증가)`);
+ok(POOL_META.collected === 973 && POOL_META.embedded === 712, `핀 기준 풀 수집 ${POOL_META.collected}·임베딩 ${POOL_META.embedded} (6탄 929·671에서 병행 수집으로 증가)`);
 ok(/사후 선택 금지/.test(WASTE_LABEL_CRITERIA.preregistered), '의심 기준 사전 정의·사후 선택 금지 명시');
 ok(r.baseMismatch === 0, '반사실(포함/별도 입력)이 현행 라벨에서 replay 예측을 정확히 복제');
-ok(r.reprN === 385 && r.scenarios.baseRepr.mape === 44 && r.scenarios.baseRepr.biasMedian === -20.3 && r.scenarios.baseRepr.under30 === 39.7,
+ok(r.reprN === 408 && r.scenarios.baseRepr.mape === 44.3 && r.scenarios.baseRepr.biasMedian === -22.1 && r.scenarios.baseRepr.under30 === 41.7,
   `기준 대표 n=${r.reprN} MAPE ${r.scenarios.baseRepr.mape}% bias중앙 ${r.scenarios.baseRepr.biasMedian}% 과소30+ ${r.scenarios.baseRepr.under30}%`);
-ok(r.targetN === 214 && r.scenarios.baseTarget.mape === 39.5, `대상 전체철거+원복 n=${r.targetN} MAPE ${r.scenarios.baseTarget.mape}%`);
+ok(r.targetN === 218 && r.scenarios.baseTarget.mape === 39.6, `대상 전체철거+원복 n=${r.targetN} MAPE ${r.scenarios.baseTarget.mape}%`);
 
 // 라벨별: 별도 명시는 1건뿐, 포함 명시가 미기록보다 나쁘다, -2는 극단 과대
 {
   const incl = r.byLabel[1]; const sep = r.byLabel[0]; const unk = r.byLabel[-1]; const est = r.byLabel[-2];
-  ok(incl.n === 106 && incl.mape === 42 && incl.biasMedian === -13.5 && incl.under30 === 34,
+  ok(incl.n === 110 && incl.mape === 42.1 && incl.biasMedian === -15.4 && incl.under30 === 35.5,
     `포함 명시(1) n=${incl.n} MAPE ${incl.mape}% bias중앙 ${incl.biasMedian}% 과소30+ ${incl.under30}%`);
   ok(sep.n === 1, `별도 명시(0) n=${sep.n} — 자격화 실체는 포함·미기록 내부 혼합`);
   ok(unk.n === 101 && unk.mape === 31.9 && unk.biasMedian === -1.5,
@@ -53,37 +53,37 @@ ok(r.targetN === 214 && r.scenarios.baseTarget.mape === 39.5, `대상 전체철�
 // 섀도 시나리오: 재라벨이 제외보다 낫고 과소 방어 무악화, 일괄 별도는 악화
 {
   const s = r.scenarios;
-  ok(s.excludeCritA.n === 358 && s.excludeCritA.mape === 40.6 && s.excludeCritA.under30 === 42.7,
+  ok(s.excludeCritA.n === 381 && s.excludeCritA.mape === 41.1 && s.excludeCritA.under30 === 44.6,
     `기준A 제외 대표 n=${s.excludeCritA.n} MAPE ${s.excludeCritA.mape}% 과소30+ ${s.excludeCritA.under30}% (악화)`);
-  ok(s.relabelCritA.mape === 39.7 && s.relabelCritA.under30 === 39.7 && s.relabelCritA.wmape2 === 63.7,
+  ok(s.relabelCritA.mape === 40.2 && s.relabelCritA.under30 === 41.7 && s.relabelCritA.wmape2 === 65.4,
     `기준A 재라벨 대표 MAPE ${s.relabelCritA.mape}% 과소30+ ${s.relabelCritA.under30}% wMAPE2 ${s.relabelCritA.wmape2}%`);
-  ok(s.relabelCritB.mape === 39.1 && s.relabelArithmetic.mape === 41.2,
+  ok(s.relabelCritB.mape === 39.7 && s.relabelArithmetic.mape === 41.7,
     `기준B 재라벨 MAPE ${s.relabelCritB.mape}% · 산술기준 재라벨 MAPE ${s.relabelArithmetic.mape}%`);
-  ok(s.relabelMinus2.mape === 42.6, `추정별도(-2) 재라벨 MAPE ${s.relabelMinus2.mape}% (금액 역추론 라벨, 누출 상한 참고)`);
-  ok(s.relabelUnknown.mape === 45.3 && s.relabelUnknown.under30 === 51.4,
+  ok(s.relabelMinus2.mape === 43, `추정별도(-2) 재라벨 MAPE ${s.relabelMinus2.mape}% (금액 역추론 라벨, 누출 상한 참고)`);
+  ok(s.relabelUnknown.mape === 45.6 && s.relabelUnknown.under30 === 52.7,
     `미기록·추정별도 일괄 별도 입력 MAPE ${s.relabelUnknown.mape}% 과소30+ ${s.relabelUnknown.under30}% — 일괄 별도 금지 근거`);
 }
 
 // 기계적 개선 벤치마크: 무작위 제외/재라벨로는 개선이 안 나온다
 {
   const b = r.benchmark;
-  ok(b.k === 27 && b.randomExcludeMape.median === 44.4 && b.worstExcludeMape === 39,
-    `무작위 27건 제외 대표 MAPE 중앙 ${b.randomExcludeMape.median}% vs 기준A 제외 40.6% vs 최악오차 제외 ${b.worstExcludeMape}%`);
-  ok(b.randomRelabelMape.median === 44.2 && b.randomRelabelMape.p10 === 43.6,
-    `무작위 27건 재라벨 대표 MAPE 중앙 ${b.randomRelabelMape.median}% (p10 ${b.randomRelabelMape.p10}%) vs 기준A 재라벨 39.7% — 오차 선택의 기계적 성분 병기 필수`);
+  ok(b.k === 27 && b.randomExcludeMape.median === 44.7 && b.worstExcludeMape === 39.6,
+    `무작위 27건 제외 대표 MAPE 중앙 ${b.randomExcludeMape.median}% vs 기준A 제외 41.1% vs 최악오차 제외 ${b.worstExcludeMape}%`);
+  ok(b.randomRelabelMape.median === 44.6 && b.randomRelabelMape.p10 === 43.9,
+    `무작위 27건 재라벨 대표 MAPE 중앙 ${b.randomRelabelMape.median}% (p10 ${b.randomRelabelMape.p10}%) vs 기준A 재라벨 40.2% — 오차 선택의 기계적 성분 병기 필수`);
 }
 
 // 하네스 병기(shadowSlices) 행이 같은 수치를 내고 섀도 표시를 단다
 {
   const shadow = shadowSlices(POOL_ROWS, structured, []);
   const s = shadow.slices;
-  ok(s['폐기물 라벨 포함 명시(1)(전체·원복)'].n === 106 && s['폐기물 라벨 포함 명시(1)(전체·원복)'].shadow === true,
+  ok(s['폐기물 라벨 포함 명시(1)(전체·원복)'].n === 110 && s['폐기물 라벨 포함 명시(1)(전체·원복)'].shadow === true,
     '병기 라벨 행 존재·섀도 표시');
-  ok(s['대표 라벨 의심 기준A 재라벨(별도 입력)'].mape === 39.7
-    && s['대표 미기록·추정별도 별도 입력'].mape === 45.3
+  ok(s['대표 라벨 의심 기준A 재라벨(별도 입력)'].mape === 40.2
+    && s['대표 미기록·추정별도 별도 입력'].mape === 45.6
     && shadow.wasteLabel.suspect.critA.n === 27,
     '병기 재라벨 행이 섀도 스크립트 수치와 일치');
-  ok(s['대표(structured·부분 제외) 기준선'].n === 385 && s['대표(structured·부분 제외) 기준선'].mape === 44,
+  ok(s['대표(structured·부분 제외) 기준선'].n === 408 && s['대표(structured·부분 제외) 기준선'].mape === 44.3,
     '병기가 대표 기준선을 바꾸지 않음');
 }
 
