@@ -103,6 +103,13 @@ export function buildMetricsReport({ frozen = null, cases = [], funnelRows = [],
     const ans = Object.entries(b.answers || {}).map(([k, n]) => `${k} ${n}`).join(' · ');
     lines.push(`- 욕실 면적 축(강조·선택 입력): 표본 ${b.total} · 입력 ${b.answered} · 추측 ${b.guessed} · 모름 ${b.unknown} · 무답 ${b.skipped} · 입력률 ${fmt(b.answerRate)}${ans ? ` · 답 분포 ${ans}` : ''}${b.areaSqmN ? ` · 면적 ${b.areaSqmN}건 중앙 ${b.areaSqmMedian}㎡` : ''}`);
   }
+  // 규모 축 강조 (정확도 착수 2탄) — 답사 단계 축, 가격 반영 전 섀도 근거
+  for (const [axis, label] of [['bathroomKans', '욕실 칸수'], ['wallpaperRooms', '도배 방 개수'], ['wallpaperCeiling', '도배 천장'], ['kitchenShape', '주방 형태'], ['demolitionLabor', '철거 품수'], ['wasteVehicles', '폐기물 차량'], ['wasteCharacter', '폐기물 성상'], ['demolitionWall', '벽 종류'], ['demolitionFinish', '마감재']]) {
+    const s = funnel[axis];
+    if (!s?.total) continue;
+    const ans = Object.entries(s.answers || {}).map(([k, n]) => `${k} ${n}`).join(' · ');
+    lines.push(`- ${label} 축(강조·답사): 표본 ${s.total} · 확실 ${s.answered} · 추측 ${s.guessed} · 모름 ${s.unknown} · 무답 ${s.skipped} · 응답률 ${fmt(s.answerRate)}${ans ? ` · 답 분포 ${ans}` : ''}${s.kansN ? ` · 칸수 ${s.kansN}건 중앙 ${s.kansMedian}칸 · 2칸 이상 ${fmt(s.twoPlusRate)}` : ''}${s.roomsN ? ` · 방 ${s.roomsN}건 중앙 ${s.roomsMedian}개` : ''}${s.manDaysN ? ` · 품수 ${s.manDaysN}건 중앙 ${s.manDaysMedian}품` : ''}${s.vehiclesN ? ` · 차량 ${s.vehiclesN}건 중앙 ${s.vehiclesMedian}대 · 2대 이상 ${fmt(s.vehiclesTwoPlusRate)}` : ''}`);
+  }
   if (funnel.snapshot?.cases) {
     const sn = funnel.snapshot;
     const bands = Object.entries(sn.amountBands || {}).filter(([, n]) => n > 0)

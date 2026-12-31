@@ -539,7 +539,7 @@ export function similarCases(c, calc, completedCases = []) {
   const poolTotal = POOL_CASES.length;
   const poolTrade = POOL_CASES.filter((r) => r.trade === trade).length;
   // 근거 문구는 짧게 — 요약·판정·카드·하단 안내와 같은 경고를 반복하지 않는다 (라운드20 P2)
-  const basis = `수집 ${POOL_META.collected}건 중 실사례 풀 ${poolTotal}건(범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail}, 2026-12-22 수집), 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다. 금액기준 혼합(손님가·마진0 소계, 소계는 구간 제외).`
+  const basis = `수집 ${POOL_META.collected}건 중 실사례 풀 ${poolTotal}건(범위확인 ${POOL_META.detail}·범위미기록 ${POOL_META.nodetail}, 2026-12-23 수집), 시세 참고 ${REFERENCE_CASES.length}건(C/D 포함)은 따로 표시합니다. 금액기준 혼합(손님가·마진0 소계, 소계는 구간 제외).`
     + ` ${TRADE_LABEL[trade] || trade} 실사례 ${poolTrade}건 중 범위·규모가 가까운 ${realItems.length}건${own.length ? ` (우리 완료 ${own.length}건 포함)` : ''} — 사례 금액을 한데 모아 우리 견적과 비교하면 안 됩니다.`;
 
   // 같은 공종·범위·장소·범위확인 사례만 모아 가운데 금액과 보통 구간을 낸다.
@@ -563,7 +563,7 @@ export function similarCases(c, calc, completedCases = []) {
   })();
   const comparableStats = distributionStats(comparable.map((r) => ((r.low + r.high) / 2) / r.size));
   const statsText = comparableStats && comparableStats.n >= 3
-    ? `같은 범위·장소 사례 ${comparableStats.n}건 가운데 금액 평당 ${comparableStats.median}만원${comparableStats.showRange ? ` · 보통 이 사이 평당 ${comparableStats.q1}~${comparableStats.q3}만원` : ' · 사례가 적어 보통 구간은 표시하지 않습니다'} (손님가 · 2026-12-22 수집)`
+    ? `같은 범위·장소 사례 ${comparableStats.n}건 가운데 금액 평당 ${comparableStats.median}만원${comparableStats.showRange ? ` · 보통 이 사이 평당 ${comparableStats.q1}~${comparableStats.q3}만원` : ' · 사례가 적어 보통 구간은 표시하지 않습니다'} (손님가 · 2026-12-23 수집)`
     : '';
 
   const mids = realItems.map((r) => (r.low + r.high) / 2).sort((a, b) => a - b);

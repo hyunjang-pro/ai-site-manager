@@ -1,4 +1,5 @@
 import { funnelAggregate } from './metrics.js';
+import { demolitionWallApplicable, demolitionFinishApplicable, wallpaperExtrasApplicable, bathroomExtrasApplicable, kitchenExtrasApplicable, materialGradeApplicable } from './construction.js';
 
 // 식별 단계 분리 (라운드51, Don 확정 흐름)
 // 가견적(정보 적음·구간+확인 전 표시) → 답사(현장 식별) → 최종 견적(식별 완료, 오차 15% 목표 구간)
@@ -24,15 +25,15 @@ export function siteChecklist(trade, subScopes = []) {
   const scopes = Array.isArray(subScopes) ? subScopes : [];
   const list = ['현장 사진 (전체·문제 부위)', '층수·엘리베이터·반출 동선'];
   if (trade === 'wallpaper' || scopes.includes('wallpaper') || scopes.includes('floor')) {
-    list.push('도배 바탕 상태 (기본 / 띄움·부직포 / 풀공정 초배)', '곰팡이·누수 흔적', '바닥 바탕·수평');
+    list.push('도배 바탕 상태 (기본 / 띄움·부직포 / 풀공정 초배)', '곰팡이·누수 흔적', '바닥 바탕·수평', '몰딩·걸레받이·보양 포함 여부');
   }
   if (trade === 'bathroom' || scopes.includes('bathroom')) {
-    list.push('욕실 방식 확정 (올수리/덧방/타일만/도기만)', '배관·방수 상태', '도기·수전 교체 범위');
+    list.push('욕실 방식 확정 (올수리/덧방/타일만/도기만)', '배관·방수 상태', '도기·수전 교체 범위', '젠다이·샤워부스·욕조 포함 여부');
   }
   if (trade === 'demolition' || scopes.includes('demolition')) {
-    list.push('철거 범위 경계 (어디까지 뜯는지)', '폐기물 종류·양 (차량 대수)', '석면 의심 자재', '원복 기준선 (설비까지/마감까지)');
+    list.push('철거 범위 경계 (어디까지 뜯는지)', '폐기물 종류·양 (차량 대수)', '칸막이 벽 종류·마감재', '석면 의심 자재', '원복 기준선 (설비까지/마감까지)');
   }
-  if (trade === 'kitchen' || scopes.includes('kitchen')) list.push('싱크대 길이 실측', '가스·급배수 위치', '벽타일 상태');
+  if (trade === 'kitchen' || scopes.includes('kitchen')) list.push('싱크대 길이 실측', '가스·급배수 위치', '벽타일 상태', '후드·싱크볼·벽타일·상판 포함 여부');
   list.push('설비·전기 손댈 곳');
   return list;
 }
@@ -89,6 +90,20 @@ export function normalizeFunnelEvent(event) {
     // 욕실 면적 값 분포 (정확도 4단계) — 한 칸 ㎡ 숫자만 남긴다.
     const areaSqm = Number(event.areaSqm);
     if (Number.isFinite(areaSqm) && areaSqm > 0 && areaSqm <= 30) out.areaSqm = areaSqm;
+    // 규모 축 값 분포 (정확도 착수 2탄) — 칸수·방 개수 숫자만 남긴다.
+    const kans = Number(event.kans);
+    if (Number.isInteger(kans) && kans >= 1 && kans <= 20) out.kans = kans;
+    const rooms = Number(event.rooms);
+    if (Number.isInteger(rooms) && rooms >= 1 && rooms <= 20) out.rooms = rooms;
+    // 품수·차량 값 분포 (정확도 착수 3탄) — 인원·일수·연인원·대수 숫자만.
+    const laborPeople = Number(event.laborPeople);
+    if (Number.isInteger(laborPeople) && laborPeople >= 1 && laborPeople <= 30) out.laborPeople = laborPeople;
+    const laborDays = Number(event.laborDays);
+    if (Number.isFinite(laborDays) && laborDays >= 0.5 && laborDays <= 30) out.laborDays = laborDays;
+    const manDays = Number(event.manDays);
+    if (Number.isFinite(manDays) && manDays >= 0.5 && manDays <= 900) out.manDays = manDays;
+    const vehicles = Number(event.vehicles);
+    if (Number.isInteger(vehicles) && vehicles >= 1 && vehicles <= 100) out.vehicles = vehicles;
     if (['prelim', 'survey'].includes(event.stage)) out.stage = event.stage;
   } else if (type === 'snapshot') {
     if (!out.caseId) return null;
@@ -151,6 +166,12 @@ export function funnelCasePatch(c, event, at = new Date().toISOString()) {
       ...(clean.answer ? { answer: clean.answer } : {}),
       ...(clean.expectedDays ? { expectedDays: clean.expectedDays } : {}),
       ...(clean.areaSqm ? { areaSqm: clean.areaSqm } : {}),
+      ...(clean.kans ? { kans: clean.kans } : {}),
+      ...(clean.rooms ? { rooms: clean.rooms } : {}),
+      ...(clean.laborPeople ? { laborPeople: clean.laborPeople } : {}),
+      ...(clean.laborDays ? { laborDays: clean.laborDays } : {}),
+      ...(clean.manDays ? { manDays: clean.manDays } : {}),
+      ...(clean.vehicles ? { vehicles: clean.vehicles } : {}),
       ...(clean.stage ? { stage: clean.stage } : {}),
       at,
     };
@@ -170,10 +191,17 @@ export function funnelCasePatch(c, event, at = new Date().toISOString()) {
 // 않고, 발송 시점에 무답(skipped) 축을 가려내기 위한 대응표다.
 const MISSING_AXIS = {
   '철거 범위': 'scope', '폐기물 책임': 'waste', '장소': 'place', '지원금': 'subsidy', '기간': 'duration',
+  '철거 품수': 'demolitionLabor', '폐기물 차량': 'wasteVehicles', '폐기물 성상': 'wasteCharacter',
+  '벽 종류': 'demolitionWall', '마감재': 'demolitionFinish',
+  '도배 부가공정': 'wallpaperExtras', '욕실 부가공정': 'bathroomExtras',
+  '주방 부가공정': 'kitchenExtras', '자재 등급': 'materialGrade',
   '원복 기준선': 'restoreBaseline', '운반 조건': 'lifting', '석면 조사': 'asbestos',
   '도배 바탕': 'wallpaperBase', '장판 바탕·수평': 'floorBase',
+  '도배 방 개수': 'wallpaperRooms', '도배 천장': 'wallpaperCeiling',
   '욕실 방식': 'bathroomMethod', '욕실 포함 범위': 'bathroomInclude',
-  '주방 길이': 'kitchenLength', '욕실 철거 겹침': 'sharedDemolition',
+  '욕실 칸수': 'bathroomKans',
+  '주방 길이': 'kitchenLength', '주방 형태': 'kitchenShape',
+  '욕실 철거 겹침': 'sharedDemolition',
   '싱크대 철거 겹침': 'sharedKitchenDemolition', '규모': 'size',
   '현장 조건': 'siteCondition', '공종 확인': 'trade', '공종 범위': 'trade',
 };
@@ -194,10 +222,27 @@ export function funnelSnapshotEvent({ c, trade, finalQuote = false, bypass = fal
   }
   const isDemolition = trade === 'demolition' || (Array.isArray(c?.subScopes) && c.subScopes.includes('demolition'));
   if (isDemolition && !axes.duration) axes.duration = 'skipped';
+  // 품수·차량·성상도 기대 축으로 넣어 무답률을 잰다 (착수 3탄). 폐기물을
+  // 손님이 치우면 차량·성상은 기대 축이 아니다(게이트와 같은 조건).
+  if (isDemolition && !axes.demolitionLabor) axes.demolitionLabor = 'skipped';
+  if (isDemolition && c?.survey?.wasteExcluded !== true) {
+    if (!axes.wasteVehicles) axes.wasteVehicles = 'skipped';
+    if (!axes.wasteCharacter) axes.wasteCharacter = 'skipped';
+  }
+  // 벽·마감도 기대 축으로 넣어 무답률을 잰다 (착수 4탄). 게이트와 같은
+  // 범위 조건부라 집기만·범위 미확정 현장은 기대 축이 아니다.
+  if (isDemolition && demolitionWallApplicable(c) && !axes.demolitionWall) axes.demolitionWall = 'skipped';
+  if (isDemolition && demolitionFinishApplicable(c) && !axes.demolitionFinish) axes.demolitionFinish = 'skipped';
   // 욕실 면적은 선택 입력(게이트 아님)이지만, 입력률·무답률을 재려고 욕실
   // 현장이면 기대 축으로 넣어 무답 처리한다 (기간 축과 같은 패턴, 4단계).
   const isBathroom = trade === 'bathroom' || (Array.isArray(c?.subScopes) && c.subScopes.includes('bathroom'));
   if (isBathroom && !axes.bathroomArea) axes.bathroomArea = 'skipped';
+  // 부가공정·등급도 기대 축으로 넣어 무답률을 잰다 (착수 5탄). 게이트와
+  // 같은 공종 조건부라 해당 공종이 아닌 현장은 기대 축이 아니다.
+  if (wallpaperExtrasApplicable(c, trade) && !axes.wallpaperExtras) axes.wallpaperExtras = 'skipped';
+  if (bathroomExtrasApplicable(c, trade) && !axes.bathroomExtras) axes.bathroomExtras = 'skipped';
+  if (kitchenExtrasApplicable(c, trade) && !axes.kitchenExtras) axes.kitchenExtras = 'skipped';
+  if (materialGradeApplicable(c, trade) && !axes.materialGrade) axes.materialGrade = 'skipped';
   return normalizeFunnelEvent({
     type: 'snapshot',
     caseId: c?.id,
