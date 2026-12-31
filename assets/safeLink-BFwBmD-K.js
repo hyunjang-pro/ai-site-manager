@@ -1,0 +1,1 @@
+function e(r){const t=String(r||"").trim();if(!t)return"";try{const n=new URL(t);return n.protocol==="http:"||n.protocol==="https:"?t:""}catch{return""}}function o(r){const t=String(r||"").trim();return t?t.startsWith("blob:")||/^data:image\/(png|jpe?g|webp|gif);/i.test(t)?t:e(t):""}export{o as a,e as s};
