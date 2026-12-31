@@ -1,6 +1,10 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  // src/lib·src/data는 Tailwind 클래스를 만들지 않는다(className·클래스 문자열 없음).
+  // 어휘·동의어 목록이 든 대형 lib 파일(merge/backup/storage 등, 한 줄 최대 21만 자)을
+  // 스캔하면 후보 추출이 폭발해 CI 빌드가 실패했다(2026-12-31, run 52919096035·52921816542).
+  // 클래스가 생기는 화면 파일만 스캔한다. lib에 클래스 문자열을 넣게 되면 여기에 경로를 추가할 것.
+  content: ['./index.html', './src/App.jsx', './src/main.jsx', './src/components/**/*.{js,jsx}'],
   theme: {
     extend: {
       fontFamily: {

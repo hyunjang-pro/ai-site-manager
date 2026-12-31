@@ -3,7 +3,8 @@
 // · URL 해시(# 뒤)는 서버로 전송되지 않지만, 메신저·브라우저 기록에는 남는다.
 // · 이 인코딩은 암호가 아니라 눈속임 수준(코드를 보면 풀 수 있음)이다 — 링크는 가족에게만 보낸다.
 import { FAMILY_PIN } from './auth.js';
-import { GEMINI_KEY_STORAGE } from './gemini.js';
+// 상수 하나 때문에 gemini.js 전체(classify 포함)가 초기 청크에 끌려오지 않게 원본에서 가져온다.
+import { GEMINI_KEY_STORAGE } from './geminiKey.js';
 import { mergeRates, DEFAULT_RATES } from './rates.js';
 
 export const SHARE_HASH_PREFIX = '#share=';
